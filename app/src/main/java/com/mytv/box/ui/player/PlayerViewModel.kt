@@ -395,8 +395,9 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             loadDanmaku(target)
             return
         }
+        // 迅雷 / 快车 / 旋风包着的普通直链：还原成原始地址再播
         val media = PlayableMedia(
-            url = finalUrl, headers = target.headers, subtitles = subs + extraSubtitles,
+            url = P2pLinks.unwrap(finalUrl), headers = target.headers, subtitles = subs + extraSubtitles,
             startPositionMs = target.positionMs ?: start, format = target.format, drm = target.drm,
             title = mediaTitle(), artwork = _ui.value.pic,
         )
@@ -552,6 +553,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         loadJob = viewModelScope.launch {
             val start = r.startPositionMs
                 ?: if (r.sourceKey != null && r.itemId != null) c.history.position(r.sourceKey, r.itemId, "", 0) ?: 0L else 0L
+            // 磁力、种子、迅雷 / 快车 / 旋风（手机推送、剪贴板、DLNA 都可能给这种地址）：下面交给 startTorrent 边下边播
             _ui.update { it.copy(urlIndex = index, phase = PlayerPhase.Loading("正在加载字幕")) }
             val subs = prepareSubtitles(
                 r.subtitles.mapIndexed { i, s -> Triple(com.mytv.box.tvbox.Subtitle(s.url, s.name, s.lang, s.mimeType), if (i == 0) 1 else 0, r.headers) },
@@ -560,7 +562,8 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                 startTorrent(url, start, subs + extraSubtitles)
                 return@launch
             }
-            val media = PlayableMedia(url, r.headers, subs + extraSubtitles, start, title = r.title, artwork = r.pic)
+            // 迅雷 / 快车 / 旋风包着的普通直链：还原成原始地址再播
+            val media = PlayableMedia(P2pLinks.unwrap(url), r.headers, subs + extraSubtitles, start, title = _ui.value.title.ifBlank { r.title }, artwork = r.pic)
             _ui.update { it.copy(phase = PlayerPhase.Ready(media)) }
         }
     }
@@ -605,6 +608,8 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         }
         torrentMeta = meta
         torrentHash = meta.infoHash
+        // 剪贴板 / 推送来的磁力只带占位标题，换成种子名
+        if (meta.name.isNotBlank() && _ui.value.title.let { it.isBlank() || it in PLACEHOLDER_TITLES }) _ui.update { it.copy(title = meta.name) }
         torrentStart = start
         torrentBaseSubs = baseSubs
         val files = meta.files.map {
@@ -799,6 +804,8 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         const val SUBTITLE_TIMEOUT_MS = 8_000L
         /** 文件选择页的「已缓冲」以开头这么多字节为 100%（够播放器起播）。 */
         const val TORRENT_BUFFER_TARGET = 8L * 1024 * 1024
+        /** 剪贴板、推送给磁力链接的占位标题（拿到种子信息后换成种子名）。 */
+        val PLACEHOLDER_TITLES = setOf("磁力链接", "下载链接", "种子文件")
 
         private fun now() = System.currentTimeMillis()
 

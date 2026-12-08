@@ -7,6 +7,7 @@ import android.util.Log
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
 import com.mytv.box.data.HistoryRepository
+import com.mytv.box.data.LiveApiRepository
 import com.mytv.box.data.LiveRepository
 import com.mytv.box.data.MediaExtras
 import com.mytv.box.data.MediaHttp
@@ -27,6 +28,7 @@ import com.mytv.box.spider.SpiderVodSourceProvider
 import com.mytv.box.spider.py.ChaquopyEngine
 import com.mytv.box.torrent.TorrentEngine
 import com.mytv.box.torrent.TorrentStreamRoute
+import com.mytv.box.ui.remote.RemoteHub
 import com.mytv.box.update.UpdateController
 import com.mytv.box.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +85,8 @@ class AppContainer(context: Context) {
     /** 播放、解析、嗅探、直播用的 OkHttp（配置的 hosts / 请求头 / 代理 / 广告拦截，不写磁盘缓存）。 */
     val mediaHttp = MediaHttp(okHttp, sources)
     val live = LiveRepository(appContext, mediaHttp)
+    /** 单独设置的直播地址（手机推送、管理网页「设为直播源」）：设了就替换配置里的直播源。 */
+    val liveApi = LiveApiRepository(appContext, okHttp)
     val playerSettings = PlayerSettingsRepository(appContext)
     val parseStats = ParseStats(appContext)
     val playResolver = PlayResolver(vod, mediaHttp, parseStats)
@@ -185,5 +189,17 @@ class AppContainer(context: Context) {
     init {
         server.register(DownloadRoute { downloads.root })
         follow.schedule()
+    }
+
+    // ---- 投屏与远程管理（设计稿 S17 / S19）----
+
+    /**
+     * 管理网页、`/action` 推送、`/device`、文件管理、DLNA 渲染端、遥控按键与当前播放器登记处（[RemoteHub.bridge]），
+     * 以及发送端的投屏与推送（[RemoteHub.cast]）。
+     */
+    val remote = RemoteHub(appContext, appScope, okHttp, server, sources, liveApi, playerSettings, media.localStream, httpRelay)
+
+    init {
+        remote.start()
     }
 }

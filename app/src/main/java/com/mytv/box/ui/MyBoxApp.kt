@@ -1,5 +1,7 @@
 package com.mytv.box.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
@@ -22,6 +24,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -42,6 +45,8 @@ import com.mytv.box.ui.navigation.MineRoute
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.player.playerEntries
+import com.mytv.box.ui.remote.RemoteOverlay
+import com.mytv.box.ui.remote.remoteEntries
 import com.mytv.box.update.UpdateUiState
 
 private data class TopLevel(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -90,21 +95,26 @@ fun MyBoxApp(container: AppContainer) {
             }
         },
     ) {
-        NavDisplay(
-            backStack = backStack,
-            onBack = nav::back,
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-            // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
-            entryProvider = entryProvider {
-                vodEntries(container, nav)
-                liveEntries(container, nav)
-                playerEntries(container, nav)
-                libraryEntries(container, nav)
-                mineEntries(container, nav)
-            },
-        )
+        Box(Modifier.fillMaxSize()) {
+            NavDisplay(
+                backStack = backStack,
+                onBack = nav::back,
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
+                entryProvider = entryProvider {
+                    vodEntries(container, nav)
+                    liveEntries(container, nav)
+                    playerEntries(container, nav)
+                    libraryEntries(container, nav)
+                    mineEntries(container, nav)
+                    remoteEntries(container, nav)
+                },
+            )
+            // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
+            RemoteOverlay(container, nav)
+        }
     }
 }

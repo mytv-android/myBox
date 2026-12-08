@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Hd
@@ -65,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -111,13 +113,21 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.PlayerSettings
+import com.mytv.box.playback.PlaybackControl
+import com.mytv.box.playback.PlaybackInfo
+import com.mytv.box.playback.PlaybackPanel
 import com.mytv.box.tvbox.sniff.Sniffer
+import com.mytv.box.ui.cast.CastMiniBar
+import com.mytv.box.ui.cast.CastPanelContent
 import com.mytv.box.ui.navigation.SearchQueryRoute
+import com.mytv.box.ui.navigation.UrlPlayerRoute
+import com.mytv.box.ui.remote.CastControlRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.danmaku.DanmakuOverlay
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -281,6 +291,118 @@ private fun PlayerContent(
         saveNow()
         panel = null
         vm.playEpisode(index)
+    }
+
+    // ------------------------------------------------------------------ 远程遥控、DLNA 渲染端、投屏（设计稿 S17）
+    // 把自己登记到应用级的 PlaybackBridge：手机遥控、其它应用 DLNA 投过来的控制、投屏面板都从这里拿状态、发命令
+    var castSheet by remember { mutableStateOf(false) }
+    val bridgeInfo = remember { MutableStateFlow(PlaybackInfo(title = "")) }
+    fun playbackInfo(): PlaybackInfo {
+        val u = ui
+        val m = lastMedia
+        val vodRoute = route as? VodPlayerRoute
+        val state = player.playbackState
+        return PlaybackInfo(
+            title = u.title, episodeName = u.episodeName.takeIf { u.isVod && it.isNotBlank() }, siteName = u.siteName.ifBlank { null }, pic = u.pic,
+            positionMs = player.currentPosition.coerceAtLeast(0), durationMs = duration(), playing = player.isPlaying,
+            buffering = state == Player.STATE_BUFFERING, ended = state == Player.STATE_ENDED, ready = u.phase is PlayerPhase.Ready,
+            siteKey = vodRoute?.siteKey, vodId = vodRoute?.vodId, flag = u.lineFlag.ifBlank { null },
+            episodeIndex = u.episodeIndex, episodeCount = u.episodes.size,
+            url = m?.url, headers = m?.headers.orEmpty(),
+            sourceUrl = (route as? UrlPlayerRoute)?.urls?.getOrNull(u.urlIndex),
+            subtitles = m?.subtitles?.map { it.uri }.orEmpty(), live = m?.live == true,
+        )
+    }
+    val seekRelative: (Long) -> Unit = { seekBy(it) }
+    LaunchedEffect(player) {
+        while (true) {
+            bridgeInfo.value = playbackInfo()
+            delay(500)
+        }
+    }
+    DisposableEffect(player) {
+        bridgeInfo.value = playbackInfo()
+        val control = object : PlaybackControl {
+            override fun play() {
+                if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
+                poke()
+            }
+
+            override fun pause() {
+                player.pause()
+                saveNow()
+                poke()
+            }
+
+            override fun stop() {
+                saveNow()
+                back()
+            }
+
+            override fun seekTo(positionMs: Long) {
+                player.seekTo(SeekAccel.clamp(positionMs, duration()))
+                poke()
+            }
+
+            override fun seekBy(deltaMs: Long) {
+                seekRelative(deltaMs)
+                poke()
+            }
+
+            override fun next(): Boolean {
+                if (!ui.hasNext) return false
+                playEpisode(ui.episodeIndex + 1)
+                return true
+            }
+
+            override fun previous(): Boolean {
+                if (!ui.hasPrevious) return false
+                playEpisode(ui.episodeIndex - 1)
+                return true
+            }
+
+            override fun showPanel(which: PlaybackPanel): Boolean {
+                poke()
+                when (which) {
+                    PlaybackPanel.Episodes -> if (ui.isVod) panel = PlayerPanel.Episodes else return false
+                    PlaybackPanel.Sources -> when {
+                        ui.lines.size > 1 || ui.parseReason != null -> panel = PlayerPanel.Lines
+                        route is VodPlayerRoute -> open(SearchQueryRoute(ui.title))
+                        else -> return false
+                    }
+                    PlaybackPanel.Subtitles -> panel = PlayerPanel.Subtitle
+                }
+                return true
+            }
+        }
+        val session = container.remote.bridge.attach(control, bridgeInfo)
+        onDispose {
+            runCatching { bridgeInfo.value = playbackInfo() }
+            container.remote.bridge.detach(session)
+        }
+    }
+    // DLNA 投出去以后的迷你控制条；在控制页点了「停止投放」回来时接着电视上的进度播
+    val dlnaCast by container.remote.cast.dlna.collectAsStateWithLifecycle()
+    LaunchedEffect(media) {
+        if (media == null) return@LaunchedEffect
+        delay(300)
+        container.remote.cast.takeHandback(playbackInfo().fullTitle)?.let { pos ->
+            player.seekTo(pos)
+            player.play()
+        }
+    }
+    fun stopCasting() {
+        scope.launch {
+            val pos = container.remote.cast.dlnaStop()
+            container.remote.cast.takeHandback(playbackInfo().fullTitle)
+            if (pos != null) player.seekTo(pos)
+            player.play()
+        }
+    }
+    fun castToast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     LaunchedEffect(controls, poked, pb.isPlaying, panel, tvRow, seekPreview) {
@@ -704,6 +826,15 @@ private fun PlayerContent(
                     },
                     externalPlayers = remember { ExternalPlayers.installed(context) }, onExternal = ::openExternal,
                 )
+                PlayerPanel.Cast -> CastPanelContent(
+                    container, bridgeInfo,
+                    onCasted = { message, next ->
+                        panel = null
+                        castToast(message)
+                        next?.let(open)
+                    },
+                    onExternal = { p -> panel = null; openExternal(p) },
+                )
             }
         }
         val panelTitle = { p: PlayerPanel ->
@@ -714,6 +845,7 @@ private fun PlayerContent(
                 PlayerPanel.Subtitle -> "字幕与音轨"
                 PlayerPanel.Danmaku -> "弹幕"
                 PlayerPanel.More -> "更多"
+                PlayerPanel.Cast -> "投屏"
             }
         }
         val hasLines = ui.lines.size > 1 || ui.parseReason != null
@@ -726,6 +858,7 @@ private fun PlayerContent(
             add(Triple("弹幕", Icons.Rounded.Textsms, { panel = PlayerPanel.Danmaku }))
             add(Triple(formatSpeed(speed), if (isTv) Icons.Rounded.Speed else null, { panel = PlayerPanel.Quality }))
             if (isTv && route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { open(SearchQueryRoute(ui.title)) }))
+            if (isTv && media != null) add(Triple("投屏", Icons.Rounded.Cast, { panel = PlayerPanel.Cast }))
             if (isTv) add(Triple("更多", Icons.Rounded.MoreHoriz, { panel = PlayerPanel.More }))
         }
 
@@ -793,6 +926,30 @@ private fun PlayerContent(
             return@BoxWithConstraints
         }
 
+        if (castSheet) {
+            ModalBottomSheet(onDismissRequest = { castSheet = false }) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                    CastPanelContent(
+                        container, bridgeInfo,
+                        onCasted = { message, next ->
+                            castSheet = false
+                            castToast(message)
+                            next?.let(open)
+                        },
+                        onExternal = { p -> castSheet = false; openExternal(p) },
+                    )
+                }
+            }
+        }
+        val castBar: @Composable (Modifier) -> Unit = { m ->
+            dlnaCast?.let { c ->
+                CastMiniBar(
+                    c, onToggle = { scope.launch { container.remote.cast.dlnaToggle() } }, onStop = ::stopCasting,
+                    onExpand = { open(CastControlRoute) }, modifier = m,
+                )
+            }
+        }
+
         if (portraitLayout) {
             PortraitPlayer(
                 modifier = rootModifier,
@@ -800,8 +957,9 @@ private fun PlayerContent(
                 onBack = back, onToggle = ::togglePlay, onFullscreen = { fullscreen = true; fullscreenByUser = true },
                 onSeek = { player.seekTo(it) }, onSeekPreview = { seekPreview = it }, seekPreview = seekPreview,
                 markers = plan.markers(pb.duration), panelContent = panelContent, onNext = if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
-                sourceLine = sourceLine, speed = speed,
+                sourceLine = sourceLine, speed = speed, onCast = if (media != null) ({ castSheet = true }) else null,
             )
+            castBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             return@BoxWithConstraints
         }
 
@@ -836,6 +994,7 @@ private fun PlayerContent(
                         title = ui.title, subtitle = ui.subtitle, source = sourceLine, badges = badges, onBack = back,
                         onPip = if (context.supportsPip()) ({ context.findActivity()?.enterPip(pb.aspect, pb.isPlaying) }) else null,
                         onMore = { panel = PlayerPanel.More },
+                        onCast = { castSheet = true },
                         modifier = Modifier.align(Alignment.TopCenter).then(if (isTv) Modifier.padding(horizontal = 40.dp, vertical = 20.dp) else Modifier.safeDrawingPadding()),
                         clock = if (isTv) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()) else null,
                     )
@@ -906,6 +1065,7 @@ private fun PlayerContent(
                 )
             }
 
+            castBar(Modifier.align(Alignment.TopCenter).padding(top = if (controls && media != null) 64.dp else 8.dp))
             overlayPhase(Modifier.fillMaxSize())
             if (ui.phase !is PlayerPhase.Ready && !isTv) {
                 IconButton(back, Modifier.statusBarsPadding().padding(4.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
@@ -1018,6 +1178,7 @@ private fun PortraitPlayer(
     onNext: (() -> Unit)?,
     sourceLine: String,
     speed: Float,
+    onCast: (() -> Unit)? = null,
 ) {
     val tabs = buildList {
         if (ui.isVod) add(PlayerPanel.Episodes to "选集")
@@ -1035,6 +1196,7 @@ private fun PortraitPlayer(
                     Box(Modifier.fillMaxSize()) {
                         ControlScrims()
                         IconButton(onBack, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
+                        onCast?.let { IconButton(it, Modifier.align(Alignment.TopEnd)) { Icon(Icons.Rounded.Cast, "投屏", tint = OnVideo) } }
                         PlayPauseButton(pb.isPlaying, onToggle, 56.dp, Modifier.align(Alignment.Center))
                         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelMedium)
