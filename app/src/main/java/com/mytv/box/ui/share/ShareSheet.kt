@@ -170,10 +170,10 @@ private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playe
             Icon(Icons.Rounded.Link, null, tint = MaterialTheme.colorScheme.primary)
             Text(
                 when (item) {
-                    is Incoming.File -> "  收到一个文件"
-                    else -> "  收到一个链接"
+                    is Incoming.File -> "收到一个文件"
+                    else -> "收到一个链接"
                 },
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 10.dp),
             )
         }
         Text(
@@ -189,11 +189,11 @@ private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playe
         when (state) {
             SheetState.Inspecting -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Text("  正在看一眼内容…", style = MaterialTheme.typography.bodyMedium)
+                Text("正在看一眼内容…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
             }
             is SheetState.Failed -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
-                Text("  ${state.message}", style = MaterialTheme.typography.bodyMedium)
+                Text(state.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
             }
             is SheetState.Ready -> {
                 val ins = state.inspection
@@ -202,7 +202,7 @@ private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playe
                         if (ins.verdict.kind == ShareKind.Unknown) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle, null,
                         tint = if (ins.verdict.kind == ShareKind.Unknown) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                     )
-                    Text("  看了一下内容：${ins.verdict.summary}", style = MaterialTheme.typography.bodyMedium)
+                    Text("看了一下内容：${ins.verdict.summary}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
                 }
                 busy?.let {
                     Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)

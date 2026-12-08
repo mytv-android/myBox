@@ -102,7 +102,7 @@ fun SettingsList(nodes: List<SettingNode>, env: SettingsEnv, highlight: String?,
         if (i >= 0) state.animateScrollToItem(i + if (header != null) 1 else 0)
     }
     LazyColumn(modifier, state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
-        if (header != null) item("header") { header() }
+        if (header != null) item("#header") { header() }
         itemsIndexed(nodes, key = { _, n -> n.key }) { _, node ->
             SettingRow(node, env, Modifier.flash(node.key == highlight))
         }

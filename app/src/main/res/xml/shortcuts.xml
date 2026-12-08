@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 长按图标的固定三项（设计稿 S23 第 21 号标注）；第一项「继续看「片名」」是动态快捷方式（ContinueShortcut）。
-     targetPackage 不能用清单占位符：用构建时按变体生成的字符串资源，正式版 com.mytv.box、调试版 com.mytv.box.debug 都对。
+     targetPackage 只能写死：系统读这个文件时不展开清单占位符，也不展开 @string 资源（会变成 cmp=@数字，点了打不开）。
+     这份给正式版（com.mytv.box）；调试版（com.mytv.box.debug）用 src/debug/res/xml/shortcuts.xml 覆盖，两份改动要同步。
      电视桌面没有这个菜单。 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
@@ -13,7 +14,7 @@
             android:action="android.intent.action.VIEW"
             android:data="mybox://search"
             android:targetClass="com.mytv.box.MainActivity"
-            android:targetPackage="@string/shortcut_target_package" />
+            android:targetPackage="com.mytv.box" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -25,7 +26,7 @@
             android:action="android.intent.action.VIEW"
             android:data="mybox://live"
             android:targetClass="com.mytv.box.MainActivity"
-            android:targetPackage="@string/shortcut_target_package" />
+            android:targetPackage="com.mytv.box" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -37,6 +38,6 @@
             android:action="android.intent.action.VIEW"
             android:data="mybox://push"
             android:targetClass="com.mytv.box.MainActivity"
-            android:targetPackage="@string/shortcut_target_package" />
+            android:targetPackage="com.mytv.box" />
     </shortcut>
 </shortcuts>

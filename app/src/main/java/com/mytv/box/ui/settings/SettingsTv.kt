@@ -118,7 +118,7 @@ fun SettingsTvScreen(ui: SettingsUiState, items: SettingsItems, env: SettingsEnv
                 Text("  设置", style = MaterialTheme.typography.headlineSmall)
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 6.dp)) {
-                item("search") {
+                item("#search") {
                     Row(
                         Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(14.dp), 1.04f)
                             .clickable { level = TvLevel.Search; runCatching { searchFocus.requestFocus() } }
@@ -129,7 +129,7 @@ fun SettingsTvScreen(ui: SettingsUiState, items: SettingsItems, env: SettingsEnv
                         Text("搜索设置", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                items(SettingsGroup.entries, key = { it.id }) { g ->
+                items(SettingsGroup.entries, key = { "group:" + it.id }) { g ->
                     val active = g == selected
                     Row(
                         Modifier.fillMaxWidth()

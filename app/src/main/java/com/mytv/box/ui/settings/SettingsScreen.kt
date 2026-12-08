@@ -89,16 +89,16 @@ private fun SettingsHomePhone(ui: SettingsUiState, items: SettingsItems, env: Se
     var query by rememberSaveable { mutableStateOf("") }
     Scaffold(topBar = { TopAppBar(title = { Text("设置") }, navigationIcon = { BackButton(nav::back) }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item("search") { SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            item("#search") { SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             if (query.isNotBlank()) {
                 val hits = search(items, query)
-                if (hits.isEmpty()) item("empty") { NoHits(query) }
+                if (hits.isEmpty()) item("#empty") { NoHits(query) }
                 items(hits, key = { "${it.group?.id}/${it.item.key}" }) { hit ->
                     HitRow(hit) { openHit(hit, env) { g, k -> nav.open(SettingsRoute(g.id, k)) } }
                 }
             } else {
-                item("config") { CurrentConfigCard(ui, env, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                items(SettingsGroup.entries, key = { it.id }) { g ->
+                item("#config") { CurrentConfigCard(ui, env, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                items(SettingsGroup.entries, key = { "group:" + it.id }) { g ->
                     GroupRow(g, SettingsSummary.of(g, ui.snapshot), selected = false) { nav.open(SettingsRoute(g.id)) }
                 }
             }
@@ -126,16 +126,16 @@ private fun SettingsTwoPane(ui: SettingsUiState, items: SettingsItems, env: Sett
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(Modifier.width(360.dp).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item("search") { SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                item("#search") { SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 if (query.isNotBlank()) {
                     val hits = search(items, query)
-                    if (hits.isEmpty()) item("empty") { NoHits(query) }
+                    if (hits.isEmpty()) item("#empty") { NoHits(query) }
                     items(hits, key = { "${it.group?.id}/${it.item.key}" }) { hit ->
                         HitRow(hit) { openHit(hit, env) { g, k -> selected = g.id; highlight = k } }
                     }
                 } else {
-                    item("config") { CurrentConfigCard(ui, env, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                    items(SettingsGroup.entries, key = { it.id }) { g ->
+                    item("#config") { CurrentConfigCard(ui, env, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                    items(SettingsGroup.entries, key = { "group:" + it.id }) { g ->
                         GroupRow(g, SettingsSummary.of(g, ui.snapshot), selected = g == group) { selected = g.id; highlight = null }
                     }
                 }
