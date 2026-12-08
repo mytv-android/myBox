@@ -1,5 +1,8 @@
 package com.mytv.box.ui.settings
 
+import androidx.compose.material.icons.automirrored.rounded.Article
+import com.mytv.box.diag.AppLog
+import com.mytv.box.ui.feedback.AppLogRoute
 import androidx.compose.material.icons.rounded.Share
 import android.content.Context
 import android.content.Intent
@@ -631,7 +634,13 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 icon = Icons.Rounded.BugReport, keywords = "反馈 崩溃 日志 诊断 bug issue",
             ) { env.open(FeedbackRoute) },
         )
-        add(ToggleItem("about.log", "运行日志", "只留最近 500 条，不写网址参数和账号", app.internalLog, keywords = "internal_log_enabled 日志") { v -> vm.launch { settings.setInternalLog(v) } })
+        add(ToggleItem("about.log", "运行日志", "只留最近 ${AppLog.MAX_ENTRIES} 条，不写网址参数和账号", app.internalLog, keywords = "internal_log_enabled 日志") { v -> vm.launch { settings.setInternalLog(v) } })
+        add(
+            ActionItem(
+                "about.logView", "查看运行日志", if (app.internalLog) "复制或分享最近的日志" else "运行日志已关闭，打开后才会记录",
+                icon = Icons.AutoMirrored.Rounded.Article, keywords = "日志 log 查看 复制",
+            ) { env.open(AppLogRoute) },
+        )
         add(ToggleItem("about.debug", "播放器调试信息", "在画面上显示内核、码率、丢帧和缓冲", app.debugOpen, keywords = "debug_open 调试 码率 丢帧") { v -> vm.launch { settings.setDebugOpen(v) } })
         add(SettingSection("about.open", "开源"))
         add(

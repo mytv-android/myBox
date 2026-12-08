@@ -91,6 +91,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 切到后台：桌面小组件、长按图标、电视「继续观看」行立刻换成最新的观看进度
+        appContainer.systemEntries.refreshNow()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

@@ -69,7 +69,6 @@ import com.mytv.box.share.SharedSubtitle
 import com.mytv.box.tvbox.LocalEndpoint
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.LiveRoute
-import com.mytv.box.ui.navigation.SubtitleRef
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.tvFocus
@@ -118,27 +117,15 @@ fun ShareSheet(
                     .onSuccess { toast("已添加直播源「${ins.title.substringBeforeLast('.')}」"); dismiss(); switchTo(LiveRoute) }
                     .onFailure { toast("添加失败：${it.message}") }
             }
-            ShareAction.Play -> scope.launch {
-                val p2p = ins.address.startsWith("magnet:", true) || ins.address.startsWith("thunder://", true) ||
-                    ins.address.startsWith("ed2k://", true) || ins.address.substringBefore('?').endsWith(".torrent", true)
-                if (!p2p) {
-                    dismiss(); open(UrlPlayerRoute(ins.title, listOf(ins.address)))
-                    return@launch
-                }
-                busy = "正在解析链接，磁力最多等 90 秒…"
-                runCatching {
-                    val meta = container.torrent.open(ins.address)
-                    val playable = container.torrent.play(meta)
-                    UrlPlayerRoute(
-                        title = meta.name.ifBlank { ins.title },
-                        urls = listOf(playable.url),
-                        subtitles = playable.subtitles.map { (f, url) -> SubtitleRef(url, f.name) },
-                    )
-                }.onSuccess { route -> busy = null; dismiss(); open(route) }
-                    .onFailure { busy = null; AppLog.w("Share", "解析分享的链接失败", it); toast("没能打开：${it.message?.take(60)}") }
+            // 磁力、种子、迅雷链接由播放页自己拿种子信息、选文件、边下边播（S11「磁力与迅雷」）
+            ShareAction.Play -> {
+                AppLog.i("Share", "播放分享进来的${ins.verdict.summary}")
+                dismiss()
+                open(UrlPlayerRoute(ins.title, listOf(ins.address)))
             }
             ShareAction.LoadSubtitle -> scope.launch {
                 val uri = ins.uri
+                busy = "正在读取字幕…"
                 runCatching {
                     val bytes = if (uri != null) inspector.readBytes(uri) else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         container.okHttp.newCall(okhttp3.Request.Builder().url(ins.address).build()).execute().use { r ->
@@ -147,8 +134,8 @@ fun ShareSheet(
                         }
                     }
                     container.subtitleInbox.tryEmit(SharedSubtitle(bytes, ins.title))
-                }.onSuccess { toast("字幕已加到正在播放的视频"); dismiss() }
-                    .onFailure { toast("读不了字幕：${it.message}") }
+                }.onSuccess { busy = null; toast("字幕已加到正在播放的视频"); dismiss() }
+                    .onFailure { busy = null; toast("读不了字幕：${it.message}") }
             }
             ShareAction.SendToTv -> pickTv = true
             ShareAction.Search -> dismiss()

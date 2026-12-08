@@ -1,5 +1,9 @@
 package com.mytv.box.ui
 
+import com.mytv.box.diag.CrashContext
+import com.mytv.box.ui.feedback.CrashPrompt
+import com.mytv.box.ui.feedback.crashActivityLabel
+import com.mytv.box.ui.feedback.feedbackEntries
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
@@ -164,6 +168,18 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         ) { sharing = null }
     }
 
+    // 崩溃报告（设计稿 S23）：记下「当时在做什么」写进报告；上次崩溃了，这次启动先提示
+    LaunchedEffect(top) { top?.let { CrashContext.current = crashActivityLabel(it) } }
+    CrashPrompt(container, nav::open)
+
+    // 退出播放页时马上刷新桌面小组件、长按图标和电视「继续观看」行（不等 15 分钟的节流）
+    var wasPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(top) {
+        val playing = top is VodPlayerRoute || top is UrlPlayerRoute
+        if (wasPlaying && !playing) container.systemEntries.refreshNow()
+        wasPlaying = playing
+    }
+
     NavigationSuiteScaffold(
         layoutType = layoutType,
         navigationSuiteItems = {
@@ -208,6 +224,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 libraryEntries(container, nav)
                 mineEntries(container, nav)
                 settingsEntries(container, nav)
+                feedbackEntries(container, nav)
             },
         )
     }
