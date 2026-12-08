@@ -1,6 +1,8 @@
 package com.mytv.box
 
+import android.app.UiModeManager
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -16,6 +18,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mytv.box.data.AppSettings
+import com.mytv.box.data.ThemeMode
 import com.mytv.box.ui.MyBoxApp
 import com.mytv.box.ui.theme.MyBoxTheme
 import com.mytv.box.ui.theme.appColorScheme
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val start = startSettings.value ?: return@setContent
             val settings by container.settings.settings.collectAsStateWithLifecycle(start)
+            LaunchedEffect(settings.themeMode) { syncAppNightMode(settings.themeMode) }
             MyBoxTheme(settings) {
                 // 之后在设置里换了外观，窗口底色跟着换（转场、键盘弹出时露出来的就是它）
                 val surface = MaterialTheme.colorScheme.surface
@@ -76,6 +80,21 @@ class MainActivity : ComponentActivity() {
     private fun setWindowSurface(settings: AppSettings) {
         val scheme = appColorScheme(this, settings, useDarkTheme(settings))
         window.setBackgroundDrawable(ColorDrawable(scheme.surface.toArgb()))
+    }
+
+    /**
+     * 把应用自己的深浅色告诉系统（Android 12+ 按应用保存）：下次冷启动系统画启动屏时就按它取 values / values-night
+     * 的颜色，「应用设成深色、系统是浅色」这类自定义外观也不会先亮一下再变暗。跟随系统 = MODE_NIGHT_AUTO。
+     */
+    private fun syncAppNightMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val target = when (mode) {
+            ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
+        }
+        runCatching { getSystemService(UiModeManager::class.java)?.setApplicationNightMode(target) }
+            .onFailure { Log.w("MainActivity", "设置应用深浅色失败", it) }
     }
 
     private companion object {
