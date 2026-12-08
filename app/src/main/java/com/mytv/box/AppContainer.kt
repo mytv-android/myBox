@@ -182,8 +182,12 @@ class AppContainer(context: Context) {
     /** 断网横幅（S20）。 */
     val network = NetworkMonitor(appContext)
 
+    /** 系统入口（S23）：桌面「继续观看」小组件、长按图标的快捷方式、电视主屏的 Watch Next 行。 */
+    val systemEntries = com.mytv.box.system.SystemEntries(appContext, history, vodExtras.vodPrefs().observeHidden(), appScope)
+
     init {
         server.register(DownloadRoute { downloads.root })
         follow.schedule()
+        systemEntries.start()
     }
 }

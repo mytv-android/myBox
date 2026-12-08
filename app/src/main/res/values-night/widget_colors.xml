@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 深色：品牌种子色的深色配色，各色的角色见 values/widget_colors.xml -->
+<resources>
+    <color name="widget_background">#FF221716</color>
+    <color name="widget_placeholder">#FF302221</color>
+    <color name="widget_on_surface">#FFF9E0DE</color>
+    <color name="widget_on_surface_variant">#FFBCA6A4</color>
+    <color name="widget_primary">#FFF9B6B1</color>
+    <color name="widget_on_primary">#FF613330</color>
+</resources>

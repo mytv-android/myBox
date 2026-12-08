@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 系统入口（设计稿 S23）：桌面「继续观看」小组件与长按图标的快捷方式 -->
+<resources>
+    <string name="widget_continue_label">继续观看</string>
+    <string name="widget_continue_description">最近两部没看完的片子，点一下从上次的位置接着播</string>
+    <string name="widget_continue_title">继续观看</string>
+    <string name="widget_continue_loading">正在读取观看记录…</string>
+    <string name="widget_continue_empty">没有看到一半的片子\n在 myBox 里看过的会出现在这里</string>
+    <string name="widget_continue_refresh">刷新</string>
+    <string name="widget_continue_open_history">继续观看，打开观看历史</string>
+    <!-- %1$s 片名，%2$s「第 3 集 · 剩 28 分」 -->
+    <string name="widget_continue_item_description">接着播放%1$s，%2$s</string>
+    <!-- 添加小组件时的预览（Android 12 起） -->
+    <string name="widget_continue_sample_title_1">霓虹不眠</string>
+    <string name="widget_continue_sample_subtitle_1">第 3 集 · 剩 28 分</string>
+    <string name="widget_continue_sample_title_2">北纬零度</string>
+    <string name="widget_continue_sample_subtitle_2">剩 1 小时 3 分</string>
+
+    <!-- 长按图标：第一项「继续看「片名」」是动态的（代码里生成），下面三项固定 -->
+    <string name="shortcut_search_short">搜索</string>
+    <string name="shortcut_search_long">搜索影片</string>
+    <string name="shortcut_live_short">直播</string>
+    <string name="shortcut_live_long">看直播</string>
+    <string name="shortcut_push_short">扫码推送</string>
+    <string name="shortcut_push_long">扫码推送到这台设备</string>
+</resources>
