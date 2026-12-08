@@ -19,6 +19,8 @@ import com.mytv.box.media.stream.HttpRelayRoute
 import com.mytv.box.server.LocalHttpServer
 import com.mytv.box.spider.SpiderVodSourceProvider
 import com.mytv.box.spider.py.ChaquopyEngine
+import com.mytv.box.torrent.TorrentEngine
+import com.mytv.box.torrent.TorrentStreamRoute
 import com.mytv.box.update.UpdateController
 import com.mytv.box.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +71,12 @@ class AppContainer(context: Context) {
 
     /** type 3（jar / JS / drpy2 / Python）爬虫与 type 4 接口；构造时只初始化运行时，爬虫按站点懒加载。 */
     val spiders = SpiderVodSourceProvider(appContext, okHttp, pythonEngine = ChaquopyEngine())
+
+    /** 磁力 / 种子 / 迅雷链接：边下边播，播放器经本地服务 `/torrent/...` 读数据；会话在第一次播放时才启动。 */
+    val torrent = TorrentEngine(
+        File(appContext.cacheDir, "torrent"), okHttp,
+        logger = { message, error -> Log.w("Torrent", message, error) },
+    )
     val updates = UpdateController(appContext, UpdateRepository(appContext, okHttp), settings, appScope)
 
     /**
@@ -85,6 +93,7 @@ class AppContainer(context: Context) {
         server.register(spiders.proxyRoute)
         server.register(smbStream)
         server.register(httpRelay)
+        server.register(TorrentStreamRoute(torrent))
 
         // 换了配置（地址变了）就释放旧配置的站点实例：爬虫里的 JS 引擎、Python 解释器、dex 都要关掉
         sources.state
@@ -97,6 +106,8 @@ class AppContainer(context: Context) {
             }
             .launchIn(appScope)
 
+        // 上次没退出干净留下的 BT 下载数据（可能很大）
+        appScope.launch(Dispatchers.IO) { runCatching { torrent.clearCache() } }
         appScope.launch(Dispatchers.IO) {
             runCatching { server.start() }
                 .onSuccess { Log.i("LocalServer", "listening on ${it}") }
