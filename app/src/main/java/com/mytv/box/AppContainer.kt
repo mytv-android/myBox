@@ -15,6 +15,8 @@ import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
 import com.mytv.box.server.LocalHttpServer
+import com.mytv.box.spider.SpiderVodSourceProvider
+import com.mytv.box.spider.py.ChaquopyEngine
 import com.mytv.box.update.UpdateController
 import com.mytv.box.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +58,9 @@ class AppContainer(context: Context) {
     val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported)
     val vod = VodRepository(okHttp, sources, providers)
     val live = LiveRepository(okHttp)
+
+    /** type 3（jar / JS / drpy2 / Python）爬虫与 type 4 接口；构造时只初始化运行时，爬虫按站点懒加载。 */
+    val spiders = SpiderVodSourceProvider(appContext, okHttp, pythonEngine = ChaquopyEngine())
     val updates = UpdateController(appContext, UpdateRepository(appContext, okHttp), settings, appScope)
 
     /**
@@ -68,12 +73,18 @@ class AppContainer(context: Context) {
     )
 
     init {
+        providers.register(spiders)
+        server.register(spiders.proxyRoute)
+
         // 换了配置（地址变了）就释放旧配置的站点实例：爬虫里的 JS 引擎、Python 解释器、dex 都要关掉
         sources.state
             .map { (it as? ConfigState.Ready)?.url }
             .distinctUntilChanged()
             .drop(1)
-            .onEach { vod.closeAll() }
+            .onEach {
+                vod.closeAll()
+                spiders.destroyAll()
+            }
             .launchIn(appScope)
 
         appScope.launch(Dispatchers.IO) {

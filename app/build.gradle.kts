@@ -92,6 +92,8 @@ android {
         buildConfig = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // QuickJS 绑定的 AAR 把自己的测试脚本（test_*.js / test_*.mjs）放进了 assets，不打进安装包
+    androidResources { ignoreAssetsPatterns += "!test_*" }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -123,6 +125,9 @@ androidComponents {
 dependencies {
     implementation(project(":tvbox"))
     implementation(project(":server"))
+    // type 3 / type 4 站点；Python 爬虫（Chaquopy，每个 ABI 约 +17~22 MB）
+    implementation(project(":spider"))
+    implementation(project(":spider-py"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

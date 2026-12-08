@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 爬虫下载 jar / JS / 规则文件并访问站点 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+</manifest>
