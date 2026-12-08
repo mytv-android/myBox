@@ -1,13 +1,38 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="myBox" width="100%">
+</p>
+
 # myBox
 
 兼容 TVBox 配置协议的影视聚合播放器，同时接入 Emby / Jellyfin、SMB 共享与 WebDAV 网盘，并能把 NAS 上的视频刮削成影视库。
+同一个安装包跑在手机、平板、折叠屏和 Android TV 上，最低 Android 7.0（minSdk 24）。
 
 本仓库目前包含：
 
+- **Android 应用**（`app/`、`tvbox/`）：Kotlin + Jetpack Compose，Material 3 Expressive、MaterialKolor 取色、Navigation 3 预测性返回、Media3 播放。
+  第一版已能添加 TVBox 配置（含多仓、base64 与图片内嵌配置）、浏览 type 0 / 1 苹果 CMS 站点、聚合搜索、看详情选集、播放点播与直播，并支持应用内更新。
+  jar / js / py 爬虫站点、网页嗅探、媒体库（Emby / Jellyfin、SMB、WebDAV、刮削）按设计稿逐步接入。
 - **UI 设计稿（征求意见稿 v0.4）**：<https://mytv-android.github.io/myBox/>
   覆盖手机、平板、电视、折叠屏与双屏设备，基于 Material 3 Expressive、Haze 模糊材质与封面动态取色；
   v0.4 增加刮削、应用内更新、反馈与同步，以及预测性返回。
 - **《TVBox 协议与实现规范》**：[`TVBox协议与实现规范.md`](TVBox协议与实现规范.md)，设计稿中的每个界面元素都能在这里找到对应字段。
+
+## 下载
+
+每次推送到 `main` 都由 GitHub Actions 构建并发布到 [Releases](https://github.com/mytv-android/myBox/releases)：
+通用包 `myBox-1.0.<构建号>.apk` 和四个单 ABI 包（`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`），包名都是 `com.mytv.box`。
+`dev` 分支的构建发布为预发布版本。应用内「我的 → 关于 myBox」可以检查更新，下载后校验 SHA-256 再交给系统安装。
+
+## 图标与横幅
+
+属于 my 系列（mytv-android 组织）的统一图形语言：同一块圆角屏幕，屏幕里是一只带盖的收纳盒，盒身镂空一个播放键；底色是设计稿的品牌种子色「丝绒红」#9C2C2C。
+
+| 启动器图标 | Android TV 横幅（320 × 180dp） | TCL 灵控桌面卡片（306 × 196） |
+|:-:|:-:|:-:|
+| <img src="docs/images/icon.png" width="128" alt="myBox 图标"> | <img src="docs/images/banner.png" width="320" alt="myBox TV 横幅"> | <img src="docs/images/tcl_card@2x.png" width="306" alt="myBox TCL 卡片"> |
+
+- 自适应图标（含主题图标单色层）与 TV 横幅都是矢量：`app/src/main/res/drawable/ic_launcher_*.xml`、`tv_banner.xml`；横幅文字已转成路径，不依赖设备字体。
+- TCL 卡片：`app/src/main/assets/tcl_launcher_card.png`，由 `MainActivity` 的 `beidouui_icon` meta-data 指向。
 
 ## 提意见
 
@@ -17,17 +42,30 @@
 ## 目录
 
 ```
-index.html            构建产物（GitHub Pages 直接发布）
+app/                  Android 应用（界面、播放、配置管理、应用内更新）
+tvbox/                TVBox 协议层：配置解析、苹果 CMS 站点、选集与解析，纯 Kotlin/JVM，单元测试直接在 JVM 上跑
+.github/workflows/    CI：单元测试 → 构建签名 → 发布 Releases 与 update.json
+index.html            设计稿构建产物（GitHub Pages 直接发布）
 src/index.src.html    设计稿主模板
 src/sections/         各章节与界面（S01–S23，back.html 为 2.7 预测性返回）
-assets/css/           app.css 为 M3 组件复刻，doc.css 为文档外壳，extra-a～d.css 为各版本新增界面的样式
-assets/js/            posters.js 程序化海报，shapes.js 形状与形变，main.js 取色与交互
-assets/vendor/mcu.js  material-color-utilities 0.4.0（配合 main.js 里移植的 kmpalette，复现 MaterialKolor 的取色）
-assets/fonts/         按页面用字生成的自托管字体子集
+assets/               设计稿的样式、脚本、自托管字体子集
 tools/build.py        拼装 index.html，--fonts 时重新生成字体子集
+docs/images/          README 用的横幅、图标与 TCL 卡片预览
 ```
 
-## 本地预览
+## 构建
+
+需要 JDK 17 以上（推荐 21）和 Android SDK 37。
+
+```bash
+./gradlew :tvbox:test :app:testDebugUnitTest   # 单元测试
+./gradlew :app:assembleDebug                   # 调试包（包名 com.mytv.box.debug，可与正式版共存）
+./gradlew :app:assembleRelease                 # 发布包；没有 signing.properties 时用 debug 签名
+```
+
+正式签名只存在于 CI 的 secrets（`SIGNING_PROPERTIES`、`SIGN_KEY`，均为 base64），仓库里不放签名文件。
+
+## 设计稿本地预览
 
 ```bash
 python tools/build.py            # 拼装 index.html
@@ -36,3 +74,10 @@ python -m http.server 8765       # 打开 http://127.0.0.1:8765/
 ```
 
 设计稿中的片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。
+
+## 许可
+
+myBox 以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）开源。
+第三方组件及其许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，应用内「我的 → 开源许可与第三方声明」可以查看全文。
+
+myBox 只实现 TVBox 的配置与站点协议，不提供、不托管任何影视内容；所有片源都来自用户自己添加的配置。
