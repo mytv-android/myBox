@@ -27,7 +27,46 @@ class TvBoxConfigLoader(private val client: OkHttpClient) {
         }
         if (bytes.isEmpty()) throw TvBoxException("配置内容为空")
         val text = TvBoxConfigParser.decodeText(bytes, key)
-        TvBoxConfigParser.parse(text, baseUrl)
+        when (val doc = TvBoxConfigParser.parse(text, baseUrl)) {
+            is ConfigDocument.Single -> ConfigDocument.Single(resolveIncludes(doc.config))
+            else -> doc
+        }
+    }
+
+    /**
+     * 拉取 `rules`/`headers`/`proxy`/`doh` 里的外部 JSON 并合并（规范 §3.1.1 第 4 条）。
+     * 单个引用失败只跳过；外部文件里再出现的引用继续拉取，总数不超过 [MAX_INCLUDES]，重复地址只拉一次。
+     */
+    suspend fun resolveIncludes(config: TvBoxConfig): TvBoxConfig {
+        var current = config
+        val seen = HashSet<String>()
+        var budget = MAX_INCLUDES
+        while (current.includes.isNotEmpty()) {
+            val pending = current.includes
+            current = current.copy(includes = emptyList())
+            for (include in pending) {
+                if (!seen.add(include.key + "|" + include.url) || budget <= 0) continue
+                budget--
+                val text = fetchInclude(include.url) ?: continue
+                current = TvBoxConfigParser.mergeInclude(current, include, text)
+            }
+        }
+        return current
+    }
+
+    private suspend fun fetchInclude(url: String): String? {
+        val bytes = if (url.startsWith("file://", ignoreCase = true)) {
+            runCatching { readLocal(url).first }.getOrNull()
+        } else {
+            val httpUrl = normalize(url).toHttpUrlOrNull() ?: return null
+            val body = try {
+                client.fetch(Http.request(httpUrl))
+            } catch (_: IOException) {
+                return null
+            }
+            body.takeIf { it.isSuccessful }?.bytes
+        } ?: return null
+        return TvBoxConfigParser.decodeText(bytes)
     }
 
     private suspend fun download(address: String): Pair<ByteArray, String> {
@@ -64,5 +103,6 @@ class TvBoxConfigLoader(private val client: OkHttpClient) {
 
     private companion object {
         const val PK_SEP = ";pk;"
+        const val MAX_INCLUDES = 16
     }
 }

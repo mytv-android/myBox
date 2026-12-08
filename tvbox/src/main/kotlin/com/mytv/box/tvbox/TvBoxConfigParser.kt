@@ -224,14 +224,30 @@ object TvBoxConfigParser {
         parseDepots(obj["urls"]).takeIf { it.isNotEmpty() }?.let { return ConfigDocument.Depots(it) }
         parseDepots(obj["storeHouse"]).takeIf { it.isNotEmpty() }?.let { return ConfigDocument.Depots(it) }
 
+        val includes = ArrayList<ConfigInclude>()
+        val wallpapers = parseWallpapers(obj["wallpaper"])
         val config = TvBoxConfig(
             spider = obj["spider"].primitiveContent()?.trim()?.takeIf(String::isNotEmpty),
-            wallpaper = parseWallpaper(obj["wallpaper"]),
+            wallpaper = wallpapers.firstOrNull(),
             sites = (obj["sites"] as? JsonArray).orEmpty().mapNotNull(::parseSite),
-            lives = (obj["lives"] as? JsonArray).orEmpty().mapNotNull(::parseLive),
+            lives = parseLives(obj["lives"]),
             parses = (obj["parses"] as? JsonArray).orEmpty().mapNotNull(::parseParse),
             flags = obj["flags"].toStringList(),
             ads = obj["ads"].toStringList(),
+            wallpapers = wallpapers,
+            logo = obj["logo"].primitiveContent()?.trim()?.takeIf(String::isNotEmpty),
+            notice = parseNotice(obj["notice"]),
+            rules = parseExtras(KEY_RULES, obj[KEY_RULES], baseUrl, includes),
+            hosts = obj["hosts"].toStringList(),
+            doh = parseExtras(KEY_DOH, obj[KEY_DOH], baseUrl, includes),
+            headers = parseExtras(KEY_HEADERS, obj[KEY_HEADERS], baseUrl, includes),
+            proxy = parseExtras(KEY_PROXY, obj[KEY_PROXY], baseUrl, includes),
+            ijk = (obj["ijk"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> decodeItem(IjkGroup.serializer(), o) } },
+            epg = obj["epg"].primitiveContent()?.trim()?.takeIf(String::isNotEmpty),
+            danmaku = parseDanmaku(obj["danmaku"]),
+            assrt = (obj["assrt"] as? JsonObject)?.str("api", "url", "token") ?: obj["assrt"].primitiveContent()?.trim()?.takeIf(String::isNotEmpty),
+            jarCache = obj["jarCache"].toBooleanLenient() ?: true,
+            includes = includes,
         )
         if (config.sites.isEmpty() && config.lives.isEmpty() && config.parses.isEmpty() && config.spider == null) {
             // 服务端常用 {"msg":"订阅已过期"} 之类的提示代替配置
@@ -271,17 +287,18 @@ object TvBoxConfigParser {
         }
     }
 
-    private fun parseWallpaper(element: JsonElement?): String? = when (element) {
-        is JsonPrimitive -> element.primitiveContent()?.split(',')?.map(String::trim)?.firstOrNull(String::isNotEmpty)
-        is JsonArray -> element.firstNotNullOfOrNull { item ->
+    /** 壁纸三种写法（规范 §3.7）：逗号分隔字符串、字符串数组、`[{"url"}]`；对象单项也接受。 */
+    private fun parseWallpapers(element: JsonElement?): List<String> = when (element) {
+        is JsonPrimitive -> element.toStringList()
+        is JsonArray -> element.mapNotNull { item ->
             when (item) {
                 is JsonObject -> item.str("url")
                 else -> item.primitiveContent()?.trim()?.takeIf(String::isNotEmpty)
             }
         }
-        is JsonObject -> element.str("url")
-        null -> null
-    }
+        is JsonObject -> listOfNotNull(element.str("url"))
+        null -> emptyList()
+    }.distinct()
 
     private fun parseSite(element: JsonElement): Site? {
         val obj = element as? JsonObject ?: return null
@@ -290,13 +307,138 @@ object TvBoxConfigParser {
         return if (site.name.isBlank()) site.copy(name = site.key) else site
     }
 
-    private fun parseLive(element: JsonElement): Live? {
-        val obj = element as? JsonObject ?: return null
+    /** `notice`：字符串，或 `{"msg"|"text"|"content"|"notice"}` 对象。 */
+    private fun parseNotice(element: JsonElement?): String? = when (element) {
+        is JsonObject -> element.str("msg", "text", "content", "notice")
+        else -> element.primitiveContent()?.trim()?.takeIf(String::isNotEmpty)
+    }
+
+    /** `danmaku`：接口地址字符串，或 `{"api"|"url"}` 对象。 */
+    private fun parseDanmaku(element: JsonElement?): String? = when (element) {
+        is JsonObject -> element.str("api", "url")
+        else -> element.primitiveContent()?.trim()?.takeIf(String::isNotEmpty)
+    }
+
+    /**
+     * `lives[]`（规范 §6.1）：
+     * - 源描述符（形态 A）逐项解析；
+     * - 内联分组（形态 B，`{"group","channels"}`）合并成一个 [Live]，原始数组放进 [Live.groups]；
+     * - 内联分组里的频道地址全是 `proxy://` 的（经典「redirect」写法，形态 C）→ 每个频道变成一个以该地址为 [Live.url] 的源。
+     */
+    private fun parseLives(element: JsonElement?): List<Live> {
+        val array = element as? JsonArray ?: return emptyList()
+        val out = ArrayList<Live>()
+        val inline = ArrayList<JsonElement>()
+        var inlineIndex = -1
+        for (item in array) {
+            val obj = item as? JsonObject ?: continue
+            if (isInlineGroup(obj)) {
+                val redirects = proxyRedirects(obj)
+                if (redirects.isNotEmpty()) {
+                    out += redirects
+                    continue
+                }
+                if (inlineIndex < 0) inlineIndex = out.size
+                inline += obj
+                continue
+            }
+            parseLive(obj)?.let(out::add)
+        }
+        if (inline.isNotEmpty()) out.add(inlineIndex, Live(name = INLINE_LIVE_NAME, groups = JsonArray(inline)))
+        return out
+    }
+
+    private fun isInlineGroup(obj: JsonObject): Boolean =
+        obj.containsKey("channels") && obj["url"].primitiveContent().isNullOrBlank() && obj["api"].primitiveContent().isNullOrBlank()
+
+    private fun proxyRedirects(group: JsonObject): List<Live> {
+        val channels = (group["channels"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        if (channels.isEmpty()) return emptyList()
+        val lives = channels.map { channel ->
+            val urls = channel["urls"].toStringList().ifEmpty { channel["url"].toStringList() }
+            val first = urls.firstOrNull()?.substringBefore('$')?.trim().orEmpty()
+            if (!first.startsWith("proxy://", ignoreCase = true)) return emptyList()
+            Live(name = channel.str("name") ?: group.str("group") ?: INLINE_LIVE_NAME, url = first)
+        }
+        return lives
+    }
+
+    private fun parseLive(obj: JsonObject): Live? {
         val live = decodeItem(Live.serializer(), obj) ?: return null
-        // 形态 B（内联 group/channels）与爬虫直播没有可拉取的地址，这一层不支持
-        if (live.url.isBlank()) return null
+        // 没有地址、不是爬虫、也没有内联分组 → 无从拉取
+        if (live.url.isBlank() && live.api.isNullOrBlank() && live.type != 3 && live.groups == null) return null
         val ua = live.ua ?: obj["header"].toHeaderMap().entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
         return live.copy(ua = ua)
+    }
+
+    /**
+     * `rules` / `doh` / `headers` / `proxy`：数组里的对象按各自模型解析，字符串当外部 JSON 记进 [includes]
+     * （规范 §3.1.1 第 4 条）；单个对象当一项；整个值是字符串时同样当外部引用。
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> parseExtras(key: String, element: JsonElement?, baseUrl: String, includes: MutableList<ConfigInclude>): List<T> {
+        val out = ArrayList<T>()
+        fun include(value: String) {
+            val url = UrlResolver.resolve(baseUrl, value.trim())
+            if (url.isNotBlank()) includes += ConfigInclude(key, url)
+        }
+        fun item(obj: JsonObject) {
+            when (key) {
+                KEY_RULES -> decodeItem(SniffRule.serializer(), obj)?.let { out += it as T }
+                KEY_DOH -> decodeItem(Doh.serializer(), obj)?.takeIf { it.url.isNotBlank() || it.name.isNotBlank() }?.let { out += it as T }
+                KEY_PROXY -> decodeItem(ProxyRule.serializer(), obj)?.takeIf { it.urls.isNotEmpty() }?.let { out += it as T }
+                KEY_HEADERS -> hostHeaders(obj).forEach { out += it as T }
+            }
+        }
+        when (element) {
+            is JsonArray -> for (child in element) {
+                when (child) {
+                    is JsonObject -> item(child)
+                    is JsonPrimitive -> if (child.isString) child.content.takeIf(String::isNotBlank)?.let(::include)
+                    else -> Unit
+                }
+            }
+            is JsonObject -> item(element)
+            is JsonPrimitive -> if (element.isString) element.content.takeIf(String::isNotBlank)?.let(::include)
+            null -> Unit
+        }
+        return out
+    }
+
+    /**
+     * `headers` 的几种写法：`{"host","header":{…}}`（FongMi）；`{"域名":{…}}` 映射；
+     * 只有字符串值的对象 = 对所有主机生效的全局请求头。
+     */
+    private fun hostHeaders(obj: JsonObject): List<HostHeader> {
+        if (obj.containsKey("header") || obj.containsKey("host")) {
+            return listOfNotNull(decodeItem(HostHeader.serializer(), obj)?.takeIf { it.header.isNotEmpty() })
+        }
+        if (obj.values.all { it is JsonPrimitive }) {
+            return listOf(HostHeader(host = "*", header = obj.toHeaderMap())).filter { it.header.isNotEmpty() }
+        }
+        return obj.mapNotNull { (host, value) ->
+            value.toHeaderMap().takeIf { it.isNotEmpty() }?.let { HostHeader(host = host.trim(), header = it) }
+        }
+    }
+
+    /**
+     * 把拉到的外部 JSON（[include]）合并进 [config]：文本可以是数组，也可以是带同名键的对象
+     * （`{"rules":[…]}`）或单个对象；其中的相对路径与再次出现的字符串以外部文件自身地址为基准。
+     * 解析失败时原样返回 [config]。
+     */
+    fun mergeInclude(config: TvBoxConfig, include: ConfigInclude, text: String): TvBoxConfig {
+        val parsed = runCatching { LenientJson.parse(text) }.getOrNull() ?: return config
+        if (parsed is JsonPrimitive) return config
+        val root = resolveTree(parsed, include.url)
+        val element = (root as? JsonObject)?.get(include.key) ?: root
+        val nested = ArrayList<ConfigInclude>()
+        return when (include.key) {
+            KEY_RULES -> config.copy(rules = config.rules + parseExtras<SniffRule>(KEY_RULES, element, include.url, nested))
+            KEY_DOH -> config.copy(doh = config.doh + parseExtras<Doh>(KEY_DOH, element, include.url, nested))
+            KEY_HEADERS -> config.copy(headers = config.headers + parseExtras<HostHeader>(KEY_HEADERS, element, include.url, nested))
+            KEY_PROXY -> config.copy(proxy = config.proxy + parseExtras<ProxyRule>(KEY_PROXY, element, include.url, nested))
+            else -> return config
+        }.let { it.copy(includes = it.includes + nested) }
     }
 
     private fun parseParse(element: JsonElement): Parse? {
@@ -311,27 +453,53 @@ object TvBoxConfigParser {
 
     /**
      * 按目标类型规整宽松字段：`"2"`/`2.0`/`true` → Int，读不出的 Int 去掉（回落默认值）；
-     * 字符串字段接受数字；`List<String>` 字段接受逗号分隔的字符串。
+     * 字符串字段接受数字；`List<String>` 字段接受逗号分隔的字符串；`Boolean` 接受 `1`/`"true"`；
+     * `Map<String, String>` 接受字符串化的 JSON；嵌套对象与对象列表递归规整，坏项丢弃。
      */
     private fun normalize(obj: JsonObject, descriptor: SerialDescriptor): JsonObject {
         val out = LinkedHashMap<String, JsonElement>(obj)
         for (index in 0 until descriptor.elementsCount) {
             val name = descriptor.getElementName(index)
             val value = obj[name] ?: continue
-            val element = descriptor.getElementDescriptor(index)
-            when (element.kind) {
-                PrimitiveKind.INT, PrimitiveKind.LONG, PrimitiveKind.SHORT, PrimitiveKind.BYTE -> {
-                    val number = value.toIntLenient()
-                    if (number != null) out[name] = JsonPrimitive(number) else out.remove(name)
-                }
-                PrimitiveKind.STRING -> {
-                    val content = value.primitiveContent()
-                    if (content != null) out[name] = JsonPrimitive(content) else out.remove(name)
-                }
-                StructureKind.LIST -> out[name] = JsonArray(value.toStringList().map(::JsonPrimitive))
-                else -> if (value is JsonNull) out.remove(name)
-            }
+            val normalized = normalizeValue(value, descriptor.getElementDescriptor(index))
+            if (normalized != null) out[name] = normalized else out.remove(name)
         }
         return JsonObject(out)
     }
+
+    private fun normalizeValue(value: JsonElement, descriptor: SerialDescriptor): JsonElement? = when (descriptor.kind) {
+        PrimitiveKind.INT, PrimitiveKind.SHORT, PrimitiveKind.BYTE -> value.toIntLenient()?.let(::JsonPrimitive)
+        PrimitiveKind.LONG -> value.toLongLenient()?.let(::JsonPrimitive)
+        PrimitiveKind.BOOLEAN -> value.toBooleanLenient()?.let(::JsonPrimitive)
+        PrimitiveKind.STRING -> value.primitiveContent()?.let(::JsonPrimitive)
+        StructureKind.LIST -> {
+            val element = descriptor.getElementDescriptor(0)
+            if (element.kind == PrimitiveKind.STRING) {
+                JsonArray(value.toStringList().map(::JsonPrimitive))
+            } else {
+                val items = when (value) {
+                    is JsonArray -> value
+                    is JsonObject -> listOf(value)
+                    else -> emptyList()
+                }
+                JsonArray(items.mapNotNull { normalizeValue(it, element) })
+            }
+        }
+        StructureKind.MAP ->
+            if (descriptor.getElementDescriptor(1).kind == PrimitiveKind.STRING) {
+                JsonObject(value.toHeaderMap().mapValues { JsonPrimitive(it.value) })
+            } else {
+                value as? JsonObject
+            }
+        StructureKind.CLASS -> (value as? JsonObject)?.let { normalize(it, descriptor) }
+        else -> value.takeUnless { it is JsonNull }
+    }
+
+    private const val KEY_RULES = "rules"
+    private const val KEY_DOH = "doh"
+    private const val KEY_HEADERS = "headers"
+    private const val KEY_PROXY = "proxy"
+
+    /** 形态 B 内联分组合并后的源名称。 */
+    const val INLINE_LIVE_NAME = "直播"
 }

@@ -265,3 +265,28 @@ internal fun JsonElement?.toStringList(): List<String> = when (this) {
     is JsonPrimitive -> primitiveContent()?.split(',')?.map(String::trim)?.filter(String::isNotEmpty).orEmpty()
     else -> emptyList()
 }
+
+/** 与 [toIntLenient] 相同的宽容规则，读成 Long。 */
+internal fun JsonElement?.toLongLenient(): Long? {
+    val content = primitiveContent()?.trim() ?: return null
+    if (content.isEmpty()) return null
+    content.toLongOrNull()?.let { return it }
+    content.toDoubleOrNull()?.let { d ->
+        if (d.isFinite() && d >= Long.MIN_VALUE.toDouble() && d <= Long.MAX_VALUE.toDouble()) return d.toLong()
+    }
+    return when (content.lowercase()) {
+        "true" -> 1L
+        "false" -> 0L
+        else -> null
+    }
+}
+
+/** `true`/`false`、`"1"`/`"0"`、`"yes"`/`"no"`、数字（非 0 为真）都能读成 Boolean；读不出返回 null。 */
+internal fun JsonElement?.toBooleanLenient(): Boolean? {
+    val content = primitiveContent()?.trim()?.lowercase() ?: return null
+    return when (content) {
+        "true", "yes", "on" -> true
+        "false", "no", "off", "" -> false
+        else -> content.toDoubleOrNull()?.let { it != 0.0 }
+    }
+}
