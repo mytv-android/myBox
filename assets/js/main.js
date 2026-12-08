@@ -240,6 +240,105 @@ function demos() {
   });
 }
 
+/* ---------- 2.7 预测性返回：拖动边缘或用滑块，看每一层怎么跟手 ---------- */
+function backLab() {
+  const el = document.getElementById('back-lab'); if (!el) return;
+  const ph = el.querySelector('.pb-phone'), rng = el.querySelector('.pb-range input'), pct = el.querySelector('.pb-pct');
+  const out = el.querySelector('.pb-readout'), desc = el.querySelector('.pb-desc'), toast = ph.querySelector('.pb-toast');
+  const btnCommit = el.querySelector('[data-pb-act="commit"]'), btnCancel = el.querySelector('[data-pb-act="cancel"]');
+  const st = { scene: 'page', sys: '14', dir: 1, reduce: false, p: 0, busy: false, ctlOff: false };
+  const TH = 0.3; // 拐点：超过它松手才返回（对应系统返回箭头变实心）
+  const DESC = {
+    page: '从详情页返回首页：当前页缩小、带上圆角，首页从遮罩下面露出来。',
+    sheet: '关掉「换个线路」面板：面板贴着底边收窄、收矮，下面的详情页不动。',
+    player: '从全屏播放退回详情页：画面缩小、下沉、变圆角。切到「电视遥控器」时，第一次返回只收起控件。',
+    select: '退出多选：返回后还在这一页，所以页面本身不动，只有多选栏和勾选框淡出。',
+  };
+  const f = (v, d = 0) => v.toFixed(d);
+  let timer;
+  function readout() {
+    const p = st.p, m = st.reduce ? 0 : p;
+    let s;
+    if (st.sys !== '14') s = st.sys === 'tv' ? '遥控器返回键没有进度：按下就返回，直接播放退出动画。' : 'Android 13 及以下不提供手势进度：松手的瞬间才执行返回，直接播放退出动画。';
+    else if (st.reduce) s = '减少动效：拖动中画面不动，松手后只淡出 150 ms。';
+    else if (st.scene === 'page') s = `缩放 <b>${f(1 - .1 * m, 3)}</b> · 圆角 <b>${f(28 * m)}</b> dp · 偏移 <b>${f(12 * m, 1)}</b> dp · 遮罩 <b>${f(60 * (1 - m))}%</b>`;
+    else if (st.scene === 'sheet') s = `宽度收 <b>${f(48 * m, 1)}</b> dp · 高度收 <b>${f(24 * m, 1)}</b> dp · 贴着底边缩`;
+    else if (st.scene === 'player') s = `缩放 <b>${f(1 - .08 * m, 3)}</b> · 下移 <b>${f(48 * m, 1)}</b> dp · 圆角 <b>${f(32 * m)}</b> dp`;
+    else s = `多选栏透明度 <b>${f(1 - m, 2)}</b> · 上移 <b>${f(8 * m, 1)}</b> dp`;
+    if (st.sys === '14') s += `<br>${p >= TH ? '已过拐点：松手就返回' : p > 0 ? '未过拐点：松手会弹回' : '从屏幕左右边缘往里拖'}`;
+    out.innerHTML = s;
+  }
+  function setP(p) {
+    st.p = Math.max(0, Math.min(1, p));
+    ph.style.setProperty('--p', f(st.p, 4));
+    ph.style.setProperty('--pm', f(st.reduce ? 0 : st.p, 4));
+    ph.classList.toggle('armed', st.p >= TH);
+    rng.value = Math.round(st.p * 100); pct.textContent = rng.value + '%';
+    readout();
+  }
+  function say(t) { toast.textContent = t; toast.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => toast.classList.remove('on'), 1800); }
+  function reset() {
+    ph.classList.remove('pb-go', 'pb-anim', 'pb-ctl-off'); st.ctlOff = false; st.busy = false;
+    setP(0); ph.classList.add('pb-in'); setTimeout(() => ph.classList.remove('pb-in'), 300);
+  }
+  function commit() {
+    if (st.busy) return;
+    if (st.scene === 'player' && st.sys === 'tv' && !st.ctlOff) { st.ctlOff = true; ph.classList.add('pb-ctl-off'); say('控件已收起，再按返回退出播放'); return; }
+    st.busy = true; ph.classList.remove('pb-anim', 'armed'); ph.classList.add('pb-go');
+    clearTimeout(timer); timer = setTimeout(reset, 1100);
+  }
+  function cancel() {
+    if (st.busy) return;
+    ph.classList.add('pb-anim'); setP(0);
+    clearTimeout(timer); timer = setTimeout(() => ph.classList.remove('pb-anim'), 450);
+  }
+  function animTo(target, ms, done) {
+    const from = st.p, t0 = performance.now(); st.busy = true; ph.classList.remove('pb-anim');
+    const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); setP(from + (target - from) * e); if (k < 1) requestAnimationFrame(step); else { st.busy = false; done && done(); } };
+    requestAnimationFrame(step);
+  }
+  function setDir(dir) {
+    st.dir = dir; ph.dataset.edge = dir; ph.style.setProperty('--dir', dir);
+    el.querySelectorAll('[data-pb="edge"] button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === dir));
+  }
+  function sync() {
+    ph.dataset.scene = st.scene; setDir(st.dir); ph.classList.toggle('pb-reduce', st.reduce);
+    const g = st.sys === '14';
+    rng.disabled = !g; btnCancel.disabled = !g;
+    btnCommit.innerHTML = `<i class="ms">arrow_back</i>${g ? '松手：返回' : st.sys === 'tv' ? '按遥控器返回键' : '按返回'}`;
+    desc.textContent = DESC[st.scene];
+    clearTimeout(timer); ph.classList.remove('pb-go', 'pb-anim', 'pb-ctl-off'); st.ctlOff = false; st.busy = false; setP(0);
+  }
+  el.querySelectorAll('[data-pb]').forEach(seg => seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    const k = seg.dataset.pb, v = b.dataset.v;
+    if (k === 'scene') st.scene = v; else if (k === 'sys') st.sys = v; else if (k === 'edge') st.dir = +v; else st.reduce = v === '1';
+    sync();
+  }));
+  rng.addEventListener('input', () => { if (!st.busy) { ph.classList.remove('pb-anim'); setP(rng.value / 100); } });
+  btnCommit.addEventListener('click', () => { if (st.sys === '14' && st.p < TH) animTo(.5, 280, commit); else commit(); });
+  btnCancel.addEventListener('click', cancel);
+  el.querySelector('[data-pb-act="demo"]').addEventListener('click', () => {
+    if (st.busy) return;
+    if (st.sys !== '14') { commit(); return; }
+    setP(0); animTo(.24, 500, () => animTo(.08, 420, () => animTo(.62, 760, () => setTimeout(commit, 380))));
+  });
+  // 直接在手机上从边缘往里拖
+  let drag = null;
+  ph.addEventListener('pointerdown', e => {
+    if (st.busy || st.sys !== '14') return;
+    const r = ph.getBoundingClientRect(), x = e.clientX - r.left, zone = r.width * 0.14;
+    const dir = x <= zone ? 1 : x >= r.width - zone ? -1 : 0; if (!dir) return;
+    setDir(dir); drag = { x0: e.clientX, w: r.width };
+    ph.setPointerCapture(e.pointerId); ph.classList.add('dragging'); ph.classList.remove('pb-anim'); e.preventDefault();
+  });
+  ph.addEventListener('pointermove', e => { if (drag) setP(Math.max(0, st.dir * (e.clientX - drag.x0)) / (drag.w * 0.55)); });
+  const end = () => { if (!drag) return; drag = null; ph.classList.remove('dragging'); st.p >= TH ? commit() : cancel(); };
+  ph.addEventListener('pointerup', end); ph.addEventListener('pointercancel', end);
+  sync();
+}
+
 /* ---------- 启动 ---------- */
 async function boot() {
   S.init(document);
@@ -252,6 +351,7 @@ async function boot() {
   shapeLib(); S.refresh(document);
   themePage();
   lab();
+  backLab();
   docBar();
   scrollSpy();
   demos();

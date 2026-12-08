@@ -1,0 +1,330 @@
+      <article class="screen" id="s23">
+        <header class="screen-head">
+          <div><span class="code">S23</span><h3>反馈、同步与系统入口</h3></div>
+          <p class="lede">这一屏收拢几件不在主流程里、但每天都会碰到的事：应用崩溃后怎么把现场交给开发者；换手机、手机和电视两台设备之间怎么带上收藏和进度；以及从桌面小组件、长按图标、别的应用分享过来的链接进入 myBox。做法沿用 myMusic 已经跑通的实现：崩溃报告只存本机并先脱敏，同步走用户自己的 WebDAV、GitHub Gist 或 Gitee，电视用扫码在手机上填写账号。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S23 反馈、同步与系统入口"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+        </header>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p4">
+                <div class="statusbar"><span>08:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px;opacity:.5"><div class="hero-img" data-backdrop="p1"></div><div class="hero-shade"></div></div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:372px;gap:12px;padding:24px 22px 18px">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-error-container);color:var(--md-on-error-container)"><i class="ms s28">bug_report</i></span>
+                  <h5 style="text-align:center;font-size:22px">myBox 上次意外退出了</h5>
+                  <p data-pin="1" data-pin-pos="tr">昨天 22:14，在播放「霓虹不眠」第 3 集时退出。报告只存在这台手机上，不会自动上传。</p>
+                  <div class="crash-box" data-pin="2" data-pin-pos="tr">
+                    <span class="c-var">myBox 1.0 (128) · Android 15 · arm64-v8a</span>
+                    <span><b>IllegalStateException</b>: Surface 已释放</span>
+                    <span class="c-var">  at player.ExoHost.attachSurface(ExoHost.kt:214)</span>
+                    <span class="c-var">  at player.PlayerScreen$onResume(PlayerScreen.kt:88)</span>
+                    <span class="c-var">GET http://星河仓.example/api?wd=…&amp;token=<i>&lt;redacted&gt;</i></span>
+                    <span class="c-var">Cookie: <i>&lt;redacted&gt;</i></span>
+                  </div>
+                  <div class="d-actions" style="margin-top:4px"><span class="btn text">关闭</span><span class="btn tonal"><i class="ms">content_copy</i>复制</span><span class="btn" data-pin="3" data-pin-pos="tr"><i class="ms">open_in_new</i>去 GitHub 反馈</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>崩溃后的下一次启动</b>只提示一次；之后在「关于与更新 › 问题反馈」里还能找到这份报告。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>08:14</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">问题反馈</span></div>
+                  <p class="t-bs c-var" style="margin:0;padding:0 24px 12px">遇到问题时，把下面这些附在反馈里，能更快找到原因。它们都只存在本机，发不发由你决定。</p>
+                  <div class="set-card" style="margin:0 16px">
+                    <div class="set-row" data-pin="4" data-pin-pos="in-r"><span class="sr-b"><b>上次崩溃报告</b><span>昨天 22:14，播放时；已去掉 Cookie 和令牌</span></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row" data-pin="5" data-pin-pos="in-r"><span class="sr-b"><b>运行日志</b><span>只留最近 500 条，不写网址参数和账号</span></span><span class="switch on"></span></div>
+                    <div class="set-row"><span class="sr-b"><b>播放器调试信息</b><span>在画面上显示内核、码率、丢帧和缓冲</span></span><span class="switch"></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0" data-pin="6" data-pin-pos="tr">
+                    <div class="sc-t">诊断包</div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">设备与系统</span><span class="t-bs c-var">型号、Android 版本、ABI</span></div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">当前配置摘要</span><span class="t-bs c-var">站点名和域名</span></div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">最近日志</span><span class="t-bs c-var">500 条</span></div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">上次崩溃报告</span><span class="t-bs c-var">1 份</span></div>
+                    <div class="chk-row"><span class="check"></span><span class="f1">各站点测速结果</span><span class="t-bs c-var">12 个站点</span></div>
+                    <div class="flex g8" style="padding:10px 16px 8px"><span class="btn tonal f1"><i class="ms">folder_zip</i>导出 zip</span><span class="btn tonal f1"><i class="ms">share</i>分享</span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row" data-pin="7" data-pin-pos="in-r"><span class="sr-b"><b>到 GitHub 提问</b><span>标题里自动带上版本、系统和 ABI</span></span><i class="ms c-var s20">open_in_new</i></div>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>设置 › 关于与更新 › 问题反馈</b>诊断包里装什么，导出前逐项勾选。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:56</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
+                  <div class="sync-acct" style="margin:0 16px" data-pin="8" data-pin-pos="tr">
+                    <div class="flex aic g12"><span class="f-ic dir" data-shape="cookie4" style="border-radius:0;width:44px;height:44px"><i class="ms">cloud</i></span><span class="col f1" style="min-width:0"><b class="t-tm">坚果云 WebDAV</b><span class="t-bs ellip" style="opacity:.8">dav.jianguoyun.com/dav/myBox/</span></span><span class="dot-ok"></span></div>
+                    <span class="t-bs" style="opacity:.85">21:52 同步过，没有需要处理的事</span>
+                    <div class="flex g8"><span class="btn f1"><i class="ms">sync</i>立即同步</span><span class="btn text" style="color:inherit">更换</span></div>
+                  </div>
+                  <div class="flex aic g8 t-bs c-var" style="padding:12px 40px 0 24px" data-pin="9" data-pin-pos="in-r"><i class="ms s18">devices</i><span class="f1">这台手机、客厅电视（21:30）、书房平板（3 天前）</span></div>
+                  <div class="set-card" style="margin:12px 16px 0" data-pin="10" data-pin-pos="tr">
+                    <div class="sc-t">同步哪些</div>
+                    <div class="set-row sm"><span class="sr-b"><b>收藏</b><span>86 部</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>观看历史和进度</b><span>100 条</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>配置和直播源</b><span>3 个配置地址，NAS 和 Emby 的位置</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>刮削的选择和规则</b><span>24 处手动选择，3 条规则</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>设置</b><span>不含播放器、解码这类跟设备有关的</span></span><span class="switch"></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row sm"><span class="sr-b"><b>自动同步</b><span>打开应用时，以及改动后 30 秒</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>只用 Wi-Fi</b></span><span class="switch"></span></div>
+                  </div>
+                  <div class="flex g8 t-bs c-var" style="padding:12px 40px 0 24px" data-pin="11" data-pin-pos="in-r"><i class="ms s18">key_off</i><span class="f1">NAS、Emby 的密码和这个同步账号本身不会上传。新设备第一次打开那个位置时再输入密码。</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>设置 › 数据 › 同步</b>数据放在用户自己的网盘或代码片段里，myBox 没有服务器。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:48</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0;opacity:.5">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:372px;gap:14px;padding:24px 22px 18px">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s28">cloud_sync</i></span>
+                  <h5 style="text-align:center;font-size:22px">云端已经有数据了</h5>
+                  <p>这个目录里有「客厅电视」12 月 6 日上传的数据。要怎么和这台手机上的合在一起？</p>
+                  <div class="cmp-tbl" data-pin="12" data-pin-pos="tr">
+                    <span></span><b>这台手机</b><b>云端</b>
+                    <span>收藏</span><span>86</span><span>64</span>
+                    <span>观看历史</span><span>100</span><span>72</span>
+                    <span>配置地址</span><span>3</span><span>2</span>
+                    <span>刮削选择</span><span>0</span><span>24</span>
+                  </div>
+                  <div class="col g2" data-pin="13" data-pin-pos="tr">
+                    <div class="opt-row on"><span class="radio on"></span><span class="col f1"><b>两边合在一起</b><span>同一部片保留更新的进度，两边都收藏的只算一次</span></span></div>
+                    <div class="opt-row"><span class="radio"></span><span class="col f1"><b>用云端的替换这台手机</b><span>这台手机上的 86 部收藏会被替换</span></span></div>
+                    <div class="opt-row"><span class="radio"></span><span class="col f1"><b>用这台手机的覆盖云端</b><span>电视下次同步时也会变成这样</span></span></div>
+                  </div>
+                  <div class="d-actions"><span class="btn text">取消</span><span class="btn">开始同步</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>第一次连上已有数据的账号</b>先给两边的数量，再让人选，避免一上来就把某一边冲掉。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>20:40</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0;opacity:.5">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
+                  <div class="sync-acct warn" style="margin:0 16px"><span class="t-tm">有 1 处需要你决定</span><span class="t-bs">处理前不会上传这台手机的改动</span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:560px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:4px 24px 14px"><span class="t-tl" style="font-weight:600">两台设备改了同一个配置</span><span class="t-bs c-var">其余的收藏、进度都已经合好了，只差这一处。</span></div>
+                  <div class="r-l bg-c flex aic g12" style="margin:0 16px;padding:12px 14px"><span class="flex aic jcc" data-shape="cookie4" style="width:40px;height:40px;flex:none;background:var(--md-primary);color:var(--md-on-primary);font:700 15px/1 var(--font-sans)">星</span><span class="col f1" style="min-width:0"><b class="t-ts">星河仓 线路二</b><span class="t-bs c-var">点播配置</span></span></div>
+                  <div class="conf-grid" style="margin:12px 16px 0" data-pin="14" data-pin-pos="tr">
+                    <div class="conf-side"><span class="t-ls c-var">这台手机，20:14</span><b><i class="ms s18">delete</i>删除了这个配置</b></div>
+                    <div class="conf-side"><span class="t-ls c-var">客厅电视，20:31</span><b><i class="ms s18">edit</i>改了地址</b><span class="mono-s">…/tvbox/v2.json</span></div>
+                  </div>
+                  <div class="col g8" style="padding:16px 16px 0">
+                    <span class="btn m block tonal" data-pin="15" data-pin-pos="tr"><i class="ms">restore</i>保留，用电视改过的地址</span>
+                    <span class="btn m block outlined"><i class="ms">delete</i>删除</span>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>同步冲突</b>只有「一边删了、一边改了」这类合不起来的情况才问人。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>22:03</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs col g10" style="top:52px;left:16px;right:16px;opacity:.5">
+                  <div class="searchbar" style="height:44px"><i class="ms">lock</i><span class="sb-text" style="font-size:14px">pan.example.cn/s/8kQ2</span></div>
+                  <div class="r-l bg-c" style="height:180px"></div>
+                  <div class="r-l bg-c" style="height:90px"></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:600px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:4px 24px 12px"><span class="t-tl" style="font-weight:600">收到一个链接</span><span class="mono-s ellip">https://pan.example.cn/d/影视/星河仓.json</span></div>
+                  <div class="flex aic g8 t-bs" style="padding:0 40px 12px 24px;color:var(--md-primary)" data-pin="16" data-pin-pos="in-r"><i class="ms s18">check_circle</i><span>看了一下内容：TVBox 点播配置，12 个站点，2 个解析</span></div>
+                  <div class="list" style="padding:0 12px;gap:2px">
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><span class="f-ic dir"><i class="ms">add_link</i></span><span class="li-body"><span class="li-h">添加为点播配置</span><span class="li-s" style="color:inherit;opacity:.8">加入 <a href="#s04">S04</a> 的配置列表并切换过去</span></span></div>
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px"><span class="f-ic oth"><i class="ms">live_tv</i></span><span class="li-body"><span class="li-h">添加为直播源</span><span class="li-s">内容是频道列表时用这个</span></span></div>
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px"><span class="f-ic oth"><i class="ms">play_circle</i></span><span class="li-body"><span class="li-h">直接播放</span><span class="li-s">链接本身是视频或 m3u8 时可用</span></span></div>
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px" data-pin="17" data-pin-pos="in-r"><span class="f-ic oth"><i class="ms">cast</i></span><span class="li-body"><span class="li-h">交给客厅电视</span><span class="li-s">电视上同样问一遍要做什么</span></span></div>
+                  </div>
+                  <div class="t-bs c-var" style="padding:14px 44px 0 24px" data-pin="18" data-pin-pos="in-r">也可以在文件管理器里点视频、字幕、.m3u 和 .json 文件，选「用 myBox 打开」。</div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>从别的应用分享进来</b>myBox 先看一眼链接的内容，把最可能的用法排在第一个。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app launcher" data-theme-poster="p4">
+                <div class="statusbar"><span>22:10</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs col" style="top:72px;left:24px;right:24px;color:#fff"><span class="lc-clock">22:10</span><span class="t-bm" style="opacity:.85">12 月 8 日 星期二</span></div>
+                <div class="wg-cw" style="left:16px;right:16px;top:208px" data-pin="19" data-pin-pos="tr">
+                  <div class="flex aic g8"><span class="wg-logo" data-shape="cookie4"><i class="ms fill s16">play_arrow</i></span><b class="t-ts f1">继续观看</b><i class="ms s20" style="opacity:.7">refresh</i></div>
+                  <div class="flex g10" data-pin="20" data-pin-pos="in-r">
+                    <div class="wg-item"><div class="poster land" data-backdrop="p4"><span class="wg-play"><i class="ms fill">play_arrow</i></span><div class="prog"><i style="width:40%"></i></div></div><b>霓虹不眠 3</b><span>剩 28 分</span></div>
+                    <div class="wg-item"><div class="poster land" data-backdrop="p2"><span class="wg-play"><i class="ms fill">play_arrow</i></span><div class="prog"><i style="width:53%"></i></div></div><b>北纬零度</b><span>剩 1 小时 3 分</span></div>
+                  </div>
+                </div>
+                <div class="lc-sc" style="left:91px;bottom:150px" data-pin="21" data-pin-pos="tr">
+                  <div class="li"><i class="ms">history</i><span class="f1">继续看「霓虹不眠」</span></div>
+                  <div class="li"><i class="ms">search</i><span class="f1">搜索</span></div>
+                  <div class="li"><i class="ms">live_tv</i><span class="f1">直播</span></div>
+                  <div class="li"><i class="ms">qr_code_scanner</i><span class="f1">扫码推送</span></div>
+                </div>
+                <div class="lc-dock">
+                  <span class="lc-app" style="background:#2b6a4f"><i class="ms">call</i></span>
+                  <span class="lc-app" style="background:#3557a8"><i class="ms">chat</i></span>
+                  <span class="lc-app on"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg></span>
+                  <span class="lc-app" style="background:#8a4b2a"><i class="ms">photo_camera</i></span>
+                  <span class="lc-app" style="background:#555b66"><i class="ms">settings</i></span>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>桌面小组件和长按图标</b>点小组件上的片子直接从上次的位置播放。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="brand">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-primary) 14%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:48px;width:480px" data-pin="22" data-pin-pos="tr">
+                  <span class="t-ls" style="color:var(--md-tertiary)">设置 › 数据 › 同步</span>
+                  <span class="t-hm" style="margin-top:6px">用手机设置同步</span>
+                  <span class="t-bl c-var" style="margin-top:10px">网址、账号和令牌在电视上很难输入。用手机扫右边的二维码，在手机上填好，提交后电视会自己测试连接。</span>
+                  <div class="col g12" style="margin-top:22px">
+                    <div class="tv-step done"><span>1</span><b>手机扫码，打开设置页</b></div>
+                    <div class="tv-step"><span>2</span><b>选 WebDAV、GitHub Gist 或 Gitee，填写后提交</b></div>
+                    <div class="tv-step"><span>3</span><b>电视测试连接，第一次连上时问怎么合并</b></div>
+                  </div>
+                  <div class="flex aic g12 r-l" style="margin-top:22px;padding:12px 16px;background:var(--md-surface-container-high)"><span class="loading-ind sm"></span><span class="t-bm f1">手机已打开设置页，等待提交</span><span class="t-bs c-var mono-num">8:41 后失效</span></div>
+                </div>
+                <div class="abs col aic" style="left:600px;right:48px;top:66px" data-pin="23" data-pin-pos="tr">
+                  <div class="qr-card" style="width:188px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM15 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM18 1h1v1h-1zM19 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM13 2h1v1h-1zM15 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM15 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM11 5h1v1h-1zM13 5h1v1h-1zM16 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM24 8h1v1h-1zM26 8h1v1h-1zM27 8h1v1h-1zM28 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM8 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM24 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM2 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM18 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM1 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM17 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM28 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM28 12h1v1h-1zM1 13h1v1h-1zM2 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM11 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM24 13h1v1h-1zM25 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM1 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM13 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM21 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM28 14h1v1h-1zM0 15h1v1h-1zM2 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM26 15h1v1h-1zM28 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM12 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM0 17h1v1h-1zM1 17h1v1h-1zM5 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM23 18h1v1h-1zM28 18h1v1h-1zM0 19h1v1h-1zM1 19h1v1h-1zM4 19h1v1h-1zM7 19h1v1h-1zM9 19h1v1h-1zM11 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM24 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM0 20h1v1h-1zM1 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM17 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM11 23h1v1h-1zM14 23h1v1h-1zM17 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM27 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM28 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM9 25h1v1h-1zM11 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM19 25h1v1h-1zM23 25h1v1h-1zM25 25h1v1h-1zM26 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM17 26h1v1h-1zM20 26h1v1h-1zM24 26h1v1h-1zM27 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h1v1h-1zM10 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM26 27h1v1h-1zM28 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM11 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM20 28h1v1h-1zM23 28h1v1h-1zM25 28h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:18px">手机和电视连同一个 Wi-Fi</span>
+                  <span class="t-bm c-var mono-num" style="margin-top:6px">http://192.168.1.8:9978/sync</span>
+                  <span class="t-bs c-var" style="margin-top:12px;text-align:center">二维码只能用一次，10 分钟内有效<br>令牌不会显示在电视屏幕上</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>换一个二维码</span><span class="flex aic g6"><span class="tv-key">返回</span>取消</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，用手机设置同步</b>流程和 <a href="#s19">S19</a> 的推送同一个本地服务，只是换了一个一次性页面。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="brand">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-error) 12%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:48px;width:480px" data-pin="24" data-pin-pos="tr">
+                  <span class="t-ls" style="color:var(--md-error)">上次意外退出</span>
+                  <span class="t-hm" style="margin-top:6px">myBox 昨天 23:05 退出了</span>
+                  <span class="t-bl c-var" style="margin-top:10px">当时在看直播「体育频道」。报告只存在这台电视上，已经去掉了 Cookie、令牌和网址里的密码。</span>
+                  <div class="col g8" style="margin-top:22px">
+                    <div class="li rounded tv-focus" style="min-height:60px;gap:14px;background:var(--md-on-surface);color:var(--md-surface);border-radius:18px"><span class="f-ic dir"><i class="ms">smartphone</i></span><span class="li-body"><span class="li-h t-ts" style="color:inherit">用手机看报告</span><span class="li-s" style="color:inherit;opacity:.75">扫右边的码，手机上可以复制或者去 GitHub 反馈</span></span></div>
+                    <div class="li rounded" style="min-height:60px;gap:14px"><span class="f-ic oth"><i class="ms">usb</i></span><span class="li-body"><span class="li-h t-ts">导出到 U 盘</span><span class="li-s">myBox-crash-20261207-2305.txt</span></span></div>
+                    <div class="li rounded" style="min-height:60px;gap:14px"><span class="f-ic oth"><i class="ms">close</i></span><span class="li-body"><span class="li-h t-ts">知道了</span><span class="li-s">报告还留在「关于与更新 › 问题反馈」里</span></span></div>
+                  </div>
+                </div>
+                <div class="abs col aic" style="left:600px;right:48px;top:66px" data-pin="25" data-pin-pos="tr">
+                  <div class="qr-card" style="width:188px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM17 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM15 1h1v1h-1zM17 1h1v1h-1zM19 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM14 2h1v1h-1zM15 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM19 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM19 3h1v1h-1zM20 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM15 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM17 7h1v1h-1zM18 7h1v1h-1zM19 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM24 8h1v1h-1zM27 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM25 9h1v1h-1zM28 9h1v1h-1zM0 10h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM11 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM8 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM19 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM25 11h1v1h-1zM27 11h1v1h-1zM1 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM25 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM3 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM25 13h1v1h-1zM26 13h1v1h-1zM28 13h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM9 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM20 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM0 15h1v1h-1zM1 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM13 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM21 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM27 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM3 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM22 16h1v1h-1zM27 16h1v1h-1zM28 16h1v1h-1zM1 17h1v1h-1zM2 17h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM8 17h1v1h-1zM10 17h1v1h-1zM13 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM26 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM21 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM1 19h1v1h-1zM2 19h1v1h-1zM5 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM19 19h1v1h-1zM21 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM25 19h1v1h-1zM27 19h1v1h-1zM0 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM14 20h1v1h-1zM17 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM16 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM14 22h1v1h-1zM17 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM10 23h1v1h-1zM13 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM10 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM8 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM16 26h1v1h-1zM17 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM21 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM11 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM15 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM21 27h1v1h-1zM25 27h1v1h-1zM27 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM13 28h1v1h-1zM14 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM25 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:18px">在手机上看完整报告</span>
+                  <span class="t-bm c-var mono-num" style="margin-top:6px">http://192.168.1.8:9978/report</span>
+                  <span class="t-bs c-var" style="margin-top:12px;text-align:center">页面只在这个对话框打开时可以访问</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>选择</span><span class="flex aic g6"><span class="tv-key">返回</span>知道了</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，崩溃后的下一次启动</b>电视上没法复制粘贴，报告交给手机去发。</figcaption>
+          </figure>
+        </div>
+
+        <div class="notes">
+          <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
+            <li><b>什么时候退出的</b>：写出时间和当时在做什么（播放哪一部、在哪个页面），用户能判断是不是自己记得的那一次。下次启动只提示一次。</li>
+            <li><b>报告预览</b>：先给前几行。Cookie、Authorization、各种 token、password、签名参数，以及网址里的 <code>用户名:密码@</code>，在写入文件之前就换成 <code>&lt;redacted&gt;</code>。</li>
+            <li><b>去 GitHub 反馈</b>：打开新建 issue 的页面，标题预先填一行不超过 120 字的环境摘要（版本、构建号、Android 版本、ABI、出错的类名）。报告正文太长，不放进网址，用户自己粘贴。</li>
+            <li><b>崩溃报告</b>：只保留最近一份，可以查看、复制、分享或删除。</li>
+            <li><b>运行日志</b>：内存里的环形缓冲区，崩溃时一起写进报告；关掉后不再记录。对应规范的 <code>internal_log_enabled</code>。</li>
+            <li><b>诊断包</b>：逐项可选，打成一个 zip。配置摘要只有站点名称、类型和域名，不含完整地址和 <code>ext</code> 参数。</li>
+            <li><b>到 GitHub 提问</b>：没有崩溃时也能用，同样只带环境摘要。</li>
+            <li><b>同步账号</b>：三种后端：WebDAV（坚果云、群晖、AList 都行）、GitHub Gist、Gitee 代码片段。状态点和 <a href="#s04">S04</a> 的同一套含义。</li>
+            <li><b>设备列表</b>：每台设备上传时写上自己的名字和时间，让人知道数据是谁改的。</li>
+            <li><b>同步哪些</b>：按类别开关。跟设备有关的设置（播放器内核、解码、渲染方式、界面大小、布局模式）永远不同步。</li>
+            <li><b>不上传的东西</b>：同步账号的令牌和密码、NAS 与 Emby 的密码都只存在本机的加密存储里；缓存和下载的视频也不同步。</li>
+            <li><b>两边的数量</b>：第一次连上一个已经有数据的账号时，先读云端，列出两边各有多少，再让用户选。</li>
+            <li><b>合并方式</b>：默认合在一起；选「替换」时写清楚哪一边的多少条会被换掉。</li>
+            <li><b>冲突</b>：只在两边对同一个东西做了互相矛盾的修改时出现，比如一边删了、一边改了。收藏、进度这些按条目合并，不会产生冲突。</li>
+            <li><b>处理冲突</b>：给两个按钮，不做「以后都这样」的选项。处理之前不上传本机改动，下载照常。</li>
+            <li><b>识别链接</b>：先发一个小请求看内容：JSON 里有 <code>sites</code> 是点播配置，<code>#EXTM3U</code> 或「频道名,地址」是直播源，视频类型或 m3u8 是可播放的链接。识别出来的那一项排第一。</li>
+            <li><b>交给电视</b>：走 <a href="#s19">S19</a> 的推送，电视收到后同样弹出这几个选项。</li>
+            <li><b>用 myBox 打开</b>：接受分享过来的文字链接，以及文件管理器里的视频、字幕、播放列表和 JSON 文件。</li>
+            <li><b>继续观看小组件</b>：显示最近两条没看完的，颜色取系统动态色；Android 11 及以下用 myBox 的品牌色。</li>
+            <li><b>点一下就播</b>：直接打开播放器，从记录的位置接着播，不经过首页和详情页；返回键回到详情页。</li>
+            <li><b>长按图标</b>：第一项是动态的「继续看」，其余三项固定。电视上没有这个菜单。</li>
+            <li><b>扫码设置</b>：电视在本地服务上开一个一次性页面，手机填完提交，电视测试连接；接下来的流程和手机上一样，会出现 12 号标注的合并选择。</li>
+            <li><b>一次性页面</b>：网址带随机令牌，10 分钟后或提交一次后失效。电视屏幕上只显示地址，不显示令牌和账号。</li>
+            <li><b>电视崩溃提示</b>：初始焦点在「用手机看报告」，返回键等于「知道了」。</li>
+            <li><b>手机看报告</b>：同一个本地服务提供报告页面，只在对话框打开时可以访问；页面上有「复制」和「去 GitHub 反馈」。</li>
+          </ol></div>
+          <div><h5><i class="ms">data_object</i>实现要点</h5>
+            <div class="table-scroll"><table class="map">
+              <tr><th>环节</th><th>做法</th></tr>
+              <tr><td>崩溃捕获</td><td><code>Application.onCreate</code> 第一行装 <code>Thread.setDefaultUncaughtExceptionHandler</code>：写 <code>crash-reports/last-crash.txt</code>（先写临时文件再改名），然后<b>必须</b>交还给原来的处理器，让系统照常结束进程。只捕获 Java / Kotlin 异常，不装 native 信号处理，所以不宣称能抓到播放内核在 native 层的崩溃</td></tr>
+              <tr><td>下次启动</td><td>有报告且没有 <code>last-crash.notified</code> 标记时弹一次，弹完写标记。报告文件保留，直到用户删除或下一次崩溃覆盖</td></tr>
+              <tr><td>脱敏</td><td>纯 Kotlin 函数，有单元测试：请求头 <code>Cookie</code>、<code>Set-Cookie</code>、<code>Authorization</code>、<code>Proxy-Authorization</code>；键名为 <code>token</code>、<code>access_token</code>、<code>password</code>、<code>secret</code>、<code>api_key</code>、<code>sign</code>、<code>signature</code> 等的值；网址里的 <code>user:pass@</code>。日志写入时脱敏一次，生成报告时再脱敏一次</td></tr>
+              <tr><td>反馈链接</td><td><code>https://github.com/mytv-android/myBox/issues/new?title=…</code>，标题是环境摘要，截到 120 字；正文不进网址，避免过长和泄漏</td></tr>
+              <tr><td>同步后端</td><td>WebDAV：<code>GET</code> / <code>PUT</code>，带 <code>If-Match</code>，收到 412 就重新读、重新合并再写。Gist：<code>api.github.com</code>，令牌只要 <code>gist</code> 权限。Gitee：<code>gitee.com/api/v5</code> 代码片段，只有秒级的 <code>updated_at</code>，版本号用「时间 + 内容哈希」，写之前再读一次比对</td></tr>
+              <tr><td>同步内容</td><td>一个 <code>mybox-sync.json</code>，带格式版本号。每条记录有 <code>updatedAt</code>，删除写成带 <code>deletedAt</code> 的墓碑，墓碑保留 90 天。收藏和历史按「站点 key + vod_id」或刮削的影片编号对齐</td></tr>
+              <tr><td>合并</td><td>三方合并：上次同步的快照、本机、云端。同一条记录取改动时间更新的一边；播放进度取更新时间较晚的那一次，不取更大的位置（重看时位置会变小）；设置逐键合并。删除对修改、两边改成不同的值，才记为冲突</td></tr>
+              <tr><td>冲突</td><td>存进 Room，带两边的快照。有未处理的冲突时只下载不上传；处理后立即同步一次</td></tr>
+              <tr><td>触发</td><td>改动后延迟 30 秒，用 WorkManager 的唯一任务（<code>REPLACE</code>）合并连续改动；网络约束按「只用 Wi-Fi」选 <code>UNMETERED</code> 或 <code>CONNECTED</code>。应用回到前台、点「立即同步」时马上做一次。离线时一切照常，只是不上传</td></tr>
+              <tr><td>凭据</td><td>令牌和密码用 Android Keystore 的 AES-GCM 密钥加密后存进单独的文件。<code>data_extraction_rules.xml</code> 在云备份和设备迁移里都排除这个文件，因为换了设备 Keystore 密钥就解不开了</td></tr>
+              <tr><td>电视扫码设置</td><td>本地服务（<a href="#s19">S19</a> 的 9978 端口）开 <code>/sync?t=随机令牌</code> 页面，有效 10 分钟，只接受一次提交，请求体不超过 16 KB；页面配色跟随电视当前主题，但只下发颜色。targetSdk 37 起，接受局域网连接要声明并申请 <code>ACCESS_LOCAL_NETWORK</code>，否则手机打不开页面，而电视这边看不到任何报错</td></tr>
+              <tr><td>小组件</td><td>Jetpack Glance。保存播放进度时刷新，最快 15 分钟一次；暂停和退出播放时立即刷新一次。图片用小尺寸缩略图，缓存在应用目录</td></tr>
+              <tr><td>快捷方式</td><td>静态的「搜索」「直播」「扫码推送」写在 <code>shortcuts.xml</code>；「继续看」用 <code>ShortcutManagerCompat.pushDynamicShortcut</code> 动态更新，片名变化时替换</td></tr>
+              <tr><td>电视主屏的「继续观看」</td><td>Android TV / Google TV 上把没看完的片子写进系统的 Watch Next 行（<code>androidx.tvprovider</code> 的 <code>WatchNextProgram</code>，需要 <code>WRITE_EPG_DATA</code> 权限）；看完或在 myBox 里删除记录时一起移除</td></tr>
+              <tr><td>打开方式</td><td><code>ACTION_SEND</code>：<code>text/plain</code>；<code>ACTION_VIEW</code>：<code>video/*</code>、<code>application/x-mpegURL</code>、<code>application/json</code>、<code>.m3u</code>、<code>.srt</code> / <code>.ass</code>，以及 <code>http(s)</code> 下的 <code>.m3u8</code>。识别请求只读前 64 KB</td></tr>
+            </table></div>
+            <ul class="dots" style="margin-top:16px">
+              <li><b>布局模式</b>：<a href="#s18">S18</a> 外观里新增「布局模式」：自动、手机竖屏、平板横屏、电视横屏。自动按 <a href="#adaptive">第 3 章</a>的规则判断；手动选择时同时锁定屏幕方向，用来应对把自己报成手机的电视盒子和投影仪。做法来自 myMusic 的 <code>LayoutMode</code>。</li>
+              <li><b>和 myMusic 的差别</b>：myMusic 同步的是歌单，冲突以整张歌单为单位；myBox 的数据大多是独立条目，按条目合并，冲突少得多。崩溃报告、同步后端、电视扫码设置和凭据存储的做法直接沿用。</li>
+            </ul>
+          </div>
+        </div>
+      </article>

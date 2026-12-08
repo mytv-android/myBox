@@ -91,7 +91,7 @@
                     <span class="subhead" style="padding:6px 4px 0">本机</span>
                     <div class="loc-card" data-pin="10" data-pin-pos="tr"><span class="f-ic dir"><i class="ms">smartphone</i></span><span class="lc-b"><b>手机存储</b><span>Movies、Download 里有 23 个视频</span><div class="storage-bar"><i style="width:52%;background:var(--md-primary)"></i><i style="width:16%;background:var(--md-tertiary)"></i></div></span><i class="ms c-var">chevron_right</i></div>
                     <span class="subhead" style="padding:10px 4px 0">NAS 与网盘</span>
-                    <div class="loc-card" data-pin="11" data-pin-pos="tr"><span class="f-ic" style="background:#5c3b2e;color:#ffd8c8"><i class="ms">lan</i></span><span class="lc-b"><b>客厅 NAS</b><span>192.168.1.10，共享「影视」，用户 lin</span></span><span class="kind k-smb">SMB</span><span class="dot-ok"></span></div>
+                    <div class="loc-card" data-pin="11" data-pin-pos="tr"><span class="f-ic" style="background:#5c3b2e;color:#ffd8c8"><i class="ms">lan</i></span><span class="lc-b"><b>客厅 NAS</b><span>192.168.1.10，用户 lin；「影视」已整理成影视库</span></span><span class="kind k-smb">SMB</span><span class="dot-ok"></span></div>
                     <div class="loc-card"><span class="f-ic" style="background:#5c3b2e;color:#ffd8c8"><i class="ms">computer</i></span><span class="lc-b"><b>书房电脑</b><span>LIN-PC，共享「Movies」，访客</span></span><span class="kind k-smb">SMB</span><span class="dot-ok"></span></div>
                     <div class="loc-card"><span class="f-ic" style="background:#2e4f57;color:#c9f2fb"><i class="ms">dns</i></span><span class="lc-b"><b>NAS 影音</b><span>192.168.1.10:5244，用户 lin</span></span><span class="kind k-dav">WebDAV</span><span class="dot-ok"></span></div>
                     <span class="subhead" style="padding:10px 4px 0">来自配置「家用精选」</span>
@@ -356,6 +356,7 @@
             </table></div>
             <ul class="dots" style="margin-top:16px">
               <li><b>错误提示说人话</b>：用户名或密码错误（<code>STATUS_LOGON_FAILURE</code>）、没有这个共享的读取权限（<code>STATUS_ACCESS_DENIED</code>）、共享名不存在（<code>STATUS_BAD_NETWORK_NAME</code>）、设备不在线，各自给出下一步。</li>
+              <li><b>整理成影视库</b>：文件夹菜单里有「整理成影视库」，按 <a href="#s21">S21</a> 刮削后这个位置多出海报墙视图；文件夹视图一直保留。</li>
               <li><b>断线续读</b>：NAS 休眠或 Wi-Fi 切换导致连接断开时，自动重连并从断点继续读；10 秒内恢复就不打扰用户。</li>
               <li><b>高码率</b>：按服务器协商的最大读取块读取，并预读下一块，让 4K 原盘在千兆局域网上流畅播放。</li>
               <li><b>超过 2000 项</b>：列表末尾提示「这个目录太大，只显示前 2000 项」，并引导用搜索查找。</li>

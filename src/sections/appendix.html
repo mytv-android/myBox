@@ -16,11 +16,14 @@
         <tr><td><code>parses[]</code>、<code>flags</code>、嗅探 <code>rules</code></td><td>§3.5、§5.6、§5.7</td><td><a href="#s10">S10</a> 线路与解析面板，<a href="#s11">S11</a> 解析流水线</td></tr>
         <tr><td><code>lives[]</code>、txt / m3u、<code>catchup</code>、<code>epg</code>、<code>logo</code></td><td>§6</td><td><a href="#s12">S12</a> 直播，<a href="#s13">S13</a> 节目单与回看</td></tr>
         <tr><td>DLNA、附近 TVBox、外部播放器</td><td>§5.13、§5.8.3</td><td><a href="#s17">S17</a> 投屏与推送</td></tr>
-        <tr><td>本地服务 9978、<code>/action</code> 远程管理</td><td>§8.2、§8.8</td><td><a href="#s19">S19</a> 远程管理</td></tr>
-        <tr><td>设置键（<code>HawkConfig</code>）、弹幕设置键</td><td>§5.8.0、§5.12.2.5</td><td><a href="#s18">S18</a> 设置</td></tr>
+        <tr><td>本地服务 9978、<code>/action</code> 远程管理</td><td>§8.2、§8.8</td><td><a href="#s19">S19</a> 远程管理；同一个服务上的一次性扫码页面见 <a href="#s16">S16</a>、<a href="#s21">S21</a>、<a href="#s23">S23</a></td></tr>
+        <tr><td>设置键（<code>HawkConfig</code>）、弹幕设置键</td><td>§5.8.0、§5.12.2.5</td><td><a href="#s18">S18</a> 设置；<code>debug_open</code>、<code>internal_log_enabled</code> 另见 <a href="#s23">S23</a> 问题反馈</td></tr>
         <tr><td>WebDAV / AList</td><td>§4.7、§4.9</td><td><a href="#s16">S16</a> NAS、网盘与本地</td></tr>
         <tr><td>SMB / Samba：配置里的 <code>csp_Samba</code>、本地添加的共享、代理转发</td><td>§4.7、§5.9</td><td><a href="#s16">S16</a> 发现、登录、选择共享与播放，<a href="#s02">S02</a> 首次添加</td></tr>
         <tr><td>Emby / Jellyfin：认证、<code>UserViews</code>、<code>PlaybackInfo</code>、进度上报</td><td>§10</td><td><a href="#s15">S15</a> 媒体服务器</td></tr>
+        <tr><td>刮削：本地 NFO、TMDB、豆瓣、Bangumi；配置里的 <code>csp_Samba</code>、<code>csp_AList</code> 位置也能刮削</td><td>§4.7、§4.8.5、§4.9（刮削本身不在规范里）</td><td><a href="#s21">S21</a> 刮削，<a href="#s16">S16</a> 入口</td></tr>
+        <tr><td>应用内更新：<code>update.json</code>、GitHub 镜像线路表 <code>mytv.mirror/v1</code></td><td>规范外，myBox 自有</td><td><a href="#s22">S22</a> 应用内更新</td></tr>
+        <tr><td>崩溃报告、诊断包、WebDAV / Gist / Gitee 同步、小组件、打开方式</td><td>规范外，myBox 自有；备份格式对应 §8.9</td><td><a href="#s23">S23</a> 反馈、同步与系统入口</td></tr>
         <tr><td><code>wallpaper</code>、<code>notice</code> / <code>msg</code></td><td>§3.1、§3.7</td><td><a href="#s03">S03</a> 首页背景，<a href="#s20">S20</a> 公告</td></tr>
       </table></div>
 
@@ -40,6 +43,7 @@
             <li><b>Material 3 Expressive</b>：<code>MaterialExpressiveTheme</code>、<code>MotionScheme.expressive()</code>、<code>MaterialShapes</code>、<code>ButtonGroup</code>、<code>SplitButtonLayout</code>、<code>FloatingToolbar</code>、<code>LoadingIndicator</code>、<code>LinearWavyProgressIndicator</code>。</li>
             <li><b>自适应</b>：<code>material3-adaptive</code> 的 <code>NavigationSuiteScaffold</code>、<code>ListDetailPaneScaffold</code>；姿态用 <code>androidx.window</code> 的 <code>FoldingFeature</code>。</li>
             <li><b>模糊</b>：<code>dev.chrisbanes.haze</code>（haze + haze-materials），按 2.2 节的材质表使用；API 23–30 用 <code>fallbackColorEffect</code> 着色层。</li>
+            <li><b>返回</b>：清单打开 <code>enableOnBackInvokedCallback</code>；页面用 Navigation 3 的 <code>NavDisplay</code>（<code>predictivePopTransitionSpec</code>），其余各层用 <code>PredictiveBackHandler</code>，进度只在 <code>graphicsLayer</code> 里读（<a href="#back">2.7</a>）。</li>
             <li><b>取色</b>：Coil 3 解码 + MaterialKolor 6.0：<code>material-kolor-palette</code> 的 <code>rememberThemeColor</code> 取种子色，<code>material-kolor-material3</code> 的 <code>DynamicMaterialExpressiveTheme</code>（<code>PaletteStyle.Content</code>，默认 <code>SPEC_2025</code>）生成主题。</li>
           </ul>
         </div>
@@ -50,6 +54,9 @@
             <li><b>播放</b>：Media3 ExoPlayer 为主内核，FFmpeg 扩展做软解；外部播放器按 §5.8.3 投递。</li>
             <li><b>SMB</b>：smbj（Apache-2.0）负责 SMB 2.0.2–3.1.1，smbj-rpc（BSD-3-Clause）列出共享；SMB1 只在用户确认后用 jcifs-ng（LGPL-2.1，作为独立依赖引入、不改源码）。smbj 依赖 BouncyCastle，Android 上要打包完整版，不能用系统自带的精简版。播放统一走本地代理转成 http 地址（§5.9）。</li>
             <li><b>本地服务</b>：端口 9978 起递增，承载代理、远程管理与「附近 myBox」发现。</li>
+            <li><b>刮削</b>：OkHttp 按主机限速；繁简转换用 OpenCC 词典；结果存 Room，写回 NFO 用 XmlPullParser 读、按字段改、保留不认识的标签（<a href="#s21">S21</a>）。</li>
+            <li><b>后台任务</b>：WorkManager 负责刮削、更新下载（前台服务类型 <code>dataSync</code>）和同步，三者都可取消、可断点继续（<a href="#s22">S22</a>、<a href="#s23">S23</a>）。</li>
+            <li><b>更新安装</b>：优先 <code>PackageInstaller</code> 会话，失败时依次退回系统安装页、导出安装包（<a href="#s22">S22</a>）。</li>
             <li><b>许可</b>：TVBoxOS-M3 为 AGPL-3.0，myBox 按规范重新实现协议，不直接复制其代码。</li>
           </ul>
         </div>
@@ -63,7 +70,10 @@
         <tr><td>系统壁纸取色</td><td>Android 12（API 31）</td><td>设置里不显示这个来源；封面取色由 MaterialKolor 计算，任何版本都可用</td></tr>
         <tr><td>画中画</td><td>Android 8.0（API 26）</td><td>播放器不显示画中画按钮，离开页面时暂停</td></tr>
         <tr><td>可变字体轴（Roboto Flex 的字宽、字重）</td><td>Android 8.0（API 26）</td><td>改用固定字重，标题少了字宽变化，层级不变</td></tr>
-        <tr><td>预测性返回动画</td><td>Android 14（API 34）</td><td>普通返回，面板与页面仍有各自的退出动画</td></tr>
+        <tr><td>预测性返回动画</td><td>Android 14（API 34）</td><td>没有手势进度，按下即返回；页面、面板、播放器仍有各自的退出动画（<a href="#back">2.7</a>）</td></tr>
+        <tr><td>安装更新时的系统确认</td><td>Android 8.0（API 26）起按应用授权「安装未知应用」</td><td>6.0–7.1 是全局的「未知来源」开关；打不开设置页时导出安装包（<a href="#s22">S22</a>）</td></tr>
+        <tr><td>前台服务类型 <code>dataSync</code></td><td>Android 14（API 34）起必须声明</td><td>低版本照常用前台服务下载，只是不需要声明类型</td></tr>
+        <tr><td>系统动态色的小组件</td><td>Android 12（API 31）</td><td>小组件用 myBox 的品牌色（<a href="#s23">S23</a>）</td></tr>
         <tr><td>Let's Encrypt 证书（ISRG Root X1）</td><td>Android 7.1.1 起系统内置</td><td>很多配置地址用这类证书。OkHttp 用自定义 TrustManager 合并系统根证书与内置的 ISRG Root X1，否则 6.0–7.1 设备会加载失败</td></tr>
         <tr><td>系统 WebView 版本</td><td>解析与嗅探依赖较新的 WebView</td><td>启动时检查 WebView 版本，过旧时在 <a href="#s11">S11</a> 提示并优先用 JSON 解析</td></tr>
       </table></div>
@@ -85,11 +95,24 @@
         <tr><td>Q11</td><td>Android 6.0–11 上是否打开 Haze 的实验性 RenderScript 模糊？</td><td>不打开，统一用着色层。若希望旧手机也有玻璃质感，可以只给不滚动的面板（切源面板、对话框）打开。</td></tr>
         <tr><td>Q12</td><td>电视的切源入口放在侧栏最上面，是否够好找？</td><td>侧栏顶部的源头像 + 全局菜单键，首次进入首页提示一次菜单键；右上角只留时钟。备选：把源头像放进顶部分类行的最左边。</td></tr>
         <tr><td>Q13</td><td>只支持 SMB1 的老设备（路由器硬盘、老 NAS）要不要支持？SMB1 有已知的安全问题，但这类设备在家里很常见。</td><td>支持，但默认不连：发现时标出「仅 SMB1」，连接前弹出说明，由用户确认；确认后这个位置一直带着 SMB1 标签。</td></tr>
+        <tr><td>Q14</td><td>刮削结果默认只存在本机，还是默认写回 NAS？写回后 Emby、Jellyfin、Kodi 也能用，但会在用户的目录里多出文件。</td><td>默认只存本机，用户在开始刮削时选择写回；写回前列出会新建哪些文件，并先测试写权限（<a href="#s21">S21</a>）。</td></tr>
+        <tr><td>Q15</td><td>更新提示要不要加「跳过这个版本」？</td><td>不加。「暂不更新」只在这次打开期间不再提醒；不想被提醒可以关掉「自动检查」。跳过版本容易让人一直停在有问题的旧版本上（<a href="#s22">S22</a>）。</td></tr>
+        <tr><td>Q16</td><td>要不要像 mdcz 那样提供「整理文件」，把视频移动、重命名或硬链接到规范的目录结构？</td><td>不提供。NAS 上的文件常常还被别的软件管理，在 SMB、WebDAV 上移动大文件又慢又容易出错；myBox 只在视频旁边写 NFO 和图片，文件本身不动（<a href="#s21">S21</a>）。</td></tr>
+        <tr><td>Q17</td><td>豆瓣没有公开接口，刮削时要不要默认打开豆瓣数据源？</td><td>默认打开，中文简介和评分主要靠它；限速每 3 秒一次，被限流就冷却，取不到就空着。用户可以在刮削设置里关掉。</td></tr>
+        <tr><td>Q18</td><td>同步要不要做 myBox 自己的服务器，换来「登录即同步」？</td><td>不做。数据放在用户自己的 WebDAV、GitHub Gist 或 Gitee 里，myBox 不保存任何人的观看记录；电视用扫码在手机上填写账号（<a href="#s23">S23</a>）。</td></tr>
       </table></div>
       <div class="callout"><i class="ms">rate_review</i><div><b>如何提意见。</b>每个界面标题旁都有「对这一屏提意见」，会在 GitHub 上新建一条带界面编号的 Issue。也可以直接在 Issue 里写「Q3 同意」这样的简短回复。</div></div>
 
       <h4 class="sub">版本记录</h4>
       <ul class="dots">
+        <li><b>v0.4，2026-12-08</b>：新增三个界面和一节设计系统。
+          <ul>
+            <li><a href="#s21">S21</a> 刮削：把 NAS、网盘和本地的视频整理成影视库，参考 mdcz 的多源聚合、逐字段来源、待确认队列和 NFO 写回；<a href="#s16">S16</a> 增加入口。</li>
+            <li><a href="#s22">S22</a> 应用内更新：检查、后台下载、校验、安装和装不上时的退路，GitHub 镜像线路；参考 myMusic 的实现。</li>
+            <li><a href="#s23">S23</a> 反馈、同步与系统入口：崩溃报告与诊断包、WebDAV / Gist / Gitee 同步、桌面小组件、长按图标、用 myBox 打开。</li>
+            <li><a href="#back">2.7</a> 预测性返回：可拖动的演示、每一层的跟手方式和返回顺序；<a href="#tv">第 5 章</a>的返回键改为同一套顺序。</li>
+            <li><a href="#s18">S18</a>「关于与调试」改名「关于与更新」，外观增加「布局模式」；附录增加 Q14–Q18。</li>
+          </ul></li>
         <li><b>v0.3，2026-11-13</b>：支持 SMB / Samba。<a href="#s16">S16</a> 改为「NAS、网盘与本地文件」：平板浏览 SMB 共享，新增设备发现、登录与选择共享、SMB1 提示、电视用手机填写账号四组画面；<a href="#s02">S02</a>、<a href="#s05">S05</a> 增加 SMB 入口；附录增加 Q13。</li>
         <li><b>v0.2，2026-11-13</b>：按第一轮意见修改。
           <ul>

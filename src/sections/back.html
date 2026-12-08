@@ -1,0 +1,132 @@
+      <h4 class="sub" id="back">2.7 预测性返回</h4>
+      <div class="prose"><p>Android 14 起，返回手势划到一半时，系统会先让人看到「返回之后是什么」：当前这一层跟着手指缩小，下面那一层露出来，松手才真正返回，滑回边缘就取消。myBox 在清单里打开 <code>enableOnBackInvokedCallback</code>，应用内每一种会被「返回」关掉的东西——页面、面板、播放器、多选——都有自己的跟手动画，而且每次只退一层。下面的手机可以直接从左右边缘往里拖，也可以用滑块。</p></div>
+      <div class="panel" id="back-lab" style="margin-top:20px">
+        <div class="pb-lab">
+          <div class="pb-ctrl">
+            <div class="ctrl-row"><span class="dseg" data-pb="scene"><button data-v="page" aria-pressed="true">页面</button><button data-v="sheet">底部面板</button><button data-v="player">播放器</button><button data-v="select">多选</button></span></div>
+            <p class="pb-desc"></p>
+            <div class="ctrl-row"><span class="dseg" data-pb="sys"><button data-v="14" aria-pressed="true">Android 14 及以上</button><button data-v="13">Android 6–13</button><button data-v="tv">电视遥控器</button></span></div>
+            <div class="ctrl-row"><span class="dseg" data-pb="edge"><button data-v="1" aria-pressed="true">从左边缘</button><button data-v="-1">从右边缘</button></span><span class="dseg" data-pb="reduce"><button data-v="0" aria-pressed="true">正常动效</button><button data-v="1">减少动效</button></span></div>
+            <label class="pb-range"><span>手势进度</span><input type="range" min="0" max="100" value="0" aria-label="返回手势进度"><b class="pb-pct mono-num">0%</b></label>
+            <div class="ctrl-row"><button class="dbtn sm" data-pb-act="commit"><i class="ms">arrow_back</i>松手：返回</button><button class="dbtn sm tonal" data-pb-act="cancel"><i class="ms">undo</i>滑回边缘：取消</button><button class="dbtn sm outlined" data-pb-act="demo"><i class="ms">play_arrow</i>演示一遍</button></div>
+            <div class="pb-readout mono-num"></div>
+          </div>
+          <figure class="dev" data-dev="phone" style="--disp:300px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app pb-phone" data-theme-poster="p4" data-scene="page" data-edge="1" style="--p:0;--dir:1">
+                <div class="pb-layer pb-home">
+                  <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px"><div class="hero-img" data-backdrop="p1"></div><div class="hero-shade"></div>
+                    <div class="hero-body" style="bottom:22px"><div class="hero-title">长夜将尽</div><div class="hero-meta"><span class="badge q" style="color:#fff">更新至 12 集</span><span>2026</span><span>/</span><span>悬疑</span></div></div></div>
+                  <div class="abs" style="top:440px;left:0;right:0">
+                    <div class="row-head"><h4>继续观看</h4></div>
+                    <div class="shelf"><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="210"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>剩 31 分</span></div></div><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p10"></div><svg class="wavy" data-v="0.7" data-w="210"></svg><div class="cw-meta"><b>风过长安 第 9 集</b><span>剩 12 分</span></div></div></div>
+                    <div class="row-head" style="margin-top:10px"><h4>热门剧集</h4></div>
+                    <div class="shelf"><div class="card" style="width:104px"><div class="poster" data-poster="p4"></div><span class="c-title">霓虹不眠</span></div><div class="card" style="width:104px"><div class="poster" data-poster="p8"></div><span class="c-title">雪落无声</span></div><div class="card" style="width:104px"><div class="poster" data-poster="p15"></div><span class="c-title">末班地铁</span></div></div>
+                  </div>
+                  <nav class="navbar haze-thin">
+                    <span class="nav-item on"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                  </nav>
+                </div>
+                <div class="pb-dim"></div>
+                <div class="pb-layer pb-detail">
+                  <div class="backdrop" data-backdrop="p4" style="height:330px"></div>
+                  <div class="topbar" style="background:none;margin-top:36px"><span class="icon-btn glass"><i class="ms">arrow_back</i></span><span class="grow"></span><span class="icon-btn glass"><i class="ms">cast</i></span><span class="icon-btn glass"><i class="ms">more_vert</i></span></div>
+                  <div class="abs col g12 px20" style="top:250px;left:0;right:0">
+                    <div class="flex g16" style="align-items:flex-end">
+                      <div class="poster" data-poster="p4" style="width:104px;border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.5)"></div>
+                      <div class="col g4 f1"><div class="t-film" style="font-size:28px;line-height:1.2">霓虹不眠</div><div class="t-bs c-var">2025 / 中国台湾 / 犯罪</div></div>
+                    </div>
+                    <div class="split-btn" style="margin-top:6px"><span class="btn m" style="flex:1"><i class="ms fill">play_arrow</i>播放 第 3 集</span><span class="btn m"><i class="ms">expand_more</i></span></div>
+                    <div class="flex g8"><span class="btn tonal f1"><i class="ms">bookmark_add</i>收藏</span><span class="btn tonal f1"><i class="ms">swap_horiz</i>换源</span><span class="btn tonal f1"><i class="ms">download</i>缓存</span></div>
+                    <div class="tabs"><span class="tab on">选集</span><span class="tab">简介</span><span class="tab">相关</span></div>
+                    <div class="chips"><span class="chip on">光年影视 1080P</span><span class="chip">长风资源</span><span class="chip">猫影视</span></div>
+                    <div class="ep-grid"><span class="ep watched">1</span><span class="ep watched">2</span><span class="ep cur">3</span><span class="ep">4</span><span class="ep">5</span><span class="ep">6</span><span class="ep">7</span><span class="ep">8</span><span class="ep">9</span><span class="ep">10</span></div>
+                  </div>
+                </div>
+                <div class="pb-scrim"></div>
+                <div class="sheet pb-sheet haze-thick">
+                  <span class="handle"></span>
+                  <div class="col g2" style="padding:4px 24px 10px"><span class="t-tl" style="font-weight:600">换个线路</span><span class="t-bs c-var">霓虹不眠 第 3 集在这些站点有</span></div>
+                  <div class="list">
+                    <div class="li" style="padding:8px 18px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><span class="li-lead" data-shape="cookie4" style="width:40px;height:40px;background:var(--md-primary);color:var(--md-on-primary);font:700 15px/1 var(--font-sans)">光</span><div class="li-body"><span class="li-h">光年影视</span><span class="li-s">1080P，正在播放</span></div><span class="li-trail"><i class="ms fill">check_circle</i></span></div>
+                    <div class="li" style="padding:8px 18px"><span class="li-lead" data-shape="cookie4" style="width:40px;height:40px;background:var(--md-surface-container-highest);font:700 15px/1 var(--font-sans)">长</span><div class="li-body"><span class="li-h">长风资源</span><span class="li-s flex aic g6"><span class="dot-ok"></span>64 ms，全 10 集</span></div></div>
+                    <div class="li" style="padding:8px 18px"><span class="li-lead" data-shape="cookie9" style="width:40px;height:40px;background:var(--md-surface-container-highest);font:700 15px/1 var(--font-sans)">猫</span><div class="li-body"><span class="li-h">猫影视</span><span class="li-s flex aic g6"><span class="dot-warn"></span>1.2 s，更新至 8 集</span></div></div>
+                    <div class="li" style="padding:8px 18px"><span class="li-lead" data-shape="cookie9" style="width:40px;height:40px;background:var(--md-surface-container-highest);font:700 15px/1 var(--font-sans)">网</span><div class="li-body"><span class="li-h">网盘聚合</span><span class="li-s flex aic g6"><span class="dot-ok"></span>210 ms，4K</span></div></div>
+                  </div>
+                </div>
+                <div class="pb-layer pb-player">
+                  <div class="pb-video" data-backdrop="p4"></div>
+                  <div class="abs flex aic g8" style="top:44px;left:12px;right:12px;color:#fff"><span class="icon-btn" style="color:#fff"><i class="ms">arrow_back</i></span><span class="col f1"><b class="t-tm">霓虹不眠 第 3 集</b><span class="t-bs" style="opacity:.75">光年影视 1080P</span></span><span class="icon-btn" style="color:#fff"><i class="ms">cast</i></span></div>
+                  <div class="abs flex aic jcc g24" style="left:0;right:0;top:50%;transform:translateY(-50%);color:#fff"><span class="icon-btn" style="color:#fff;width:56px;height:56px"><i class="ms s36">replay_10</i></span><span class="icon-btn haze-ultrathin" style="color:#fff;width:76px;height:76px;border-radius:26px"><i class="ms fill s48">pause</i></span><span class="icon-btn" style="color:#fff;width:56px;height:56px"><i class="ms s36">forward_10</i></span></div>
+                  <div class="abs col g8" style="left:20px;right:20px;bottom:44px;color:#fff"><div class="flex jcb t-ls mono-num" style="opacity:.85"><span>18:42</span><span>47:10</span></div><div class="lin-prog" style="background:rgba(255,255,255,.3)"><i style="width:40%"></i></div><div class="flex jcb"><span class="icon-btn" style="color:#fff"><i class="ms">video_library</i></span><span class="icon-btn" style="color:#fff"><i class="ms">subtitles</i></span><span class="icon-btn" style="color:#fff"><i class="ms">speed</i></span><span class="icon-btn" style="color:#fff"><i class="ms">screen_rotation</i></span></div></div>
+                </div>
+                <div class="pb-layer pb-hist">
+                  <div class="topbar flat pb-hist-bar" style="margin-top:36px"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">观看历史</span><span class="icon-btn"><i class="ms">search</i></span></div>
+                  <div class="topbar flat bg-sc pb-selbar" style="position:absolute;top:36px;left:0;right:0;padding-right:8px"><span class="icon-btn" style="color:inherit"><i class="ms">close</i></span><span class="title grow" style="font-size:20px">已选 3 项</span><span class="icon-btn" style="color:inherit"><i class="ms">select_all</i></span></div>
+                  <div class="date-head">今天</div>
+                  <div class="list">
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p1" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:62%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">长夜将尽</b><span class="t-bs c-var">第 7 集，剩 18 分钟</span></div></div>
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p4" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:30%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">霓虹不眠</b><span class="t-bs c-var">第 3 集，剩 31 分钟</span></div></div>
+                  </div>
+                  <div class="date-head">昨天</div>
+                  <div class="list">
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p15" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:84%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">末班地铁</b><span class="t-bs c-var">第 19 集，剩 6 分钟</span></div></div>
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land" data-backdrop="p11" style="width:128px;border-radius:12px"><span class="sel-mark"><i class="ms"></i></span><div class="prog"><i style="width:45%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">深海回声</b><span class="t-bs c-var">第 2 集，看到 26:10</span></div></div>
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land" data-backdrop="p13" style="width:128px;border-radius:12px"><span class="sel-mark"><i class="ms"></i></span><div class="prog"><i style="width:100%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">星际邮差</b><span class="t-bs c-var">第 9 集，已看完</span></div></div>
+                  </div>
+                  <div class="abs col g8 pb-selact" style="left:12px;right:12px;bottom:26px;padding:12px;border-radius:24px;background:var(--md-surface-container-high);box-shadow:0 8px 24px rgba(0,0,0,.4)">
+                    <div class="flex g8"><span class="btn tonal f1"><i class="ms">playlist_remove</i>移出继续观看</span><span class="btn f1" style="background:var(--md-error);color:var(--md-on-error)"><i class="ms">delete</i>删除 3 项</span></div>
+                  </div>
+                </div>
+                <div class="statusbar"><span>21:36</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="pb-arrow"><i class="ms">arrow_back</i></div>
+                <div class="pb-toast"></div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>从屏幕边缘往里拖</b>过了拐点，左侧的箭头会变实心；这时松手才会返回。</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="notes">
+        <div><h5><i class="ms">layers</i>每一层怎么跟手</h5>
+          <div class="table-scroll"><table class="map">
+            <tr><th>会被返回关掉的</th><th>拖动中（p 为手势进度 0 → 1）</th><th>松手后</th></tr>
+            <tr><td>页面（详情、分类、设置子页……）</td><td>缩到 0.9；圆角 0 → 28 dp；朝远离起手边缘的方向移 12 dp；下面一页的遮罩从 60% 淡到 0</td><td>当前页继续滑出并淡出，下一页恢复原大</td></tr>
+            <tr><td>底部面板（切源、线路、选集）</td><td>Material 3 内置：宽度最多收 48 dp、高度最多收 24 dp，贴着底边缩</td><td>面板向下收起</td></tr>
+            <tr><td>侧面板（平板、电视的播放器面板与设置详情）</td><td>朝自己所在的那一侧移出 60% 宽度并淡出；方向看面板在哪边，不看手指从哪边起手</td><td>滑出关闭</td></tr>
+            <tr><td>全屏播放器</td><td>缩到 0.92；下移 48 dp；圆角 0 → 32 dp</td><td>先关面板、再收控件（电视），最后才退回详情页，见右侧顺序</td></tr>
+            <tr><td>搜索输入</td><td>输入区透明度 1 → 0.3，上移 16 dp</td><td>收起键盘和联想，保留已有结果</td></tr>
+            <tr><td>多选</td><td>多选栏与勾选框淡出，多选栏上移 8 dp；原来的标题栏淡入</td><td>退出多选，已选内容清空</td></tr>
+            <tr><td>海报放大（媒体库海报墙）</td><td>缩到 0.95，下移 24 dp，透明度降到 0.5</td><td>收回原位，焦点回到这张海报</td></tr>
+          </table></div>
+          <ul class="dots" style="margin-top:16px">
+            <li><b>实现</b>：页面之间用 Navigation 3 的 <code>NavDisplay</code>，在 <code>predictivePopTransitionSpec</code> 里拿到起手边缘，决定往哪边偏；底部面板直接用 Material 3 <code>ModalBottomSheet</code> 自带的效果；其余各层用 <code>PredictiveBackHandler</code> 收集 <code>BackEventCompat.progress</code>，只在 <code>graphicsLayer</code> 里读，不触发重组。流程正常结束就执行返回，被取消就在 <code>finally</code> 里弹回原样。</li>
+            <li><b>减少动效</b>：系统关掉动画或在设置里打开「减少动效」时，拖动中什么都不动，松手后只做 150 ms 淡出。myMusic 的多选和播放器没有处理这一点，myBox 统一处理。</li>
+            <li><b>同一个出口</b>：手势、导航栏返回键和遥控器返回键都走同一个处理函数。后两者没有进度，相当于手势直接拉满。</li>
+          </ul>
+        </div>
+        <div><h5><i class="ms">format_list_numbered</i>返回的顺序</h5>
+          <p class="hint" style="margin:0 0 10px">每次返回只关最上面那一层。Compose 里后注册的返回处理先生效，按下面的顺序注册：</p>
+          <ol class="pins">
+            <li><b>对话框、菜单</b>：系统自己处理，没有跟手动画。</li>
+            <li><b>底部面板、侧面板</b>：有未保存的修改时，不跟手，改成弹窗问「放弃修改吗」。</li>
+            <li><b>全屏播放器</b>：锁屏时返回只提示「已锁定，点锁形图标解锁」；然后依次关面板、收控件（电视）、横屏退回竖屏（手机），最后才回到详情页。</li>
+            <li><b>多选</b>：在页面自己的返回之后注册，所以先退出多选。</li>
+            <li><b>搜索输入、编辑状态</b>：先收起输入，再离开页面。</li>
+            <li><b>页面出栈</b>：回到上一页，焦点回到进入时点的那张卡片。</li>
+            <li><b>首页</b>：手机交给系统，播放返回桌面的动画；电视提示「再按一次返回键退出」。</li>
+          </ol>
+          <h5 style="margin-top:22px"><i class="ms">swipe</i>边缘手势的冲突</h5>
+          <ul class="dots">
+            <li><b>播放器的亮度、音量手势</b>：左右两条竖向手势区从 <code>WindowInsets.systemGestures</code> 的内侧开始，不压系统返回区。</li>
+            <li><b>进度条</b>：横屏时进度条两端申请 <code>systemGestureExclusion</code>，每侧不超过系统允许的 200 dp，拖进度不会误触返回。</li>
+            <li><b>Hero 轮播和源胶囊</b>：不申请排除区。从屏幕边缘起手的横滑一律算返回，源胶囊本身离边缘 16 dp，不受影响（附录 Q4）。</li>
+            <li><b>旧系统</b>：Android 13 及以下没有手势进度，返回键按下的瞬间就执行，页面和面板照常播放各自的退出动画（附录 minSdk 表）。</li>
+          </ul>
+        </div>
+      </div>

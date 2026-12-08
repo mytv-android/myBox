@@ -22,8 +22,8 @@
                     <div class="set-li"><i class="ms">lan</i><span class="sl-b"><b>网络</b><span>DoH 腾讯；hosts 2 条</span></span></div>
                     <div class="set-li"><i class="ms">palette</i><span class="sl-b"><b>外观</b><span>封面取色，跟随系统深浅色</span></span></div>
                     <div class="set-li"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b><span>缩略图，12 个站点参与</span></span></div>
-                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；缓存 1.2 GB</span></span></div>
-                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与调试</b><span>myBox 1.0.0</span></span></div>
+                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；同步到坚果云</span></span></div>
+                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b><span>myBox 1.0（构建 128）</span></span></div>
                   </div>
                 </div>
                 <div class="abs bg-cl r-xl" style="left:424px;right:12px;top:44px;bottom:12px;padding:24px 24px 20px">
@@ -82,8 +82,8 @@
                     <div class="set-li"><i class="ms">lan</i><span class="sl-b"><b>网络</b><span>DoH 腾讯；hosts 2 条；不走代理</span></span></div>
                     <div class="set-li"><i class="ms">palette</i><span class="sl-b"><b>外观</b><span>封面取色，跟随系统深浅色</span></span></div>
                     <div class="set-li"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b><span>缩略图，12 个站点参与</span></span></div>
-                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；缓存 1.2 GB</span></span></div>
-                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与调试</b><span>myBox 1.0.0，已是最新</span></span></div>
+                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；同步到坚果云</span></span></div>
+                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b><span>1.0（构建 128），有新版本</span></span></div>
                   </div>
                 </div>
                 <div class="gesturebar"></div>
@@ -114,6 +114,7 @@
                   </div>
                   <div class="set-card" style="margin:12px 16px 0">
                     <div class="set-row"><span class="sr-b"><b>界面大小</b><span>文字和卡片一起缩放</span></span><span class="sr-v">标准<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row"><span class="sr-b"><b>布局模式</b><span>盒子把自己报成手机时，在这里改成电视</span></span><span class="sr-v">自动<i class="ms">chevron_right</i></span></div>
                     <div class="set-row"><span class="sr-b"><b>减少动效</b><span>关掉形变和弹性动画，只保留淡入淡出</span></span><span class="switch"></span></div>
                   </div>
                 </div>
@@ -170,7 +171,7 @@
                   <div class="set-li" style="min-height:44px"><i class="ms">palette</i><span class="sl-b"><b>外观</b></span></div>
                   <div class="set-li" style="min-height:44px"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b></span></div>
                   <div class="set-li" style="min-height:44px"><i class="ms">database</i><span class="sl-b"><b>数据</b></span></div>
-                  <div class="set-li" style="min-height:44px"><i class="ms">info</i><span class="sl-b"><b>关于与调试</b></span></div>
+                  <div class="set-li" style="min-height:44px"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b></span></div>
                 </div>
                 <div class="abs col g2" style="left:298px;top:24px;width:390px">
                   <div class="col" style="height:52px;padding:4px 16px 0"><span class="t-tl" style="font-weight:600">直播</span><span class="t-bs c-var">直播源打开后的默认行为</span></div>
@@ -234,12 +235,14 @@
               <tr><td>网络</td><td><code>doh_url</code> / <code>doh_json</code>，内置系统、腾讯、阿里、360；配置的 <code>hosts</code>（<code>域名=IP</code> 覆盖表）和 <code>proxy</code>（§8.1、§8.3）</td></tr>
               <tr><td>搜索</td><td><code>search_view</code>（0 列表 / 1 缩略图）、<code>fast_search_mode</code>、<code>checked_sources_for_search</code></td></tr>
               <tr><td>数据</td><td><code>history_num</code>；备份内容对应 <code>tvbox.v3.db</code> 的 <code>cache</code>、<code>vodRecord</code>、<code>vodCollect</code> 三张表（§8.9）</td></tr>
-              <tr><td>关于与调试</td><td><code>debug_open</code>、<code>internal_log_enabled</code></td></tr>
+              <tr><td>关于与更新</td><td><code>debug_open</code>、<code>internal_log_enabled</code>；应用内更新、问题反馈是 myBox 自己的功能，见 <a href="#s22">S22</a>、<a href="#s23">S23</a></td></tr>
               <tr><td>外观、自动换源</td><td>规范没有对应键，属于 myBox 的本地设置；首页壁纸取配置的 <code>wallpaper</code>（§3.7）。「取色风格」直接对应 MaterialKolor 的 <code>PaletteStyle</code>：忠于封面 <code>Content</code>、柔和 <code>TonalSpot</code>、鲜艳 <code>Vibrant</code>、表现力 <code>Expressive</code></td></tr>
             </table></div>
             <ul class="dots" style="margin-top:16px">
               <li><b>立即生效</b>：除了「播放器」「解码」「渲染方式」要在下一次起播时生效，其余设置改完即时生效，不需要保存按钮。</li>
-              <li><b>数据</b>：备份导出为一个文件，包含观看历史、收藏、播放进度和全部设置；恢复前先显示文件里各有多少条。也能从旧版 TVBox 的数据库直接导入。</li>
+              <li><b>数据</b>：备份导出为一个文件，包含观看历史、收藏、播放进度和全部设置；恢复前先显示文件里各有多少条。也能从旧版 TVBox 的数据库直接导入。多台设备之间的收藏、进度和配置同步见 <a href="#s23">S23</a>。</li>
+              <li><b>刮削设置</b>：不在这十个分组里，从媒体库影视库的右上角「更多 › 刮削设置」进入（<a href="#s21">S21</a>）；设置搜索也能搜到。</li>
+              <li><b>布局模式</b>：自动、手机竖屏、平板横屏、电视横屏。手动选择时同时锁定屏幕方向；跟设备有关，不参与同步。</li>
               <li><b>恢复默认</b>：每个分组详情底部有「恢复本组默认」，不提供全局一键重置，避免误操作。</li>
             </ul>
           </div>

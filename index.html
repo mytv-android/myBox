@@ -12,13 +12,14 @@
 <link rel="stylesheet" href="assets/css/extra-a.css">
 <link rel="stylesheet" href="assets/css/extra-b.css">
 <link rel="stylesheet" href="assets/css/extra-c.css">
+<link rel="stylesheet" href="assets/css/extra-d.css">
 </head>
 <body>
 
 <nav class="toc" aria-label="目录">
   <a class="brand" href="#top">
     <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
-    <span><b>myBox</b><small>UI 设计稿 v0.3 征求意见</small></span>
+    <span><b>myBox</b><small>UI 设计稿 v0.4 征求意见</small></span>
   </a>
   <button class="icon-btn toc-close" data-toc-toggle aria-label="关闭目录"><i class="ms">close</i></button>
   <h6>开场</h6>
@@ -30,6 +31,7 @@
   <a class="ti" href="#type"><span class="code">2.4</span>字体</a>
   <a class="ti" href="#motion"><span class="code">2.5</span>动效</a>
   <a class="ti" href="#components"><span class="code">2.6</span>组件</a>
+  <a class="ti" href="#back"><span class="code">2.7</span>预测性返回</a>
   <a class="ti" href="#adaptive"><span class="code">3</span>自适应：五种设备</a>
   <h6>界面</h6>
   <a class="ti" href="#s01"><span class="code">S01</span>启动与配置加载</a>
@@ -52,6 +54,9 @@
   <a class="ti" href="#s18"><span class="code">S18</span>设置</a>
   <a class="ti" href="#s19"><span class="code">S19</span>远程管理</a>
   <a class="ti" href="#s20"><span class="code">S20</span>提示、错误与空状态</a>
+  <a class="ti" href="#s21"><span class="code">S21</span>刮削</a>
+  <a class="ti" href="#s22"><span class="code">S22</span>应用内更新</a>
+  <a class="ti" href="#s23"><span class="code">S23</span>反馈、同步与系统入口</a>
   <h6>收尾</h6>
   <a class="ti" href="#tv"><span class="code">5</span>电视交互规范</a>
   <a class="ti" href="#appendix"><span class="code">6</span>附录与待讨论问题</a>
@@ -73,7 +78,7 @@
           <h1>myBox</h1>
         </div>
         <p class="lede">一个兼容 <strong>TVBox 配置协议</strong>的影视聚合播放器，同时接入 <strong>Emby / Jellyfin</strong>、SMB 共享与 WebDAV 网盘。这份设计稿画出了它在<strong>手机、平板、电视、折叠屏和双屏设备</strong>上的每一个界面。</p>
-        <p class="stamp">征求意见稿 v0.3，2026 年 11 月 13 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
+        <p class="stamp">征求意见稿 v0.4，2026 年 12 月 8 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
         <div class="ctas">
           <a class="dbtn" href="#s03"><i class="ms">play_arrow</i>从首页开始看</a>
           <a class="dbtn tonal" href="https://github.com/mytv-android/myBox/issues/new?title=%5B%E6%95%B4%E4%BD%93%5D%20&body=%E8%AE%BE%E5%A4%87%EF%BC%9A%0A%E7%95%8C%E9%9D%A2%E7%BC%96%E5%8F%B7%EF%BC%9A%0A%E6%84%8F%E8%A7%81%EF%BC%9A%0A" target="_blank" rel="noopener"><i class="ms">rate_review</i>提意见</a>
@@ -152,8 +157,8 @@
         <div class="col"><h6><i class="ms fill">home</i>首页</h6><a href="#s03"><code>S03</code>首页推荐</a><a href="#s04"><code>S04</code>切源面板</a><a href="#s06"><code>S06</code>分类与筛选</a><a href="#s08"><code>S08</code>详情</a><a href="#s09"><code>S09</code>同名换源</a><a href="#s10"><code>S10</code>播放器</a><a href="#s11"><code>S11</code>解析与嗅探</a></div>
         <div class="col"><h6><i class="ms fill">live_tv</i>直播</h6><a href="#s12"><code>S12</code>直播播放与频道列表</a><a href="#s13"><code>S13</code>节目单与回看</a><a href="#s04"><code>S04</code>直播源切换</a></div>
         <div class="col"><h6><i class="ms fill">search</i>搜索</h6><a href="#s07"><code>S07</code>聚合搜索</a><a href="#s19"><code>S19</code>手机推送搜索词</a></div>
-        <div class="col"><h6><i class="ms fill">video_library</i>媒体库</h6><a href="#s15"><code>S15</code>Emby / Jellyfin</a><a href="#s16"><code>S16</code>SMB、WebDAV、AList 与本地</a><a href="#s17"><code>S17</code>投屏与推送</a></div>
-        <div class="col"><h6><i class="ms fill">person</i>我的</h6><a href="#s14"><code>S14</code>历史、收藏、追剧</a><a href="#s05"><code>S05</code>源中心</a><a href="#s18"><code>S18</code>设置</a><a href="#s19"><code>S19</code>远程管理</a><a href="#s01"><code>S01</code>启动</a><a href="#s02"><code>S02</code>添加源</a><a href="#s20"><code>S20</code>提示与错误</a></div>
+        <div class="col"><h6><i class="ms fill">video_library</i>媒体库</h6><a href="#s15"><code>S15</code>Emby / Jellyfin</a><a href="#s16"><code>S16</code>SMB、WebDAV、AList 与本地</a><a href="#s21"><code>S21</code>刮削成影视库</a><a href="#s17"><code>S17</code>投屏与推送</a></div>
+        <div class="col"><h6><i class="ms fill">person</i>我的</h6><a href="#s14"><code>S14</code>历史、收藏、追剧</a><a href="#s05"><code>S05</code>源中心</a><a href="#s18"><code>S18</code>设置</a><a href="#s22"><code>S22</code>应用内更新</a><a href="#s23"><code>S23</code>反馈与同步</a><a href="#s19"><code>S19</code>远程管理</a><a href="#s01"><code>S01</code>启动</a><a href="#s02"><code>S02</code>添加源</a><a href="#s20"><code>S20</code>提示与错误</a></div>
       </div>
       <div class="callout"><i class="ms">info</i><div><b>术语约定。</b>本稿中「仓库」指一个配置地址（规范 §1.2 的「配置」，含多仓订阅 <code>urls</code>）；「线路」指多仓订阅里的一条 <code>urls[]</code>；「站点」指 <code>sites[]</code> 中的一项；「源」是用户口语，泛指以上任意一层以及媒体服务器。界面文案统一使用这几个词。</div></div>
     </div>
@@ -389,6 +394,140 @@
           <div class="col g8 f1"><span class="t-ts">正在加载配置</span><div class="lin-prog"><i style="width:64%"></i></div><span class="t-bs c-var">解析 sites（41 / 64）</span></div>
         </div><div class="gl"><b>加载与进度</b>能算出进度时用线性进度条，算不出时用形变加载指示器。</div></div>
       </div>
+
+            <h4 class="sub" id="back">2.7 预测性返回</h4>
+      <div class="prose"><p>Android 14 起，返回手势划到一半时，系统会先让人看到「返回之后是什么」：当前这一层跟着手指缩小，下面那一层露出来，松手才真正返回，滑回边缘就取消。myBox 在清单里打开 <code>enableOnBackInvokedCallback</code>，应用内每一种会被「返回」关掉的东西——页面、面板、播放器、多选——都有自己的跟手动画，而且每次只退一层。下面的手机可以直接从左右边缘往里拖，也可以用滑块。</p></div>
+      <div class="panel" id="back-lab" style="margin-top:20px">
+        <div class="pb-lab">
+          <div class="pb-ctrl">
+            <div class="ctrl-row"><span class="dseg" data-pb="scene"><button data-v="page" aria-pressed="true">页面</button><button data-v="sheet">底部面板</button><button data-v="player">播放器</button><button data-v="select">多选</button></span></div>
+            <p class="pb-desc"></p>
+            <div class="ctrl-row"><span class="dseg" data-pb="sys"><button data-v="14" aria-pressed="true">Android 14 及以上</button><button data-v="13">Android 6–13</button><button data-v="tv">电视遥控器</button></span></div>
+            <div class="ctrl-row"><span class="dseg" data-pb="edge"><button data-v="1" aria-pressed="true">从左边缘</button><button data-v="-1">从右边缘</button></span><span class="dseg" data-pb="reduce"><button data-v="0" aria-pressed="true">正常动效</button><button data-v="1">减少动效</button></span></div>
+            <label class="pb-range"><span>手势进度</span><input type="range" min="0" max="100" value="0" aria-label="返回手势进度"><b class="pb-pct mono-num">0%</b></label>
+            <div class="ctrl-row"><button class="dbtn sm" data-pb-act="commit"><i class="ms">arrow_back</i>松手：返回</button><button class="dbtn sm tonal" data-pb-act="cancel"><i class="ms">undo</i>滑回边缘：取消</button><button class="dbtn sm outlined" data-pb-act="demo"><i class="ms">play_arrow</i>演示一遍</button></div>
+            <div class="pb-readout mono-num"></div>
+          </div>
+          <figure class="dev" data-dev="phone" style="--disp:300px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app pb-phone" data-theme-poster="p4" data-scene="page" data-edge="1" style="--p:0;--dir:1">
+                <div class="pb-layer pb-home">
+                  <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px"><div class="hero-img" data-backdrop="p1"></div><div class="hero-shade"></div>
+                    <div class="hero-body" style="bottom:22px"><div class="hero-title">长夜将尽</div><div class="hero-meta"><span class="badge q" style="color:#fff">更新至 12 集</span><span>2026</span><span>/</span><span>悬疑</span></div></div></div>
+                  <div class="abs" style="top:440px;left:0;right:0">
+                    <div class="row-head"><h4>继续观看</h4></div>
+                    <div class="shelf"><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="210"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>剩 31 分</span></div></div><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p10"></div><svg class="wavy" data-v="0.7" data-w="210"></svg><div class="cw-meta"><b>风过长安 第 9 集</b><span>剩 12 分</span></div></div></div>
+                    <div class="row-head" style="margin-top:10px"><h4>热门剧集</h4></div>
+                    <div class="shelf"><div class="card" style="width:104px"><div class="poster" data-poster="p4"></div><span class="c-title">霓虹不眠</span></div><div class="card" style="width:104px"><div class="poster" data-poster="p8"></div><span class="c-title">雪落无声</span></div><div class="card" style="width:104px"><div class="poster" data-poster="p15"></div><span class="c-title">末班地铁</span></div></div>
+                  </div>
+                  <nav class="navbar haze-thin">
+                    <span class="nav-item on"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
+                    <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                  </nav>
+                </div>
+                <div class="pb-dim"></div>
+                <div class="pb-layer pb-detail">
+                  <div class="backdrop" data-backdrop="p4" style="height:330px"></div>
+                  <div class="topbar" style="background:none;margin-top:36px"><span class="icon-btn glass"><i class="ms">arrow_back</i></span><span class="grow"></span><span class="icon-btn glass"><i class="ms">cast</i></span><span class="icon-btn glass"><i class="ms">more_vert</i></span></div>
+                  <div class="abs col g12 px20" style="top:250px;left:0;right:0">
+                    <div class="flex g16" style="align-items:flex-end">
+                      <div class="poster" data-poster="p4" style="width:104px;border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.5)"></div>
+                      <div class="col g4 f1"><div class="t-film" style="font-size:28px;line-height:1.2">霓虹不眠</div><div class="t-bs c-var">2025 / 中国台湾 / 犯罪</div></div>
+                    </div>
+                    <div class="split-btn" style="margin-top:6px"><span class="btn m" style="flex:1"><i class="ms fill">play_arrow</i>播放 第 3 集</span><span class="btn m"><i class="ms">expand_more</i></span></div>
+                    <div class="flex g8"><span class="btn tonal f1"><i class="ms">bookmark_add</i>收藏</span><span class="btn tonal f1"><i class="ms">swap_horiz</i>换源</span><span class="btn tonal f1"><i class="ms">download</i>缓存</span></div>
+                    <div class="tabs"><span class="tab on">选集</span><span class="tab">简介</span><span class="tab">相关</span></div>
+                    <div class="chips"><span class="chip on">光年影视 1080P</span><span class="chip">长风资源</span><span class="chip">猫影视</span></div>
+                    <div class="ep-grid"><span class="ep watched">1</span><span class="ep watched">2</span><span class="ep cur">3</span><span class="ep">4</span><span class="ep">5</span><span class="ep">6</span><span class="ep">7</span><span class="ep">8</span><span class="ep">9</span><span class="ep">10</span></div>
+                  </div>
+                </div>
+                <div class="pb-scrim"></div>
+                <div class="sheet pb-sheet haze-thick">
+                  <span class="handle"></span>
+                  <div class="col g2" style="padding:4px 24px 10px"><span class="t-tl" style="font-weight:600">换个线路</span><span class="t-bs c-var">霓虹不眠 第 3 集在这些站点有</span></div>
+                  <div class="list">
+                    <div class="li" style="padding:8px 18px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><span class="li-lead" data-shape="cookie4" style="width:40px;height:40px;background:var(--md-primary);color:var(--md-on-primary);font:700 15px/1 var(--font-sans)">光</span><div class="li-body"><span class="li-h">光年影视</span><span class="li-s">1080P，正在播放</span></div><span class="li-trail"><i class="ms fill">check_circle</i></span></div>
+                    <div class="li" style="padding:8px 18px"><span class="li-lead" data-shape="cookie4" style="width:40px;height:40px;background:var(--md-surface-container-highest);font:700 15px/1 var(--font-sans)">长</span><div class="li-body"><span class="li-h">长风资源</span><span class="li-s flex aic g6"><span class="dot-ok"></span>64 ms，全 10 集</span></div></div>
+                    <div class="li" style="padding:8px 18px"><span class="li-lead" data-shape="cookie9" style="width:40px;height:40px;background:var(--md-surface-container-highest);font:700 15px/1 var(--font-sans)">猫</span><div class="li-body"><span class="li-h">猫影视</span><span class="li-s flex aic g6"><span class="dot-warn"></span>1.2 s，更新至 8 集</span></div></div>
+                    <div class="li" style="padding:8px 18px"><span class="li-lead" data-shape="cookie9" style="width:40px;height:40px;background:var(--md-surface-container-highest);font:700 15px/1 var(--font-sans)">网</span><div class="li-body"><span class="li-h">网盘聚合</span><span class="li-s flex aic g6"><span class="dot-ok"></span>210 ms，4K</span></div></div>
+                  </div>
+                </div>
+                <div class="pb-layer pb-player">
+                  <div class="pb-video" data-backdrop="p4"></div>
+                  <div class="abs flex aic g8" style="top:44px;left:12px;right:12px;color:#fff"><span class="icon-btn" style="color:#fff"><i class="ms">arrow_back</i></span><span class="col f1"><b class="t-tm">霓虹不眠 第 3 集</b><span class="t-bs" style="opacity:.75">光年影视 1080P</span></span><span class="icon-btn" style="color:#fff"><i class="ms">cast</i></span></div>
+                  <div class="abs flex aic jcc g24" style="left:0;right:0;top:50%;transform:translateY(-50%);color:#fff"><span class="icon-btn" style="color:#fff;width:56px;height:56px"><i class="ms s36">replay_10</i></span><span class="icon-btn haze-ultrathin" style="color:#fff;width:76px;height:76px;border-radius:26px"><i class="ms fill s48">pause</i></span><span class="icon-btn" style="color:#fff;width:56px;height:56px"><i class="ms s36">forward_10</i></span></div>
+                  <div class="abs col g8" style="left:20px;right:20px;bottom:44px;color:#fff"><div class="flex jcb t-ls mono-num" style="opacity:.85"><span>18:42</span><span>47:10</span></div><div class="lin-prog" style="background:rgba(255,255,255,.3)"><i style="width:40%"></i></div><div class="flex jcb"><span class="icon-btn" style="color:#fff"><i class="ms">video_library</i></span><span class="icon-btn" style="color:#fff"><i class="ms">subtitles</i></span><span class="icon-btn" style="color:#fff"><i class="ms">speed</i></span><span class="icon-btn" style="color:#fff"><i class="ms">screen_rotation</i></span></div></div>
+                </div>
+                <div class="pb-layer pb-hist">
+                  <div class="topbar flat pb-hist-bar" style="margin-top:36px"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">观看历史</span><span class="icon-btn"><i class="ms">search</i></span></div>
+                  <div class="topbar flat bg-sc pb-selbar" style="position:absolute;top:36px;left:0;right:0;padding-right:8px"><span class="icon-btn" style="color:inherit"><i class="ms">close</i></span><span class="title grow" style="font-size:20px">已选 3 项</span><span class="icon-btn" style="color:inherit"><i class="ms">select_all</i></span></div>
+                  <div class="date-head">今天</div>
+                  <div class="list">
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p1" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:62%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">长夜将尽</b><span class="t-bs c-var">第 7 集，剩 18 分钟</span></div></div>
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p4" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:30%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">霓虹不眠</b><span class="t-bs c-var">第 3 集，剩 31 分钟</span></div></div>
+                  </div>
+                  <div class="date-head">昨天</div>
+                  <div class="list">
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p15" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:84%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">末班地铁</b><span class="t-bs c-var">第 19 集，剩 6 分钟</span></div></div>
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land" data-backdrop="p11" style="width:128px;border-radius:12px"><span class="sel-mark"><i class="ms"></i></span><div class="prog"><i style="width:45%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">深海回声</b><span class="t-bs c-var">第 2 集，看到 26:10</span></div></div>
+                    <div class="flex g12" style="padding:6px 16px"><div class="poster land" data-backdrop="p13" style="width:128px;border-radius:12px"><span class="sel-mark"><i class="ms"></i></span><div class="prog"><i style="width:100%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">星际邮差</b><span class="t-bs c-var">第 9 集，已看完</span></div></div>
+                  </div>
+                  <div class="abs col g8 pb-selact" style="left:12px;right:12px;bottom:26px;padding:12px;border-radius:24px;background:var(--md-surface-container-high);box-shadow:0 8px 24px rgba(0,0,0,.4)">
+                    <div class="flex g8"><span class="btn tonal f1"><i class="ms">playlist_remove</i>移出继续观看</span><span class="btn f1" style="background:var(--md-error);color:var(--md-on-error)"><i class="ms">delete</i>删除 3 项</span></div>
+                  </div>
+                </div>
+                <div class="statusbar"><span>21:36</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="pb-arrow"><i class="ms">arrow_back</i></div>
+                <div class="pb-toast"></div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>从屏幕边缘往里拖</b>过了拐点，左侧的箭头会变实心；这时松手才会返回。</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="notes">
+        <div><h5><i class="ms">layers</i>每一层怎么跟手</h5>
+          <div class="table-scroll"><table class="map">
+            <tr><th>会被返回关掉的</th><th>拖动中（p 为手势进度 0 → 1）</th><th>松手后</th></tr>
+            <tr><td>页面（详情、分类、设置子页……）</td><td>缩到 0.9；圆角 0 → 28 dp；朝远离起手边缘的方向移 12 dp；下面一页的遮罩从 60% 淡到 0</td><td>当前页继续滑出并淡出，下一页恢复原大</td></tr>
+            <tr><td>底部面板（切源、线路、选集）</td><td>Material 3 内置：宽度最多收 48 dp、高度最多收 24 dp，贴着底边缩</td><td>面板向下收起</td></tr>
+            <tr><td>侧面板（平板、电视的播放器面板与设置详情）</td><td>朝自己所在的那一侧移出 60% 宽度并淡出；方向看面板在哪边，不看手指从哪边起手</td><td>滑出关闭</td></tr>
+            <tr><td>全屏播放器</td><td>缩到 0.92；下移 48 dp；圆角 0 → 32 dp</td><td>先关面板、再收控件（电视），最后才退回详情页，见右侧顺序</td></tr>
+            <tr><td>搜索输入</td><td>输入区透明度 1 → 0.3，上移 16 dp</td><td>收起键盘和联想，保留已有结果</td></tr>
+            <tr><td>多选</td><td>多选栏与勾选框淡出，多选栏上移 8 dp；原来的标题栏淡入</td><td>退出多选，已选内容清空</td></tr>
+            <tr><td>海报放大（媒体库海报墙）</td><td>缩到 0.95，下移 24 dp，透明度降到 0.5</td><td>收回原位，焦点回到这张海报</td></tr>
+          </table></div>
+          <ul class="dots" style="margin-top:16px">
+            <li><b>实现</b>：页面之间用 Navigation 3 的 <code>NavDisplay</code>，在 <code>predictivePopTransitionSpec</code> 里拿到起手边缘，决定往哪边偏；底部面板直接用 Material 3 <code>ModalBottomSheet</code> 自带的效果；其余各层用 <code>PredictiveBackHandler</code> 收集 <code>BackEventCompat.progress</code>，只在 <code>graphicsLayer</code> 里读，不触发重组。流程正常结束就执行返回，被取消就在 <code>finally</code> 里弹回原样。</li>
+            <li><b>减少动效</b>：系统关掉动画或在设置里打开「减少动效」时，拖动中什么都不动，松手后只做 150 ms 淡出。myMusic 的多选和播放器没有处理这一点，myBox 统一处理。</li>
+            <li><b>同一个出口</b>：手势、导航栏返回键和遥控器返回键都走同一个处理函数。后两者没有进度，相当于手势直接拉满。</li>
+          </ul>
+        </div>
+        <div><h5><i class="ms">format_list_numbered</i>返回的顺序</h5>
+          <p class="hint" style="margin:0 0 10px">每次返回只关最上面那一层。Compose 里后注册的返回处理先生效，按下面的顺序注册：</p>
+          <ol class="pins">
+            <li><b>对话框、菜单</b>：系统自己处理，没有跟手动画。</li>
+            <li><b>底部面板、侧面板</b>：有未保存的修改时，不跟手，改成弹窗问「放弃修改吗」。</li>
+            <li><b>全屏播放器</b>：锁屏时返回只提示「已锁定，点锁形图标解锁」；然后依次关面板、收控件（电视）、横屏退回竖屏（手机），最后才回到详情页。</li>
+            <li><b>多选</b>：在页面自己的返回之后注册，所以先退出多选。</li>
+            <li><b>搜索输入、编辑状态</b>：先收起输入，再离开页面。</li>
+            <li><b>页面出栈</b>：回到上一页，焦点回到进入时点的那张卡片。</li>
+            <li><b>首页</b>：手机交给系统，播放返回桌面的动画；电视提示「再按一次返回键退出」。</li>
+          </ol>
+          <h5 style="margin-top:22px"><i class="ms">swipe</i>边缘手势的冲突</h5>
+          <ul class="dots">
+            <li><b>播放器的亮度、音量手势</b>：左右两条竖向手势区从 <code>WindowInsets.systemGestures</code> 的内侧开始，不压系统返回区。</li>
+            <li><b>进度条</b>：横屏时进度条两端申请 <code>systemGestureExclusion</code>，每侧不超过系统允许的 200 dp，拖进度不会误触返回。</li>
+            <li><b>Hero 轮播和源胶囊</b>：不申请排除区。从屏幕边缘起手的横滑一律算返回，源胶囊本身离边缘 16 dp，不受影响（附录 Q4）。</li>
+            <li><b>旧系统</b>：Android 13 及以下没有手势进度，返回键按下的瞬间就执行，页面和面板照常播放各自的退出动画（附录 minSdk 表）。</li>
+          </ul>
+        </div>
+      </div>
+
     </div>
   </section>
 
@@ -4029,7 +4168,7 @@
                     <span class="subhead" style="padding:6px 4px 0">本机</span>
                     <div class="loc-card" data-pin="10" data-pin-pos="tr"><span class="f-ic dir"><i class="ms">smartphone</i></span><span class="lc-b"><b>手机存储</b><span>Movies、Download 里有 23 个视频</span><div class="storage-bar"><i style="width:52%;background:var(--md-primary)"></i><i style="width:16%;background:var(--md-tertiary)"></i></div></span><i class="ms c-var">chevron_right</i></div>
                     <span class="subhead" style="padding:10px 4px 0">NAS 与网盘</span>
-                    <div class="loc-card" data-pin="11" data-pin-pos="tr"><span class="f-ic" style="background:#5c3b2e;color:#ffd8c8"><i class="ms">lan</i></span><span class="lc-b"><b>客厅 NAS</b><span>192.168.1.10，共享「影视」，用户 lin</span></span><span class="kind k-smb">SMB</span><span class="dot-ok"></span></div>
+                    <div class="loc-card" data-pin="11" data-pin-pos="tr"><span class="f-ic" style="background:#5c3b2e;color:#ffd8c8"><i class="ms">lan</i></span><span class="lc-b"><b>客厅 NAS</b><span>192.168.1.10，用户 lin；「影视」已整理成影视库</span></span><span class="kind k-smb">SMB</span><span class="dot-ok"></span></div>
                     <div class="loc-card"><span class="f-ic" style="background:#5c3b2e;color:#ffd8c8"><i class="ms">computer</i></span><span class="lc-b"><b>书房电脑</b><span>LIN-PC，共享「Movies」，访客</span></span><span class="kind k-smb">SMB</span><span class="dot-ok"></span></div>
                     <div class="loc-card"><span class="f-ic" style="background:#2e4f57;color:#c9f2fb"><i class="ms">dns</i></span><span class="lc-b"><b>NAS 影音</b><span>192.168.1.10:5244，用户 lin</span></span><span class="kind k-dav">WebDAV</span><span class="dot-ok"></span></div>
                     <span class="subhead" style="padding:10px 4px 0">来自配置「家用精选」</span>
@@ -4294,6 +4433,7 @@
             </table></div>
             <ul class="dots" style="margin-top:16px">
               <li><b>错误提示说人话</b>：用户名或密码错误（<code>STATUS_LOGON_FAILURE</code>）、没有这个共享的读取权限（<code>STATUS_ACCESS_DENIED</code>）、共享名不存在（<code>STATUS_BAD_NETWORK_NAME</code>）、设备不在线，各自给出下一步。</li>
+              <li><b>整理成影视库</b>：文件夹菜单里有「整理成影视库」，按 <a href="#s21">S21</a> 刮削后这个位置多出海报墙视图；文件夹视图一直保留。</li>
               <li><b>断线续读</b>：NAS 休眠或 Wi-Fi 切换导致连接断开时，自动重连并从断点继续读；10 秒内恢复就不打扰用户。</li>
               <li><b>高码率</b>：按服务器协商的最大读取块读取，并预读下一块，让 4K 原盘在千兆局域网上流畅播放。</li>
               <li><b>超过 2000 项</b>：列表末尾提示「这个目录太大，只显示前 2000 项」，并引导用搜索查找。</li>
@@ -4524,8 +4664,8 @@
                     <div class="set-li"><i class="ms">lan</i><span class="sl-b"><b>网络</b><span>DoH 腾讯；hosts 2 条</span></span></div>
                     <div class="set-li"><i class="ms">palette</i><span class="sl-b"><b>外观</b><span>封面取色，跟随系统深浅色</span></span></div>
                     <div class="set-li"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b><span>缩略图，12 个站点参与</span></span></div>
-                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；缓存 1.2 GB</span></span></div>
-                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与调试</b><span>myBox 1.0.0</span></span></div>
+                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；同步到坚果云</span></span></div>
+                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b><span>myBox 1.0（构建 128）</span></span></div>
                   </div>
                 </div>
                 <div class="abs bg-cl r-xl" style="left:424px;right:12px;top:44px;bottom:12px;padding:24px 24px 20px">
@@ -4584,8 +4724,8 @@
                     <div class="set-li"><i class="ms">lan</i><span class="sl-b"><b>网络</b><span>DoH 腾讯；hosts 2 条；不走代理</span></span></div>
                     <div class="set-li"><i class="ms">palette</i><span class="sl-b"><b>外观</b><span>封面取色，跟随系统深浅色</span></span></div>
                     <div class="set-li"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b><span>缩略图，12 个站点参与</span></span></div>
-                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；缓存 1.2 GB</span></span></div>
-                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与调试</b><span>myBox 1.0.0，已是最新</span></span></div>
+                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；同步到坚果云</span></span></div>
+                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b><span>1.0（构建 128），有新版本</span></span></div>
                   </div>
                 </div>
                 <div class="gesturebar"></div>
@@ -4616,6 +4756,7 @@
                   </div>
                   <div class="set-card" style="margin:12px 16px 0">
                     <div class="set-row"><span class="sr-b"><b>界面大小</b><span>文字和卡片一起缩放</span></span><span class="sr-v">标准<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row"><span class="sr-b"><b>布局模式</b><span>盒子把自己报成手机时，在这里改成电视</span></span><span class="sr-v">自动<i class="ms">chevron_right</i></span></div>
                     <div class="set-row"><span class="sr-b"><b>减少动效</b><span>关掉形变和弹性动画，只保留淡入淡出</span></span><span class="switch"></span></div>
                   </div>
                 </div>
@@ -4672,7 +4813,7 @@
                   <div class="set-li" style="min-height:44px"><i class="ms">palette</i><span class="sl-b"><b>外观</b></span></div>
                   <div class="set-li" style="min-height:44px"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b></span></div>
                   <div class="set-li" style="min-height:44px"><i class="ms">database</i><span class="sl-b"><b>数据</b></span></div>
-                  <div class="set-li" style="min-height:44px"><i class="ms">info</i><span class="sl-b"><b>关于与调试</b></span></div>
+                  <div class="set-li" style="min-height:44px"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b></span></div>
                 </div>
                 <div class="abs col g2" style="left:298px;top:24px;width:390px">
                   <div class="col" style="height:52px;padding:4px 16px 0"><span class="t-tl" style="font-weight:600">直播</span><span class="t-bs c-var">直播源打开后的默认行为</span></div>
@@ -4736,12 +4877,14 @@
               <tr><td>网络</td><td><code>doh_url</code> / <code>doh_json</code>，内置系统、腾讯、阿里、360；配置的 <code>hosts</code>（<code>域名=IP</code> 覆盖表）和 <code>proxy</code>（§8.1、§8.3）</td></tr>
               <tr><td>搜索</td><td><code>search_view</code>（0 列表 / 1 缩略图）、<code>fast_search_mode</code>、<code>checked_sources_for_search</code></td></tr>
               <tr><td>数据</td><td><code>history_num</code>；备份内容对应 <code>tvbox.v3.db</code> 的 <code>cache</code>、<code>vodRecord</code>、<code>vodCollect</code> 三张表（§8.9）</td></tr>
-              <tr><td>关于与调试</td><td><code>debug_open</code>、<code>internal_log_enabled</code></td></tr>
+              <tr><td>关于与更新</td><td><code>debug_open</code>、<code>internal_log_enabled</code>；应用内更新、问题反馈是 myBox 自己的功能，见 <a href="#s22">S22</a>、<a href="#s23">S23</a></td></tr>
               <tr><td>外观、自动换源</td><td>规范没有对应键，属于 myBox 的本地设置；首页壁纸取配置的 <code>wallpaper</code>（§3.7）。「取色风格」直接对应 MaterialKolor 的 <code>PaletteStyle</code>：忠于封面 <code>Content</code>、柔和 <code>TonalSpot</code>、鲜艳 <code>Vibrant</code>、表现力 <code>Expressive</code></td></tr>
             </table></div>
             <ul class="dots" style="margin-top:16px">
               <li><b>立即生效</b>：除了「播放器」「解码」「渲染方式」要在下一次起播时生效，其余设置改完即时生效，不需要保存按钮。</li>
-              <li><b>数据</b>：备份导出为一个文件，包含观看历史、收藏、播放进度和全部设置；恢复前先显示文件里各有多少条。也能从旧版 TVBox 的数据库直接导入。</li>
+              <li><b>数据</b>：备份导出为一个文件，包含观看历史、收藏、播放进度和全部设置；恢复前先显示文件里各有多少条。也能从旧版 TVBox 的数据库直接导入。多台设备之间的收藏、进度和配置同步见 <a href="#s23">S23</a>。</li>
+              <li><b>刮削设置</b>：不在这十个分组里，从媒体库影视库的右上角「更多 › 刮削设置」进入（<a href="#s21">S21</a>）；设置搜索也能搜到。</li>
+              <li><b>布局模式</b>：自动、手机竖屏、平板横屏、电视横屏。手动选择时同时锁定屏幕方向；跟设备有关，不参与同步。</li>
               <li><b>恢复默认</b>：每个分组详情底部有「恢复本组默认」，不提供全局一键重置，避免误操作。</li>
             </ul>
           </div>
@@ -4859,7 +5002,7 @@
                   </div>
                   <div class="subhead" style="padding-top:20px">找到的设备</div>
                   <div class="group-card" style="margin:0 16px">
-                    <div class="li two"><span class="srv-ic" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="li-body"><span class="li-h">客厅电视</span><span class="li-s">myBox 1.0.0，192.168.1.8:9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
+                    <div class="li two"><span class="srv-ic" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="li-body"><span class="li-h">客厅电视</span><span class="li-s">myBox 1.0（128），192.168.1.8:9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
                     <div class="li two"><span class="srv-ic" style="background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)"><i class="ms">tv</i></span><span class="li-body" data-pin="13" data-pin-pos="tr"><span class="li-h">192.168.1.23</span><span class="li-s">TVBox 类应用，端口 9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
                     <div class="li two"><span class="srv-ic" style="background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)"><i class="ms">videocam</i></span><span class="li-body"><span class="li-h">192.168.1.31</span><span class="li-s">TVBox 类应用，端口 9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
                   </div>
@@ -4886,7 +5029,7 @@
                 <div class="scrim"></div>
                 <div class="sheet bg-cl" style="padding:0 8px 34px" data-pin="14" data-pin-pos="in">
                   <div class="handle"></div>
-                  <div class="flex aic g12" style="padding:8px 16px 16px"><span class="srv-ic" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="col f1"><span class="t-tl">客厅电视</span><span class="t-bs c-var">myBox 1.0.0，192.168.1.8:9978</span></span></div>
+                  <div class="flex aic g12" style="padding:8px 16px 16px"><span class="srv-ic" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="col f1"><span class="t-tl">客厅电视</span><span class="t-bs c-var">myBox 1.0（128），192.168.1.8:9978</span></span></div>
                   <div class="flex g12 bg-c r-xl" style="margin:0 8px 8px;padding:12px" data-pin="15" data-pin-pos="tr">
                     <div class="poster land" data-backdrop="p1" style="width:112px;border-radius:12px"></div>
                     <div class="col f1" style="min-width:0;justify-content:center"><span class="t-ts ellip">推送正在看的这一集</span><span class="t-bs c-var ellip">长夜将尽 第 7 集，18:42</span><span class="btn xs" style="margin-top:8px;align-self:flex-start"><i class="ms">send_to_mobile</i>推送</span></div>
@@ -5225,6 +5368,1002 @@
         </div>
       </article>
 
+            <article class="screen" id="s21">
+        <header class="screen-head">
+          <div><span class="code">S21</span><h3>刮削：把文件夹变成影视库</h3></div>
+          <p class="lede">NAS、网盘和手机里的视频原本只有文件名。刮削先从文件名和目录认出它是哪部电影、哪部剧的第几集，再去几个数据源查海报、简介、演职员和评分，按字段挑最好的那份合在一起，最后排成和 TVBox 站点一样的海报墙。认不准的文件放进「待确认」，交给用户选，绝不拿第一个搜索结果凑数。流程参考 <a href="https://github.com/ShotHeadman/mdcz" target="_blank" rel="noopener">mdcz</a> 的多源聚合、待确认队列和 NFO 写回。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S21 刮削"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+        </header>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tablet" style="--disp:1100px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p2">
+                <div class="statusbar"><span>21:20</span><span class="sb-ic"><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <nav class="rail bg-cl">
+                  <span class="icon-btn rail-menu"><i class="ms">menu</i></span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+                  <span class="nav-item on"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                </nav>
+                <div class="abs col" style="left:104px;top:40px;width:716px;bottom:0">
+                  <div class="flex aic g8" style="height:52px;padding:0 4px">
+                    <span class="source-pill bg-ch"><span class="f-ic dir" style="width:36px;height:36px;clip-path:var(--shape-cookie4, circle(50%));border-radius:0;background:#5c3b2e;color:#ffd8c8"><i class="ms s20">lan</i></span><span class="sp-text"><span class="sp-cfg">客厅 NAS，共享「影视」</span><span class="sp-site">影视库</span></span><i class="ms">unfold_more</i></span>
+                    <span class="f1"></span>
+                    <span class="seg sm" data-pin="1"><span class="on"><i class="ms">grid_view</i>海报墙</span><span><i class="ms">folder</i>文件夹</span></span>
+                    <span class="icon-btn"><i class="ms">search</i></span><span class="icon-btn"><i class="ms">more_vert</i></span>
+                  </div>
+                  <div class="scr-banner" style="margin:8px 4px 0" data-pin="2" data-pin-pos="tr"><span class="loading-ind sm"></span><span class="col f1 g4" style="min-width:0"><span class="t-ts">正在刮削新加的 6 个文件</span><svg class="wavy" data-v="0.66" data-w="420"></svg></span><span class="t-bs c-var">已认出 4 个</span><span class="btn text xs">查看</span></div>
+                  <div style="margin-top:6px" data-pin="3" data-pin-pos="in-r"><div class="tabs" style="padding:0 4px"><span class="tab on">电影 128</span><span class="tab">剧集 36</span><span class="tab">动画 12</span><span class="tab">待确认 <span class="badge err" style="margin-left:4px">4</span></span><span class="tab">其他 9</span></div></div>
+                  <div class="chips" style="padding:12px 4px 8px"><span class="chip sm on"><i class="ms">check</i>全部</span><span class="chip sm">没看过</span><span class="chip sm">看了一半</span><span class="chip sm">4K / HDR</span><span class="chip sm">有中文字幕</span><span class="f1"></span><span class="btn text xs"><i class="ms">sort</i>最近添加</span></div>
+                  <div class="lib-wall">
+                    <div class="card on" data-pin="4" data-pin-pos="in-r"><div class="poster" data-poster="p2" style="box-shadow:0 0 0 3px var(--md-primary)"><span class="score">8.2</span><span class="remark">4K HDR</span></div><span class="c-title c-pri">北纬零度</span><span class="c-sub">2025，两个版本</span></div>
+                    <div class="card"><div class="poster" data-poster="p16"><span class="score">8.0</span><span class="remark">4K</span></div><span class="c-title">无人区来信</span><span class="c-sub">2026</span></div>
+                    <div class="card"><div class="poster" data-poster="p6"><span class="score">7.6</span><span class="remark">中字</span></div><span class="c-title">第七号站台</span><span class="c-sub">2024</span></div>
+                    <div class="card"><div class="poster" data-poster="p14"><span class="score">8.3</span></div><span class="c-title">灯塔守望者</span><span class="c-sub">2024，看到 38 分</span></div>
+                    <div class="card"><div class="poster" data-poster="p9"><span class="score">7.4</span><span class="remark">HDR10</span></div><span class="c-title">野火</span><span class="c-sub">2025</span></div>
+                    <div class="card"><div class="poster" data-poster="p19"><span class="score">7.5</span></div><span class="c-title">破晓行动</span><span class="c-sub">2026</span></div>
+                    <div class="card"><div class="poster" data-poster="p7"><span class="score">8.1</span><span class="remark">杜比视界</span></div><span class="c-title">白昼流星</span><span class="c-sub">2025</span></div>
+                    <div class="card"><div class="poster" data-poster="p3"><span class="score">7.9</span></div><span class="c-title">潮汐之城</span><span class="c-sub">2026</span></div>
+                    <div class="card" data-pin="5" data-pin-pos="in-r"><div class="poster scr-ph"><i class="ms">movie</i><span>VID_20240513</span></div><span class="c-title c-var">没认出来</span><span class="c-sub">点开选是哪部</span></div>
+                    <div class="card"><div class="poster" data-poster="p12"><span class="score">7.8</span></div><span class="c-title">小镇夏日</span><span class="c-sub">2025</span></div>
+                  </div>
+                </div>
+                <div class="abs bg-c r-xl col" style="left:836px;right:16px;top:44px;bottom:16px;overflow:hidden">
+                  <div class="backdrop" data-backdrop="p2" style="height:220px"></div>
+                  <div class="col g8" style="position:relative;margin-top:150px;padding:0 22px">
+                    <span class="t-film" style="font-size:30px;line-height:1.15">北纬零度</span>
+                    <span class="t-bs c-var">Latitude Zero，2025，科幻 / 冒险，2 小时 16 分</span>
+                    <div class="flex aic g6 wrap" data-pin="6" data-pin-pos="tr" style="padding-right:24px"><span class="badge ter">豆瓣 8.2</span><span class="badge q">TMDB 7.9</span><span class="badge q">4K</span><span class="badge q">HDR10</span></div>
+                    <p class="t-bm clamp3" style="margin:2px 0 0">赤道上空的一座气象站失联七天后，一支临时拼凑的搜救队乘船出发。他们找到了站长留下的日志，日志里的日期比今天晚了一年。</p>
+                    <div class="flex aic g6 wrap t-ls c-var" data-pin="7" data-pin-pos="tr" style="padding-right:24px"><span>简介</span><span class="fsrc db">豆瓣</span><span>海报</span><span class="fsrc tmdb">TMDB</span><span>片名</span><span class="fsrc nfo">NFO</span></div>
+                    <span class="t-ts c-var" style="margin-top:6px">版本</span>
+                    <div class="col g4" data-pin="8" data-pin-pos="tr">
+                      <div class="ver-row on"><i class="ms s20">hd</i><span class="f1">2160p HDR10，18.6 GB</span><span class="t-bs">看到 1:12:40</span></div>
+                      <div class="ver-row"><i class="ms s20">sd</i><span class="f1">1080p WEB-DL，4.2 GB</span></div>
+                    </div>
+                  </div>
+                  <div class="flex aic g8" style="margin-top:auto;padding:16px 20px 18px">
+                    <span class="btn m f1"><i class="ms fill">play_arrow</i>从 1:12:40 继续</span>
+                    <span class="btn m tonal" data-pin="9" data-pin-pos="tr"><i class="ms">edit</i>认错了</span>
+                  </div>
+                </div>
+              </div>
+            </div></div></div>
+            <figcaption><b>平板，NAS 上的「影视」整理成影视库</b>左边是按电影、剧集、动画分好的海报墙，右边是选中影片的信息和它在 NAS 上的两个版本。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:02</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">客厅 NAS</span><span class="icon-btn"><i class="ms">more_vert</i></span></div>
+                  <div class="crumbs" style="padding:0 8px"><span style="padding:0 6px"><i class="ms s18">folder_shared</i>影视</span></div>
+                  <div class="list" style="padding:8px 8px 0;gap:2px;opacity:.6">
+                    <div class="li f rounded"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">电影</span><span class="li-s">142 项</span></span></div>
+                    <div class="li f rounded"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">剧集</span><span class="li-s">36 项</span></span></div>
+                  </div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:700px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:4px 24px 12px"><span class="t-tl" style="font-weight:600">把「影视」整理成影视库</span><span class="t-bs c-var">找到 186 个视频。刮削只读文件名和已有的 NFO，不会改动、移动或重命名你的文件。</span></div>
+                  <div class="subhead" style="padding:4px 24px 8px"><span data-pin="10" data-pin-pos="tr" style="padding-right:26px;display:inline-block">里面放的是</span></div>
+                  <div style="padding:0 20px"><span class="btn-group" style="display:flex"><span class="btn on f1">自动判断</span><span class="btn f1">电影</span><span class="btn f1">剧集</span><span class="btn f1">动画</span></span></div>
+                  <div class="subhead" style="padding:18px 24px 8px"><span data-pin="11" data-pin-pos="tr" style="padding-right:26px;display:inline-block">从哪里查</span></div>
+                  <div class="flex wrap g8" style="padding:0 20px"><span class="chip sm on"><i class="ms">check</i>已有的 NFO</span><span class="chip sm on"><i class="ms">check</i>TMDB</span><span class="chip sm on"><i class="ms">check</i>豆瓣</span><span class="chip sm on"><i class="ms">check</i>Bangumi（动画）</span></div>
+                  <div class="subhead" style="padding:18px 24px 6px"><span data-pin="12" data-pin-pos="tr" style="padding-right:26px;display:inline-block">结果存在哪里</span></div>
+                  <div class="list" style="padding:0 12px">
+                    <div class="li rounded" style="min-height:62px;padding:6px 12px;gap:14px"><span class="radio on"></span><span class="li-body"><span class="li-h">只存在这台设备</span><span class="li-s">NAS 上什么都不写；换设备后在「同步」里带过去</span></span></div>
+                    <div class="li rounded" style="min-height:62px;padding:6px 12px;gap:14px"><span class="radio"></span><span class="li-body"><span class="li-h">同时写到 NAS 上</span><span class="li-s">视频旁边放 .nfo 和海报，Emby、Jellyfin、Kodi 都能读</span></span></div>
+                  </div>
+                  <div class="set-row" style="padding:6px 24px;min-height:56px"><span class="sr-b"><b>以后自动刮削新文件</b><span>打开这个位置时检查；电视每天夜里再查一次</span></span><span class="switch on"></span></div>
+                  <div style="padding:10px 20px 0"><span class="btn m block"><i class="ms">auto_awesome</i>开始刮削 186 个视频</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>第一次整理一个位置</b>从 <a href="#s16">S16</a> 文件夹的菜单进入，三个问题问完就开始。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:06</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">正在刮削</span><span class="icon-btn"><i class="ms">pause</i></span></div>
+                  <div class="col g10" style="padding:0 20px 6px" data-pin="13" data-pin-pos="in-r">
+                    <span class="t-bs c-var">客厅 NAS / 影视，已处理 171 / 186</span>
+                    <div class="lin-prog" style="height:6px;border-radius:3px"><i style="width:92%;border-radius:3px"></i></div>
+                    <div class="scr-stats"><span><b>158</b>已认出</span><span><b>6</b>待确认</span><span><b>4</b>没找到</span><span><b>3</b>出错</span></div>
+                  </div>
+                  <div class="scr-warn" style="margin:10px 16px 4px" data-pin="14" data-pin-pos="tr"><i class="ms s20">hourglass_top</i><span class="f1">豆瓣让我们慢一点，48 秒后继续查豆瓣；TMDB 照常</span></div>
+                  <div class="list" style="padding:4px 8px 0;gap:2px">
+                    <div class="li rounded scr-li"><span class="scr-st ok"><i class="ms">check</i></span><span class="li-body"><span class="li-h">北纬零度 (2025)</span><span class="li-s">北纬零度.2025.2160p.HDR10.mkv</span></span><span class="flex g4"><span class="fsrc nfo">NFO</span><span class="fsrc tmdb">TMDB</span><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="li rounded scr-li"><span class="scr-st ok"><i class="ms">check</i></span><span class="li-body"><span class="li-h">深海回声 第 1 季第 3 集</span><span class="li-s">深海回声.S01E03.鲸落.mkv</span></span><span class="flex g4"><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="li rounded scr-li"><span class="scr-st ok"><i class="ms">check</i></span><span class="li-body"><span class="li-h">猫的一百种生活 第 4 话</span><span class="li-s">[Nekoya] Hyakushiki - 04 [1080p].mkv</span></span><span class="flex g4"><span class="fsrc bgm">Bangumi</span></span></div>
+                    <div class="li rounded scr-li" data-pin="15" data-pin-pos="in-r"><span class="scr-st run"><span class="loading-ind sm"></span></span><span class="li-body"><span class="li-h">第七号站台</span><span class="li-s">正在查 TMDB、豆瓣</span></span></div>
+                    <div class="li rounded scr-li" data-pin="16" data-pin-pos="in-r"><span class="scr-st ask"><i class="ms">help</i></span><span class="li-body"><span class="li-h">长夜将尽</span><span class="li-s">有 2 部都叫这个名字，等你选</span></span><i class="ms c-var">chevron_right</i></div>
+                    <div class="li rounded scr-li"><span class="scr-st miss"><i class="ms">question_mark</i></span><span class="li-body"><span class="li-h">VID_20240513.mp4</span><span class="li-s">文件名里没有片名</span></span><i class="ms c-var">chevron_right</i></div>
+                    <div class="li rounded scr-li"><span class="scr-st skip"><i class="ms">block</i></span><span class="li-body"><span class="li-h">sample.mkv</span><span class="li-s">样片，自动跳过</span></span></div>
+                  </div>
+                </div>
+                <div class="abs" style="left:16px;right:16px;bottom:30px"><span class="btn tonal m block"><i class="ms">checklist</i>处理 6 个待确认</span></div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>刮削进度</b>可以离开这一页，后台继续。每一行写明结果来自哪几个数据源。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p1">
+                <div class="statusbar"><span>21:08</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">close</i></span><span class="title grow">这是哪一部？</span><span class="t-bs c-var" style="padding-right:12px">1 / 6</span></div>
+                  <div class="r-l bg-c col g8" style="margin:0 16px;padding:12px 14px" data-pin="17" data-pin-pos="tr">
+                    <span class="flex aic g8 t-bs c-var"><i class="ms s18">movie</i><span class="ellip f1">剧集/长夜将尽/长夜将尽.2026.E07.1080p.WEB-DL.mkv</span></span>
+                    <div class="flex wrap g6"><span class="chip sm">片名 长夜将尽</span><span class="chip sm">2026</span><span class="chip sm">第 7 集</span><span class="chip sm">1080p</span></div>
+                  </div>
+                  <div style="padding:12px 16px 0"><div class="searchbar" style="height:48px"><i class="ms">search</i><span class="sb-text" style="font-size:15px;color:var(--md-on-surface)">长夜将尽</span><i class="ms c-var" style="margin-left:auto">content_paste</i></div></div>
+                  <div class="subhead" style="padding:14px 20px 8px">候选</div>
+                  <div class="col g8" style="padding:0 16px">
+                    <div class="cand on" data-pin="18" data-pin-pos="tr"><div class="poster" data-poster="p1" style="width:64px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-ts">长夜将尽</b><span class="t-bs c-var">2026，剧集，中国大陆，12 集</span><span class="flex g4"><span class="fsrc tmdb">TMDB</span><span class="fsrc db">豆瓣</span></span><span class="t-bs cand-why"><i class="ms s16">check_circle</i>片名、年份对得上，有第 7 集</span></div><span class="radio on"></span></div>
+                    <div class="cand"><div class="poster" data-poster="p21" style="width:64px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-ts">长夜将尽</b><span class="t-bs c-var">2019，电影，中国香港</span><span class="flex g4"><span class="fsrc db">豆瓣</span></span><span class="t-bs c-var flex aic g4"><i class="ms s16">error</i>年份差 7 年；电影没有第 7 集</span></div><span class="radio"></span></div>
+                  </div>
+                  <div class="flex aic g12 t-bm" style="padding:16px 20px 0" data-pin="19" data-pin-pos="in-r"><span class="check on"></span><span class="f1">以后文件名里有「长夜将尽」，都认成这一部</span></div>
+                  <div class="flex g8" style="padding:16px 16px 0"><span class="btn text" data-pin="20" data-pin-pos="tr"><i class="ms">link</i>粘贴链接</span><span class="btn text" style="color:var(--md-on-surface-variant)">不是影片，忽略</span><span class="f1"></span><span class="btn">确定</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>待确认：选一部</b>每个候选写出对得上和对不上的地方；选完自动进入下一个。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p2">
+                <div class="statusbar"><span>21:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">媒体信息</span><span class="icon-btn"><i class="ms">refresh</i></span></div>
+                  <div class="flex aic g12" style="padding:0 20px 10px"><div class="poster" data-poster="p2" style="width:48px;border-radius:8px"></div><span class="col f1"><b class="t-tm">北纬零度</b><span class="t-bs c-var">TMDB 电影 82451，豆瓣 36104722</span></span></div>
+                  <div class="subhead" style="padding:4px 20px 8px"><span data-pin="21" data-pin-pos="tr" style="padding-right:26px;display:inline-block">海报（3 张可选）</span></div>
+                  <div class="flex g8" style="padding:0 20px">
+                    <div class="poster img-pick on" data-poster="p2" style="width:78px"><span class="fsrc tmdb">TMDB</span></div>
+                    <div class="poster img-pick" data-poster="p2" style="width:78px;filter:hue-rotate(40deg) saturate(.8)"><span class="fsrc db">豆瓣</span></div>
+                    <div class="poster img-pick" data-poster="p2" style="width:78px;filter:grayscale(.6)"><span class="fsrc nfo">NAS</span></div>
+                    <div class="poster img-pick add" style="width:78px"><i class="ms">add_photo_alternate</i></div>
+                  </div>
+                  <div class="set-card" style="margin:16px 16px 0" data-pin="22" data-pin-pos="tr">
+                    <div class="set-row fld"><span class="sr-b"><b>片名</b><span>北纬零度</span></span><span class="fsrc nfo">NFO</span><i class="ms s18 c-pri">lock</i></div>
+                    <div class="set-row fld"><span class="sr-b"><b>原名</b><span>Latitude Zero</span></span><span class="fsrc tmdb">TMDB</span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>简介</b><span class="clamp2">赤道上空的一座气象站失联七天后，一支临时拼凑的搜救队乘船出发……</span></span><span class="fsrc db">豆瓣</span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>评分</b><span>豆瓣 8.2，TMDB 7.9</span></span><span class="flex g4"><span class="fsrc db">豆瓣</span><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>类型</b><span>科幻、冒险、剧情</span></span><span class="fsrc mix">合并</span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>演职员</b><span>导演 周屿；主演 林知夏、韩冬、阿依</span></span><span class="fsrc tmdb">TMDB</span></div>
+                  </div>
+                  <div class="t-bs c-var" style="padding:12px 44px 0 24px" data-pin="23" data-pin-pos="in-r">点一个字段可以换成其他数据源的版本，或者手动改；手动改过的字段会锁住，以后重新刮削也不覆盖。</div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>媒体信息：每个字段从哪来</b>在详情页右上角「更多 › 媒体信息」里打开。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:15</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">刮削设置</span></div>
+                  <div class="set-card" style="margin:0 16px">
+                    <div class="sc-t"><span data-pin="24" data-pin-pos="tr" style="padding-right:26px;display:inline-block">每样信息先信谁</span></div>
+                    <div class="prio-row"><b>片名、年份</b><span class="prio"><span class="fsrc nfo">NFO</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="prio-row"><b>中文简介</b><span class="prio"><span class="fsrc nfo">NFO</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="prio-row"><b>海报与背景</b><span class="prio"><span class="fsrc nfo">NAS 图片</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="prio-row"><b>演职员</b><span class="prio"><span class="fsrc tmdb">TMDB</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="prio-row"><b>动画</b><span class="prio"><span class="fsrc bgm">Bangumi</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="set-row" style="min-height:48px"><span class="sr-b"><span>拖动可以调整顺序；评分两个都显示</span></span><span class="sr-v">编辑<i class="ms">chevron_right</i></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="sc-t">数据源</div>
+                    <div class="set-row" data-pin="25" data-pin-pos="in-r"><span class="sr-b"><b>TMDB</b><span>接口 api.themoviedb.org，经代理；简体中文，缺了用繁体再用英文</span></span><span class="dot-ok"></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row" data-pin="26" data-pin-pos="in-r"><span class="sr-b"><b>豆瓣</b><span>没有公开接口，每 3 秒最多查一次</span></span><span class="dot-warn"></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row"><span class="sr-b"><b>Bangumi</b><span>只查动画</span></span><span class="dot-ok"></span><i class="ms c-var s20">chevron_right</i></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row" data-pin="27" data-pin-pos="in-r"><span class="sr-b"><b>文件名规则</b><span>记住的 3 条；忽略词 12 个，如 sample、花絮</span></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row"><span class="sr-b"><b>手机上后台刮削</b><span>只在连着 Wi-Fi 并且在充电时</span></span><span class="switch on"></span></div>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>影视库 › 更多 › 刮削设置</b>按字段排数据源的顺序；每个数据源的状态点和 <a href="#s04">S04</a> 的测速点同一个含义。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:18</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0;opacity:.6">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">影视库</span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:372px;gap:12px;padding:24px 22px 18px" data-pin="28" data-pin-pos="tr">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s28">drive_file_rename_outline</i></span>
+                  <h5 style="text-align:center;font-size:22px">把信息写到 NAS 上？</h5>
+                  <p>会在视频旁边新建这些文件，视频本身不动：</p>
+                  <div class="nfo-files">
+                    <span><i class="ms s18">description</i>北纬零度.2025.2160p.HDR10<b>.nfo</b></span>
+                    <span><i class="ms s18">image</i>北纬零度.2025.2160p.HDR10<b>-poster.jpg</b>、<b>-fanart.jpg</b></span>
+                    <span><i class="ms s18">folder</i>剧集文件夹里：<b>tvshow.nfo</b>、<b>poster.jpg</b>、<b>season01-poster.jpg</b></span>
+                  </div>
+                  <div class="flex aic g8 r-l" style="padding:10px 12px;background:var(--md-surface-container-highest)" data-pin="29" data-pin-pos="tr"><i class="ms s20 c-pri">verified_user</i><span class="t-bs f1">已有 12 个 .nfo 不是 myBox 写的，只读不改。已测试过写入权限。</span></div>
+                  <div class="d-actions"><span class="btn text">先不写</span><span class="btn">写入 168 部</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>写回 NAS 之前</b>列出会新建哪些文件；别人写的 NFO 不碰。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="p16">
+                <div class="hero" style="position:absolute;inset:0"><div class="hero-img" data-backdrop="p16"></div>
+                  <div class="hero-shade" style="background:linear-gradient(to top, var(--md-surface) 0%, color-mix(in srgb, var(--md-surface) 75%, transparent) 42%, transparent 72%), linear-gradient(to right, color-mix(in srgb, var(--md-surface) 92%, transparent) 0%, color-mix(in srgb, var(--md-surface) 45%, transparent) 46%, transparent 72%)"></div></div>
+                <nav class="tv-nav">
+                  <span class="tn-src"><span class="tn-src-av"><span class="tn-src-ic" data-shape="cookie4" style="background:#5c3b2e;color:#ffd8c8">影</span><i class="tn-src-dot"></i></span></span><i class="tn-div"></i>
+                  <span class="tn-item"><i class="ms">search</i></span>
+                  <span class="tn-item"><i class="ms">home</i></span>
+                  <span class="tn-item"><i class="ms">live_tv</i></span>
+                  <span class="tn-item on"><i class="ms fill">video_library</i></span>
+                  <span class="tn-item"><i class="ms">history</i></span>
+                  <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
+                </nav>
+                <div class="abs" style="top:26px;right:40px;z-index:5"><span class="tv-clock">21:24</span></div>
+                <div class="abs col g8" style="left:96px;top:58px;width:460px;z-index:5" data-pin="30" data-pin-pos="tr">
+                  <span class="t-ls" style="color:rgba(255,255,255,.75)">客厅 NAS · 影视库 · 电影</span>
+                  <div class="t-film" style="font-size:44px;line-height:1.1;color:#fff">无人区来信</div>
+                  <div class="meta-line" style="color:rgba(255,255,255,.85)"><span class="badge ter">豆瓣 8.0</span><span>2026</span><i class="sep"></i><span>西部 / 公路</span><i class="sep"></i><span>4K</span><i class="sep"></i><span>1 小时 58 分</span></div>
+                  <div class="t-bm clamp2" style="color:rgba(255,255,255,.8)">一个邮递员在戈壁里捡到一袋三十年前的信，决定把它们一封一封送到。</div>
+                </div>
+                <div class="abs" style="left:96px;right:0;bottom:18px;z-index:5">
+                  <div class="flex aic g12" style="margin-bottom:34px"><span class="t-tm">最近添加</span><span class="chip sm" style="background:rgba(255,255,255,.14);color:#fff" data-pin="31" data-pin-pos="tr"><i class="ms">help</i>4 个待确认</span></div>
+                  <div class="flex g16" style="align-items:flex-end">
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p2"></div></div>
+                    <div class="card" style="width:132px;transform:scale(1.08);transform-origin:bottom center"><div class="poster" data-poster="p16" style="box-shadow:0 0 0 3px #fff, 0 0 28px color-mix(in srgb, var(--md-primary) 70%, transparent)"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p6"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p14"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p9"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p19"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，影视库</b>和站点首页同一套版式：焦点停在哪张海报，背景和主题色就换成哪部。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="p1">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-primary) 16%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:40px;width:520px">
+                  <span class="t-ls c-var">待确认 1 / 4</span>
+                  <span class="t-hm" style="margin-top:4px">这是哪一部？</span>
+                  <span class="t-bm c-var ellip" style="margin-top:6px">长夜将尽.2026.E07.1080p.WEB-DL.mkv</span>
+                  <div class="col g10" style="margin-top:20px" data-pin="32" data-pin-pos="tr">
+                    <div class="cand tv tv-focus on"><div class="poster" data-poster="p1" style="width:58px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-tm">长夜将尽</b><span class="t-bs" style="opacity:.75">2026，剧集，12 集；片名、年份对得上</span></div><i class="ms">check_circle</i></div>
+                    <div class="cand tv"><div class="poster" data-poster="p21" style="width:58px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-tm">长夜将尽</b><span class="t-bs c-var">2019，电影；年份差 7 年</span></div></div>
+                    <div class="cand tv"><span class="f-ic oth" style="width:58px;height:58px"><i class="ms">visibility_off</i></span><div class="col f1 g4"><b class="t-tm">不是影片，忽略</b></div></div>
+                  </div>
+                </div>
+                <div class="abs col aic" style="left:620px;right:44px;top:72px" data-pin="33" data-pin-pos="tr">
+                  <div class="qr-card" style="width:176px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM11 0h1v1h-1zM13 0h1v1h-1zM16 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM10 1h1v1h-1zM13 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM15 2h1v1h-1zM18 2h1v1h-1zM19 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM12 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM14 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM27 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM24 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM15 10h1v1h-1zM16 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM9 11h1v1h-1zM11 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM22 11h1v1h-1zM24 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM16 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM28 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM10 13h1v1h-1zM16 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM24 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM1 14h1v1h-1zM6 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM26 14h1v1h-1zM0 15h1v1h-1zM1 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM26 15h1v1h-1zM28 15h1v1h-1zM3 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM26 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM5 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM19 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM23 18h1v1h-1zM28 18h1v1h-1zM0 19h1v1h-1zM2 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM22 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM11 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM28 20h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM16 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM27 23h1v1h-1zM28 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM28 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM9 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM14 25h1v1h-1zM15 25h1v1h-1zM20 25h1v1h-1zM23 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM20 26h1v1h-1zM22 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM27 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM10 27h1v1h-1zM13 27h1v1h-1zM18 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM26 27h1v1h-1zM28 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM13 28h1v1h-1zM14 28h1v1h-1zM15 28h1v1h-1zM17 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:16px;text-align:center">都不对？用手机搜</span>
+                  <span class="t-bm c-var" style="margin-top:6px;text-align:center">手机上打字搜片名，或者粘贴豆瓣、TMDB 链接</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>就是这部</span><span class="flex aic g6"><span class="tv-key">右</span>下一个文件</span><span class="flex aic g6"><span class="tv-key">返回</span>以后再说</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，处理待确认</b>候选做成大卡片，遥控器就能选；要打字时交给手机。</figcaption>
+          </figure>
+        </div>
+
+        <div class="notes">
+          <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
+            <li><b>海报墙 / 文件夹</b>：刮削过的位置默认显示为海报墙，随时可以切回 <a href="#s16">S16</a> 的文件夹视图。没刮削过的位置只有文件夹视图。</li>
+            <li><b>后台刮削</b>：有新文件时顶部出现一条进度，写明处理到哪；点「查看」进入刮削进度页。</li>
+            <li><b>分类</b>：电影、剧集、动画、其他按识别结果分，数字是部数不是文件数。「待确认」有红色计数，处理完消失。</li>
+            <li><b>选中的影片</b>：同一部片的多个版本合成一张海报，角标写最高的画质。</li>
+            <li><b>没认出来的文件</b>：用文件类型图标和文件名做占位，不去猜海报；点开就是待确认页。</li>
+            <li><b>评分</b>：豆瓣和 TMDB 的评分并排显示，不取平均。</li>
+            <li><b>字段来源</b>：详情里用小标签写出主要字段来自哪里。颜色固定，不随封面变：NFO 灰、TMDB 青、豆瓣绿、Bangumi 粉。</li>
+            <li><b>版本</b>：文件名只差画质、片源这些标签的视为同一部片的不同版本；默认播放最高画质，进度各记各的。</li>
+            <li><b>认错了</b>：打开待确认页，搜索框里预先填好识别出的片名，候选里当前这一部排第一。</li>
+            <li><b>内容类型</b>：自动判断时，有 <code>S01E02</code>、「第 2 集」这类写法或 Season 文件夹的算剧集，其余算电影；动画要么手动选，要么由 Bangumi 认出来。</li>
+            <li><b>数据源</b>：默认全开。已有的 NFO 永远第一个读，里面有 TMDB 或 IMDb 编号时直接按编号取，不再搜索。</li>
+            <li><b>存在哪里</b>：默认只存本机。选「写到 NAS 上」时先实际写一个测试文件，没有写权限就灰掉这一项，并说明原因；来自配置的 <code>csp_Samba</code>、<code>csp_AList</code> 位置只能存本机。</li>
+            <li><b>进度</b>：四个数字对应四种结果；暂停后保留进度，下次接着来。</li>
+            <li><b>限流</b>：某个数据源要求放慢时，只暂停它，其他数据源照常；写出要等多久。</li>
+            <li><b>正在查</b>：每个文件最多等每个数据源 15 秒，总共不超过 60 秒；更靠前的数据源已经给出片名和海报时，不再等后面的。</li>
+            <li><b>待确认</b>：多个候选都对得上时不替用户选，排进待确认，点进去处理。</li>
+            <li><b>识别结果</b>：顶部写原始文件路径，下面的 Chip 是从文件名里拆出来的片名、年份、集数和画质，点 Chip 可以改。</li>
+            <li><b>候选</b>：按匹配程度排序，每个候选用一行话写出对得上和对不上的地方，让人一眼看出该选哪个。</li>
+            <li><b>记住规则</b>：勾上后，以后文件名里出现同样的字，直接认成这一部，不再进待确认。规则可在设置里查看和删除。</li>
+            <li><b>粘贴链接</b>：接受 TMDB、豆瓣、Bangumi、IMDb 的作品链接，从链接里取编号，按编号取信息；这次的选择记在这个文件上，重新刮削时沿用。</li>
+            <li><b>换图</b>：各数据源给的海报都留着，点一下换；也可以从 NAS 上同目录的图片里选。</li>
+            <li><b>逐字段来源</b>：每个字段写着来自哪里。锁形图标表示被锁住：手动改过，或者 NFO 的 <code>&lt;lockedfields&gt;</code> 里锁了它。</li>
+            <li><b>锁定</b>：锁住的字段重新刮削时不覆盖。</li>
+            <li><b>字段优先级</b>：按字段排，不是整条信息一起排。片名优先信 NFO（用户或媒体服务器整理过），中文简介优先信豆瓣，图片优先用 NAS 上已有的。</li>
+            <li><b>TMDB</b>：国内直连常常不通，接口地址和图片地址都可以改，也可以走 <a href="#s18">S18</a> 网络设置里的代理。myBox 自带一个 TMDB 密钥，也可以填自己的。</li>
+            <li><b>豆瓣</b>：黄点表示最近被限流过。豆瓣没有公开接口，按 §4.8.5 的三道闸门取信息，取不到就空着。</li>
+            <li><b>文件名规则</b>：记住的规则和忽略词。忽略词命中的文件（样片、预告、花絮文件夹）不参加刮削。</li>
+            <li><b>写回确认</b>：用这台 NAS 上的真实文件名举例，说明会多出哪些文件。</li>
+            <li><b>不碰别人的 NFO</b>：不是 myBox 写的 NFO 只读不写；myBox 自己写过的，用户手动改了也会被认出来，同样不再覆盖。</li>
+            <li><b>电视影视库</b>：版式和 <a href="#s03">S03</a> 首页一致，侧栏顶部的源头像换成这个位置，焦点停留 300 ms 后换背景和主题色。</li>
+            <li><b>电视上的待确认</b>：在影视库首页以一个 Chip 提示数量，按确认进入处理。</li>
+            <li><b>大卡片候选</b>：遥控器上下选、确认选中；右键跳过这个文件，返回键留到以后。</li>
+            <li><b>手机搜</b>：二维码打开电视的本地服务（<a href="#s19">S19</a>），手机上打字搜片名或粘贴链接，结果显示在电视上，由电视确认。</li>
+          </ol></div>
+          <div><h5><i class="ms">data_object</i>实现要点</h5>
+            <div class="table-scroll"><table class="map">
+              <tr><th>环节</th><th>做法</th></tr>
+              <tr><td>适用范围</td><td>SMB、WebDAV、AList 和本机文件，包括配置带来的 <code>csp_Samba</code>、<code>csp_AList</code>（§4.7、§4.9）。Emby / Jellyfin 由服务器自己刮削，TVBox 站点由站点给 <code>vod_*</code> 字段，这两类不刮削。规范里没有刮削，这是 myBox 自己的功能</td></tr>
+              <tr><td>识别文件名</td><td>先套用户记住的规则，再拆掉发布组 <code>[...]</code>、画质（2160p、4K）、片源（WEB-DL、BluRay、REMUX）、编码（x265、HEVC）、HDR 标记、音轨和语言标签；取出年份、<code>S01E02</code> / <code>1x02</code> / 「第 2 集」/ <code>EP02</code> / 动画的 <code>- 04</code>、分段（CD1、Part2、Disc1）。文件名太笼统（<code>VIDEO_TS</code>、<code>BDMV</code>、纯数字）时改用所在文件夹名。中英双语名两个都拿去查</td></tr>
+              <tr><td>数据源</td><td>本地 NFO（Kodi 格式，读 <code>&lt;uniqueid&gt;</code>、<code>&lt;title&gt;</code> 等）；TMDB v3：<code>/search/movie</code>、<code>/search/tv</code>、<code>/movie/{id}</code> 与 <code>/tv/{id}</code>（<code>append_to_response=credits,images,external_ids</code>，<code>language=zh-CN</code>，<code>include_image_language=zh,en,null</code>）、<code>/tv/{id}/season/{n}</code>；豆瓣：网页，按 §4.8.5 的身份校验；Bangumi：<code>/v0/search/subjects</code>、<code>/v0/subjects/{id}</code>、<code>/v0/episodes</code>，请求要带 User-Agent</td></tr>
+              <tr><td>数据源准入</td><td>每个数据源声明自己能查的内容类型（Bangumi 只查动画）和需要的凭据；没有凭据、或者正在冷却的数据源本轮跳过。冷却时间记在数据库里，重启应用也有效</td></tr>
+              <tr><td>判定匹配</td><td>片名先统一全半角、繁简（OpenCC）、标点和中文数字，再与候选的片名、原名、别名比较；年份允许差 1；类型一致；剧集还要求候选的集数不少于本地最大集号。<b>恰好一个</b>候选全部满足才自动采用，多个满足进「有几个都像」，一个都没有进「没找到」</td></tr>
+              <tr><td>合并</td><td>逐字段按优先级取第一个非空值；类型、演职员按名字和别名去重后取并集；评分各源分开存。每个字段记下来源，图片的其他候选都保留</td></tr>
+              <tr><td>并发与限流</td><td>每个文件最多同时问 3 个数据源，单源 15 秒、整体 60 秒。按主机限速：TMDB 每秒 20 次、Bangumi 每秒 1 次、豆瓣每 3 秒 1 次；收到 429 或 403 时按 <code>Retry-After</code> 冷却，没有就冷却 10 分钟</td></tr>
+              <tr><td>后台</td><td>WorkManager 任务。手机默认要求 Wi-Fi 加充电；电视没有限制，每天凌晨检查一次新文件。用户打开某个位置时，只刮削新增和改过的文件</td></tr>
+              <tr><td>存储</td><td>Room：影片、文件、字段值（含来源和锁定）、图片候选、规则、待确认。文件用「位置 + 路径 + 大小 + 修改时间」定位，另存开头和结尾各 64 KB 的哈希，文件改名或挪目录后还能找回原来的匹配和观看进度</td></tr>
+              <tr><td>写回 NFO</td><td>Kodi / Emby / Jellyfin 通用：电影 <code>&lt;视频名&gt;.nfo</code>（光盘目录用 <code>movie.nfo</code>），剧集 <code>tvshow.nfo</code>，单集 <code>&lt;episodedetails&gt;</code>；标签有 <code>title</code>、<code>originaltitle</code>、<code>year</code>、<code>premiered</code>、<code>plot</code>、<code>runtime</code>、<code>ratings</code>（按来源分开）、<code>genre</code>、<code>director</code>、<code>actor</code>、<code>uniqueid type="tmdb|douban|bangumi|imdb"</code>、<code>thumb</code>、<code>fanart</code>、<code>lockedfields</code>。图片用 <code>-poster.jpg</code>、<code>-fanart.jpg</code>、<code>poster.jpg</code>、<code>season01-poster.jpg</code></td></tr>
+              <tr><td>NFO 安全</td><td>myBox 写的 NFO 里带一段 <code>&lt;mybox&gt;</code>，存写入时各字段的指纹和来源。重写时只改指纹没变的字段，不认识的标签原样保留，<code>lockedfields</code> 里的字段不动。先写临时文件再改名（SMB 重命名、WebDAV <code>MOVE</code>），不留下写了一半的文件</td></tr>
+              <tr><td>写权限</td><td>SMB 新建再删除一个 <code>.mybox-write-test</code>；WebDAV 用 <code>PUT</code> 测试；本机文件要用户通过系统文件选择器授权这个文件夹（<code>ACTION_OPEN_DOCUMENT_TREE</code>）</td></tr>
+              <tr><td>同步</td><td>手动选过的匹配、记住的规则、锁住的字段跟着 <a href="#s23">S23</a> 的同步走，换一台设备不用重新确认一遍</td></tr>
+            </table></div>
+            <ul class="dots" style="margin-top:16px">
+              <li><b>从 mdcz 借了什么</b>：逐字段的数据源优先级和来源记录、数据源准入与冷却、按主机限速、待确认队列（选候选、粘贴链接、记住规则、忽略）、NFO 指纹与 <code>lockedfields</code>、先写临时文件再改名。</li>
+              <li><b>没有照搬什么</b>：mdcz 按固定编号精确匹配，普通影视只能按片名、年份和类型打分；它的整理功能会移动、硬链接、重命名文件，myBox 不改用户的文件，只在旁边写 NFO 和图片（附录 Q16）。</li>
+              <li><b>不猜</b>：和 §4.8.5 的结论一致，查不到就空着，不拿同名搜索结果的第一条顶替。没认出来的文件仍然能在文件夹视图里直接播放。</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+            <article class="screen" id="s22">
+        <header class="screen-head">
+          <div><span class="code">S22</span><h3>应用内更新</h3></div>
+          <p class="lede">myBox 不上架应用商店，更新由应用自己完成：先读发布清单，下载时自动选最快的线路，校验 SHA-256 后交给系统安装。电视上整个过程用遥控器就能走完；遇到系统不允许应用自己安装的盒子，也会给出能走通的办法，不会卡在「无法打开设置」。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S22 应用内更新"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+        </header>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:40</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">关于与更新</span></div>
+                  <div class="flex aic g16" style="padding:4px 24px 14px">
+                    <svg class="app-logo" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
+                    <span class="col g2"><span class="t-hs" style="font-weight:600">myBox</span><span class="t-bs c-var" data-pin="1" data-pin-pos="tr" style="padding-right:26px">1.0（构建 128），正式版</span></span>
+                  </div>
+                  <div class="upd-card" style="margin:0 16px" data-pin="2" data-pin-pos="tr">
+                    <div class="flex aic g8"><span class="badge err">新</span><b class="t-tm f1">1.0（构建 131）</b><span class="t-bs" style="opacity:.8">38.6 MB</span></div>
+                    <span class="t-bs" style="opacity:.8">12 月 7 日发布，适合这台手机的 arm64 安装包</span>
+                    <ul class="upd-notes">
+                      <li>NAS 里的电影和剧集可以整理成海报墙</li>
+                      <li>返回手势会先预览上一页</li>
+                      <li>修复电视上切源面板偶尔丢焦点</li>
+                    </ul>
+                    <div class="flex g8" style="margin-top:4px"><span class="btn f1"><i class="ms">download</i>下载并安装</span><span class="btn text" style="color:inherit"><i class="ms">open_in_new</i>发布页</span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row" data-pin="3" data-pin-pos="in-r"><span class="sr-b"><b>检查更新</b><span>21:38 检查过；下载后校验 SHA-256</span></span><i class="ms c-var">refresh</i></div>
+                    <div class="set-row"><span class="sr-b"><b>自动检查</b><span>每次启动，以及隔 30 分钟回到前台时</span></span><span class="switch on"></span></div>
+                    <div class="set-row" data-pin="4" data-pin-pos="in-r"><span class="sr-b"><b>更新通道</b><span>测试版更早拿到新功能，可能不稳定</span></span><span class="sr-v">正式版<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row" data-pin="5" data-pin-pos="in-r"><span class="sr-b"><b>GitHub 镜像源</b><span>检查和下载都走这里</span></span><span class="sr-v">自动测速<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row"><span class="sr-b"><b>用移动数据下载前先问</b><span>按流量计费的网络都算</span></span><span class="switch on"></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0" data-pin="6" data-pin-pos="tr">
+                    <div class="set-row" style="min-height:52px"><span class="sr-b"><b>项目主页</b></span><i class="ms c-var s20">open_in_new</i></div>
+                    <div class="set-row" style="min-height:52px"><span class="sr-b"><b>开源许可与第三方声明</b></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row" style="min-height:52px"><span class="sr-b"><b>隐私说明</b></span><i class="ms c-var s20">chevron_right</i></div>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>设置 › 关于与更新</b>有新版本时，最上面是更新卡片，发布说明直接写在卡片上。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p5">
+                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:470px">
+                  <div class="hero-img" data-backdrop="p5"></div><div class="hero-shade"></div>
+                  <div class="hero-body" style="bottom:24px"><div class="hero-title">山河故梦</div><div class="hero-meta"><span class="badge q" style="color:#fff">更新至 28 集</span><span>2026</span><span>/</span><span>古装</span></div></div>
+                </div>
+                <div class="statusbar on-media"><span>21:41</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:500px;left:0;right:0">
+                  <div class="row-head"><h4>继续观看</h4></div>
+                  <div class="shelf"><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="210"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>剩 31 分</span></div></div><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p10"></div><svg class="wavy" data-v="0.7" data-w="210"></svg><div class="cw-meta"><b>风过长安 第 9 集</b><span>剩 12 分</span></div></div></div>
+                </div>
+                <nav class="navbar haze-thin">
+                  <span class="nav-item on"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                </nav>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:360px;gap:14px;padding:24px 22px 18px" data-pin="7" data-pin-pos="tr">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-primary-container);color:var(--md-on-primary-container)"><i class="ms s28">system_update</i></span>
+                  <h5 style="text-align:center">发现新版本 myBox 1.0（构建 131）</h5>
+                  <span class="t-bs c-var" style="text-align:center;margin-top:-8px">38.6 MB，12 月 7 日发布</span>
+                  <ul class="upd-notes" style="max-height:120px;color:var(--md-on-surface-variant)">
+                    <li>NAS 里的电影和剧集可以整理成海报墙</li>
+                    <li>返回手势会先预览上一页</li>
+                    <li>修复电视上切源面板偶尔丢焦点</li>
+                  </ul>
+                  <div class="flex aic g8 r-l" style="padding:10px 12px;background:color-mix(in srgb, #f2b84b 16%, transparent)" data-pin="8" data-pin-pos="tr"><i class="ms s20" style="color:#f5c76e">signal_cellular_alt</i><span class="t-bs">正在用移动数据，下载要用约 39 MB 流量</span></div>
+                  <div class="d-actions"><span class="btn text">暂不更新</span><span class="btn">立即更新</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>启动时发现新版本</b>只弹一次；「暂不更新」后，这次打开期间不再弹出。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:43</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">关于与更新</span></div>
+                  <div class="flex aic g16" style="padding:4px 24px 14px;opacity:.5"><span class="col g2"><span class="t-hs" style="font-weight:600">myBox</span><span class="t-bs c-var">1.0（构建 128），正式版</span></span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:640px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:6px 24px 10px"><span class="t-tl" style="font-weight:600">GitHub 镜像源</span><span class="t-bs c-var">国内直连 GitHub 经常很慢。镜像线路由第三方提供，安装前都会校验 SHA-256，换线路不影响安全。</span></div>
+                  <div class="list" style="padding:0 12px;gap:2px">
+                    <div class="li rounded route on" data-pin="9" data-pin-pos="tr"><span class="radio on"></span><span class="li-body"><span class="li-h">自动测速</span><span class="li-s">同时测所有线路，用最快的；现在是 gh-proxy.org</span></span></div>
+                    <div class="li rounded route"><span class="radio"></span><span class="li-body"><span class="li-h">gh-proxy.org</span><span class="li-s">检查更新和下载都可用</span></span><span class="rt-ms"><i style="width:16%"></i>182 ms</span></div>
+                    <div class="li rounded route"><span class="radio"></span><span class="li-body"><span class="li-h">gh-proxy.com</span><span class="li-s">检查更新和下载都可用</span></span><span class="rt-ms"><i style="width:22%"></i>240 ms</span></div>
+                    <div class="li rounded route" data-pin="10" data-pin-pos="in-r"><span class="radio"></span><span class="li-body"><span class="li-h">ghfast.top</span><span class="li-s">只加速下载，检查更新走其他线路</span></span><span class="rt-ms"><i style="width:30%"></i>310 ms</span></div>
+                    <div class="li rounded route"><span class="radio"></span><span class="li-body"><span class="li-h">GitHub 直连</span><span class="li-s">不经过代理；GitHub 限流时检查会失败</span></span><span class="rt-ms warn"><i style="width:78%"></i>1.8 s</span></div>
+                    <div class="li rounded route dim"><span class="radio"></span><span class="li-body"><span class="li-h">ghproxy.net</span><span class="li-s">3 秒内没有响应</span></span><span class="rt-ms bad">超时</span></div>
+                  </div>
+                  <div class="flex aic g8" style="padding:14px 24px 0" data-pin="11" data-pin-pos="tr"><i class="ms s18 c-var">cloud_sync</i><span class="t-bs c-var f1">线路表 6 小时更新一次，测速结果保留 5 分钟</span><span class="btn text xs">重新测速</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>选择镜像线路</b>默认自动测速；手动选的线路排第一，其余线路作为备用。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p5">
+                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:470px">
+                  <div class="hero-img" data-backdrop="p5"></div><div class="hero-shade"></div>
+                  <div class="hero-body" style="bottom:24px"><div class="hero-title">山河故梦</div><div class="hero-meta"><span class="badge q" style="color:#fff">更新至 28 集</span><span>2026</span><span>/</span><span>古装</span></div></div>
+                </div>
+                <div class="statusbar on-media"><span>21:44</span><span class="sb-ic"><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:500px;left:0;right:0">
+                  <div class="row-head"><h4>继续观看</h4></div>
+                  <div class="shelf"><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="210"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>剩 31 分</span></div></div><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p10"></div><svg class="wavy" data-v="0.7" data-w="210"></svg><div class="cw-meta"><b>风过长安 第 9 集</b><span>剩 12 分</span></div></div></div>
+                </div>
+                <div class="upd-pill" style="bottom:104px" data-pin="12" data-pin-pos="tr">
+                  <span class="up-ic"><i class="ms">download</i></span>
+                  <span class="col f1 g4" style="min-width:0"><span class="flex aic"><b class="t-ts f1">正在下载 myBox 1.0（构建 131）</b><span class="t-ls mono-num">42%</span></span><svg class="wavy" data-v="0.42" data-w="250"></svg><span class="t-bs c-var">gh-proxy.org，3.2 MB/s，还要约 7 秒</span></span>
+                  <span class="icon-btn sm"><i class="ms">close</i></span>
+                </div>
+                <nav class="navbar haze-thin">
+                  <span class="nav-item on"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                </nav>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>后台下载</b>进度条浮在导航栏上方，不挡操作，可以随时取消。</figcaption>
+          </figure>
+
+          <div class="upd-states" data-pin="13" data-pin-pos="tr">
+            <div class="app" data-theme-poster="brand">
+              <span class="us-cap">发现新版本，5 秒后收起</span>
+              <div class="upd-pill rel"><span class="up-ic"><i class="ms">system_update</i></span><span class="col f1" style="min-width:0"><b class="t-ts">发现新版本 myBox 1.0（构建 131）</b><span class="t-bs c-var">点一下查看更新内容</span></span><span class="btn xs">更新</span></div>
+              <span class="us-cap">校验</span>
+              <div class="upd-pill rel"><span class="up-ic"><i class="ms">verified_user</i></span><span class="col f1 g4" style="min-width:0"><b class="t-ts">正在校验安装包</b><div class="lin-prog"><i style="width:86%"></i></div><span class="t-bs c-var">SHA-256、文件大小、最低系统版本</span></span></div>
+              <span class="us-cap">等系统确认</span>
+              <div class="upd-pill rel"><span class="up-ic"><i class="ms">install_mobile</i></span><span class="col f1" style="min-width:0"><b class="t-ts">安装包已就绪</b><span class="t-bs c-var">系统会弹出安装确认，点「更新」即可</span></span><span class="btn xs tonal">安装</span></div>
+              <span class="us-cap">失败</span>
+              <div class="upd-pill rel err"><span class="up-ic"><i class="ms">error</i></span><span class="col f1" style="min-width:0"><b class="t-ts">更新没有完成</b><span class="t-bs">gh-proxy.org：5 秒内下载不足 1 MB，已换线路仍失败</span></span><span class="btn xs" style="background:var(--md-on-error-container);color:var(--md-error-container)">重试</span><span class="icon-btn sm"><i class="ms">close</i></span></div>
+              <span class="us-cap">系统要求授权</span>
+              <div class="upd-perm" data-pin="14" data-pin-pos="tr">
+                <div class="flex aic g12"><span class="flex aic jcc" data-shape="cookie9" style="width:44px;height:44px;flex:none;background:var(--md-tertiary-container);color:var(--md-on-tertiary-container)"><i class="ms">security</i></span><span class="col"><span class="t-ls" style="color:var(--md-tertiary)">还差一步</span><b class="t-ts">允许 myBox 安装更新</b></span></div>
+                <span class="t-bs c-var">在系统设置里打开「安装未知应用」，回到 myBox 后会自动继续安装。</span>
+                <div class="flex g8 jce"><span class="btn text xs">稍后</span><span class="btn xs"><i class="ms">open_in_new</i>去系统设置</span></div>
+              </div>
+            </div>
+            <span class="upd-states-cap"><b>浮动条的五种状态</b>手机贴底，平板、折叠屏和电视固定在右下角，宽 420 dp。</span>
+          </div>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:46</span><span class="sb-ic"><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">关于与更新</span></div>
+                  <div class="flex aic g16" style="padding:4px 24px 14px"><span class="col g2"><span class="t-hs" style="font-weight:600">myBox</span><span class="t-bs c-var">1.0（构建 128），正式版</span></span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:364px;gap:12px;padding:24px 22px 18px" data-pin="15" data-pin-pos="tr">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-tertiary-container);color:var(--md-on-tertiary-container)"><i class="ms s28">install_mobile</i></span>
+                  <h5 style="font-size:20px;line-height:28px;text-align:center">这台设备不让应用自己安装更新</h5>
+                  <p>系统里找不到安装确认，也打不开「安装未知应用」设置。安装包已经校验通过，存到了这里：</p>
+                  <div class="path-box"><i class="ms s18">folder</i><span class="f1">Android/data/com.mytv.box/files/myBox-1.0.131.apk</span><i class="ms s18">content_copy</i></div>
+                  <p>用文件管理器打开它就能安装；电视盒子也可以用 U 盘或易用TV助手安装。</p>
+                  <div class="d-actions"><span class="btn text">复制路径</span><span class="btn tonal">用文件管理器打开</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>系统拦住了安装</b>授权页打不开，或授权两次仍然装不上时，把校验过的安装包交给用户。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="p10">
+                <div class="hero" style="position:absolute;inset:0"><div class="hero-img" data-backdrop="p10"></div>
+                  <div class="hero-shade" style="background:linear-gradient(to top, var(--md-surface) 0%, color-mix(in srgb, var(--md-surface) 70%, transparent) 40%, transparent 70%), linear-gradient(to right, color-mix(in srgb, var(--md-surface) 85%, transparent), transparent 70%)"></div></div>
+                <div class="abs" style="inset:0;background:rgba(0,0,0,.55)"></div>
+                <div class="abs r-xl" style="left:160px;right:160px;top:84px;bottom:84px;background:var(--md-surface-container-high);padding:28px 32px;display:flex;gap:32px">
+                  <div class="col g8 f1" style="min-width:0">
+                    <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;background:var(--md-primary-container);color:var(--md-on-primary-container)"><i class="ms s28">system_update</i></span>
+                    <span class="t-hs" style="margin-top:6px">发现新版本 myBox 1.0（构建 131）</span>
+                    <span class="t-bm c-var">38.6 MB，12 月 7 日发布，armeabi-v7a 安装包</span>
+                    <ul class="upd-notes" style="margin-top:6px;font-size:16px;line-height:26px">
+                      <li>NAS 里的电影和剧集可以整理成海报墙</li>
+                      <li>返回手势会先预览上一页</li>
+                      <li>修复电视上切源面板偶尔丢焦点</li>
+                    </ul>
+                  </div>
+                  <div class="col g12" style="width:220px;justify-content:flex-end" data-pin="16" data-pin-pos="tr">
+                    <span class="btn m tv-focus" style="background:var(--md-on-surface);color:var(--md-surface);transform:scale(1.04)"><i class="ms">download</i>立即更新</span>
+                    <span class="btn m tonal">暂不更新</span>
+                  </div>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:24px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>确认</span><span class="flex aic g6"><span class="tv-key">返回</span>暂不更新</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，发现新版本</b>初始焦点在「立即更新」，返回键等于「暂不更新」。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="brand">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-primary) 14%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:48px;width:470px" data-pin="17" data-pin-pos="tr">
+                  <span class="t-ls" style="color:var(--md-tertiary)">更新没有装上</span>
+                  <span class="t-hm" style="margin-top:6px">这台电视不让应用自己安装更新</span>
+                  <span class="t-bl c-var" style="margin-top:10px">安装包已经下载并校验通过。这台电视的系统没有安装确认页，也打不开「安装未知应用」设置，所以只能换个办法装。</span>
+                  <div class="col g8" style="margin-top:22px">
+                    <div class="li rounded tv-focus" style="min-height:60px;gap:14px;background:var(--md-on-surface);color:var(--md-surface);border-radius:18px"><span class="f-ic dir"><i class="ms">usb</i></span><span class="li-body"><span class="li-h t-ts" style="color:inherit">导出到 U 盘</span><span class="li-s" style="color:inherit;opacity:.75">插上 U 盘后可选，导出后用电视的文件管理器安装</span></span></div>
+                    <div class="li rounded" style="min-height:60px;gap:14px"><span class="f-ic oth"><i class="ms">folder_open</i></span><span class="li-body"><span class="li-h t-ts">已存在本机</span><span class="li-s">Android/data/com.mytv.box/files/myBox-1.0.131.apk</span></span></div>
+                    <div class="li rounded" style="min-height:60px;gap:14px"><span class="f-ic oth"><i class="ms">replay</i></span><span class="li-body"><span class="li-h t-ts">再试一次系统安装</span><span class="li-s">在系统设置里打开了安装权限，就选这一项</span></span></div>
+                  </div>
+                </div>
+                <div class="abs col aic" style="left:580px;right:48px;top:70px" data-pin="18" data-pin-pos="tr">
+                  <div class="qr-card" style="width:188px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 37 37" shape-rendering="crispEdges"><rect x="-2" y="-2" width="37" height="37" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM17 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM29 0h1v1h-1zM30 0h1v1h-1zM31 0h1v1h-1zM32 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM11 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM16 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM26 1h1v1h-1zM32 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM29 2h1v1h-1zM30 2h1v1h-1zM32 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM15 3h1v1h-1zM18 3h1v1h-1zM19 3h1v1h-1zM21 3h1v1h-1zM24 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM29 3h1v1h-1zM30 3h1v1h-1zM32 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM32 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM20 5h1v1h-1zM21 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM31 6h1v1h-1zM32 6h1v1h-1zM8 7h1v1h-1zM14 7h1v1h-1zM18 7h1v1h-1zM19 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM0 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM31 8h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM7 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM19 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM28 9h1v1h-1zM29 9h1v1h-1zM30 9h1v1h-1zM31 9h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM11 10h1v1h-1zM15 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM24 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM3 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM24 11h1v1h-1zM26 11h1v1h-1zM27 11h1v1h-1zM28 11h1v1h-1zM29 11h1v1h-1zM30 11h1v1h-1zM31 11h1v1h-1zM2 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM11 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM18 12h1v1h-1zM22 12h1v1h-1zM26 12h1v1h-1zM0 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM10 13h1v1h-1zM11 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM31 13h1v1h-1zM32 13h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM17 14h1v1h-1zM20 14h1v1h-1zM22 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM30 14h1v1h-1zM31 14h1v1h-1zM1 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM15 15h1v1h-1zM18 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM27 15h1v1h-1zM29 15h1v1h-1zM30 15h1v1h-1zM32 15h1v1h-1zM1 16h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM22 16h1v1h-1zM24 16h1v1h-1zM25 16h1v1h-1zM27 16h1v1h-1zM28 16h1v1h-1zM30 16h1v1h-1zM32 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM10 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM23 17h1v1h-1zM26 17h1v1h-1zM29 17h1v1h-1zM30 17h1v1h-1zM32 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM19 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM26 18h1v1h-1zM27 18h1v1h-1zM29 18h1v1h-1zM30 18h1v1h-1zM32 18h1v1h-1zM2 19h1v1h-1zM5 19h1v1h-1zM10 19h1v1h-1zM11 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM25 19h1v1h-1zM28 19h1v1h-1zM29 19h1v1h-1zM30 19h1v1h-1zM31 19h1v1h-1zM32 19h1v1h-1zM1 20h1v1h-1zM3 20h1v1h-1zM6 20h1v1h-1zM8 20h1v1h-1zM10 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM19 20h1v1h-1zM22 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM27 20h1v1h-1zM28 20h1v1h-1zM29 20h1v1h-1zM31 20h1v1h-1zM32 20h1v1h-1zM0 21h1v1h-1zM1 21h1v1h-1zM4 21h1v1h-1zM5 21h1v1h-1zM7 21h1v1h-1zM10 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM22 21h1v1h-1zM23 21h1v1h-1zM28 21h1v1h-1zM30 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM31 22h1v1h-1zM0 23h1v1h-1zM2 23h1v1h-1zM3 23h1v1h-1zM4 23h1v1h-1zM5 23h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM11 23h1v1h-1zM14 23h1v1h-1zM20 23h1v1h-1zM22 23h1v1h-1zM25 23h1v1h-1zM26 23h1v1h-1zM28 23h1v1h-1zM29 23h1v1h-1zM30 23h1v1h-1zM31 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM3 24h1v1h-1zM6 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM29 24h1v1h-1zM32 24h1v1h-1zM8 25h1v1h-1zM9 25h1v1h-1zM11 25h1v1h-1zM15 25h1v1h-1zM16 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM21 25h1v1h-1zM23 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM30 25h1v1h-1zM32 25h1v1h-1zM0 26h1v1h-1zM1 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM14 26h1v1h-1zM15 26h1v1h-1zM18 26h1v1h-1zM20 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM30 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h1v1h-1zM12 27h1v1h-1zM13 27h1v1h-1zM15 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM30 27h1v1h-1zM32 27h1v1h-1zM0 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM10 28h1v1h-1zM11 28h1v1h-1zM13 28h1v1h-1zM18 28h1v1h-1zM19 28h1v1h-1zM20 28h1v1h-1zM22 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM29 28h1v1h-1zM31 28h1v1h-1zM0 29h1v1h-1zM2 29h1v1h-1zM3 29h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM9 29h1v1h-1zM16 29h1v1h-1zM19 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM23 29h1v1h-1zM24 29h1v1h-1zM25 29h1v1h-1zM27 29h1v1h-1zM28 29h1v1h-1zM29 29h1v1h-1zM31 29h1v1h-1zM32 29h1v1h-1zM0 30h1v1h-1zM2 30h1v1h-1zM3 30h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM11 30h1v1h-1zM12 30h1v1h-1zM13 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM19 30h1v1h-1zM23 30h1v1h-1zM25 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM31 30h1v1h-1zM32 30h1v1h-1zM0 31h1v1h-1zM6 31h1v1h-1zM11 31h1v1h-1zM15 31h1v1h-1zM16 31h1v1h-1zM22 31h1v1h-1zM25 31h1v1h-1zM26 31h1v1h-1zM27 31h1v1h-1zM28 31h1v1h-1zM29 31h1v1h-1zM30 31h1v1h-1zM0 32h1v1h-1zM1 32h1v1h-1zM2 32h1v1h-1zM3 32h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM8 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM14 32h1v1h-1zM17 32h1v1h-1zM22 32h1v1h-1zM23 32h1v1h-1zM24 32h1v1h-1zM27 32h1v1h-1zM29 32h1v1h-1zM31 32h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:18px">用手机或电脑下载同一个安装包</span>
+                  <span class="t-bm c-var" style="margin-top:6px;text-align:center">github.com/mytv-android/myBox/releases</span>
+                  <span class="t-bs c-var" style="margin-top:12px;text-align:center">下载 myBox-1.0.131-armeabi-v7a.apk<br>再用易用TV助手或 U 盘装到电视上</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>选择</span><span class="flex aic g6"><span class="tv-key">返回</span>关闭</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，系统不允许安装</b>不让用户卡在一个打不开的设置页上；左边是能在电视上完成的办法，右边是借助手机的办法。</figcaption>
+          </figure>
+        </div>
+
+        <div class="notes">
+          <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
+            <li><b>版本号</b>：写版本名、构建号和通道。构建号就是 <code>versionCode</code>，比较新旧只看它。</li>
+            <li><b>更新卡片</b>：有新版本时才出现。写明大小、发布日期、按本机 CPU 选中的安装包，以及发布说明。发布说明按纯文本逐行显示，不渲染 Markdown。</li>
+            <li><b>检查更新</b>：手动检查失败时，在这一行下面展开原因，并给「在浏览器打开发布页」；后台自动检查失败时不打扰用户。已是最新时用 Snackbar 告知。</li>
+            <li><b>更新通道</b>：正式版和测试版。测试版每次提交都会构建，切换前先说明「可能不稳定，随时可以切回正式版」；从测试版切回正式版时，不会装上构建号更低的旧版。</li>
+            <li><b>镜像源</b>：默认自动测速。摘要写当前用的方式，测速结果在右侧的线路表里。</li>
+            <li><b>关于</b>：项目主页、开源许可与第三方声明、隐私说明。电视上项目主页显示为二维码，由本机生成，不经过任何在线二维码服务。</li>
+            <li><b>启动提示</b>：每次启动最多弹一次。图标用曲奇形状托住，标题写完整的版本和构建号；发布说明超过 120 dp 时在框内滚动。折叠屏半开时对话框避开折痕。</li>
+            <li><b>流量提醒</b>：只在按流量计费的网络上出现，写出要用的流量。在 Wi-Fi 下这一行不显示。</li>
+            <li><b>自动测速</b>：同时向所有线路发 HEAD 请求，3 秒超时，按延迟排序。手动选了某条线路时它排第一，其余线路仍然作为备用。</li>
+            <li><b>线路能力</b>：有的线路只能加速安装包下载，不能代理检查更新的请求，这里写清楚，免得用户以为选错了。</li>
+            <li><b>线路表</b>：内置一份，另外从远程清单补充，6 小时更新一次。「GitHub 直连」永远保留，远程清单删不掉它。</li>
+            <li><b>下载进度</b>：浮在导航栏上方，不拦截其他操作。写出当前线路、速度和剩余时间；右侧的 ✕ 取消下载并删除半截文件。离开应用后由前台服务继续下载，通知栏显示同样的进度。</li>
+            <li><b>浮动条的状态</b>：发现新版本时显示 5 秒后自动收起；校验时进度条不可点；装好安装包后点「安装」重新拉起系统确认；失败时换成错误色，写明是哪条线路出了什么问题。</li>
+            <li><b>请求安装权限</b>：只在系统真的要求授权时出现，不提前用 <code>canRequestPackageInstalls()</code> 判断。回到 myBox 后自动重试一次安装。</li>
+            <li><b>最后的退路</b>：授权页打不开，或者打开两次后仍然装不上，就把校验过的安装包复制到外部目录，写出完整路径，交给文件管理器或 U 盘。</li>
+            <li><b>电视焦点</b>：对话框打开时焦点在「立即更新」；返回键等于「暂不更新」。下载进度显示在右下角，不可聚焦，不抢遥控器焦点。</li>
+            <li><b>电视上的退路</b>：插着 U 盘时第一项是「导出到 U 盘」，没插时这一项变灰并写「插上 U 盘后可选」。</li>
+            <li><b>手机下载</b>：二维码指向发布页，下面写出这台电视该下哪个 ABI 的安装包，避免下错。</li>
+          </ol></div>
+          <div><h5><i class="ms">data_object</i>实现要点</h5>
+            <div class="table-scroll"><table class="map">
+              <tr><th>环节</th><th>做法</th></tr>
+              <tr><td>发布清单</td><td>每次发布附带 <code>update.json</code>：<code>schema = "mybox.update"</code>、<code>channel</code>、<code>versionCode</code>、<code>versionName</code>、<code>tag</code>、<code>publishedAt</code>、<code>minSdk</code>、<code>apk {url, size, sha256}</code>、<code>packages {包名 → {ABI 或 universal → apk}}</code>、<code>notes[]</code>。<code>schema</code> 不对就丢弃；没有地址、大小为 0，或 SHA-256 不是 64 位十六进制，也直接丢弃</td></tr>
+              <tr><td>清单地址</td><td>正式版读 <code>releases/latest/download/update.json</code>；测试版读滚动标签 <code>beta</code> 下的同名文件。只认清单，不调 GitHub API，避免未登录时每小时 60 次的限流</td></tr>
+              <tr><td>版本号</td><td><code>versionName</code> 固定为 1.0，<code>versionCode</code> 取 CI 的构建序号；标签写成 <code>v1.0.131</code>。清单里的 <code>versionCode</code> 不大于本机就算已是最新</td></tr>
+              <tr><td>选安装包</td><td>先匹配包名，再按 <code>Build.SUPPORTED_ABIS</code> 的顺序找第一个有的 ABI，然后是 <code>universal</code>，最后用清单顶层的 <code>apk</code>。发布资产是四个 ABI 包加一个通用包：<code>myBox-1.0.131-arm64-v8a.apk</code> 这样命名</td></tr>
+              <tr><td>检查时机</td><td>每次启动检查一次；回到前台时，如果上次检查已过 30 分钟、并且不在下载中，就再查一次；另外可以手动检查</td></tr>
+              <tr><td>镜像线路</td><td>内置线路分四档：快、直连、慢、只代理 raw 文件（最后一档不能下安装包）。远程清单与 myMusic 共用 <code>mytv.mirror/v1</code> 格式，最多 40 条，按 id 合并；只接受 443 端口的 https 地址，不能带用户名、查询参数，也不能是局域网或纯 IP</td></tr>
+              <tr><td>下载</td><td>存到应用私有目录 <code>files/updates/</code>，不需要存储权限；开始前确认剩余空间不少于安装包大小 + 8 MB。前 5 秒不足 1 MB 就换下一条线路；同一条线路断开时用 <code>Range</code> 续传。用 WorkManager 的前台任务下载（<code>dataSync</code> 类型），应用退到后台也不中断</td></tr>
+              <tr><td>校验</td><td>边下边算 SHA-256，下完再算一次，安装前再算一次（防止缓存文件被替换）；大小必须和清单完全一致；<code>minSdk</code> 从安装包读出后与本机比较。包名和签名交给系统安装器判断，冲突时把 <code>STATUS_FAILURE_CONFLICT</code> 说成「和已安装的版本签名不一致」</td></tr>
+              <tr><td>安装</td><td>先用 <code>PackageInstaller</code> 会话：<code>MODE_FULL_INSTALL</code>；Android 12 起加 <code>USER_ACTION_NOT_REQUIRED</code>，myBox 自己是安装来源时可以免确认更新；Android 13 起标 <code>PACKAGE_SOURCE_DOWNLOADED_FILE</code>。结果回调用 <code>FLAG_MUTABLE</code> 的 PendingIntent，接收器不导出。会话起不来时，依次改用 <code>ACTION_VIEW</code> 和 <code>ACTION_INSTALL_PACKAGE</code>，都要带 FileProvider 的 <code>content://</code>、读权限和 <code>clipData</code></td></tr>
+              <tr><td>需要用户确认</td><td><code>STATUS_PENDING_USER_ACTION</code> 时，在前台就直接拉起 <code>EXTRA_INTENT</code>；在后台就发通知「确认安装 myBox 更新」，通知被关掉时改用 Toast</td></tr>
+              <tr><td>安装权限</td><td>依次尝试：带包名的「安装未知应用」页 → 不带包名的同一页 → 应用详情页。最多打开 2 次，超过就导出安装包，避免「回到前台 → 重试 → 再跳设置」的死循环</td></tr>
+              <tr><td>装完以后</td><td>收到 <code>MY_PACKAGE_REPLACED</code> 后恢复追更检查、刮削等后台任务，并删除 <code>files/updates/</code> 和导出目录里的旧安装包</td></tr>
+            </table></div>
+            <ul class="dots" style="margin-top:16px">
+              <li><b>跟 myMusic 的不同</b>：myBox 的更新流程照搬 myMusic 的清单、镜像和校验，另外补上四点：可以取消、能续传、退到后台继续下载、装完清理旧安装包。myMusic 的 CI 已经会出测试版，但应用里没有入口，myBox 加上了「更新通道」。</li>
+              <li><b>不提前判断安装权限</b>：不少电视盒子的 <code>canRequestPackageInstalls()</code> 永远返回 false，其实系统安装器能用。先真的去装，系统说需要授权再请求授权。</li>
+              <li><b>暂不更新</b>：只在这次打开期间不再提醒，下次启动还会提示。要不要加「跳过这个版本」见附录 Q15。</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+            <article class="screen" id="s23">
+        <header class="screen-head">
+          <div><span class="code">S23</span><h3>反馈、同步与系统入口</h3></div>
+          <p class="lede">这一屏收拢几件不在主流程里、但每天都会碰到的事：应用崩溃后怎么把现场交给开发者；换手机、手机和电视两台设备之间怎么带上收藏和进度；以及从桌面小组件、长按图标、别的应用分享过来的链接进入 myBox。做法沿用 myMusic 已经跑通的实现：崩溃报告只存本机并先脱敏，同步走用户自己的 WebDAV、GitHub Gist 或 Gitee，电视用扫码在手机上填写账号。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S23 反馈、同步与系统入口"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+        </header>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p4">
+                <div class="statusbar"><span>08:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px;opacity:.5"><div class="hero-img" data-backdrop="p1"></div><div class="hero-shade"></div></div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:372px;gap:12px;padding:24px 22px 18px">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-error-container);color:var(--md-on-error-container)"><i class="ms s28">bug_report</i></span>
+                  <h5 style="text-align:center;font-size:22px">myBox 上次意外退出了</h5>
+                  <p data-pin="1" data-pin-pos="tr">昨天 22:14，在播放「霓虹不眠」第 3 集时退出。报告只存在这台手机上，不会自动上传。</p>
+                  <div class="crash-box" data-pin="2" data-pin-pos="tr">
+                    <span class="c-var">myBox 1.0 (128) · Android 15 · arm64-v8a</span>
+                    <span><b>IllegalStateException</b>: Surface 已释放</span>
+                    <span class="c-var">  at player.ExoHost.attachSurface(ExoHost.kt:214)</span>
+                    <span class="c-var">  at player.PlayerScreen$onResume(PlayerScreen.kt:88)</span>
+                    <span class="c-var">GET http://星河仓.example/api?wd=…&amp;token=<i>&lt;redacted&gt;</i></span>
+                    <span class="c-var">Cookie: <i>&lt;redacted&gt;</i></span>
+                  </div>
+                  <div class="d-actions" style="margin-top:4px"><span class="btn text">关闭</span><span class="btn tonal"><i class="ms">content_copy</i>复制</span><span class="btn" data-pin="3" data-pin-pos="tr"><i class="ms">open_in_new</i>去 GitHub 反馈</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>崩溃后的下一次启动</b>只提示一次；之后在「关于与更新 › 问题反馈」里还能找到这份报告。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>08:14</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">问题反馈</span></div>
+                  <p class="t-bs c-var" style="margin:0;padding:0 24px 12px">遇到问题时，把下面这些附在反馈里，能更快找到原因。它们都只存在本机，发不发由你决定。</p>
+                  <div class="set-card" style="margin:0 16px">
+                    <div class="set-row" data-pin="4" data-pin-pos="in-r"><span class="sr-b"><b>上次崩溃报告</b><span>昨天 22:14，播放时；已去掉 Cookie 和令牌</span></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row" data-pin="5" data-pin-pos="in-r"><span class="sr-b"><b>运行日志</b><span>只留最近 500 条，不写网址参数和账号</span></span><span class="switch on"></span></div>
+                    <div class="set-row"><span class="sr-b"><b>播放器调试信息</b><span>在画面上显示内核、码率、丢帧和缓冲</span></span><span class="switch"></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0" data-pin="6" data-pin-pos="tr">
+                    <div class="sc-t">诊断包</div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">设备与系统</span><span class="t-bs c-var">型号、Android 版本、ABI</span></div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">当前配置摘要</span><span class="t-bs c-var">站点名和域名</span></div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">最近日志</span><span class="t-bs c-var">500 条</span></div>
+                    <div class="chk-row"><span class="check on"></span><span class="f1">上次崩溃报告</span><span class="t-bs c-var">1 份</span></div>
+                    <div class="chk-row"><span class="check"></span><span class="f1">各站点测速结果</span><span class="t-bs c-var">12 个站点</span></div>
+                    <div class="flex g8" style="padding:10px 16px 8px"><span class="btn tonal f1"><i class="ms">folder_zip</i>导出 zip</span><span class="btn tonal f1"><i class="ms">share</i>分享</span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row" data-pin="7" data-pin-pos="in-r"><span class="sr-b"><b>到 GitHub 提问</b><span>标题里自动带上版本、系统和 ABI</span></span><i class="ms c-var s20">open_in_new</i></div>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>设置 › 关于与更新 › 问题反馈</b>诊断包里装什么，导出前逐项勾选。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:56</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
+                  <div class="sync-acct" style="margin:0 16px" data-pin="8" data-pin-pos="tr">
+                    <div class="flex aic g12"><span class="f-ic dir" data-shape="cookie4" style="border-radius:0;width:44px;height:44px"><i class="ms">cloud</i></span><span class="col f1" style="min-width:0"><b class="t-tm">坚果云 WebDAV</b><span class="t-bs ellip" style="opacity:.8">dav.jianguoyun.com/dav/myBox/</span></span><span class="dot-ok"></span></div>
+                    <span class="t-bs" style="opacity:.85">21:52 同步过，没有需要处理的事</span>
+                    <div class="flex g8"><span class="btn f1"><i class="ms">sync</i>立即同步</span><span class="btn text" style="color:inherit">更换</span></div>
+                  </div>
+                  <div class="flex aic g8 t-bs c-var" style="padding:12px 40px 0 24px" data-pin="9" data-pin-pos="in-r"><i class="ms s18">devices</i><span class="f1">这台手机、客厅电视（21:30）、书房平板（3 天前）</span></div>
+                  <div class="set-card" style="margin:12px 16px 0" data-pin="10" data-pin-pos="tr">
+                    <div class="sc-t">同步哪些</div>
+                    <div class="set-row sm"><span class="sr-b"><b>收藏</b><span>86 部</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>观看历史和进度</b><span>100 条</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>配置和直播源</b><span>3 个配置地址，NAS 和 Emby 的位置</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>刮削的选择和规则</b><span>24 处手动选择，3 条规则</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>设置</b><span>不含播放器、解码这类跟设备有关的</span></span><span class="switch"></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row sm"><span class="sr-b"><b>自动同步</b><span>打开应用时，以及改动后 30 秒</span></span><span class="switch on"></span></div>
+                    <div class="set-row sm"><span class="sr-b"><b>只用 Wi-Fi</b></span><span class="switch"></span></div>
+                  </div>
+                  <div class="flex g8 t-bs c-var" style="padding:12px 40px 0 24px" data-pin="11" data-pin-pos="in-r"><i class="ms s18">key_off</i><span class="f1">NAS、Emby 的密码和这个同步账号本身不会上传。新设备第一次打开那个位置时再输入密码。</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>设置 › 数据 › 同步</b>数据放在用户自己的网盘或代码片段里，myBox 没有服务器。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:48</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0;opacity:.5">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:372px;gap:14px;padding:24px 22px 18px">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s28">cloud_sync</i></span>
+                  <h5 style="text-align:center;font-size:22px">云端已经有数据了</h5>
+                  <p>这个目录里有「客厅电视」12 月 6 日上传的数据。要怎么和这台手机上的合在一起？</p>
+                  <div class="cmp-tbl" data-pin="12" data-pin-pos="tr">
+                    <span></span><b>这台手机</b><b>云端</b>
+                    <span>收藏</span><span>86</span><span>64</span>
+                    <span>观看历史</span><span>100</span><span>72</span>
+                    <span>配置地址</span><span>3</span><span>2</span>
+                    <span>刮削选择</span><span>0</span><span>24</span>
+                  </div>
+                  <div class="col g2" data-pin="13" data-pin-pos="tr">
+                    <div class="opt-row on"><span class="radio on"></span><span class="col f1"><b>两边合在一起</b><span>同一部片保留更新的进度，两边都收藏的只算一次</span></span></div>
+                    <div class="opt-row"><span class="radio"></span><span class="col f1"><b>用云端的替换这台手机</b><span>这台手机上的 86 部收藏会被替换</span></span></div>
+                    <div class="opt-row"><span class="radio"></span><span class="col f1"><b>用这台手机的覆盖云端</b><span>电视下次同步时也会变成这样</span></span></div>
+                  </div>
+                  <div class="d-actions"><span class="btn text">取消</span><span class="btn">开始同步</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>第一次连上已有数据的账号</b>先给两边的数量，再让人选，避免一上来就把某一边冲掉。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>20:40</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0;opacity:.5">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
+                  <div class="sync-acct warn" style="margin:0 16px"><span class="t-tm">有 1 处需要你决定</span><span class="t-bs">处理前不会上传这台手机的改动</span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:560px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:4px 24px 14px"><span class="t-tl" style="font-weight:600">两台设备改了同一个配置</span><span class="t-bs c-var">其余的收藏、进度都已经合好了，只差这一处。</span></div>
+                  <div class="r-l bg-c flex aic g12" style="margin:0 16px;padding:12px 14px"><span class="flex aic jcc" data-shape="cookie4" style="width:40px;height:40px;flex:none;background:var(--md-primary);color:var(--md-on-primary);font:700 15px/1 var(--font-sans)">星</span><span class="col f1" style="min-width:0"><b class="t-ts">星河仓 线路二</b><span class="t-bs c-var">点播配置</span></span></div>
+                  <div class="conf-grid" style="margin:12px 16px 0" data-pin="14" data-pin-pos="tr">
+                    <div class="conf-side"><span class="t-ls c-var">这台手机，20:14</span><b><i class="ms s18">delete</i>删除了这个配置</b></div>
+                    <div class="conf-side"><span class="t-ls c-var">客厅电视，20:31</span><b><i class="ms s18">edit</i>改了地址</b><span class="mono-s">…/tvbox/v2.json</span></div>
+                  </div>
+                  <div class="col g8" style="padding:16px 16px 0">
+                    <span class="btn m block tonal" data-pin="15" data-pin-pos="tr"><i class="ms">restore</i>保留，用电视改过的地址</span>
+                    <span class="btn m block outlined"><i class="ms">delete</i>删除</span>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>同步冲突</b>只有「一边删了、一边改了」这类合不起来的情况才问人。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>22:03</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs col g10" style="top:52px;left:16px;right:16px;opacity:.5">
+                  <div class="searchbar" style="height:44px"><i class="ms">lock</i><span class="sb-text" style="font-size:14px">pan.example.cn/s/8kQ2</span></div>
+                  <div class="r-l bg-c" style="height:180px"></div>
+                  <div class="r-l bg-c" style="height:90px"></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:600px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:4px 24px 12px"><span class="t-tl" style="font-weight:600">收到一个链接</span><span class="mono-s ellip">https://pan.example.cn/d/影视/星河仓.json</span></div>
+                  <div class="flex aic g8 t-bs" style="padding:0 40px 12px 24px;color:var(--md-primary)" data-pin="16" data-pin-pos="in-r"><i class="ms s18">check_circle</i><span>看了一下内容：TVBox 点播配置，12 个站点，2 个解析</span></div>
+                  <div class="list" style="padding:0 12px;gap:2px">
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><span class="f-ic dir"><i class="ms">add_link</i></span><span class="li-body"><span class="li-h">添加为点播配置</span><span class="li-s" style="color:inherit;opacity:.8">加入 <a href="#s04">S04</a> 的配置列表并切换过去</span></span></div>
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px"><span class="f-ic oth"><i class="ms">live_tv</i></span><span class="li-body"><span class="li-h">添加为直播源</span><span class="li-s">内容是频道列表时用这个</span></span></div>
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px"><span class="f-ic oth"><i class="ms">play_circle</i></span><span class="li-body"><span class="li-h">直接播放</span><span class="li-s">链接本身是视频或 m3u8 时可用</span></span></div>
+                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px" data-pin="17" data-pin-pos="in-r"><span class="f-ic oth"><i class="ms">cast</i></span><span class="li-body"><span class="li-h">交给客厅电视</span><span class="li-s">电视上同样问一遍要做什么</span></span></div>
+                  </div>
+                  <div class="t-bs c-var" style="padding:14px 44px 0 24px" data-pin="18" data-pin-pos="in-r">也可以在文件管理器里点视频、字幕、.m3u 和 .json 文件，选「用 myBox 打开」。</div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>从别的应用分享进来</b>myBox 先看一眼链接的内容，把最可能的用法排在第一个。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app launcher" data-theme-poster="p4">
+                <div class="statusbar"><span>22:10</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs col" style="top:72px;left:24px;right:24px;color:#fff"><span class="lc-clock">22:10</span><span class="t-bm" style="opacity:.85">12 月 8 日 星期二</span></div>
+                <div class="wg-cw" style="left:16px;right:16px;top:208px" data-pin="19" data-pin-pos="tr">
+                  <div class="flex aic g8"><span class="wg-logo" data-shape="cookie4"><i class="ms fill s16">play_arrow</i></span><b class="t-ts f1">继续观看</b><i class="ms s20" style="opacity:.7">refresh</i></div>
+                  <div class="flex g10" data-pin="20" data-pin-pos="in-r">
+                    <div class="wg-item"><div class="poster land" data-backdrop="p4"><span class="wg-play"><i class="ms fill">play_arrow</i></span><div class="prog"><i style="width:40%"></i></div></div><b>霓虹不眠 3</b><span>剩 28 分</span></div>
+                    <div class="wg-item"><div class="poster land" data-backdrop="p2"><span class="wg-play"><i class="ms fill">play_arrow</i></span><div class="prog"><i style="width:53%"></i></div></div><b>北纬零度</b><span>剩 1 小时 3 分</span></div>
+                  </div>
+                </div>
+                <div class="lc-sc" style="left:91px;bottom:150px" data-pin="21" data-pin-pos="tr">
+                  <div class="li"><i class="ms">history</i><span class="f1">继续看「霓虹不眠」</span></div>
+                  <div class="li"><i class="ms">search</i><span class="f1">搜索</span></div>
+                  <div class="li"><i class="ms">live_tv</i><span class="f1">直播</span></div>
+                  <div class="li"><i class="ms">qr_code_scanner</i><span class="f1">扫码推送</span></div>
+                </div>
+                <div class="lc-dock">
+                  <span class="lc-app" style="background:#2b6a4f"><i class="ms">call</i></span>
+                  <span class="lc-app" style="background:#3557a8"><i class="ms">chat</i></span>
+                  <span class="lc-app on"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg></span>
+                  <span class="lc-app" style="background:#8a4b2a"><i class="ms">photo_camera</i></span>
+                  <span class="lc-app" style="background:#555b66"><i class="ms">settings</i></span>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>桌面小组件和长按图标</b>点小组件上的片子直接从上次的位置播放。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="brand">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-primary) 14%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:48px;width:480px" data-pin="22" data-pin-pos="tr">
+                  <span class="t-ls" style="color:var(--md-tertiary)">设置 › 数据 › 同步</span>
+                  <span class="t-hm" style="margin-top:6px">用手机设置同步</span>
+                  <span class="t-bl c-var" style="margin-top:10px">网址、账号和令牌在电视上很难输入。用手机扫右边的二维码，在手机上填好，提交后电视会自己测试连接。</span>
+                  <div class="col g12" style="margin-top:22px">
+                    <div class="tv-step done"><span>1</span><b>手机扫码，打开设置页</b></div>
+                    <div class="tv-step"><span>2</span><b>选 WebDAV、GitHub Gist 或 Gitee，填写后提交</b></div>
+                    <div class="tv-step"><span>3</span><b>电视测试连接，第一次连上时问怎么合并</b></div>
+                  </div>
+                  <div class="flex aic g12 r-l" style="margin-top:22px;padding:12px 16px;background:var(--md-surface-container-high)"><span class="loading-ind sm"></span><span class="t-bm f1">手机已打开设置页，等待提交</span><span class="t-bs c-var mono-num">8:41 后失效</span></div>
+                </div>
+                <div class="abs col aic" style="left:600px;right:48px;top:66px" data-pin="23" data-pin-pos="tr">
+                  <div class="qr-card" style="width:188px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM15 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM18 1h1v1h-1zM19 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM13 2h1v1h-1zM15 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM15 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM11 5h1v1h-1zM13 5h1v1h-1zM16 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM24 8h1v1h-1zM26 8h1v1h-1zM27 8h1v1h-1zM28 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM8 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM24 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM2 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM18 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM1 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM17 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM28 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM28 12h1v1h-1zM1 13h1v1h-1zM2 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM11 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM24 13h1v1h-1zM25 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM1 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM13 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM21 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM28 14h1v1h-1zM0 15h1v1h-1zM2 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM26 15h1v1h-1zM28 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM12 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM0 17h1v1h-1zM1 17h1v1h-1zM5 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM23 18h1v1h-1zM28 18h1v1h-1zM0 19h1v1h-1zM1 19h1v1h-1zM4 19h1v1h-1zM7 19h1v1h-1zM9 19h1v1h-1zM11 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM24 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM0 20h1v1h-1zM1 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM17 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM11 23h1v1h-1zM14 23h1v1h-1zM17 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM27 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM28 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM9 25h1v1h-1zM11 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM19 25h1v1h-1zM23 25h1v1h-1zM25 25h1v1h-1zM26 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM17 26h1v1h-1zM20 26h1v1h-1zM24 26h1v1h-1zM27 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM9 27h1v1h-1zM10 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM26 27h1v1h-1zM28 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM11 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM20 28h1v1h-1zM23 28h1v1h-1zM25 28h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:18px">手机和电视连同一个 Wi-Fi</span>
+                  <span class="t-bm c-var mono-num" style="margin-top:6px">http://192.168.1.8:9978/sync</span>
+                  <span class="t-bs c-var" style="margin-top:12px;text-align:center">二维码只能用一次，10 分钟内有效<br>令牌不会显示在电视屏幕上</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>换一个二维码</span><span class="flex aic g6"><span class="tv-key">返回</span>取消</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，用手机设置同步</b>流程和 <a href="#s19">S19</a> 的推送同一个本地服务，只是换了一个一次性页面。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="brand">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-error) 12%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:48px;width:480px" data-pin="24" data-pin-pos="tr">
+                  <span class="t-ls" style="color:var(--md-error)">上次意外退出</span>
+                  <span class="t-hm" style="margin-top:6px">myBox 昨天 23:05 退出了</span>
+                  <span class="t-bl c-var" style="margin-top:10px">当时在看直播「体育频道」。报告只存在这台电视上，已经去掉了 Cookie、令牌和网址里的密码。</span>
+                  <div class="col g8" style="margin-top:22px">
+                    <div class="li rounded tv-focus" style="min-height:60px;gap:14px;background:var(--md-on-surface);color:var(--md-surface);border-radius:18px"><span class="f-ic dir"><i class="ms">smartphone</i></span><span class="li-body"><span class="li-h t-ts" style="color:inherit">用手机看报告</span><span class="li-s" style="color:inherit;opacity:.75">扫右边的码，手机上可以复制或者去 GitHub 反馈</span></span></div>
+                    <div class="li rounded" style="min-height:60px;gap:14px"><span class="f-ic oth"><i class="ms">usb</i></span><span class="li-body"><span class="li-h t-ts">导出到 U 盘</span><span class="li-s">myBox-crash-20261207-2305.txt</span></span></div>
+                    <div class="li rounded" style="min-height:60px;gap:14px"><span class="f-ic oth"><i class="ms">close</i></span><span class="li-body"><span class="li-h t-ts">知道了</span><span class="li-s">报告还留在「关于与更新 › 问题反馈」里</span></span></div>
+                  </div>
+                </div>
+                <div class="abs col aic" style="left:600px;right:48px;top:66px" data-pin="25" data-pin-pos="tr">
+                  <div class="qr-card" style="width:188px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM17 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM15 1h1v1h-1zM17 1h1v1h-1zM19 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM14 2h1v1h-1zM15 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM19 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM19 3h1v1h-1zM20 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM15 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM9 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM17 7h1v1h-1zM18 7h1v1h-1zM19 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM24 8h1v1h-1zM27 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM7 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM25 9h1v1h-1zM28 9h1v1h-1zM0 10h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM11 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM8 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM19 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM25 11h1v1h-1zM27 11h1v1h-1zM1 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM25 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM3 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM15 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM25 13h1v1h-1zM26 13h1v1h-1zM28 13h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM9 14h1v1h-1zM12 14h1v1h-1zM14 14h1v1h-1zM20 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM0 15h1v1h-1zM1 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM13 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM21 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM27 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM3 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM22 16h1v1h-1zM27 16h1v1h-1zM28 16h1v1h-1zM1 17h1v1h-1zM2 17h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM8 17h1v1h-1zM10 17h1v1h-1zM13 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM26 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM21 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM1 19h1v1h-1zM2 19h1v1h-1zM5 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM19 19h1v1h-1zM21 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM25 19h1v1h-1zM27 19h1v1h-1zM0 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM14 20h1v1h-1zM17 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM16 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM14 22h1v1h-1zM17 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM10 23h1v1h-1zM13 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM10 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM8 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM16 26h1v1h-1zM17 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM21 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM11 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM15 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM21 27h1v1h-1zM25 27h1v1h-1zM27 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM13 28h1v1h-1zM14 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM25 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:18px">在手机上看完整报告</span>
+                  <span class="t-bm c-var mono-num" style="margin-top:6px">http://192.168.1.8:9978/report</span>
+                  <span class="t-bs c-var" style="margin-top:12px;text-align:center">页面只在这个对话框打开时可以访问</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>选择</span><span class="flex aic g6"><span class="tv-key">返回</span>知道了</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，崩溃后的下一次启动</b>电视上没法复制粘贴，报告交给手机去发。</figcaption>
+          </figure>
+        </div>
+
+        <div class="notes">
+          <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
+            <li><b>什么时候退出的</b>：写出时间和当时在做什么（播放哪一部、在哪个页面），用户能判断是不是自己记得的那一次。下次启动只提示一次。</li>
+            <li><b>报告预览</b>：先给前几行。Cookie、Authorization、各种 token、password、签名参数，以及网址里的 <code>用户名:密码@</code>，在写入文件之前就换成 <code>&lt;redacted&gt;</code>。</li>
+            <li><b>去 GitHub 反馈</b>：打开新建 issue 的页面，标题预先填一行不超过 120 字的环境摘要（版本、构建号、Android 版本、ABI、出错的类名）。报告正文太长，不放进网址，用户自己粘贴。</li>
+            <li><b>崩溃报告</b>：只保留最近一份，可以查看、复制、分享或删除。</li>
+            <li><b>运行日志</b>：内存里的环形缓冲区，崩溃时一起写进报告；关掉后不再记录。对应规范的 <code>internal_log_enabled</code>。</li>
+            <li><b>诊断包</b>：逐项可选，打成一个 zip。配置摘要只有站点名称、类型和域名，不含完整地址和 <code>ext</code> 参数。</li>
+            <li><b>到 GitHub 提问</b>：没有崩溃时也能用，同样只带环境摘要。</li>
+            <li><b>同步账号</b>：三种后端：WebDAV（坚果云、群晖、AList 都行）、GitHub Gist、Gitee 代码片段。状态点和 <a href="#s04">S04</a> 的同一套含义。</li>
+            <li><b>设备列表</b>：每台设备上传时写上自己的名字和时间，让人知道数据是谁改的。</li>
+            <li><b>同步哪些</b>：按类别开关。跟设备有关的设置（播放器内核、解码、渲染方式、界面大小、布局模式）永远不同步。</li>
+            <li><b>不上传的东西</b>：同步账号的令牌和密码、NAS 与 Emby 的密码都只存在本机的加密存储里；缓存和下载的视频也不同步。</li>
+            <li><b>两边的数量</b>：第一次连上一个已经有数据的账号时，先读云端，列出两边各有多少，再让用户选。</li>
+            <li><b>合并方式</b>：默认合在一起；选「替换」时写清楚哪一边的多少条会被换掉。</li>
+            <li><b>冲突</b>：只在两边对同一个东西做了互相矛盾的修改时出现，比如一边删了、一边改了。收藏、进度这些按条目合并，不会产生冲突。</li>
+            <li><b>处理冲突</b>：给两个按钮，不做「以后都这样」的选项。处理之前不上传本机改动，下载照常。</li>
+            <li><b>识别链接</b>：先发一个小请求看内容：JSON 里有 <code>sites</code> 是点播配置，<code>#EXTM3U</code> 或「频道名,地址」是直播源，视频类型或 m3u8 是可播放的链接。识别出来的那一项排第一。</li>
+            <li><b>交给电视</b>：走 <a href="#s19">S19</a> 的推送，电视收到后同样弹出这几个选项。</li>
+            <li><b>用 myBox 打开</b>：接受分享过来的文字链接，以及文件管理器里的视频、字幕、播放列表和 JSON 文件。</li>
+            <li><b>继续观看小组件</b>：显示最近两条没看完的，颜色取系统动态色；Android 11 及以下用 myBox 的品牌色。</li>
+            <li><b>点一下就播</b>：直接打开播放器，从记录的位置接着播，不经过首页和详情页；返回键回到详情页。</li>
+            <li><b>长按图标</b>：第一项是动态的「继续看」，其余三项固定。电视上没有这个菜单。</li>
+            <li><b>扫码设置</b>：电视在本地服务上开一个一次性页面，手机填完提交，电视测试连接；接下来的流程和手机上一样，会出现 12 号标注的合并选择。</li>
+            <li><b>一次性页面</b>：网址带随机令牌，10 分钟后或提交一次后失效。电视屏幕上只显示地址，不显示令牌和账号。</li>
+            <li><b>电视崩溃提示</b>：初始焦点在「用手机看报告」，返回键等于「知道了」。</li>
+            <li><b>手机看报告</b>：同一个本地服务提供报告页面，只在对话框打开时可以访问；页面上有「复制」和「去 GitHub 反馈」。</li>
+          </ol></div>
+          <div><h5><i class="ms">data_object</i>实现要点</h5>
+            <div class="table-scroll"><table class="map">
+              <tr><th>环节</th><th>做法</th></tr>
+              <tr><td>崩溃捕获</td><td><code>Application.onCreate</code> 第一行装 <code>Thread.setDefaultUncaughtExceptionHandler</code>：写 <code>crash-reports/last-crash.txt</code>（先写临时文件再改名），然后<b>必须</b>交还给原来的处理器，让系统照常结束进程。只捕获 Java / Kotlin 异常，不装 native 信号处理，所以不宣称能抓到播放内核在 native 层的崩溃</td></tr>
+              <tr><td>下次启动</td><td>有报告且没有 <code>last-crash.notified</code> 标记时弹一次，弹完写标记。报告文件保留，直到用户删除或下一次崩溃覆盖</td></tr>
+              <tr><td>脱敏</td><td>纯 Kotlin 函数，有单元测试：请求头 <code>Cookie</code>、<code>Set-Cookie</code>、<code>Authorization</code>、<code>Proxy-Authorization</code>；键名为 <code>token</code>、<code>access_token</code>、<code>password</code>、<code>secret</code>、<code>api_key</code>、<code>sign</code>、<code>signature</code> 等的值；网址里的 <code>user:pass@</code>。日志写入时脱敏一次，生成报告时再脱敏一次</td></tr>
+              <tr><td>反馈链接</td><td><code>https://github.com/mytv-android/myBox/issues/new?title=…</code>，标题是环境摘要，截到 120 字；正文不进网址，避免过长和泄漏</td></tr>
+              <tr><td>同步后端</td><td>WebDAV：<code>GET</code> / <code>PUT</code>，带 <code>If-Match</code>，收到 412 就重新读、重新合并再写。Gist：<code>api.github.com</code>，令牌只要 <code>gist</code> 权限。Gitee：<code>gitee.com/api/v5</code> 代码片段，只有秒级的 <code>updated_at</code>，版本号用「时间 + 内容哈希」，写之前再读一次比对</td></tr>
+              <tr><td>同步内容</td><td>一个 <code>mybox-sync.json</code>，带格式版本号。每条记录有 <code>updatedAt</code>，删除写成带 <code>deletedAt</code> 的墓碑，墓碑保留 90 天。收藏和历史按「站点 key + vod_id」或刮削的影片编号对齐</td></tr>
+              <tr><td>合并</td><td>三方合并：上次同步的快照、本机、云端。同一条记录取改动时间更新的一边；播放进度取更新时间较晚的那一次，不取更大的位置（重看时位置会变小）；设置逐键合并。删除对修改、两边改成不同的值，才记为冲突</td></tr>
+              <tr><td>冲突</td><td>存进 Room，带两边的快照。有未处理的冲突时只下载不上传；处理后立即同步一次</td></tr>
+              <tr><td>触发</td><td>改动后延迟 30 秒，用 WorkManager 的唯一任务（<code>REPLACE</code>）合并连续改动；网络约束按「只用 Wi-Fi」选 <code>UNMETERED</code> 或 <code>CONNECTED</code>。应用回到前台、点「立即同步」时马上做一次。离线时一切照常，只是不上传</td></tr>
+              <tr><td>凭据</td><td>令牌和密码用 Android Keystore 的 AES-GCM 密钥加密后存进单独的文件。<code>data_extraction_rules.xml</code> 在云备份和设备迁移里都排除这个文件，因为换了设备 Keystore 密钥就解不开了</td></tr>
+              <tr><td>电视扫码设置</td><td>本地服务（<a href="#s19">S19</a> 的 9978 端口）开 <code>/sync?t=随机令牌</code> 页面，有效 10 分钟，只接受一次提交，请求体不超过 16 KB；页面配色跟随电视当前主题，但只下发颜色。targetSdk 37 起，接受局域网连接要声明并申请 <code>ACCESS_LOCAL_NETWORK</code>，否则手机打不开页面，而电视这边看不到任何报错</td></tr>
+              <tr><td>小组件</td><td>Jetpack Glance。保存播放进度时刷新，最快 15 分钟一次；暂停和退出播放时立即刷新一次。图片用小尺寸缩略图，缓存在应用目录</td></tr>
+              <tr><td>快捷方式</td><td>静态的「搜索」「直播」「扫码推送」写在 <code>shortcuts.xml</code>；「继续看」用 <code>ShortcutManagerCompat.pushDynamicShortcut</code> 动态更新，片名变化时替换</td></tr>
+              <tr><td>电视主屏的「继续观看」</td><td>Android TV / Google TV 上把没看完的片子写进系统的 Watch Next 行（<code>androidx.tvprovider</code> 的 <code>WatchNextProgram</code>，需要 <code>WRITE_EPG_DATA</code> 权限）；看完或在 myBox 里删除记录时一起移除</td></tr>
+              <tr><td>打开方式</td><td><code>ACTION_SEND</code>：<code>text/plain</code>；<code>ACTION_VIEW</code>：<code>video/*</code>、<code>application/x-mpegURL</code>、<code>application/json</code>、<code>.m3u</code>、<code>.srt</code> / <code>.ass</code>，以及 <code>http(s)</code> 下的 <code>.m3u8</code>。识别请求只读前 64 KB</td></tr>
+            </table></div>
+            <ul class="dots" style="margin-top:16px">
+              <li><b>布局模式</b>：<a href="#s18">S18</a> 外观里新增「布局模式」：自动、手机竖屏、平板横屏、电视横屏。自动按 <a href="#adaptive">第 3 章</a>的规则判断；手动选择时同时锁定屏幕方向，用来应对把自己报成手机的电视盒子和投影仪。做法来自 myMusic 的 <code>LayoutMode</code>。</li>
+              <li><b>和 myMusic 的差别</b>：myMusic 同步的是歌单，冲突以整张歌单为单位；myBox 的数据大多是独立条目，按条目合并，冲突少得多。崩溃报告、同步后端、电视扫码设置和凭据存储的做法直接沿用。</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
     </div>
   </section>
 
@@ -5277,20 +6416,21 @@
             <li>详情：播放按钮为初始焦点；下键进入选集行，选集行下方是线路行；返回键回到首页原焦点。</li>
             <li>播放：控件隐藏时，左右键直接快退快进，上键呼出线路与画质，下键呼出选集，确认键暂停并显示控件。</li>
             <li>直播：上下键换台，左右键换线路，确认键呼出频道列表，菜单键打开切源与设置。</li>
+            <li>影视库：和首页同一套路径；「待确认」Chip 在内容行上方，按上键可达（<a href="#s21">S21</a>）。</li>
           </ul>
         </div>
         <div><h5><i class="ms">settings_remote</i>遥控器键位</h5>
           <div class="keys">
             <div><kbd>OK</kbd><span><b>确认</b>打开、播放、暂停；直播中呼出频道列表</span></div>
             <div><kbd>菜单</kbd><span><b>切源与更多</b>任何页面都打开切源面板；播放中打开播放设置。按键提示不常驻界面，首次进入首页时在源头像旁提示一次</span></div>
-            <div><kbd>返回</kbd><span><b>后退一级</b>首页连按两次退出；播放中先收起控件</span></div>
+            <div><kbd>返回</kbd><span><b>后退一级</b>每次只关最上面一层：对话框 › 面板 › 播放器控件 › 播放器 › 页面；首页连按两次退出。顺序和手机的返回手势相同（<a href="#back">2.7</a>）</span></div>
             <div><kbd>◀ ▶</kbd><span><b>水平移动</b>播放中快退快进（步长 play_time_step），直播中换线路</span></div>
             <div><kbd>▲ ▼</kbd><span><b>垂直移动</b>直播中换台，可在设置里反转方向</span></div>
             <div><kbd>频道 ±</kbd><span><b>快速切换</b>首页在最近站点间切换；直播中换台；播放中切集</span></div>
             <div><kbd>长按 OK</kbd><span><b>次级操作</b>卡片上收藏、删除记录、站点置顶</span></div>
             <div><kbd>数字键</kbd><span><b>直接选台</b>直播中输入频道号，1.5 秒后跳转</span></div>
           </div>
-          <div class="callout"><i class="ms">mic</i><div><b>语音与手机输入。</b>搜索页优先展示语音按钮；没有语音的遥控器，可以用手机扫码把搜索词推到电视（<a href="#s19">S19 远程管理</a>）。</div></div>
+          <div class="callout"><i class="ms">mic</i><div><b>语音与手机输入。</b>搜索页优先展示语音按钮；没有语音的遥控器，可以用手机扫码把搜索词推到电视（<a href="#s19">S19 远程管理</a>）。凡是要输入网址、账号、令牌的地方——添加 SMB（<a href="#s16">S16</a>）、刮削时手动搜片（<a href="#s21">S21</a>）、设置同步（<a href="#s23">S23</a>）——都在右侧放二维码，交给手机填写；手机页面一次性有效，电视屏幕上不显示密码和令牌。</div></div>
         </div>
       </div>
     </div>
@@ -5316,11 +6456,14 @@
         <tr><td><code>parses[]</code>、<code>flags</code>、嗅探 <code>rules</code></td><td>§3.5、§5.6、§5.7</td><td><a href="#s10">S10</a> 线路与解析面板，<a href="#s11">S11</a> 解析流水线</td></tr>
         <tr><td><code>lives[]</code>、txt / m3u、<code>catchup</code>、<code>epg</code>、<code>logo</code></td><td>§6</td><td><a href="#s12">S12</a> 直播，<a href="#s13">S13</a> 节目单与回看</td></tr>
         <tr><td>DLNA、附近 TVBox、外部播放器</td><td>§5.13、§5.8.3</td><td><a href="#s17">S17</a> 投屏与推送</td></tr>
-        <tr><td>本地服务 9978、<code>/action</code> 远程管理</td><td>§8.2、§8.8</td><td><a href="#s19">S19</a> 远程管理</td></tr>
-        <tr><td>设置键（<code>HawkConfig</code>）、弹幕设置键</td><td>§5.8.0、§5.12.2.5</td><td><a href="#s18">S18</a> 设置</td></tr>
+        <tr><td>本地服务 9978、<code>/action</code> 远程管理</td><td>§8.2、§8.8</td><td><a href="#s19">S19</a> 远程管理；同一个服务上的一次性扫码页面见 <a href="#s16">S16</a>、<a href="#s21">S21</a>、<a href="#s23">S23</a></td></tr>
+        <tr><td>设置键（<code>HawkConfig</code>）、弹幕设置键</td><td>§5.8.0、§5.12.2.5</td><td><a href="#s18">S18</a> 设置；<code>debug_open</code>、<code>internal_log_enabled</code> 另见 <a href="#s23">S23</a> 问题反馈</td></tr>
         <tr><td>WebDAV / AList</td><td>§4.7、§4.9</td><td><a href="#s16">S16</a> NAS、网盘与本地</td></tr>
         <tr><td>SMB / Samba：配置里的 <code>csp_Samba</code>、本地添加的共享、代理转发</td><td>§4.7、§5.9</td><td><a href="#s16">S16</a> 发现、登录、选择共享与播放，<a href="#s02">S02</a> 首次添加</td></tr>
         <tr><td>Emby / Jellyfin：认证、<code>UserViews</code>、<code>PlaybackInfo</code>、进度上报</td><td>§10</td><td><a href="#s15">S15</a> 媒体服务器</td></tr>
+        <tr><td>刮削：本地 NFO、TMDB、豆瓣、Bangumi；配置里的 <code>csp_Samba</code>、<code>csp_AList</code> 位置也能刮削</td><td>§4.7、§4.8.5、§4.9（刮削本身不在规范里）</td><td><a href="#s21">S21</a> 刮削，<a href="#s16">S16</a> 入口</td></tr>
+        <tr><td>应用内更新：<code>update.json</code>、GitHub 镜像线路表 <code>mytv.mirror/v1</code></td><td>规范外，myBox 自有</td><td><a href="#s22">S22</a> 应用内更新</td></tr>
+        <tr><td>崩溃报告、诊断包、WebDAV / Gist / Gitee 同步、小组件、打开方式</td><td>规范外，myBox 自有；备份格式对应 §8.9</td><td><a href="#s23">S23</a> 反馈、同步与系统入口</td></tr>
         <tr><td><code>wallpaper</code>、<code>notice</code> / <code>msg</code></td><td>§3.1、§3.7</td><td><a href="#s03">S03</a> 首页背景，<a href="#s20">S20</a> 公告</td></tr>
       </table></div>
 
@@ -5340,6 +6483,7 @@
             <li><b>Material 3 Expressive</b>：<code>MaterialExpressiveTheme</code>、<code>MotionScheme.expressive()</code>、<code>MaterialShapes</code>、<code>ButtonGroup</code>、<code>SplitButtonLayout</code>、<code>FloatingToolbar</code>、<code>LoadingIndicator</code>、<code>LinearWavyProgressIndicator</code>。</li>
             <li><b>自适应</b>：<code>material3-adaptive</code> 的 <code>NavigationSuiteScaffold</code>、<code>ListDetailPaneScaffold</code>；姿态用 <code>androidx.window</code> 的 <code>FoldingFeature</code>。</li>
             <li><b>模糊</b>：<code>dev.chrisbanes.haze</code>（haze + haze-materials），按 2.2 节的材质表使用；API 23–30 用 <code>fallbackColorEffect</code> 着色层。</li>
+            <li><b>返回</b>：清单打开 <code>enableOnBackInvokedCallback</code>；页面用 Navigation 3 的 <code>NavDisplay</code>（<code>predictivePopTransitionSpec</code>），其余各层用 <code>PredictiveBackHandler</code>，进度只在 <code>graphicsLayer</code> 里读（<a href="#back">2.7</a>）。</li>
             <li><b>取色</b>：Coil 3 解码 + MaterialKolor 6.0：<code>material-kolor-palette</code> 的 <code>rememberThemeColor</code> 取种子色，<code>material-kolor-material3</code> 的 <code>DynamicMaterialExpressiveTheme</code>（<code>PaletteStyle.Content</code>，默认 <code>SPEC_2025</code>）生成主题。</li>
           </ul>
         </div>
@@ -5350,6 +6494,9 @@
             <li><b>播放</b>：Media3 ExoPlayer 为主内核，FFmpeg 扩展做软解；外部播放器按 §5.8.3 投递。</li>
             <li><b>SMB</b>：smbj（Apache-2.0）负责 SMB 2.0.2–3.1.1，smbj-rpc（BSD-3-Clause）列出共享；SMB1 只在用户确认后用 jcifs-ng（LGPL-2.1，作为独立依赖引入、不改源码）。smbj 依赖 BouncyCastle，Android 上要打包完整版，不能用系统自带的精简版。播放统一走本地代理转成 http 地址（§5.9）。</li>
             <li><b>本地服务</b>：端口 9978 起递增，承载代理、远程管理与「附近 myBox」发现。</li>
+            <li><b>刮削</b>：OkHttp 按主机限速；繁简转换用 OpenCC 词典；结果存 Room，写回 NFO 用 XmlPullParser 读、按字段改、保留不认识的标签（<a href="#s21">S21</a>）。</li>
+            <li><b>后台任务</b>：WorkManager 负责刮削、更新下载（前台服务类型 <code>dataSync</code>）和同步，三者都可取消、可断点继续（<a href="#s22">S22</a>、<a href="#s23">S23</a>）。</li>
+            <li><b>更新安装</b>：优先 <code>PackageInstaller</code> 会话，失败时依次退回系统安装页、导出安装包（<a href="#s22">S22</a>）。</li>
             <li><b>许可</b>：TVBoxOS-M3 为 AGPL-3.0，myBox 按规范重新实现协议，不直接复制其代码。</li>
           </ul>
         </div>
@@ -5363,7 +6510,10 @@
         <tr><td>系统壁纸取色</td><td>Android 12（API 31）</td><td>设置里不显示这个来源；封面取色由 MaterialKolor 计算，任何版本都可用</td></tr>
         <tr><td>画中画</td><td>Android 8.0（API 26）</td><td>播放器不显示画中画按钮，离开页面时暂停</td></tr>
         <tr><td>可变字体轴（Roboto Flex 的字宽、字重）</td><td>Android 8.0（API 26）</td><td>改用固定字重，标题少了字宽变化，层级不变</td></tr>
-        <tr><td>预测性返回动画</td><td>Android 14（API 34）</td><td>普通返回，面板与页面仍有各自的退出动画</td></tr>
+        <tr><td>预测性返回动画</td><td>Android 14（API 34）</td><td>没有手势进度，按下即返回；页面、面板、播放器仍有各自的退出动画（<a href="#back">2.7</a>）</td></tr>
+        <tr><td>安装更新时的系统确认</td><td>Android 8.0（API 26）起按应用授权「安装未知应用」</td><td>6.0–7.1 是全局的「未知来源」开关；打不开设置页时导出安装包（<a href="#s22">S22</a>）</td></tr>
+        <tr><td>前台服务类型 <code>dataSync</code></td><td>Android 14（API 34）起必须声明</td><td>低版本照常用前台服务下载，只是不需要声明类型</td></tr>
+        <tr><td>系统动态色的小组件</td><td>Android 12（API 31）</td><td>小组件用 myBox 的品牌色（<a href="#s23">S23</a>）</td></tr>
         <tr><td>Let's Encrypt 证书（ISRG Root X1）</td><td>Android 7.1.1 起系统内置</td><td>很多配置地址用这类证书。OkHttp 用自定义 TrustManager 合并系统根证书与内置的 ISRG Root X1，否则 6.0–7.1 设备会加载失败</td></tr>
         <tr><td>系统 WebView 版本</td><td>解析与嗅探依赖较新的 WebView</td><td>启动时检查 WebView 版本，过旧时在 <a href="#s11">S11</a> 提示并优先用 JSON 解析</td></tr>
       </table></div>
@@ -5385,11 +6535,24 @@
         <tr><td>Q11</td><td>Android 6.0–11 上是否打开 Haze 的实验性 RenderScript 模糊？</td><td>不打开，统一用着色层。若希望旧手机也有玻璃质感，可以只给不滚动的面板（切源面板、对话框）打开。</td></tr>
         <tr><td>Q12</td><td>电视的切源入口放在侧栏最上面，是否够好找？</td><td>侧栏顶部的源头像 + 全局菜单键，首次进入首页提示一次菜单键；右上角只留时钟。备选：把源头像放进顶部分类行的最左边。</td></tr>
         <tr><td>Q13</td><td>只支持 SMB1 的老设备（路由器硬盘、老 NAS）要不要支持？SMB1 有已知的安全问题，但这类设备在家里很常见。</td><td>支持，但默认不连：发现时标出「仅 SMB1」，连接前弹出说明，由用户确认；确认后这个位置一直带着 SMB1 标签。</td></tr>
+        <tr><td>Q14</td><td>刮削结果默认只存在本机，还是默认写回 NAS？写回后 Emby、Jellyfin、Kodi 也能用，但会在用户的目录里多出文件。</td><td>默认只存本机，用户在开始刮削时选择写回；写回前列出会新建哪些文件，并先测试写权限（<a href="#s21">S21</a>）。</td></tr>
+        <tr><td>Q15</td><td>更新提示要不要加「跳过这个版本」？</td><td>不加。「暂不更新」只在这次打开期间不再提醒；不想被提醒可以关掉「自动检查」。跳过版本容易让人一直停在有问题的旧版本上（<a href="#s22">S22</a>）。</td></tr>
+        <tr><td>Q16</td><td>要不要像 mdcz 那样提供「整理文件」，把视频移动、重命名或硬链接到规范的目录结构？</td><td>不提供。NAS 上的文件常常还被别的软件管理，在 SMB、WebDAV 上移动大文件又慢又容易出错；myBox 只在视频旁边写 NFO 和图片，文件本身不动（<a href="#s21">S21</a>）。</td></tr>
+        <tr><td>Q17</td><td>豆瓣没有公开接口，刮削时要不要默认打开豆瓣数据源？</td><td>默认打开，中文简介和评分主要靠它；限速每 3 秒一次，被限流就冷却，取不到就空着。用户可以在刮削设置里关掉。</td></tr>
+        <tr><td>Q18</td><td>同步要不要做 myBox 自己的服务器，换来「登录即同步」？</td><td>不做。数据放在用户自己的 WebDAV、GitHub Gist 或 Gitee 里，myBox 不保存任何人的观看记录；电视用扫码在手机上填写账号（<a href="#s23">S23</a>）。</td></tr>
       </table></div>
       <div class="callout"><i class="ms">rate_review</i><div><b>如何提意见。</b>每个界面标题旁都有「对这一屏提意见」，会在 GitHub 上新建一条带界面编号的 Issue。也可以直接在 Issue 里写「Q3 同意」这样的简短回复。</div></div>
 
       <h4 class="sub">版本记录</h4>
       <ul class="dots">
+        <li><b>v0.4，2026-12-08</b>：新增三个界面和一节设计系统。
+          <ul>
+            <li><a href="#s21">S21</a> 刮削：把 NAS、网盘和本地的视频整理成影视库，参考 mdcz 的多源聚合、逐字段来源、待确认队列和 NFO 写回；<a href="#s16">S16</a> 增加入口。</li>
+            <li><a href="#s22">S22</a> 应用内更新：检查、后台下载、校验、安装和装不上时的退路，GitHub 镜像线路；参考 myMusic 的实现。</li>
+            <li><a href="#s23">S23</a> 反馈、同步与系统入口：崩溃报告与诊断包、WebDAV / Gist / Gitee 同步、桌面小组件、长按图标、用 myBox 打开。</li>
+            <li><a href="#back">2.7</a> 预测性返回：可拖动的演示、每一层的跟手方式和返回顺序；<a href="#tv">第 5 章</a>的返回键改为同一套顺序。</li>
+            <li><a href="#s18">S18</a>「关于与调试」改名「关于与更新」，外观增加「布局模式」；附录增加 Q14–Q18。</li>
+          </ul></li>
         <li><b>v0.3，2026-11-13</b>：支持 SMB / Samba。<a href="#s16">S16</a> 改为「NAS、网盘与本地文件」：平板浏览 SMB 共享，新增设备发现、登录与选择共享、SMB1 提示、电视用手机填写账号四组画面；<a href="#s02">S02</a>、<a href="#s05">S05</a> 增加 SMB 入口；附录增加 Q13。</li>
         <li><b>v0.2，2026-11-13</b>：按第一轮意见修改。
           <ul>
@@ -5406,7 +6569,7 @@
 
   <footer class="end">
     <div class="wrap">
-      <div>myBox UI 设计稿 v0.3。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
+      <div>myBox UI 设计稿 v0.4。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
       <div><a href="https://github.com/mytv-android/myBox" target="_blank" rel="noopener">github.com/mytv-android/myBox</a></div>
     </div>
   </footer>

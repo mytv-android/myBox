@@ -1,0 +1,373 @@
+      <article class="screen" id="s21">
+        <header class="screen-head">
+          <div><span class="code">S21</span><h3>刮削：把文件夹变成影视库</h3></div>
+          <p class="lede">NAS、网盘和手机里的视频原本只有文件名。刮削先从文件名和目录认出它是哪部电影、哪部剧的第几集，再去几个数据源查海报、简介、演职员和评分，按字段挑最好的那份合在一起，最后排成和 TVBox 站点一样的海报墙。认不准的文件放进「待确认」，交给用户选，绝不拿第一个搜索结果凑数。流程参考 <a href="https://github.com/ShotHeadman/mdcz" target="_blank" rel="noopener">mdcz</a> 的多源聚合、待确认队列和 NFO 写回。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S21 刮削"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+        </header>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tablet" style="--disp:1100px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p2">
+                <div class="statusbar"><span>21:20</span><span class="sb-ic"><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <nav class="rail bg-cl">
+                  <span class="icon-btn rail-menu"><i class="ms">menu</i></span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+                  <span class="nav-item on"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                </nav>
+                <div class="abs col" style="left:104px;top:40px;width:716px;bottom:0">
+                  <div class="flex aic g8" style="height:52px;padding:0 4px">
+                    <span class="source-pill bg-ch"><span class="f-ic dir" style="width:36px;height:36px;clip-path:var(--shape-cookie4, circle(50%));border-radius:0;background:#5c3b2e;color:#ffd8c8"><i class="ms s20">lan</i></span><span class="sp-text"><span class="sp-cfg">客厅 NAS，共享「影视」</span><span class="sp-site">影视库</span></span><i class="ms">unfold_more</i></span>
+                    <span class="f1"></span>
+                    <span class="seg sm" data-pin="1"><span class="on"><i class="ms">grid_view</i>海报墙</span><span><i class="ms">folder</i>文件夹</span></span>
+                    <span class="icon-btn"><i class="ms">search</i></span><span class="icon-btn"><i class="ms">more_vert</i></span>
+                  </div>
+                  <div class="scr-banner" style="margin:8px 4px 0" data-pin="2" data-pin-pos="tr"><span class="loading-ind sm"></span><span class="col f1 g4" style="min-width:0"><span class="t-ts">正在刮削新加的 6 个文件</span><svg class="wavy" data-v="0.66" data-w="420"></svg></span><span class="t-bs c-var">已认出 4 个</span><span class="btn text xs">查看</span></div>
+                  <div style="margin-top:6px" data-pin="3" data-pin-pos="in-r"><div class="tabs" style="padding:0 4px"><span class="tab on">电影 128</span><span class="tab">剧集 36</span><span class="tab">动画 12</span><span class="tab">待确认 <span class="badge err" style="margin-left:4px">4</span></span><span class="tab">其他 9</span></div></div>
+                  <div class="chips" style="padding:12px 4px 8px"><span class="chip sm on"><i class="ms">check</i>全部</span><span class="chip sm">没看过</span><span class="chip sm">看了一半</span><span class="chip sm">4K / HDR</span><span class="chip sm">有中文字幕</span><span class="f1"></span><span class="btn text xs"><i class="ms">sort</i>最近添加</span></div>
+                  <div class="lib-wall">
+                    <div class="card on" data-pin="4" data-pin-pos="in-r"><div class="poster" data-poster="p2" style="box-shadow:0 0 0 3px var(--md-primary)"><span class="score">8.2</span><span class="remark">4K HDR</span></div><span class="c-title c-pri">北纬零度</span><span class="c-sub">2025，两个版本</span></div>
+                    <div class="card"><div class="poster" data-poster="p16"><span class="score">8.0</span><span class="remark">4K</span></div><span class="c-title">无人区来信</span><span class="c-sub">2026</span></div>
+                    <div class="card"><div class="poster" data-poster="p6"><span class="score">7.6</span><span class="remark">中字</span></div><span class="c-title">第七号站台</span><span class="c-sub">2024</span></div>
+                    <div class="card"><div class="poster" data-poster="p14"><span class="score">8.3</span></div><span class="c-title">灯塔守望者</span><span class="c-sub">2024，看到 38 分</span></div>
+                    <div class="card"><div class="poster" data-poster="p9"><span class="score">7.4</span><span class="remark">HDR10</span></div><span class="c-title">野火</span><span class="c-sub">2025</span></div>
+                    <div class="card"><div class="poster" data-poster="p19"><span class="score">7.5</span></div><span class="c-title">破晓行动</span><span class="c-sub">2026</span></div>
+                    <div class="card"><div class="poster" data-poster="p7"><span class="score">8.1</span><span class="remark">杜比视界</span></div><span class="c-title">白昼流星</span><span class="c-sub">2025</span></div>
+                    <div class="card"><div class="poster" data-poster="p3"><span class="score">7.9</span></div><span class="c-title">潮汐之城</span><span class="c-sub">2026</span></div>
+                    <div class="card" data-pin="5" data-pin-pos="in-r"><div class="poster scr-ph"><i class="ms">movie</i><span>VID_20240513</span></div><span class="c-title c-var">没认出来</span><span class="c-sub">点开选是哪部</span></div>
+                    <div class="card"><div class="poster" data-poster="p12"><span class="score">7.8</span></div><span class="c-title">小镇夏日</span><span class="c-sub">2025</span></div>
+                  </div>
+                </div>
+                <div class="abs bg-c r-xl col" style="left:836px;right:16px;top:44px;bottom:16px;overflow:hidden">
+                  <div class="backdrop" data-backdrop="p2" style="height:220px"></div>
+                  <div class="col g8" style="position:relative;margin-top:150px;padding:0 22px">
+                    <span class="t-film" style="font-size:30px;line-height:1.15">北纬零度</span>
+                    <span class="t-bs c-var">Latitude Zero，2025，科幻 / 冒险，2 小时 16 分</span>
+                    <div class="flex aic g6 wrap" data-pin="6" data-pin-pos="tr" style="padding-right:24px"><span class="badge ter">豆瓣 8.2</span><span class="badge q">TMDB 7.9</span><span class="badge q">4K</span><span class="badge q">HDR10</span></div>
+                    <p class="t-bm clamp3" style="margin:2px 0 0">赤道上空的一座气象站失联七天后，一支临时拼凑的搜救队乘船出发。他们找到了站长留下的日志，日志里的日期比今天晚了一年。</p>
+                    <div class="flex aic g6 wrap t-ls c-var" data-pin="7" data-pin-pos="tr" style="padding-right:24px"><span>简介</span><span class="fsrc db">豆瓣</span><span>海报</span><span class="fsrc tmdb">TMDB</span><span>片名</span><span class="fsrc nfo">NFO</span></div>
+                    <span class="t-ts c-var" style="margin-top:6px">版本</span>
+                    <div class="col g4" data-pin="8" data-pin-pos="tr">
+                      <div class="ver-row on"><i class="ms s20">hd</i><span class="f1">2160p HDR10，18.6 GB</span><span class="t-bs">看到 1:12:40</span></div>
+                      <div class="ver-row"><i class="ms s20">sd</i><span class="f1">1080p WEB-DL，4.2 GB</span></div>
+                    </div>
+                  </div>
+                  <div class="flex aic g8" style="margin-top:auto;padding:16px 20px 18px">
+                    <span class="btn m f1"><i class="ms fill">play_arrow</i>从 1:12:40 继续</span>
+                    <span class="btn m tonal" data-pin="9" data-pin-pos="tr"><i class="ms">edit</i>认错了</span>
+                  </div>
+                </div>
+              </div>
+            </div></div></div>
+            <figcaption><b>平板，NAS 上的「影视」整理成影视库</b>左边是按电影、剧集、动画分好的海报墙，右边是选中影片的信息和它在 NAS 上的两个版本。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:02</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">客厅 NAS</span><span class="icon-btn"><i class="ms">more_vert</i></span></div>
+                  <div class="crumbs" style="padding:0 8px"><span style="padding:0 6px"><i class="ms s18">folder_shared</i>影视</span></div>
+                  <div class="list" style="padding:8px 8px 0;gap:2px;opacity:.6">
+                    <div class="li f rounded"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">电影</span><span class="li-s">142 项</span></span></div>
+                    <div class="li f rounded"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">剧集</span><span class="li-s">36 项</span></span></div>
+                  </div>
+                </div>
+                <div class="scrim"></div>
+                <div class="sheet bg-cl" style="height:700px">
+                  <span class="handle"></span>
+                  <div class="col g4" style="padding:4px 24px 12px"><span class="t-tl" style="font-weight:600">把「影视」整理成影视库</span><span class="t-bs c-var">找到 186 个视频。刮削只读文件名和已有的 NFO，不会改动、移动或重命名你的文件。</span></div>
+                  <div class="subhead" style="padding:4px 24px 8px"><span data-pin="10" data-pin-pos="tr" style="padding-right:26px;display:inline-block">里面放的是</span></div>
+                  <div style="padding:0 20px"><span class="btn-group" style="display:flex"><span class="btn on f1">自动判断</span><span class="btn f1">电影</span><span class="btn f1">剧集</span><span class="btn f1">动画</span></span></div>
+                  <div class="subhead" style="padding:18px 24px 8px"><span data-pin="11" data-pin-pos="tr" style="padding-right:26px;display:inline-block">从哪里查</span></div>
+                  <div class="flex wrap g8" style="padding:0 20px"><span class="chip sm on"><i class="ms">check</i>已有的 NFO</span><span class="chip sm on"><i class="ms">check</i>TMDB</span><span class="chip sm on"><i class="ms">check</i>豆瓣</span><span class="chip sm on"><i class="ms">check</i>Bangumi（动画）</span></div>
+                  <div class="subhead" style="padding:18px 24px 6px"><span data-pin="12" data-pin-pos="tr" style="padding-right:26px;display:inline-block">结果存在哪里</span></div>
+                  <div class="list" style="padding:0 12px">
+                    <div class="li rounded" style="min-height:62px;padding:6px 12px;gap:14px"><span class="radio on"></span><span class="li-body"><span class="li-h">只存在这台设备</span><span class="li-s">NAS 上什么都不写；换设备后在「同步」里带过去</span></span></div>
+                    <div class="li rounded" style="min-height:62px;padding:6px 12px;gap:14px"><span class="radio"></span><span class="li-body"><span class="li-h">同时写到 NAS 上</span><span class="li-s">视频旁边放 .nfo 和海报，Emby、Jellyfin、Kodi 都能读</span></span></div>
+                  </div>
+                  <div class="set-row" style="padding:6px 24px;min-height:56px"><span class="sr-b"><b>以后自动刮削新文件</b><span>打开这个位置时检查；电视每天夜里再查一次</span></span><span class="switch on"></span></div>
+                  <div style="padding:10px 20px 0"><span class="btn m block"><i class="ms">auto_awesome</i>开始刮削 186 个视频</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>第一次整理一个位置</b>从 <a href="#s16">S16</a> 文件夹的菜单进入，三个问题问完就开始。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:06</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">正在刮削</span><span class="icon-btn"><i class="ms">pause</i></span></div>
+                  <div class="col g10" style="padding:0 20px 6px" data-pin="13" data-pin-pos="in-r">
+                    <span class="t-bs c-var">客厅 NAS / 影视，已处理 171 / 186</span>
+                    <div class="lin-prog" style="height:6px;border-radius:3px"><i style="width:92%;border-radius:3px"></i></div>
+                    <div class="scr-stats"><span><b>158</b>已认出</span><span><b>6</b>待确认</span><span><b>4</b>没找到</span><span><b>3</b>出错</span></div>
+                  </div>
+                  <div class="scr-warn" style="margin:10px 16px 4px" data-pin="14" data-pin-pos="tr"><i class="ms s20">hourglass_top</i><span class="f1">豆瓣让我们慢一点，48 秒后继续查豆瓣；TMDB 照常</span></div>
+                  <div class="list" style="padding:4px 8px 0;gap:2px">
+                    <div class="li rounded scr-li"><span class="scr-st ok"><i class="ms">check</i></span><span class="li-body"><span class="li-h">北纬零度 (2025)</span><span class="li-s">北纬零度.2025.2160p.HDR10.mkv</span></span><span class="flex g4"><span class="fsrc nfo">NFO</span><span class="fsrc tmdb">TMDB</span><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="li rounded scr-li"><span class="scr-st ok"><i class="ms">check</i></span><span class="li-body"><span class="li-h">深海回声 第 1 季第 3 集</span><span class="li-s">深海回声.S01E03.鲸落.mkv</span></span><span class="flex g4"><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="li rounded scr-li"><span class="scr-st ok"><i class="ms">check</i></span><span class="li-body"><span class="li-h">猫的一百种生活 第 4 话</span><span class="li-s">[Nekoya] Hyakushiki - 04 [1080p].mkv</span></span><span class="flex g4"><span class="fsrc bgm">Bangumi</span></span></div>
+                    <div class="li rounded scr-li" data-pin="15" data-pin-pos="in-r"><span class="scr-st run"><span class="loading-ind sm"></span></span><span class="li-body"><span class="li-h">第七号站台</span><span class="li-s">正在查 TMDB、豆瓣</span></span></div>
+                    <div class="li rounded scr-li" data-pin="16" data-pin-pos="in-r"><span class="scr-st ask"><i class="ms">help</i></span><span class="li-body"><span class="li-h">长夜将尽</span><span class="li-s">有 2 部都叫这个名字，等你选</span></span><i class="ms c-var">chevron_right</i></div>
+                    <div class="li rounded scr-li"><span class="scr-st miss"><i class="ms">question_mark</i></span><span class="li-body"><span class="li-h">VID_20240513.mp4</span><span class="li-s">文件名里没有片名</span></span><i class="ms c-var">chevron_right</i></div>
+                    <div class="li rounded scr-li"><span class="scr-st skip"><i class="ms">block</i></span><span class="li-body"><span class="li-h">sample.mkv</span><span class="li-s">样片，自动跳过</span></span></div>
+                  </div>
+                </div>
+                <div class="abs" style="left:16px;right:16px;bottom:30px"><span class="btn tonal m block"><i class="ms">checklist</i>处理 6 个待确认</span></div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>刮削进度</b>可以离开这一页，后台继续。每一行写明结果来自哪几个数据源。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p1">
+                <div class="statusbar"><span>21:08</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">close</i></span><span class="title grow">这是哪一部？</span><span class="t-bs c-var" style="padding-right:12px">1 / 6</span></div>
+                  <div class="r-l bg-c col g8" style="margin:0 16px;padding:12px 14px" data-pin="17" data-pin-pos="tr">
+                    <span class="flex aic g8 t-bs c-var"><i class="ms s18">movie</i><span class="ellip f1">剧集/长夜将尽/长夜将尽.2026.E07.1080p.WEB-DL.mkv</span></span>
+                    <div class="flex wrap g6"><span class="chip sm">片名 长夜将尽</span><span class="chip sm">2026</span><span class="chip sm">第 7 集</span><span class="chip sm">1080p</span></div>
+                  </div>
+                  <div style="padding:12px 16px 0"><div class="searchbar" style="height:48px"><i class="ms">search</i><span class="sb-text" style="font-size:15px;color:var(--md-on-surface)">长夜将尽</span><i class="ms c-var" style="margin-left:auto">content_paste</i></div></div>
+                  <div class="subhead" style="padding:14px 20px 8px">候选</div>
+                  <div class="col g8" style="padding:0 16px">
+                    <div class="cand on" data-pin="18" data-pin-pos="tr"><div class="poster" data-poster="p1" style="width:64px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-ts">长夜将尽</b><span class="t-bs c-var">2026，剧集，中国大陆，12 集</span><span class="flex g4"><span class="fsrc tmdb">TMDB</span><span class="fsrc db">豆瓣</span></span><span class="t-bs cand-why"><i class="ms s16">check_circle</i>片名、年份对得上，有第 7 集</span></div><span class="radio on"></span></div>
+                    <div class="cand"><div class="poster" data-poster="p21" style="width:64px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-ts">长夜将尽</b><span class="t-bs c-var">2019，电影，中国香港</span><span class="flex g4"><span class="fsrc db">豆瓣</span></span><span class="t-bs c-var flex aic g4"><i class="ms s16">error</i>年份差 7 年；电影没有第 7 集</span></div><span class="radio"></span></div>
+                  </div>
+                  <div class="flex aic g12 t-bm" style="padding:16px 20px 0" data-pin="19" data-pin-pos="in-r"><span class="check on"></span><span class="f1">以后文件名里有「长夜将尽」，都认成这一部</span></div>
+                  <div class="flex g8" style="padding:16px 16px 0"><span class="btn text" data-pin="20" data-pin-pos="tr"><i class="ms">link</i>粘贴链接</span><span class="btn text" style="color:var(--md-on-surface-variant)">不是影片，忽略</span><span class="f1"></span><span class="btn">确定</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>待确认：选一部</b>每个候选写出对得上和对不上的地方；选完自动进入下一个。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="p2">
+                <div class="statusbar"><span>21:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">媒体信息</span><span class="icon-btn"><i class="ms">refresh</i></span></div>
+                  <div class="flex aic g12" style="padding:0 20px 10px"><div class="poster" data-poster="p2" style="width:48px;border-radius:8px"></div><span class="col f1"><b class="t-tm">北纬零度</b><span class="t-bs c-var">TMDB 电影 82451，豆瓣 36104722</span></span></div>
+                  <div class="subhead" style="padding:4px 20px 8px"><span data-pin="21" data-pin-pos="tr" style="padding-right:26px;display:inline-block">海报（3 张可选）</span></div>
+                  <div class="flex g8" style="padding:0 20px">
+                    <div class="poster img-pick on" data-poster="p2" style="width:78px"><span class="fsrc tmdb">TMDB</span></div>
+                    <div class="poster img-pick" data-poster="p2" style="width:78px;filter:hue-rotate(40deg) saturate(.8)"><span class="fsrc db">豆瓣</span></div>
+                    <div class="poster img-pick" data-poster="p2" style="width:78px;filter:grayscale(.6)"><span class="fsrc nfo">NAS</span></div>
+                    <div class="poster img-pick add" style="width:78px"><i class="ms">add_photo_alternate</i></div>
+                  </div>
+                  <div class="set-card" style="margin:16px 16px 0" data-pin="22" data-pin-pos="tr">
+                    <div class="set-row fld"><span class="sr-b"><b>片名</b><span>北纬零度</span></span><span class="fsrc nfo">NFO</span><i class="ms s18 c-pri">lock</i></div>
+                    <div class="set-row fld"><span class="sr-b"><b>原名</b><span>Latitude Zero</span></span><span class="fsrc tmdb">TMDB</span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>简介</b><span class="clamp2">赤道上空的一座气象站失联七天后，一支临时拼凑的搜救队乘船出发……</span></span><span class="fsrc db">豆瓣</span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>评分</b><span>豆瓣 8.2，TMDB 7.9</span></span><span class="flex g4"><span class="fsrc db">豆瓣</span><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>类型</b><span>科幻、冒险、剧情</span></span><span class="fsrc mix">合并</span></div>
+                    <div class="set-row fld"><span class="sr-b"><b>演职员</b><span>导演 周屿；主演 林知夏、韩冬、阿依</span></span><span class="fsrc tmdb">TMDB</span></div>
+                  </div>
+                  <div class="t-bs c-var" style="padding:12px 44px 0 24px" data-pin="23" data-pin-pos="in-r">点一个字段可以换成其他数据源的版本，或者手动改；手动改过的字段会锁住，以后重新刮削也不覆盖。</div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>媒体信息：每个字段从哪来</b>在详情页右上角「更多 › 媒体信息」里打开。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:15</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">刮削设置</span></div>
+                  <div class="set-card" style="margin:0 16px">
+                    <div class="sc-t"><span data-pin="24" data-pin-pos="tr" style="padding-right:26px;display:inline-block">每样信息先信谁</span></div>
+                    <div class="prio-row"><b>片名、年份</b><span class="prio"><span class="fsrc nfo">NFO</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="prio-row"><b>中文简介</b><span class="prio"><span class="fsrc nfo">NFO</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="prio-row"><b>海报与背景</b><span class="prio"><span class="fsrc nfo">NAS 图片</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="prio-row"><b>演职员</b><span class="prio"><span class="fsrc tmdb">TMDB</span><i class="ms">chevron_right</i><span class="fsrc db">豆瓣</span></span></div>
+                    <div class="prio-row"><b>动画</b><span class="prio"><span class="fsrc bgm">Bangumi</span><i class="ms">chevron_right</i><span class="fsrc tmdb">TMDB</span></span></div>
+                    <div class="set-row" style="min-height:48px"><span class="sr-b"><span>拖动可以调整顺序；评分两个都显示</span></span><span class="sr-v">编辑<i class="ms">chevron_right</i></span></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="sc-t">数据源</div>
+                    <div class="set-row" data-pin="25" data-pin-pos="in-r"><span class="sr-b"><b>TMDB</b><span>接口 api.themoviedb.org，经代理；简体中文，缺了用繁体再用英文</span></span><span class="dot-ok"></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row" data-pin="26" data-pin-pos="in-r"><span class="sr-b"><b>豆瓣</b><span>没有公开接口，每 3 秒最多查一次</span></span><span class="dot-warn"></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row"><span class="sr-b"><b>Bangumi</b><span>只查动画</span></span><span class="dot-ok"></span><i class="ms c-var s20">chevron_right</i></div>
+                  </div>
+                  <div class="set-card" style="margin:12px 16px 0">
+                    <div class="set-row" data-pin="27" data-pin-pos="in-r"><span class="sr-b"><b>文件名规则</b><span>记住的 3 条；忽略词 12 个，如 sample、花絮</span></span><i class="ms c-var s20">chevron_right</i></div>
+                    <div class="set-row"><span class="sr-b"><b>手机上后台刮削</b><span>只在连着 Wi-Fi 并且在充电时</span></span><span class="switch on"></span></div>
+                  </div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>影视库 › 更多 › 刮削设置</b>按字段排数据源的顺序；每个数据源的状态点和 <a href="#s04">S04</a> 的测速点同一个含义。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="phone" style="--disp:330px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app" data-theme-poster="brand">
+                <div class="statusbar"><span>21:18</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs" style="top:36px;left:0;right:0;opacity:.6">
+                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">影视库</span></div>
+                </div>
+                <div class="scrim"></div>
+                <div class="dialog" style="width:372px;gap:12px;padding:24px 22px 18px" data-pin="28" data-pin-pos="tr">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s28">drive_file_rename_outline</i></span>
+                  <h5 style="text-align:center;font-size:22px">把信息写到 NAS 上？</h5>
+                  <p>会在视频旁边新建这些文件，视频本身不动：</p>
+                  <div class="nfo-files">
+                    <span><i class="ms s18">description</i>北纬零度.2025.2160p.HDR10<b>.nfo</b></span>
+                    <span><i class="ms s18">image</i>北纬零度.2025.2160p.HDR10<b>-poster.jpg</b>、<b>-fanart.jpg</b></span>
+                    <span><i class="ms s18">folder</i>剧集文件夹里：<b>tvshow.nfo</b>、<b>poster.jpg</b>、<b>season01-poster.jpg</b></span>
+                  </div>
+                  <div class="flex aic g8 r-l" style="padding:10px 12px;background:var(--md-surface-container-highest)" data-pin="29" data-pin-pos="tr"><i class="ms s20 c-pri">verified_user</i><span class="t-bs f1">已有 12 个 .nfo 不是 myBox 写的，只读不改。已测试过写入权限。</span></div>
+                  <div class="d-actions"><span class="btn text">先不写</span><span class="btn">写入 168 部</span></div>
+                </div>
+                <div class="gesturebar"></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>写回 NAS 之前</b>列出会新建哪些文件；别人写的 NFO 不碰。</figcaption>
+          </figure>
+        </div>
+
+        <div class="stage">
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="p16">
+                <div class="hero" style="position:absolute;inset:0"><div class="hero-img" data-backdrop="p16"></div>
+                  <div class="hero-shade" style="background:linear-gradient(to top, var(--md-surface) 0%, color-mix(in srgb, var(--md-surface) 75%, transparent) 42%, transparent 72%), linear-gradient(to right, color-mix(in srgb, var(--md-surface) 92%, transparent) 0%, color-mix(in srgb, var(--md-surface) 45%, transparent) 46%, transparent 72%)"></div></div>
+                <nav class="tv-nav">
+                  <span class="tn-src"><span class="tn-src-av"><span class="tn-src-ic" data-shape="cookie4" style="background:#5c3b2e;color:#ffd8c8">影</span><i class="tn-src-dot"></i></span></span><i class="tn-div"></i>
+                  <span class="tn-item"><i class="ms">search</i></span>
+                  <span class="tn-item"><i class="ms">home</i></span>
+                  <span class="tn-item"><i class="ms">live_tv</i></span>
+                  <span class="tn-item on"><i class="ms fill">video_library</i></span>
+                  <span class="tn-item"><i class="ms">history</i></span>
+                  <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
+                </nav>
+                <div class="abs" style="top:26px;right:40px;z-index:5"><span class="tv-clock">21:24</span></div>
+                <div class="abs col g8" style="left:96px;top:58px;width:460px;z-index:5" data-pin="30" data-pin-pos="tr">
+                  <span class="t-ls" style="color:rgba(255,255,255,.75)">客厅 NAS · 影视库 · 电影</span>
+                  <div class="t-film" style="font-size:44px;line-height:1.1;color:#fff">无人区来信</div>
+                  <div class="meta-line" style="color:rgba(255,255,255,.85)"><span class="badge ter">豆瓣 8.0</span><span>2026</span><i class="sep"></i><span>西部 / 公路</span><i class="sep"></i><span>4K</span><i class="sep"></i><span>1 小时 58 分</span></div>
+                  <div class="t-bm clamp2" style="color:rgba(255,255,255,.8)">一个邮递员在戈壁里捡到一袋三十年前的信，决定把它们一封一封送到。</div>
+                </div>
+                <div class="abs" style="left:96px;right:0;bottom:18px;z-index:5">
+                  <div class="flex aic g12" style="margin-bottom:34px"><span class="t-tm">最近添加</span><span class="chip sm" style="background:rgba(255,255,255,.14);color:#fff" data-pin="31" data-pin-pos="tr"><i class="ms">help</i>4 个待确认</span></div>
+                  <div class="flex g16" style="align-items:flex-end">
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p2"></div></div>
+                    <div class="card" style="width:132px;transform:scale(1.08);transform-origin:bottom center"><div class="poster" data-poster="p16" style="box-shadow:0 0 0 3px #fff, 0 0 28px color-mix(in srgb, var(--md-primary) 70%, transparent)"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p6"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p14"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p9"></div></div>
+                    <div class="card" style="width:112px"><div class="poster" data-poster="p19"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，影视库</b>和站点首页同一套版式：焦点停在哪张海报，背景和主题色就换成哪部。</figcaption>
+          </figure>
+
+          <figure class="dev" data-dev="tv" style="--disp:860px">
+            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
+              <div class="app tv" data-theme-poster="p1">
+                <div class="abs" style="inset:0;background:radial-gradient(ellipse 70% 90% at 0% 0%, color-mix(in srgb, var(--md-primary) 16%, transparent), transparent 70%)"></div>
+                <div class="abs col" style="left:56px;top:40px;width:520px">
+                  <span class="t-ls c-var">待确认 1 / 4</span>
+                  <span class="t-hm" style="margin-top:4px">这是哪一部？</span>
+                  <span class="t-bm c-var ellip" style="margin-top:6px">长夜将尽.2026.E07.1080p.WEB-DL.mkv</span>
+                  <div class="col g10" style="margin-top:20px" data-pin="32" data-pin-pos="tr">
+                    <div class="cand tv tv-focus on"><div class="poster" data-poster="p1" style="width:58px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-tm">长夜将尽</b><span class="t-bs" style="opacity:.75">2026，剧集，12 集；片名、年份对得上</span></div><i class="ms">check_circle</i></div>
+                    <div class="cand tv"><div class="poster" data-poster="p21" style="width:58px;border-radius:10px"></div><div class="col f1 g4" style="min-width:0"><b class="t-tm">长夜将尽</b><span class="t-bs c-var">2019，电影；年份差 7 年</span></div></div>
+                    <div class="cand tv"><span class="f-ic oth" style="width:58px;height:58px"><i class="ms">visibility_off</i></span><div class="col f1 g4"><b class="t-tm">不是影片，忽略</b></div></div>
+                  </div>
+                </div>
+                <div class="abs col aic" style="left:620px;right:44px;top:72px" data-pin="33" data-pin-pos="tr">
+                  <div class="qr-card" style="width:176px;padding:12px"><svg class="qr-tv" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><rect x="-2" y="-2" width="33" height="33" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM11 0h1v1h-1zM13 0h1v1h-1zM16 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM25 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM10 1h1v1h-1zM13 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM15 2h1v1h-1zM18 2h1v1h-1zM19 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM25 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM12 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM25 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM11 5h1v1h-1zM14 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM27 8h1v1h-1zM0 9h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM24 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM15 10h1v1h-1zM16 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM9 11h1v1h-1zM11 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM22 11h1v1h-1zM24 11h1v1h-1zM0 12h1v1h-1zM1 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM16 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM28 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM10 13h1v1h-1zM16 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM24 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM1 14h1v1h-1zM6 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM26 14h1v1h-1zM0 15h1v1h-1zM1 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM26 15h1v1h-1zM28 15h1v1h-1zM3 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM26 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM5 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM19 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM23 18h1v1h-1zM28 18h1v1h-1zM0 19h1v1h-1zM2 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM22 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM11 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM28 20h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM0 22h1v1h-1zM1 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM16 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM27 23h1v1h-1zM28 23h1v1h-1zM0 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM28 24h1v1h-1zM0 25h1v1h-1zM2 25h1v1h-1zM3 25h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM9 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM14 25h1v1h-1zM15 25h1v1h-1zM20 25h1v1h-1zM23 25h1v1h-1zM28 25h1v1h-1zM0 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM20 26h1v1h-1zM22 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM27 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM10 27h1v1h-1zM13 27h1v1h-1zM18 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM26 27h1v1h-1zM28 27h1v1h-1zM0 28h1v1h-1zM1 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM13 28h1v1h-1zM14 28h1v1h-1zM15 28h1v1h-1zM17 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1z" fill="#111"/></svg></div>
+                  <span class="t-tm" style="margin-top:16px;text-align:center">都不对？用手机搜</span>
+                  <span class="t-bm c-var" style="margin-top:6px;text-align:center">手机上打字搜片名，或者粘贴豆瓣、TMDB 链接</span>
+                </div>
+                <div class="abs flex aic g16 t-bs" style="right:40px;bottom:22px;color:var(--md-on-surface-variant)"><span class="flex aic g6"><span class="tv-key">OK</span>就是这部</span><span class="flex aic g6"><span class="tv-key">右</span>下一个文件</span><span class="flex aic g6"><span class="tv-key">返回</span>以后再说</span></div>
+              </div>
+            </div></div></div>
+            <figcaption><b>电视，处理待确认</b>候选做成大卡片，遥控器就能选；要打字时交给手机。</figcaption>
+          </figure>
+        </div>
+
+        <div class="notes">
+          <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
+            <li><b>海报墙 / 文件夹</b>：刮削过的位置默认显示为海报墙，随时可以切回 <a href="#s16">S16</a> 的文件夹视图。没刮削过的位置只有文件夹视图。</li>
+            <li><b>后台刮削</b>：有新文件时顶部出现一条进度，写明处理到哪；点「查看」进入刮削进度页。</li>
+            <li><b>分类</b>：电影、剧集、动画、其他按识别结果分，数字是部数不是文件数。「待确认」有红色计数，处理完消失。</li>
+            <li><b>选中的影片</b>：同一部片的多个版本合成一张海报，角标写最高的画质。</li>
+            <li><b>没认出来的文件</b>：用文件类型图标和文件名做占位，不去猜海报；点开就是待确认页。</li>
+            <li><b>评分</b>：豆瓣和 TMDB 的评分并排显示，不取平均。</li>
+            <li><b>字段来源</b>：详情里用小标签写出主要字段来自哪里。颜色固定，不随封面变：NFO 灰、TMDB 青、豆瓣绿、Bangumi 粉。</li>
+            <li><b>版本</b>：文件名只差画质、片源这些标签的视为同一部片的不同版本；默认播放最高画质，进度各记各的。</li>
+            <li><b>认错了</b>：打开待确认页，搜索框里预先填好识别出的片名，候选里当前这一部排第一。</li>
+            <li><b>内容类型</b>：自动判断时，有 <code>S01E02</code>、「第 2 集」这类写法或 Season 文件夹的算剧集，其余算电影；动画要么手动选，要么由 Bangumi 认出来。</li>
+            <li><b>数据源</b>：默认全开。已有的 NFO 永远第一个读，里面有 TMDB 或 IMDb 编号时直接按编号取，不再搜索。</li>
+            <li><b>存在哪里</b>：默认只存本机。选「写到 NAS 上」时先实际写一个测试文件，没有写权限就灰掉这一项，并说明原因；来自配置的 <code>csp_Samba</code>、<code>csp_AList</code> 位置只能存本机。</li>
+            <li><b>进度</b>：四个数字对应四种结果；暂停后保留进度，下次接着来。</li>
+            <li><b>限流</b>：某个数据源要求放慢时，只暂停它，其他数据源照常；写出要等多久。</li>
+            <li><b>正在查</b>：每个文件最多等每个数据源 15 秒，总共不超过 60 秒；更靠前的数据源已经给出片名和海报时，不再等后面的。</li>
+            <li><b>待确认</b>：多个候选都对得上时不替用户选，排进待确认，点进去处理。</li>
+            <li><b>识别结果</b>：顶部写原始文件路径，下面的 Chip 是从文件名里拆出来的片名、年份、集数和画质，点 Chip 可以改。</li>
+            <li><b>候选</b>：按匹配程度排序，每个候选用一行话写出对得上和对不上的地方，让人一眼看出该选哪个。</li>
+            <li><b>记住规则</b>：勾上后，以后文件名里出现同样的字，直接认成这一部，不再进待确认。规则可在设置里查看和删除。</li>
+            <li><b>粘贴链接</b>：接受 TMDB、豆瓣、Bangumi、IMDb 的作品链接，从链接里取编号，按编号取信息；这次的选择记在这个文件上，重新刮削时沿用。</li>
+            <li><b>换图</b>：各数据源给的海报都留着，点一下换；也可以从 NAS 上同目录的图片里选。</li>
+            <li><b>逐字段来源</b>：每个字段写着来自哪里。锁形图标表示被锁住：手动改过，或者 NFO 的 <code>&lt;lockedfields&gt;</code> 里锁了它。</li>
+            <li><b>锁定</b>：锁住的字段重新刮削时不覆盖。</li>
+            <li><b>字段优先级</b>：按字段排，不是整条信息一起排。片名优先信 NFO（用户或媒体服务器整理过），中文简介优先信豆瓣，图片优先用 NAS 上已有的。</li>
+            <li><b>TMDB</b>：国内直连常常不通，接口地址和图片地址都可以改，也可以走 <a href="#s18">S18</a> 网络设置里的代理。myBox 自带一个 TMDB 密钥，也可以填自己的。</li>
+            <li><b>豆瓣</b>：黄点表示最近被限流过。豆瓣没有公开接口，按 §4.8.5 的三道闸门取信息，取不到就空着。</li>
+            <li><b>文件名规则</b>：记住的规则和忽略词。忽略词命中的文件（样片、预告、花絮文件夹）不参加刮削。</li>
+            <li><b>写回确认</b>：用这台 NAS 上的真实文件名举例，说明会多出哪些文件。</li>
+            <li><b>不碰别人的 NFO</b>：不是 myBox 写的 NFO 只读不写；myBox 自己写过的，用户手动改了也会被认出来，同样不再覆盖。</li>
+            <li><b>电视影视库</b>：版式和 <a href="#s03">S03</a> 首页一致，侧栏顶部的源头像换成这个位置，焦点停留 300 ms 后换背景和主题色。</li>
+            <li><b>电视上的待确认</b>：在影视库首页以一个 Chip 提示数量，按确认进入处理。</li>
+            <li><b>大卡片候选</b>：遥控器上下选、确认选中；右键跳过这个文件，返回键留到以后。</li>
+            <li><b>手机搜</b>：二维码打开电视的本地服务（<a href="#s19">S19</a>），手机上打字搜片名或粘贴链接，结果显示在电视上，由电视确认。</li>
+          </ol></div>
+          <div><h5><i class="ms">data_object</i>实现要点</h5>
+            <div class="table-scroll"><table class="map">
+              <tr><th>环节</th><th>做法</th></tr>
+              <tr><td>适用范围</td><td>SMB、WebDAV、AList 和本机文件，包括配置带来的 <code>csp_Samba</code>、<code>csp_AList</code>（§4.7、§4.9）。Emby / Jellyfin 由服务器自己刮削，TVBox 站点由站点给 <code>vod_*</code> 字段，这两类不刮削。规范里没有刮削，这是 myBox 自己的功能</td></tr>
+              <tr><td>识别文件名</td><td>先套用户记住的规则，再拆掉发布组 <code>[...]</code>、画质（2160p、4K）、片源（WEB-DL、BluRay、REMUX）、编码（x265、HEVC）、HDR 标记、音轨和语言标签；取出年份、<code>S01E02</code> / <code>1x02</code> / 「第 2 集」/ <code>EP02</code> / 动画的 <code>- 04</code>、分段（CD1、Part2、Disc1）。文件名太笼统（<code>VIDEO_TS</code>、<code>BDMV</code>、纯数字）时改用所在文件夹名。中英双语名两个都拿去查</td></tr>
+              <tr><td>数据源</td><td>本地 NFO（Kodi 格式，读 <code>&lt;uniqueid&gt;</code>、<code>&lt;title&gt;</code> 等）；TMDB v3：<code>/search/movie</code>、<code>/search/tv</code>、<code>/movie/{id}</code> 与 <code>/tv/{id}</code>（<code>append_to_response=credits,images,external_ids</code>，<code>language=zh-CN</code>，<code>include_image_language=zh,en,null</code>）、<code>/tv/{id}/season/{n}</code>；豆瓣：网页，按 §4.8.5 的身份校验；Bangumi：<code>/v0/search/subjects</code>、<code>/v0/subjects/{id}</code>、<code>/v0/episodes</code>，请求要带 User-Agent</td></tr>
+              <tr><td>数据源准入</td><td>每个数据源声明自己能查的内容类型（Bangumi 只查动画）和需要的凭据；没有凭据、或者正在冷却的数据源本轮跳过。冷却时间记在数据库里，重启应用也有效</td></tr>
+              <tr><td>判定匹配</td><td>片名先统一全半角、繁简（OpenCC）、标点和中文数字，再与候选的片名、原名、别名比较；年份允许差 1；类型一致；剧集还要求候选的集数不少于本地最大集号。<b>恰好一个</b>候选全部满足才自动采用，多个满足进「有几个都像」，一个都没有进「没找到」</td></tr>
+              <tr><td>合并</td><td>逐字段按优先级取第一个非空值；类型、演职员按名字和别名去重后取并集；评分各源分开存。每个字段记下来源，图片的其他候选都保留</td></tr>
+              <tr><td>并发与限流</td><td>每个文件最多同时问 3 个数据源，单源 15 秒、整体 60 秒。按主机限速：TMDB 每秒 20 次、Bangumi 每秒 1 次、豆瓣每 3 秒 1 次；收到 429 或 403 时按 <code>Retry-After</code> 冷却，没有就冷却 10 分钟</td></tr>
+              <tr><td>后台</td><td>WorkManager 任务。手机默认要求 Wi-Fi 加充电；电视没有限制，每天凌晨检查一次新文件。用户打开某个位置时，只刮削新增和改过的文件</td></tr>
+              <tr><td>存储</td><td>Room：影片、文件、字段值（含来源和锁定）、图片候选、规则、待确认。文件用「位置 + 路径 + 大小 + 修改时间」定位，另存开头和结尾各 64 KB 的哈希，文件改名或挪目录后还能找回原来的匹配和观看进度</td></tr>
+              <tr><td>写回 NFO</td><td>Kodi / Emby / Jellyfin 通用：电影 <code>&lt;视频名&gt;.nfo</code>（光盘目录用 <code>movie.nfo</code>），剧集 <code>tvshow.nfo</code>，单集 <code>&lt;episodedetails&gt;</code>；标签有 <code>title</code>、<code>originaltitle</code>、<code>year</code>、<code>premiered</code>、<code>plot</code>、<code>runtime</code>、<code>ratings</code>（按来源分开）、<code>genre</code>、<code>director</code>、<code>actor</code>、<code>uniqueid type="tmdb|douban|bangumi|imdb"</code>、<code>thumb</code>、<code>fanart</code>、<code>lockedfields</code>。图片用 <code>-poster.jpg</code>、<code>-fanart.jpg</code>、<code>poster.jpg</code>、<code>season01-poster.jpg</code></td></tr>
+              <tr><td>NFO 安全</td><td>myBox 写的 NFO 里带一段 <code>&lt;mybox&gt;</code>，存写入时各字段的指纹和来源。重写时只改指纹没变的字段，不认识的标签原样保留，<code>lockedfields</code> 里的字段不动。先写临时文件再改名（SMB 重命名、WebDAV <code>MOVE</code>），不留下写了一半的文件</td></tr>
+              <tr><td>写权限</td><td>SMB 新建再删除一个 <code>.mybox-write-test</code>；WebDAV 用 <code>PUT</code> 测试；本机文件要用户通过系统文件选择器授权这个文件夹（<code>ACTION_OPEN_DOCUMENT_TREE</code>）</td></tr>
+              <tr><td>同步</td><td>手动选过的匹配、记住的规则、锁住的字段跟着 <a href="#s23">S23</a> 的同步走，换一台设备不用重新确认一遍</td></tr>
+            </table></div>
+            <ul class="dots" style="margin-top:16px">
+              <li><b>从 mdcz 借了什么</b>：逐字段的数据源优先级和来源记录、数据源准入与冷却、按主机限速、待确认队列（选候选、粘贴链接、记住规则、忽略）、NFO 指纹与 <code>lockedfields</code>、先写临时文件再改名。</li>
+              <li><b>没有照搬什么</b>：mdcz 按固定编号精确匹配，普通影视只能按片名、年份和类型打分；它的整理功能会移动、硬链接、重命名文件，myBox 不改用户的文件，只在旁边写 NFO 和图片（附录 Q16）。</li>
+              <li><b>不猜</b>：和 §4.8.5 的结论一致，查不到就空着，不拿同名搜索结果的第一条顶替。没认出来的文件仍然能在文件夹视图里直接播放。</li>
+            </ul>
+          </div>
+        </div>
+      </article>
