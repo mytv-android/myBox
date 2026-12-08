@@ -769,6 +769,11 @@ private fun PlayerContent(
                         )
                     },
                 )
+                is PlayerPhase.Torrent -> TorrentChooserView(
+                    p.t, onSelect = vm::selectTorrentFile, onPlay = vm::playTorrentSelection,
+                    onCopyLink = { copyText(context, "种子链接", p.t.link) }, onCancel = back,
+                    modifier = m.background(Color.Black),
+                )
                 is PlayerPhase.Failed -> PlaybackFailedView(
                     p, failureActions, onRetry = vm::retry,
                     onCopyDiagnostics = { copyText(context, "myBox 播放诊断", p.diagnostics) }, onBack = back, modifier = m,

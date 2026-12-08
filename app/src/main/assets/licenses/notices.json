@@ -84,7 +84,10 @@
         "androidx.lifecycle:lifecycle-viewmodel-ktx",
         "androidx.lifecycle:lifecycle-viewmodel-compose",
         "androidx.lifecycle:lifecycle-viewmodel-savedstate",
-        "androidx.lifecycle:lifecycle-viewmodel-navigation3"
+        "androidx.lifecycle:lifecycle-viewmodel-navigation3",
+        "androidx.lifecycle:lifecycle-livedata",
+        "androidx.lifecycle:lifecycle-livedata-core-ktx",
+        "androidx.lifecycle:lifecycle-service"
       ],
       "version": "2.11.1",
       "license": "Apache-2.0",
@@ -105,7 +108,9 @@
         "androidx.media3:media3-exoplayer-dash",
         "androidx.media3:media3-exoplayer-hls",
         "androidx.media3:media3-extractor",
-        "androidx.media3:media3-ui"
+        "androidx.media3:media3-ui",
+        "androidx.media3:media3-exoplayer-rtsp",
+        "androidx.media3:media3-session"
       ],
       "version": "1.11.1",
       "license": "Apache-2.0",
@@ -134,6 +139,31 @@
       "license": "Apache-2.0",
       "licenseFile": "Apache-2.0.txt",
       "url": "https://developer.android.com/jetpack/androidx/releases/profileinstaller",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Room",
+      "artifacts": [
+        "androidx.room:room-common",
+        "androidx.room:room-runtime",
+        "androidx.room:room-ktx"
+      ],
+      "version": "2.8.5",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/room",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX SQLite",
+      "artifacts": [
+        "androidx.sqlite:sqlite",
+        "androidx.sqlite:sqlite-framework"
+      ],
+      "version": "2.6.2",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/sqlite",
       "copyright": "The Android Open Source Project"
     },
     {
@@ -191,13 +221,26 @@
         "androidx.tracing:tracing-ktx:2.0.5",
         "androidx.vectordrawable:vectordrawable:1.1.0",
         "androidx.vectordrawable:vectordrawable-animated:1.1.0",
-        "androidx.versionedparcelable:versionedparcelable:1.1.1"
+        "androidx.versionedparcelable:versionedparcelable:1.1.1",
+        "androidx.concurrent:concurrent-futures-ktx",
+        "androidx.media:media"
       ],
       "version": "多个版本（见坐标）",
       "license": "Apache-2.0",
       "licenseFile": "Apache-2.0.txt",
       "url": "https://developer.android.com/jetpack/androidx",
       "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "ASN-One",
+      "artifacts": [
+        "com.hierynomus:asn-one"
+      ],
+      "version": "0.6.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/hierynomus/asn-one",
+      "copyright": "Copyright 2016 Jeroen van Erp"
     },
     {
       "name": "Boost Math（Kotlin 标准库中的派生代码）",
@@ -209,6 +252,37 @@
       "licenseFile": "BSL-1.0.txt",
       "url": "https://www.boost.org/",
       "copyright": "Copyright Eric Ford & Hubert Holin 2001"
+    },
+    {
+      "name": "Boost（libtorrent4j 原生库）",
+      "artifacts": [],
+      "version": "随 libtorrent4j 2.1.0-35",
+      "license": "BSL-1.0",
+      "licenseFile": "BSL-1.0.txt",
+      "url": "https://www.boost.org/",
+      "copyright": "Boost 各库作者"
+    },
+    {
+      "name": "Bouncy Castle",
+      "artifacts": [
+        "org.bouncycastle:bcprov-jdk18on"
+      ],
+      "version": "1.87",
+      "license": "MIT",
+      "licenseFile": "MIT-BouncyCastle.txt",
+      "url": "https://www.bouncycastle.org/",
+      "copyright": "Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc."
+    },
+    {
+      "name": "Chaquopy 运行时",
+      "artifacts": [
+        "com.chaquo.python"
+      ],
+      "version": "17.2.0",
+      "license": "MIT",
+      "licenseFile": "MIT-Chaquopy.txt",
+      "url": "https://github.com/chaquo/chaquopy",
+      "copyright": "Copyright (c) 2017-2025 Chaquo Ltd and contributors"
     },
     {
       "name": "Coil",
@@ -291,6 +365,24 @@
       "copyright": "JetBrains s.r.o. and respective authors and developers; The Android Open Source Project"
     },
     {
+      "name": "CPython",
+      "artifacts": [],
+      "version": "3.10.22",
+      "license": "PSF-2.0",
+      "licenseFile": "PSF-2.0-CPython.txt",
+      "url": "https://www.python.org/",
+      "copyright": "Copyright (c) 2001-2025 Python Software Foundation"
+    },
+    {
+      "name": "CPython 的原生依赖（libffi、bzip2、XZ Utils、SQLite、OpenSSL 3.5.9）",
+      "artifacts": [],
+      "version": "",
+      "license": "MIT / bzip2-1.0.6 / Public Domain / Apache-2.0",
+      "licenseFile": "CPython-bundled-libraries.txt",
+      "url": "https://www.python.org/",
+      "copyright": "见许可证文本"
+    },
+    {
       "name": "Desugar JDK Libs",
       "artifacts": [
         "com.android.tools:desugar_jdk_libs_nio"
@@ -311,6 +403,37 @@
       "licenseFile": "BSD-3-Clause-R8.txt",
       "url": "https://r8.googlesource.com/r8",
       "copyright": "Copyright (c) 2016, the R8 project authors"
+    },
+    {
+      "name": "Error Prone Annotations",
+      "artifacts": [
+        "com.google.errorprone:error_prone_annotations"
+      ],
+      "version": "2.50.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/error-prone",
+      "copyright": "Copyright 2014 The Error Prone Authors"
+    },
+    {
+      "name": "FongMi/TV（移植的 catvod 爬虫 SDK 兼容层）",
+      "artifacts": [],
+      "version": "",
+      "license": "GPL-3.0",
+      "licenseFile": "GPL-3.0.txt",
+      "url": "https://github.com/FongMi/TV",
+      "copyright": "FongMi"
+    },
+    {
+      "name": "Gson",
+      "artifacts": [
+        "com.google.code.gson:gson"
+      ],
+      "version": "2.15.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/gson",
+      "copyright": "Copyright 2008 Google Inc."
     },
     {
       "name": "Guava",
@@ -379,6 +502,17 @@
       "copyright": "The Android Open Source Project"
     },
     {
+      "name": "jsoup",
+      "artifacts": [
+        "org.jsoup:jsoup"
+      ],
+      "version": "1.24.1",
+      "license": "MIT",
+      "licenseFile": "MIT-jsoup.txt",
+      "url": "https://jsoup.org/",
+      "copyright": "Copyright (c) 2009-2026 Jonathan Hedley"
+    },
+    {
       "name": "JSpecify",
       "artifacts": [
         "org.jspecify:jspecify"
@@ -437,6 +571,30 @@
       "copyright": "Copyright 2017-2019 JetBrains s.r.o and respective authors and developers"
     },
     {
+      "name": "libtorrent4j",
+      "artifacts": [
+        "org.libtorrent4j:libtorrent4j",
+        "org.libtorrent4j:libtorrent4j-android-arm",
+        "org.libtorrent4j:libtorrent4j-android-arm64",
+        "org.libtorrent4j:libtorrent4j-android-x86",
+        "org.libtorrent4j:libtorrent4j-android-x86_64"
+      ],
+      "version": "2.1.0-35",
+      "license": "MIT",
+      "licenseFile": "MIT-libtorrent4j.txt",
+      "url": "https://github.com/aldenml/libtorrent4j",
+      "copyright": "Copyright (c) 2018-2025 Alden Torres; Copyright (C) 2016 FrostWire, LLC."
+    },
+    {
+      "name": "libtorrent（libtorrent4j 原生库）",
+      "artifacts": [],
+      "version": "2.0（RC_2_0）",
+      "license": "BSD-3-Clause",
+      "licenseFile": "BSD-3-Clause-libtorrent.txt",
+      "url": "https://github.com/arvidn/libtorrent",
+      "copyright": "Copyright (c) 2003-2020, Arvid Norberg"
+    },
+    {
       "name": "Material Color Utilities（MaterialKolor 内置的 Kotlin 移植）",
       "artifacts": [
         "com.materialkolor:material-color-utilities"
@@ -461,9 +619,21 @@
       "copyright": "Copyright (c) 2026 Jordon de Hoog"
     },
     {
+      "name": "MBassador",
+      "artifacts": [
+        "net.engio:mbassador"
+      ],
+      "version": "1.3.2",
+      "license": "MIT",
+      "licenseFile": "MIT-MBassador.txt",
+      "url": "https://github.com/bennidi/mbassador",
+      "copyright": "Copyright (c) 2012 Benjamin Diedrichsen"
+    },
+    {
       "name": "OkHttp",
       "artifacts": [
-        "com.squareup.okhttp3:okhttp"
+        "com.squareup.okhttp3:okhttp",
+        "com.squareup.okhttp3:okhttp-dnsoverhttps"
       ],
       "version": "5.5.1",
       "license": "Apache-2.0",
@@ -481,6 +651,15 @@
       "licenseFile": "Apache-2.0.txt",
       "url": "https://square.github.io/okio/",
       "copyright": "Copyright 2013 Square, Inc."
+    },
+    {
+      "name": "OpenSSL（libtorrent4j 原生库）",
+      "artifacts": [],
+      "version": "3.4.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://www.openssl.org/",
+      "copyright": "Copyright (c) 1998-2024 The OpenSSL Project Authors"
     },
     {
       "name": "Poko Annotations",
@@ -517,6 +696,58 @@
       "copyright": "Mozilla Foundation and Public Suffix List contributors"
     },
     {
+      "name": "Python 包（requests、lxml、pyquery、beautifulsoup4 等 17 个）",
+      "artifacts": [],
+      "version": "",
+      "license": "Apache-2.0 / MIT / BSD / MPL-2.0 / PSF-2.0",
+      "licenseFile": "Python-packages.txt",
+      "url": "https://pypi.org/",
+      "copyright": "见许可证文本"
+    },
+    {
+      "name": "QuickJS",
+      "artifacts": [],
+      "version": "随 QuickJS Wrapper 3.2.3",
+      "license": "MIT",
+      "licenseFile": "MIT-QuickJS.txt",
+      "url": "https://bellard.org/quickjs/",
+      "copyright": "Copyright (c) 2017-2021 Fabrice Bellard, Charlie Gordon"
+    },
+    {
+      "name": "QuickJS Wrapper",
+      "artifacts": [
+        "wang.harlon.quickjs:wrapper-android",
+        "wang.harlon.quickjs:wrapper-java"
+      ],
+      "version": "3.2.3",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/HarlonWang/quickjs-wrapper",
+      "copyright": "HarlonWang"
+    },
+    {
+      "name": "SLF4J API",
+      "artifacts": [
+        "org.slf4j:slf4j-api"
+      ],
+      "version": "2.0.18",
+      "license": "MIT",
+      "licenseFile": "MIT-SLF4J.txt",
+      "url": "https://www.slf4j.org/",
+      "copyright": "Copyright (c) 2004-2022 QOS.ch Sarl"
+    },
+    {
+      "name": "SMBJ",
+      "artifacts": [
+        "com.hierynomus:smbj"
+      ],
+      "version": "0.15.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/hierynomus/smbj",
+      "copyright": "Copyright (C) 2016 SMBJ Contributors"
+    },
+    {
       "name": "ThreeTen-BP（Kotlin 标准库 kotlin.time 中的派生代码）",
       "artifacts": [
         "org.jetbrains.kotlin:kotlin-stdlib"
@@ -526,6 +757,26 @@
       "licenseFile": "BSD-3-Clause-ThreeTenBP.txt",
       "url": "https://github.com/ThreeTen/threetenbp",
       "copyright": "Copyright (c) 2007-present, Stephen Colebourne & Michael Nascimento Santos"
+    },
+    {
+      "name": "TVBoxOS-M3（移植的爬虫接口、JS / Python 爬虫宿主、弹幕与节目单代码）",
+      "artifacts": [],
+      "version": "",
+      "license": "AGPL-3.0",
+      "licenseFile": "AGPL-3.0.txt",
+      "url": "https://github.com/peter-wins/TVBoxOS-M3",
+      "copyright": "TVBoxOS-M3 contributors"
+    },
+    {
+      "name": "ZXing",
+      "artifacts": [
+        "com.google.zxing:core"
+      ],
+      "version": "3.5.4",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/zxing/zxing",
+      "copyright": "Copyright ZXing authors"
     }
   ]
 }

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import colorsys
 import hashlib
 import json
@@ -21,6 +22,7 @@ import re
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -30,6 +32,7 @@ import zlib
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 MUX_HLS = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
@@ -53,6 +56,98 @@ CHANNELS = [
     ("WXSPORT", "wxsport", "五星体育", "体育", 32, "sports"),
 ]
 CLASSES = [{"type_id": 1, "type_name": "剧集"}, {"type_id": 2, "type_name": "电影"}]
+
+
+# ------------------------------------------------------------------ BT（S11 磁力与迅雷）
+
+BT_NAME = "冰河纪事"
+BT_PIECE = 256 * 1024
+BT_ED2K = "ed2k://|file|%E5%86%B0%E6%B2%B3%E7%BA%AA%E4%BA%8B.E01.mkv|17248329|0123456789ABCDEF0123456789ABCDEF|/"
+
+
+def bencode(v) -> bytes:
+    if isinstance(v, int):
+        return b"i%de" % v
+    if isinstance(v, str):
+        v = v.encode("utf-8")
+    if isinstance(v, bytes):
+        return b"%d:%s" % (len(v), v)
+    if isinstance(v, list):
+        return b"l" + b"".join(bencode(x) for x in v) + b"e"
+    if isinstance(v, dict):
+        items = sorted((k.encode("utf-8") if isinstance(k, str) else k, x) for k, x in v.items())
+        return b"d" + b"".join(bencode(k) + bencode(x) for k, x in items) + b"e"
+    raise TypeError(type(v))
+
+
+@lru_cache(maxsize=1)
+def bt_video() -> bytes:
+    """种子里的正片：ExoPlayer 的 MKV 测试片，第一次用时下载到系统临时目录。"""
+    cache = Path(tempfile.gettempdir()) / "mybox-mock" / "screens.mkv"
+    if not cache.is_file():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(MKV, timeout=120) as r:
+            cache.write_bytes(r.read())
+    return cache.read_bytes()
+
+
+@lru_cache(maxsize=1)
+def bt_files() -> list[tuple[str, bytes]]:
+    video = bt_video()
+    return [
+        (f"{BT_NAME}.E01.mkv", video),
+        ("Sample.mkv", video[: 3 * 1024 * 1024]),
+        (f"{BT_NAME}.E01.chs.srt", srt()),
+        ("种子说明.txt", "myBox BT 测试种子：内容来自 ExoPlayer 测试片。".encode("utf-8")),
+    ]
+
+
+@lru_cache(maxsize=1)
+def bt_torrent() -> tuple[bytes, str]:
+    """多文件种子（v1）+ Web 种子；返回（种子字节，info hash）。"""
+    data = b"".join(b for _, b in bt_files())
+    pieces = b"".join(hashlib.sha1(data[i:i + BT_PIECE]).digest() for i in range(0, len(data), BT_PIECE))
+    info = {"name": BT_NAME, "piece length": BT_PIECE, "pieces": pieces,
+            "files": [{"length": len(b), "path": [n]} for n, b in bt_files()]}
+    torrent = {"info": info, "url-list": [f"{BASE}/bt/seed/"], "created by": "myBox mock"}
+    return bencode(torrent), hashlib.sha1(bencode(info)).hexdigest()
+
+
+def bt_torrent_url() -> str:
+    return f"{BASE}/bt/bingheji.torrent"
+
+
+def bt_thunder() -> str:
+    return "thunder://" + base64.b64encode(f"AA{bt_torrent_url()}ZZ".encode("utf-8")).decode("ascii")
+
+
+def bt_magnet() -> str:
+    return f"magnet:?xt=urn:btih:{bt_torrent()[1]}&dn={urllib.parse.quote(BT_NAME)}"
+
+
+def r_bt_seed(h, m, q):
+    """Web 种子：libtorrent 按 <url-list><种子名>/<文件路径> 带 Range 来取。"""
+    parts = m.group(1).split("/")
+    if len(parts) != 2 or parts[0] != BT_NAME:
+        return h.send_body(404, "not found", "text/plain")
+    body = dict(bt_files()).get(parts[1])
+    if body is None:
+        return h.send_body(404, "not found", "text/plain")
+    rng = re.fullmatch(r"bytes=(\d*)-(\d*)", h.headers.get("Range", "") or "")
+    if not rng:
+        return h.send_body(200, body, "application/octet-stream")
+    start = int(rng.group(1)) if rng.group(1) else len(body) - int(rng.group(2))
+    end = int(rng.group(2)) if rng.group(1) and rng.group(2) else len(body) - 1
+    end = min(end, len(body) - 1)
+    chunk = body[start:end + 1]
+    h.send_response(206)
+    h.send_header("Content-Type", "application/octet-stream")
+    h.send_header("Content-Range", f"bytes {start}-{end}/{len(body)}")
+    h.send_header("Content-Length", str(len(chunk)))
+    h.send_header("Accept-Ranges", "bytes")
+    h.end_headers()
+    if h.command != "HEAD":
+        h.wfile.write(chunk)
 
 
 def vods() -> list[dict]:
@@ -95,6 +190,13 @@ def vods() -> list[dict]:
              vod_area="测试", vod_actor="无", vod_director="无",
              vod_content="页面不会自动创建 video，需要点击「点击播放」按钮后才出现可嗅探的媒体请求。",
              play=[("点击嗅探", eps(2, lambda i: f"{BASE}/play/web-{i}.html?needclick=1"))]),
+        dict(vod_id=8, vod_name="冰河纪事", type_id=1, vod_remarks="BT 测试", vod_year="2026",
+             vod_area="测试", vod_actor="无", vod_director="无",
+             vod_content="种子文件、迅雷链接、磁力链接与 ed2k。种子带指向本服务的 Web 种子（BEP 19），不需要对等端；"
+                         "种子里有两个视频、一个同名字幕和一个说明文件，验证文件选择页。磁力链接要先播过一次种子文件"
+                         "（种子信息有缓存）才能离线打开。",
+             play=[("种子文件", "第1集$" + bt_torrent_url()), ("迅雷链接", "第1集$" + bt_thunder()),
+                   ("磁力", "第1集$" + bt_magnet()), ("电驴", "第1集$" + BT_ED2K)]),
     ]
     for v in items:
         play = v.pop("play")
@@ -579,6 +681,8 @@ ROUTES = [(re.compile(p), fn) for p, fn in [
     (r"/danmaku", lambda h, m, q: h.send_body(200, danmaku_xml(q.get("name", ""), q.get("episode", "")),
                                               "text/xml; charset=utf-8")),
     (r"/subs/demo_gbk\.srt", lambda h, m, q: h.send_body(200, srt(), "application/x-subrip")),
+    (r"/bt/bingheji\.torrent", lambda h, m, q: h.send_body(200, bt_torrent()[0], "application/x-bittorrent")),
+    (r"/bt/seed/(.+)", r_bt_seed),
     (r"/subs/demo_utf8\.vtt", lambda h, m, q: h.send_body(200, vtt(), "text/vtt; charset=utf-8")),
 ]]
 
