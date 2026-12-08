@@ -23,7 +23,8 @@ class SecretCipherTest {
         for (s in secrets) {
             val token = cipher.encrypt(s)
             assertTrue(token.startsWith(SecretCipher.PREFIX))
-            assertTrue("密文里不能出现明文", !token.contains(s))
+            // 单个字母在随机的 base64 密文里本来就可能出现，只对有意义长度的明文做这项检查
+            if (s.length >= 4) assertTrue("密文里不能出现明文", !token.contains(s))
             assertEquals(s, cipher.decryptString(token))
         }
     }

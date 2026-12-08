@@ -71,3 +71,14 @@ data class LivePlayerRoute(
 @Serializable data object AboutRoute : NavKey
 @Serializable data object LicensesRoute : NavKey
 @Serializable data class LicenseTextRoute(val title: String, val file: String) : NavKey
+
+// ---- 点播：添加源、观看历史、收藏与追更、下载、本机数据（设计稿 S02 / S14）----
+
+/** 添加配置（S02）：[url] 不为空时预填（扫码、推送、历史里的失效地址）。 */
+@Serializable data class AddSourceRoute(val url: String? = null) : NavKey
+@Serializable data object HistoryRoute : NavKey
+/** 收藏；[followOnly] 时只看追更。 */
+@Serializable data class FavoritesRoute(val followOnly: Boolean = false) : NavKey
+@Serializable data object DownloadsRoute : NavKey
+/** 本机数据：保留条数、备份与恢复、清空历史。 */
+@Serializable data object LocalDataRoute : NavKey

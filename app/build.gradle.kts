@@ -171,8 +171,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    // 媒体库：定期刮削
+    // WorkManager：媒体库定期刮削、点播下载队列与追更检查；电视推送二维码（ZXing core）
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.zxing.core)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

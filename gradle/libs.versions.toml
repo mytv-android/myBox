@@ -50,6 +50,8 @@ androidxTestCore = "1.7.0"
 
 # 磁力 / BT 播放（:torrent）：libtorrent4j（MIT，内含 libtorrent 2.0，BSD-3-Clause），2024-11 发布的最新版
 libtorrent4j = "2.1.0-35"
+# 点播：电视推送二维码用 ZXing core（只生成不扫描）；WorkManager 与媒体库共用上面的 work
+zxing = "3.5.4"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -120,6 +122,8 @@ androidx-media3-exoplayer-rtsp = { module = "androidx.media3:media3-exoplayer-rt
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
+# 点播：电视推送二维码
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

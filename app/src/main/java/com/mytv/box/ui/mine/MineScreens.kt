@@ -105,6 +105,7 @@ fun MineScreen(container: AppContainer, open: (NavKey) -> Unit) {
     val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall
     Scaffold(topBar = { TopAppBar(title = { Text("我的") }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { com.mytv.box.ui.records.VodMineSection(container, open) }
             item {
                 Card {
                     NavRow(Icons.Rounded.Inventory2, "配置管理", "添加、切换 TVBox 配置和多仓") { open(SourcesRoute) }
