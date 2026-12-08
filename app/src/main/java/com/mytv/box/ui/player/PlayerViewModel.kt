@@ -1,5 +1,10 @@
 package com.mytv.box.ui.player
 
+import com.mytv.box.diag.AppLog
+import com.mytv.box.vod.CandidateOrder
+import com.mytv.box.vod.CandidateSort
+import com.mytv.box.vod.TitleMatcher
+import com.mytv.box.vod.AutoChange
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
@@ -164,6 +169,17 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         seriesKey?.let { key ->
             viewModelScope.launch { c.playerSettings.skipTimes(key).collect { t -> _ui.update { it.copy(userSkips = t) } } }
         }
+        // 设置 › 解析 › 默认解析（parse_default）：还在当前配置里时作为初始选择
+        viewModelScope.launch {
+            val name = c.playerSettings.settings.first().parseDefault
+            if (name.isNotBlank() && _ui.value.chosenParse == null) {
+                val exists = (c.sources.state.value as? ConfigState.Ready)?.config?.parses?.any { it.name == name } == true
+                if (exists) _ui.update { it.copy(chosenParse = name) }
+            }
+        }
+        viewModelScope.launch { c.playerSettings.settings.collect { autoChangeEnabled = it.autoChangeSource } }
+        // 别的应用分享进来的字幕（设计稿 S23「用 myBox 打开」）：加到正在播放的视频上
+        viewModelScope.launch { c.subtitleInbox.collect { addLocalSubtitle(it.bytes, it.name) } }
     }
 
     private fun siteName(siteKey: String): String =
@@ -564,6 +580,12 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
     }
 
     private fun fail(message: String, siteMessage: String? = null, steps: List<ParseStepUi> = emptyList(), detailMessage: String? = null) {
+        AppLog.w("Player", "播放失败：$message")
+        if (tryAutoChangeSource(message, siteMessage, steps, detailMessage)) return
+        failNow(message, siteMessage, steps, detailMessage)
+    }
+
+    private fun failNow(message: String, siteMessage: String?, steps: List<ParseStepUi>, detailMessage: String?) {
         val s = _ui.value
         val diag = buildString {
             appendLine("myBox 播放诊断")
@@ -577,6 +599,47 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         }
         _ui.update { it.copy(phase = PlayerPhase.Failed(detailMessage ?: message, siteMessage, steps, diag)) }
     }
+
+    /** 每个播放页只自动换一次；换过去的新页面失败了会接着按顺序换（[AppContainer.autoChangeTried] 记着试过哪些站点）。 */
+    private var autoChangeStarted = false
+
+    /**
+     * 设置 › 播放 › 出错时自动换源（设计稿 S18）：按 S09 同名换源的顺序找下一个同名片源，找到就通过
+     * [AppContainer.autoChange] 让播放页换过去，并提示换到了哪里。返回是否接手了这次失败。
+     */
+    private fun tryAutoChangeSource(message: String, siteMessage: String?, steps: List<ParseStepUi>, detailMessage: String?): Boolean {
+        val r = route as? VodPlayerRoute ?: return false
+        if (autoChangeStarted || !autoChangeEnabled) return false
+        autoChangeStarted = true
+        val s = _ui.value
+        val name = detail?.vodName ?: r.vodName
+        val tried = c.autoChangeTried.getOrPut(TitleMatcher.normalize(name)) { java.util.Collections.synchronizedSet(HashSet()) }
+        tried += r.siteKey
+        _ui.update { it.copy(phase = PlayerPhase.Loading("这个片源播不了，正在找其它站点的同名片源…")) }
+        viewModelScope.launch {
+            val year = TitleMatcher.yearOf(detail?.vodYear)
+            val final = withTimeoutOrNull(25_000) {
+                c.changeSource.search(name, year, r.siteKey, r.vodId, detail).first { !it.running }
+            }
+            val sorted = CandidateOrder.sort(final?.candidates.orEmpty().filter { it.site.key !in tried }, CandidateSort.Fastest)
+            val pick = CandidateOrder.recommended(sorted, 0)
+            val line = pick?.detail?.lines?.firstOrNull { it.episodes.isNotEmpty() }
+            if (pick == null || line == null) {
+                AppLog.i("Player", "自动换源：没有找到可用的同名片源")
+                failNow(message, siteMessage, steps, (detailMessage ?: message) + "\n其它站点也没找到能播的同名片源。")
+                return@launch
+            }
+            tried += pick.site.key
+            val episode = s.episodeIndex.coerceIn(0, line.episodes.lastIndex)
+            val next = VodPlayerRoute(pick.site.key, pick.item.vodId, pick.item.vodName.ifBlank { name }, pick.item.vodPic ?: r.vodPic, line.flag, episode)
+            AppLog.i("Player", "自动换源：${s.siteName} → ${pick.site.name}")
+            c.autoChange.tryEmit(AutoChange(from = r, to = next, message = "「${s.siteName.ifBlank { "当前站点" }}」播不了，已换到「${pick.site.name}」"))
+        }
+        return true
+    }
+
+    /** 自动换源开关（设置变化随时生效）。 */
+    @Volatile private var autoChangeEnabled = true
 
     private suspend fun savedPosition(): Long = when (val r = route) {
         is VodPlayerRoute -> c.history.position(r.siteKey, r.vodId, _ui.value.lineFlag, _ui.value.episodeIndex) ?: 0L

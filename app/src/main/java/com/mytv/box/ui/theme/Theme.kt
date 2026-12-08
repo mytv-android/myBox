@@ -40,6 +40,9 @@ val LocalBlurEnabled = staticCompositionLocalOf { true }
 /** 减少动效：关掉形变和弹性动画，只保留淡入淡出（设计稿 2.7 / S18）。 */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
+/** 当前封面取出的种子色（还没看过片子时为 null）：外观设置里的色板预览用。 */
+val LocalCoverSeed = staticCompositionLocalOf<Color?> { null }
+
 private fun PaletteChoice.style() = when (this) {
     PaletteChoice.Content -> PaletteStyle.Content
     PaletteChoice.TonalSpot -> PaletteStyle.TonalSpot
@@ -66,8 +69,13 @@ fun seedColorScheme(seed: Color, dark: Boolean, palette: PaletteChoice, pureBlac
 /** 系统取色是否可用（Android 12 起）。 */
 val systemColorAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-/** 外观设置 → 配色：系统取色（Android 12+）、封面取色（[seed]）或品牌色。 */
-fun appColorScheme(context: Context, settings: AppSettings, dark: Boolean, seed: Color = BrandSeed): ColorScheme =
+/** 外观设置 → 配色：系统取色（Android 12+）、封面取色（[seed]，默认是记住的最近封面色）或品牌色。 */
+fun appColorScheme(
+    context: Context,
+    settings: AppSettings,
+    dark: Boolean,
+    seed: Color = settings.coverSeed?.let { Color(it) } ?: BrandSeed,
+): ColorScheme =
     if (settings.colorSource == ColorSource.System && systemColorAvailable) {
         val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         if (settings.pureBlack && dark) scheme.pureBlack() else scheme
@@ -119,7 +127,7 @@ fun MyBoxTheme(settings: AppSettings, coverSeed: Color? = null, content: @Compos
     val context = LocalContext.current
     val tv = isTvLayout(context, settings.layoutMode)
     val dark = useDarkTheme(settings, tv, isSystemInDarkTheme())
-    val seed = coverSeed ?: BrandSeed
+    val seed = coverSeed ?: settings.coverSeed?.let { Color(it) } ?: BrandSeed
     val scheme = remember(context, settings.colorSource, settings.palette, settings.pureBlack, dark, seed) {
         appColorScheme(context, settings, dark, seed)
     }
@@ -131,6 +139,7 @@ fun MyBoxTheme(settings: AppSettings, coverSeed: Color? = null, content: @Compos
         LocalIsTv provides tv,
         LocalBlurEnabled provides settings.blurEnabled(tv),
         LocalReduceMotion provides settings.reduceMotion,
+        LocalCoverSeed provides (coverSeed ?: settings.coverSeed?.let { Color(it) }),
         LocalDensity provides density,
     ) {
         MaterialExpressiveTheme(

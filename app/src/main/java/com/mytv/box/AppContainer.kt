@@ -22,6 +22,9 @@ import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
 import com.mytv.box.diag.AppLog
+import com.mytv.box.share.ShareInbox
+import com.mytv.box.share.SharedSubtitle
+import kotlinx.coroutines.flow.MutableSharedFlow
 import com.mytv.box.library.MediaLibrary
 import com.mytv.box.media.smb.SmbStreamRoute
 import com.mytv.box.media.stream.HttpRelayRoute
@@ -46,6 +49,7 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.mytv.box.vod.AutoChange
 import com.mytv.box.vod.ChangeSourceRepository
 import com.mytv.box.vod.NetworkMonitor
 import com.mytv.box.vod.SiteDirectory
@@ -193,6 +197,16 @@ class AppContainer(context: Context) {
 
     /** 备份与恢复（myBox JSON；也能导入 FongMi 备份与 TVBox OSC 数据库）。 */
     val backup = BackupManager(appContext, db, sources)
+
+    /** 外部进来的链接、文件和深链接（设计稿 S23）：MainActivity 放进来，MyBoxApp 取走处理。 */
+    val inbox = ShareInbox()
+
+    /** 播放失败自动换源：播放页收到后换过去（同一部片子试过的站点记在 [autoChangeTried]，不会来回换）。 */
+    val autoChange = MutableSharedFlow<AutoChange>(extraBufferCapacity = 1)
+    val autoChangeTried = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** 分享进来的字幕，交给正在播放的页面。 */
+    val subtitleInbox = MutableSharedFlow<SharedSubtitle>(extraBufferCapacity = 1)
 
     /** 断网横幅（S20）。 */
     val network = NetworkMonitor(appContext)

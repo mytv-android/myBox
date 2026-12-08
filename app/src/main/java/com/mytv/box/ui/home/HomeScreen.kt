@@ -1,5 +1,7 @@
 package com.mytv.box.ui.home
 
+import androidx.compose.material3.Button
+import com.mytv.box.ui.navigation.SearchQueryRoute
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -204,6 +206,7 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
 
 /** 片子卡片点击：文件夹进下一级、带 action 的交给站点、其余进详情。 */
 private fun openItem(vm: HomeViewModel, open: (NavKey) -> Unit, site: Site, item: VodItem, cls: VodClass?) {
+    vm.recRoute(item)?.let { open(it); return }
     when {
         item.isFolder -> open(FolderRoute(site.key, listOfNotNull(cls?.let { Crumb(it.typeId, it.typeName) }, Crumb(item.vodId, item.vodName))))
         !item.action.isNullOrBlank() -> vm.runAction(site.key, item.action!!)
@@ -440,6 +443,13 @@ private fun RecommendFeed(
         }
         return
     }
+    if (hero.isEmpty() && ui.wallpaper != null) {
+        val surface = MaterialTheme.colorScheme.surface
+        Box(Modifier.fillMaxSize()) {
+            AsyncImage(ui.wallpaper, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(topDp + 280.dp), alpha = .55f)
+            Box(Modifier.fillMaxWidth().height(topDp + 280.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to surface)))
+        }
+    }
     LazyVerticalGrid(
         state = state,
         columns = gridCellsFor(style),
@@ -450,7 +460,7 @@ private fun RecommendFeed(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "#hero") {
             if (hero.isNotEmpty() && !style.isList) {
-                HeroPager(container, hero, site, ui.history, width, topDp, open)
+                HeroPager(container, hero, site, ui.history, width, topDp, open, vm::recRoute)
             } else {
                 Spacer(Modifier.height(topDp + 8.dp))
             }
@@ -479,7 +489,7 @@ private fun RecommendFeed(
         }
         if (restItems.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "#recHeader") {
-                SectionHeader(site.name + " " + (ui.recTitle ?: "推荐"), null, null)
+                SectionHeader(ui.recHeader(site.name), null, null)
             }
             itemsIndexed(restItems, key = { i, it -> "rec#${it.vodId}#$i" }) { _, item ->
                 VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style, modifier = Modifier.padding(horizontal = 0.dp))
@@ -568,6 +578,7 @@ private fun HeroPager(
     width: WidthClass,
     topDp: androidx.compose.ui.unit.Dp,
     open: (NavKey) -> Unit,
+    special: (VodItem) -> NavKey?,
 ) {
     val pager = rememberPagerState { items.size }
     var paused by remember { mutableStateOf(false) }
@@ -590,7 +601,7 @@ private fun HeroPager(
                     detectTapGestures(onPress = { paused = true; tryAwaitRelease(); paused = false })
                 },
             ) { page ->
-                HeroPage(container, items[page], site, history.firstOrNull { it.sourceKey == site.key && it.vodId == items[page].vodId }, width, topDp, open)
+                HeroPage(container, items[page], site, history.firstOrNull { it.sourceKey == site.key && it.vodId == items[page].vodId }, width, topDp, open, special(items[page]))
             }
             if (items.size > 1) {
                 Row(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -605,7 +616,7 @@ private fun HeroPager(
 }
 
 @Composable
-private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record: VodRecord?, width: WidthClass, topDp: androidx.compose.ui.unit.Dp, open: (NavKey) -> Unit) {
+private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record: VodRecord?, width: WidthClass, topDp: androidx.compose.ui.unit.Dp, open: (NavKey) -> Unit, special: NavKey?) {
     val surface = MaterialTheme.colorScheme.surface
     val collect by remember(site.key, item.vodId) { container.favorites.observe(site.key, item.vodId) }.collectAsState(null)
     val scope = rememberCoroutineScope()
@@ -632,6 +643,15 @@ private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record:
             val meta = listOfNotNull(item.vodRemarks?.takeIf(String::isNotBlank), item.vodYear?.takeIf(String::isNotBlank)).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
+            // 豆瓣热播：没有站点 id，按片名搜；观看历史：接着播
+            if (special != null) {
+                Button(onClick = { open(special) }) {
+                    Icon(if (special is SearchQueryRoute) Icons.Rounded.Search else Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (special is SearchQueryRoute) "搜索片源" else "继续观看")
+                }
+                return@Column
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     SplitButtonLayout(
@@ -686,7 +706,9 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
     LaunchedEffect(focused) { delay(300); backdrop = focused }
     val firstFocus = remember { FocusRequester() }
     val continueList = remember(ui.history, ui.ready, ui.hidden) { ui.history.continueWatching(vm::hasSite, ui.hidden) }
-    val shown = backdrop ?: ui.homeItems.firstOrNull()?.let { TvFocus(it.vodName, it.vodPic, listOfNotNull(it.vodRemarks, it.vodYear).joinToString(" · "), null) }
+    val shown = (backdrop ?: ui.homeItems.firstOrNull()?.let { TvFocus(it.vodName, it.vodPic, listOfNotNull(it.vodRemarks, it.vodYear).joinToString(" · "), null) })
+        ?.let { if (it.pic.isNullOrBlank() && ui.wallpaper != null) it.copy(pic = ui.wallpaper) else it }
+        ?: ui.wallpaper?.let { TvFocus("", it, "", null) }
     val surface = MaterialTheme.colorScheme.surface
 
     Box(Modifier.fillMaxSize().background(surface)) {
@@ -756,7 +778,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                         rows.forEachIndexed { ri, row ->
                             item(key = "row#$ri") {
                                 Column {
-                                    Text(if (ri == 0) "${site.name} ${ui.recTitle ?: "推荐"}" else "更多推荐", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+                                    Text(if (ri == 0) ui.recHeader(site.name) else "更多推荐", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
                                     val style = styleOf(row).let { if (it.isList) CardStyle.Default else it }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)) {
                                         itemsIndexed(row, key = { i, it -> "${it.vodId}#$i" }) { i, item ->

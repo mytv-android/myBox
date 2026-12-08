@@ -91,6 +91,8 @@ data class AppSettings(
     /** 播放器调试信息（`debug_open`）：画面上显示内核、码率、丢帧和缓冲。 */
     val debugOpen: Boolean = false,
     val network: NetworkSettings = NetworkSettings(),
+    /** 最近看的影片封面取出的种子色（ARGB）；主题色来源是「封面取色」时用，启动屏也用它，不会先闪一下品牌色。 */
+    val coverSeed: Int? = null,
 ) {
     /** 兼容旧代码：是否用系统取色。 */
     val dynamicColor: Boolean get() = colorSource == ColorSource.System
@@ -126,6 +128,7 @@ class SettingsRepository(private val context: Context) {
         val proxyMode = stringPreferencesKey("proxy_mode")
         val customProxy = stringPreferencesKey("custom_proxy")
         val userAgent = stringPreferencesKey("user_agent")
+        val coverSeed = intPreferencesKey("cover_seed")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { it.toSettings() }.distinctUntilChanged()
@@ -152,6 +155,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHistoryLimit(limit: Int) = edit { it[Keys.historyLimit] = limit.coerceIn(10, 1000) }
     suspend fun setInternalLog(enabled: Boolean) = edit { it[Keys.internalLog] = enabled }
     suspend fun setDebugOpen(enabled: Boolean) = edit { it[Keys.debugOpen] = enabled }
+    suspend fun setCoverSeed(argb: Int) = edit { it[Keys.coverSeed] = argb }
 
     suspend fun setNetwork(transform: (NetworkSettings) -> NetworkSettings) = edit { prefs ->
         val n = transform(prefs.toSettings().network)
@@ -253,6 +257,7 @@ class SettingsRepository(private val context: Context) {
             customProxy = this[Keys.customProxy].orEmpty(),
             userAgent = this[Keys.userAgent].orEmpty(),
         ),
+        coverSeed = this[Keys.coverSeed],
     )
 
     companion object {
