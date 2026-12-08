@@ -40,7 +40,7 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
-      - run: chmod +x ./gradlew && ./gradlew :tvbox:test :server:test :media:test :remote:test :spider:testDebugUnitTest :app:testDebugUnitTest --no-daemon -Porg.gradle.jvmargs=-Xmx3g
+      - run: chmod +x ./gradlew && ./gradlew :tvbox:test :server:test :media:test :remote:test :torrent:testDebugUnitTest :spider:testDebugUnitTest :app:testDebugUnitTest --no-daemon -Porg.gradle.jvmargs=-Xmx3g
 
   release:
     needs: test

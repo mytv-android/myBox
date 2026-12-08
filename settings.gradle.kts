@@ -28,3 +28,5 @@ include(":spider-py")
 include(":media")
 // 投屏与远程管理协议层（DLNA、/action 推送、文件管理、管理网页）：纯 JVM
 include(":remote")
+// 磁力 / BT / 迅雷链接播放（libtorrent4j，按 ABI 带原生库）：Android 库
+include(":torrent")
