@@ -31,7 +31,7 @@
       <div class="grid-2">
         <div class="panel"><h5>界面层</h5>
           <ul class="dots">
-            <li><b>Kotlin + Jetpack Compose，minSdk 23</b>（Android 6.0），一套代码覆盖手机、平板、折叠屏、双屏和电视。</li>
+            <li><b>Kotlin + Jetpack Compose，minSdk 24</b>（Android 7.0），一套代码覆盖手机、平板、折叠屏、双屏和电视。</li>
             <li><b>电视不使用 <code>androidx.tv</code></b>（tv-material、tv-foundation 都不引入），和手机共用同一套 Material 3 组件，焦点体系在 Compose foundation 上自建：
               <ul>
                 <li><code>onFocusChanged</code> 驱动「放大 + 白描边 + 主色光晕」</li>
@@ -42,7 +42,7 @@
               </ul></li>
             <li><b>Material 3 Expressive</b>：<code>MaterialExpressiveTheme</code>、<code>MotionScheme.expressive()</code>、<code>MaterialShapes</code>、<code>ButtonGroup</code>、<code>SplitButtonLayout</code>、<code>FloatingToolbar</code>、<code>LoadingIndicator</code>、<code>LinearWavyProgressIndicator</code>。</li>
             <li><b>自适应</b>：<code>material3-adaptive</code> 的 <code>NavigationSuiteScaffold</code>、<code>ListDetailPaneScaffold</code>；姿态用 <code>androidx.window</code> 的 <code>FoldingFeature</code>。</li>
-            <li><b>模糊</b>：<code>dev.chrisbanes.haze</code>（haze + haze-materials），按 2.2 节的材质表使用；API 23–30 用 <code>fallbackColorEffect</code> 着色层。</li>
+            <li><b>模糊</b>：<code>dev.chrisbanes.haze</code>（haze + haze-materials），按 2.2 节的材质表使用；API 24–30 用 <code>fallbackColorEffect</code> 着色层。</li>
             <li><b>返回</b>：清单打开 <code>enableOnBackInvokedCallback</code>；页面用 Navigation 3 的 <code>NavDisplay</code>（<code>predictivePopTransitionSpec</code>），其余各层用 <code>PredictiveBackHandler</code>，进度只在 <code>graphicsLayer</code> 里读（<a href="#back">2.7</a>）。</li>
             <li><b>取色</b>：Coil 3 解码 + MaterialKolor 6.0：<code>material-kolor-palette</code> 的 <code>rememberThemeColor</code> 取种子色，<code>material-kolor-material3</code> 的 <code>DynamicMaterialExpressiveTheme</code>（<code>PaletteStyle.Content</code>，默认 <code>SPEC_2025</code>）生成主题。</li>
           </ul>
@@ -62,8 +62,9 @@
         </div>
       </div>
 
-      <h4 class="sub">minSdk 23 的取舍</h4>
-      <div class="prose"><p>Android 6.0 是下限，大量电视盒子也停在 7–9。下面这些能力在旧版本上没有，界面按右列处理；设计稿里的每个界面都按「最低版本也能用」画，高版本只是更好看。</p></div>
+      <h4 class="sub">minSdk 24 的取舍</h4>
+      <div class="prose"><p>Android 7.0 是下限。Material 3 Expressive 的组件要求 minSdk 24（<code>androidx.compose.material3</code> 1.5.0-alpha26 起，包括 myBox 用的 1.6 alpha），6.0 的设备因此不再支持。大量电视盒子停在 7–9，下面这些能力在旧版本上没有，界面按右列处理；设计稿里的每个界面都按「最低版本也能用」画，高版本只是更好看。</p>
+      <p>去掉 6.0 后，这几件事在所有支持的版本上都一样：网络安全性配置（明文放行、信任锚）都生效；矢量图可以直接用 <code>fillType="evenOdd"</code>；Java 8 的 stream 和函数式接口不用脱糖（<code>java.time</code> 到 8.0 才有，仍靠 core library desugaring）；都有多窗口和分屏；后台都按带轻度模式的 Doze 限制，不用为 6.0 单独测。</p></div>
       <div class="table-scroll"><table class="map">
         <tr><th>能力</th><th>需要的版本</th><th>低版本上的做法</th></tr>
         <tr><td>实时模糊（RenderEffect）</td><td>Android 12（API 31）</td><td>Haze 的 <code>fallbackColorEffect</code> 着色层，即本稿「模糊」开关关掉时的样子</td></tr>
@@ -71,10 +72,10 @@
         <tr><td>画中画</td><td>Android 8.0（API 26）</td><td>播放器不显示画中画按钮，离开页面时暂停</td></tr>
         <tr><td>可变字体轴（Roboto Flex 的字宽、字重）</td><td>Android 8.0（API 26）</td><td>改用固定字重，标题少了字宽变化，层级不变</td></tr>
         <tr><td>预测性返回动画</td><td>Android 14（API 34）</td><td>没有手势进度，按下即返回；页面、面板、播放器仍有各自的退出动画（<a href="#back">2.7</a>）</td></tr>
-        <tr><td>安装更新时的系统确认</td><td>Android 8.0（API 26）起按应用授权「安装未知应用」</td><td>6.0–7.1 是全局的「未知来源」开关；打不开设置页时导出安装包（<a href="#s22">S22</a>）</td></tr>
+        <tr><td>安装更新时的系统确认</td><td>Android 8.0（API 26）起按应用授权「安装未知应用」</td><td>7.0–7.1 只有安全设置里全局的「未知来源」开关；打不开设置页时导出安装包（<a href="#s22">S22</a>）</td></tr>
         <tr><td>前台服务类型 <code>dataSync</code></td><td>Android 14（API 34）起必须声明</td><td>低版本照常用前台服务下载，只是不需要声明类型</td></tr>
         <tr><td>系统动态色的小组件</td><td>Android 12（API 31）</td><td>小组件用 myBox 的品牌色（<a href="#s23">S23</a>）</td></tr>
-        <tr><td>Let's Encrypt 证书（ISRG Root X1）</td><td>Android 7.1.1 起系统内置</td><td>很多配置地址用这类证书。OkHttp 用自定义 TrustManager 合并系统根证书与内置的 ISRG Root X1，否则 6.0–7.1 设备会加载失败</td></tr>
+        <tr><td>Let's Encrypt 证书（ISRG Root X1）</td><td>Android 7.1.1 起系统内置</td><td>很多配置地址用这类证书。在网络安全性配置的信任锚里把内置的 ISRG Root X1 和系统根证书并列，OkHttp 直接生效，不用自定义 TrustManager；否则 7.0–7.1.0 的设备会加载失败</td></tr>
         <tr><td>系统 WebView 版本</td><td>解析与嗅探依赖较新的 WebView</td><td>启动时检查 WebView 版本，过旧时在 <a href="#s11">S11</a> 提示并优先用 JSON 解析</td></tr>
       </table></div>
 
@@ -92,7 +93,7 @@
         <tr><td>Q8</td><td>播放失败时自动换到其他站点的同名影片，是否默认开启？</td><td>默认只提示，不自动切换；设置里可以打开自动换源。</td></tr>
         <tr><td>Q9</td><td>片名使用宋体 Heavy，在低分辨率电视或小屏手机上是否够清楚？</td><td>片名字号不小于 20 dp；小于这个尺寸时改用黑体粗体。</td></tr>
         <tr><td>Q10</td><td>是否需要「儿童模式」或「隐藏站点需要密码」？</td><td>本稿未设计，若需要可放在设置的「数据」分组。</td></tr>
-        <tr><td>Q11</td><td>Android 6.0–11 上是否打开 Haze 的实验性 RenderScript 模糊？</td><td>不打开，统一用着色层。若希望旧手机也有玻璃质感，可以只给不滚动的面板（切源面板、对话框）打开。</td></tr>
+        <tr><td>Q11</td><td>Android 7.0–11 上是否打开 Haze 的实验性 RenderScript 模糊？</td><td>不打开，统一用着色层。若希望旧手机也有玻璃质感，可以只给不滚动的面板（切源面板、对话框）打开。</td></tr>
         <tr><td>Q12</td><td>电视的切源入口放在侧栏最上面，是否够好找？</td><td>侧栏顶部的源头像 + 全局菜单键，首次进入首页提示一次菜单键；右上角只留时钟。备选：把源头像放进顶部分类行的最左边。</td></tr>
         <tr><td>Q13</td><td>只支持 SMB1 的老设备（路由器硬盘、老 NAS）要不要支持？SMB1 有已知的安全问题，但这类设备在家里很常见。</td><td>支持，但默认不连：发现时标出「仅 SMB1」，连接前弹出说明，由用户确认；确认后这个位置一直带着 SMB1 标签。</td></tr>
         <tr><td>Q14</td><td>刮削结果默认只存在本机，还是默认写回 NAS？写回后 Emby、Jellyfin、Kodi 也能用，但会在用户的目录里多出文件。</td><td>默认只存本机，用户在开始刮削时选择写回；写回前列出会新建哪些文件，并先测试写权限（<a href="#s21">S21</a>）。</td></tr>
@@ -112,6 +113,7 @@
             <li><a href="#s23">S23</a> 反馈、同步与系统入口：崩溃报告与诊断包、WebDAV / Gist / Gitee 同步、桌面小组件、长按图标、用 myBox 打开。</li>
             <li><a href="#back">2.7</a> 预测性返回：可拖动的演示、每一层的跟手方式和返回顺序；<a href="#tv">第 5 章</a>的返回键改为同一套顺序。</li>
             <li><a href="#s18">S18</a>「关于与调试」改名「关于与更新」，外观增加「布局模式」；附录增加 Q14–Q18。</li>
+            <li>minSdk 从 23 改为 24（Android 7.0），Material 3 Expressive 需要；附录的取舍表和各处的版本范围随之修改。</li>
           </ul></li>
         <li><b>v0.3，2026-11-13</b>：支持 SMB / Samba。<a href="#s16">S16</a> 改为「NAS、网盘与本地文件」：平板浏览 SMB 共享，新增设备发现、登录与选择共享、SMB1 提示、电视用手机填写账号四组画面；<a href="#s02">S02</a>、<a href="#s05">S05</a> 增加 SMB 入口；附录增加 Q13。</li>
         <li><b>v0.2，2026-11-13</b>：按第一轮意见修改。

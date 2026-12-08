@@ -341,7 +341,7 @@
           <div><h5><i class="ms">data_object</i>与规范的对应</h5>
             <div class="table-scroll"><table class="map">
               <tr><th>界面</th><th>数据来源</th></tr>
-              <tr><td>SMB 位置（自己添加）</td><td>主机、端口、共享、子路径、用户名、密码、域。规范里没有对应的设置键，是 myBox 的本地设置；密码用 Android Keystore 里的 AES-GCM 密钥加密保存（Android 6.0 起可用）</td></tr>
+              <tr><td>SMB 位置（自己添加）</td><td>主机、端口、共享、子路径、用户名、密码、域。规范里没有对应的设置键，是 myBox 的本地设置；密码用 Android Keystore 里的 AES-GCM 密钥加密保存</td></tr>
               <tr><td>SMB 位置（来自配置）</td><td><code>csp_Samba</code>，<code>ext</code> 为 <code>[{name, server}]</code>，<code>server = smb://[user:pass@]host[:port]/share/sub</code>（§4.7）</td></tr>
               <tr><td>SMB 播放</td><td><code>playerContent</code> 给出 <code>smb://…</code>，由本地代理转成 http 地址再交给播放器（§5.9 的 WebDAV / Samba 转发）。代理支持 Range，拖动进度、IJK、外部播放器和 DLNA 投屏都用这个地址</td></tr>
               <tr><td>SMB 协议实现</td><td>smbj（Apache-2.0，SMB 2.0.2 到 3.1.1）；列共享用 smbj-rpc 的 SRVSVC 接口（BSD-3-Clause）；SMB1 只在用户确认后改用 jcifs-ng（LGPL-2.1）</td></tr>

@@ -147,7 +147,7 @@
       <div class="grid-2">
         <div class="panel"><h5>海报是主角，界面是幕布</h5><p class="hint" style="margin:0">默认深色，像放映厅一样把光留给画面。每一屏的主题色从当前封面中提取，按钮、进度条和容器都染上影片自己的颜色；没有封面的页面才使用品牌色「丝绒红」。</p></div>
         <div class="panel"><h5>切源永远一步之遥</h5><p class="hint" style="margin:0">浏览类页面的左上角始终是「源胶囊」：显示当前仓库和站点，点一下打开切源面板，左右滑动在最近用过的站点间切换。播放失败时，界面直接给出同名影片在其他站点的结果。</p></div>
-        <div class="panel"><h5>玻璃只给浮在内容上的层</h5><p class="hint" style="margin:0">顶栏、底栏、播放控件、面板这些悬浮层用 Haze 模糊材质，让下层的封面色透上来；内容本身保持不透明。没有实时模糊能力的设备（Android 6.0–11、低端电视盒）自动换成不透明着色层，版式不变。</p></div>
+        <div class="panel"><h5>玻璃只给浮在内容上的层</h5><p class="hint" style="margin:0">顶栏、底栏、播放控件、面板这些悬浮层用 Haze 模糊材质，让下层的封面色透上来；内容本身保持不透明。没有实时模糊能力的设备（Android 7.0–11、低端电视盒）自动换成不透明着色层，版式不变。</p></div>
         <div class="panel"><h5>一套组件，五种姿态</h5><p class="hint" style="margin:0">按窗口宽度而不是设备类型来排版：紧凑宽度用底部导航，中等宽度换成侧导航轨和双栏，电视使用以焦点为中心的 10 英尺界面。折叠屏的半开与双屏的铰链都被当成布局的分界线。</p></div>
       </div>
 
@@ -224,13 +224,13 @@
             <li><b>缓存。</b>种子色按 <code>vod_pic</code> 的 URL 做键，内存 LRU 128 条，并随观看历史一起落库，下次进入详情页无需等待解码。</li>
             <li><b>过渡。</b>种子色变化时整套颜色用低刚度弹簧（约 500 ms）插值过渡，不出现硬切。电视首页焦点快速移动时，等焦点停留 300 ms 后再换色，避免闪烁。</li>
             <li><b>可读性。</b>封面上的文字一律压在渐变遮罩上；配色只取 Material 角色，保证正文对比度不低于 4.5 : 1。设置里提供「高对比度」选项（对应 contrastLevel 1.0）。</li>
-            <li><b>失败兜底。</b>封面过灰（例如黑白片）时 Score 会退回品牌色；用户也可以在设置里关闭动态取色，固定使用品牌色。系统壁纸取色只在 Android 12 及以上提供，6.0–11 的设备不显示这个选项。</li>
+            <li><b>失败兜底。</b>封面过灰（例如黑白片）时 Score 会退回品牌色；用户也可以在设置里关闭动态取色，固定使用品牌色。系统壁纸取色只在 Android 12 及以上提供，7.0–11 的设备不显示这个选项。</li>
           </ul>
         </div>
         <div><h5><i class="ms">code</i>落地建议</h5>
           <table class="map">
             <tr><th>环节</th><th>建议实现</th></tr>
-            <tr><td>依赖</td><td><code>com.materialkolor:material-kolor-material3</code> 与 <code>material-kolor-palette</code> 6.0.0（库的 minSdk 为 21，满足 myBox 的 minSdk 23）</td></tr>
+            <tr><td>依赖</td><td><code>com.materialkolor:material-kolor-material3</code> 与 <code>material-kolor-palette</code> 6.1.0（库的 minSdk 为 21，满足 myBox 的 minSdk 24）</td></tr>
             <tr><td>图片解码</td><td>Coil 3 加载 <code>vod_pic</code>，取色用的那次请求设 <code>allowHardware(false)</code>，否则读不到像素</td></tr>
             <tr><td>量化与评分</td><td><code>rememberThemeColor(painter 或 loader + input, fallback = 品牌色)</code>：内部是 kmpalette 量化 + <code>Score</code>，在 <code>Dispatchers.Default</code> 计算并按输入缓存</td></tr>
             <tr><td>生成方案</td><td><code>DynamicMaterialExpressiveTheme(seedColor, isDark, style = PaletteStyle.Content, contrastLevel, animate = true)</code>，<code>specVersion</code> 保持默认的 <code>SPEC_2025</code></td></tr>
@@ -271,8 +271,8 @@
         </div>
         <div><h5><i class="ms">devices</i>性能与退化</h5>
           <ul class="dots">
-            <li><b>实时模糊只在 Android 12（API 31）以上启用</b>，依赖 RenderEffect。myBox 的 minSdk 是 23，Android 6.0–11 上 Haze 默认不模糊、只画一层半透明遮罩；我们把每种材质的 <code>fallbackColorEffect</code> 设成对应的着色层，效果就是本稿「模糊」开关关掉时的样子，所有界面在这种状态下仍然成立。</li>
-            <li><b>旧版本的 RenderScript 模糊不开。</b>Haze 可以在 API 23–30 上用 RenderScript 做模糊，但官方标注为实验性：比 Android 12 慢，在后台线程计算并会丢帧，模糊会跟不上内容变化。滚动列表上的顶栏和播放控件都不适合，见附录 Q11。</li>
+            <li><b>实时模糊只在 Android 12（API 31）以上启用</b>，依赖 RenderEffect。myBox 的 minSdk 是 24，Android 7.0–11 上 Haze 默认不模糊、只画一层半透明遮罩；我们把每种材质的 <code>fallbackColorEffect</code> 设成对应的着色层，效果就是本稿「模糊」开关关掉时的样子，所有界面在这种状态下仍然成立。</li>
+            <li><b>旧版本的 RenderScript 模糊不开。</b>Haze 可以在 API 24–30 上用 RenderScript 做模糊，但官方标注为实验性：比 Android 12 慢，在后台线程计算并会丢帧，模糊会跟不上内容变化。滚动列表上的顶栏和播放控件都不适合，见附录 Q11。</li>
             <li><b>电视默认关闭模糊。</b>大量电视盒子停留在 Android 9 到 11，且 GPU 弱；电视界面从一开始就按「不透明着色层 + 渐变」设计，模糊只是锦上添花，可在设置中手动开启。</li>
             <li><b>同一屏最多三个模糊区域</b>，并且模糊源（<code>hazeSource</code>）只挂在 Hero 图和列表容器上，不挂在每张卡片上。</li>
             <li><b>系统「减少透明度」</b>或省电模式开启时，强制使用退化样式。</li>
