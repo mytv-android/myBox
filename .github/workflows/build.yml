@@ -1,0 +1,169 @@
+name: Build
+
+on:
+  push:
+    branches: [main, dev]
+    # 只改设计稿（GitHub Pages 发布的 index.html / src / assets）不需要出安装包
+    paths-ignore:
+      - 'index.html'
+      - 'src/**'
+      - 'assets/**'
+      - 'tools/build.py'
+      - '*.md'
+      - 'docs/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f | head -1)
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x ./gradlew && ./gradlew :tvbox:test :app:testDebugUnitTest --no-daemon -Porg.gradle.jvmargs=-Xmx3g
+
+  release:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # 拉全量历史和标签：发布说明要按上一个标签列出这段时间的提交
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f | head -1)
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      # 签名文件只放在 secrets 里。没有配置 secrets（比如 fork）时退回 debug 签名，发布说明里会写明
+      - name: Restore signing files
+        id: signing
+        env:
+          SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+        run: |
+          if [ -n "$SIGNING_PROPERTIES" ] && [ -n "$SIGN_KEY" ]; then
+            echo "$SIGNING_PROPERTIES" | base64 -d > signing.properties
+            echo "$SIGN_KEY" | base64 -d > keystore.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::没有配置 SIGNING_PROPERTIES / SIGN_KEY，本次发布使用 debug 签名"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build release
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --no-daemon -Porg.gradle.jvmargs=-Xmx3g
+      - name: Prepare release assets
+        id: apk
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          out=app/build/outputs/apk/release
+          metadata="$out/output-metadata.json"
+          version=$(jq -r '.elements[0].versionName' "$metadata")
+          code=$(jq -r '.elements[0].versionCode' "$metadata")
+          min_sdk=$(jq -r '.minSdkVersionForDexing // 24' "$metadata")
+          # versionName 固定为 1.0，标签带上 versionCode（运行号）：v1.0.131，每次构建的发布互不覆盖
+          tag="v${version}.${code}"
+          pkg="com.mytv.box"
+          mkdir -p dist
+          asset_base="myBox-${version}.${code}"
+          universal="dist/${asset_base}.apk"
+          cp "$out/myBox-${version}.apk" "$universal"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            cp "$out/myBox-${version}-${abi}.apk" "dist/${asset_base}-${abi}.apk"
+          done
+          asset() {
+            local f="$1" base sha size
+            base=$(basename "$f"); sha=$(sha256sum "$f" | awk '{print $1}'); size=$(stat -c%s "$f")
+            jq -n --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${base}" \
+              --argjson size "$size" --arg sha "$sha" '{url:$url,size:$size,sha256:$sha}'
+          }
+          universal_json=$(asset "$universal")
+          by_abi=$(jq -n --argjson u "$universal_json" '{universal:$u}')
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            by_abi=$(jq --arg abi "$abi" --argjson a "$(asset "dist/${asset_base}-${abi}.apk")" '. + {($abi):$a}' <<<"$by_abi")
+          done
+          channel=$([ "$GITHUB_REF_NAME" = "main" ] && echo "stable" || echo "dev")
+          published=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          head_sha=$(git rev-parse HEAD)
+          prev=""
+          for t in $(git tag --list 'v*' --sort=-v:refname); do
+            # 同一个提交重复构建时标签已存在，往前再找一个
+            [ "$(git rev-parse "$t^{commit}")" = "$head_sha" ] || { prev="$t"; break; }
+          done
+          echo "上一个发布标签: ${prev:-（没有，列出全部提交）}"
+          range=${prev:+$prev..HEAD}
+          notes=$(git log --no-merges --pretty=format:'%s' ${range:-HEAD} | head -20 | jq -R . | jq -s .)
+          jq -n \
+            --arg schema "mybox.update" \
+            --arg channel "$channel" \
+            --argjson versionCode "$code" \
+            --arg versionName "$version" \
+            --arg tag "$tag" \
+            --arg publishedAt "$published" \
+            --argjson minSdk "$min_sdk" \
+            --argjson apk "$universal_json" \
+            --argjson byAbi "$by_abi" \
+            --arg pkg "$pkg" \
+            --argjson notes "$notes" \
+            '{schema:$schema,channel:$channel,versionCode:$versionCode,versionName:$versionName,tag:$tag,publishedAt:$publishedAt,minSdk:$minSdk,apk:$apk,packages:{($pkg):$byAbi},notes:$notes}' > dist/update.json
+          echo "$(jq -r .sha256 <<<"$universal_json")  $(basename "$universal")" > dist/update.apk.sha256
+          {
+            echo "Android 7.0+ 通用安装包 \`${asset_base}.apk\` 与四个单 ABI 安装包（同一个包名 \`${pkg}\`，按设备选其一，手机、平板、电视通用）。versionCode ${code}。"
+            if [ "$SIGNED" != "true" ]; then
+              echo
+              echo "> 注意：本次构建没有正式签名（使用 debug 签名），不能覆盖安装正式签名的版本。"
+            fi
+            echo
+            echo "## 更新内容"
+            echo
+            if [ -n "$prev" ]; then
+              git log --no-merges --pretty=format:'- %s (`%h`)' "$prev..HEAD"
+              echo
+              echo
+              echo "完整对比：[${prev}...${tag}](https://github.com/${GITHUB_REPOSITORY}/compare/${prev}...${tag})"
+            else
+              git log --no-merges --pretty=format:'- %s (`%h`)'
+            fi
+            echo
+          } > dist/release-notes.md
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.apk.outputs.tag }}
+          name: myBox ${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.code }})
+          body_path: dist/release-notes.md
+          files: |
+            dist/*.apk
+            dist/update.json
+            dist/update.apk.sha256
+          prerelease: ${{ github.ref_name != 'main' }}
+          make_latest: ${{ github.ref_name == 'main' && 'true' || 'false' }}
