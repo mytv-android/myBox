@@ -103,9 +103,10 @@ fun OrientationLock(landscape: Boolean?) {
         activity?.requestedOrientation = when (landscape) {
             true -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             false -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            null -> com.mytv.box.ui.theme.LayoutOrientation.base
         }
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        // 恢复到「布局模式」要求的方向（自动时就是不限）
+        onDispose { activity?.requestedOrientation = com.mytv.box.ui.theme.LayoutOrientation.base }
     }
 }
 

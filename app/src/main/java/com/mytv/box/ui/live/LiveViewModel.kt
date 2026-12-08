@@ -105,9 +105,11 @@ class LiveViewModel(
 
     init {
         viewModelScope.launch {
-            c.sources.state.collect { s ->
+            // 配置的 lives[] 在前，用户自己添加的直播源（设置「直播地址」、分享进来的频道列表）在后
+            combine(c.sources.state, c.userLives.lives) { s, user -> s to user }.collect { (s, user) ->
                 val all = (s as? ConfigState.Ready)?.config?.lives.orEmpty()
-                val items = all.mapIndexedNotNull { i, l -> if (l.url.isNotBlank() || l.groups != null || l.api != null) LiveSourceItem(i, l) else null }
+                val items = all.mapIndexedNotNull { i, l -> if (l.url.isNotBlank() || l.groups != null || l.api != null) LiveSourceItem(i, l) else null } +
+                    user.mapIndexed { i, u -> LiveSourceItem(com.mytv.box.data.UserLiveSources.INDEX_BASE + i, com.mytv.box.data.UserLiveSources.toLive(u)) }
                 if (items.map { it.live } != _ui.value.lives.map { it.live }) {
                     _ui.update { LiveUi(lives = items, favourites = it.favourites) }
                     if (items.isNotEmpty()) {

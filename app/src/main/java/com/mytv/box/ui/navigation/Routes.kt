@@ -82,3 +82,27 @@ data class LivePlayerRoute(
 @Serializable data object DownloadsRoute : NavKey
 /** 本机数据：保留条数、备份与恢复、清空历史。 */
 @Serializable data object LocalDataRoute : NavKey
+
+// ---- 设置（设计稿 S18）、反馈与同步（S23）----
+
+/**
+ * 设置。[group] 为空 = 设置首页；不为空时直接打开那一组（分组 id 见 `ui/settings/SettingsModel.kt`：
+ * sources / playback / parse / live / subtitle / network / appearance / search / data / about）。
+ * [item] 不为空时滚到那一项并闪一下（设置搜索、别处的「去设置」链接）。
+ */
+@Serializable data class SettingsRoute(val group: String? = null, val item: String? = null) : NavKey
+
+/** 问题反馈：崩溃报告、运行日志、播放器调试信息、诊断包、到 GitHub 提问。 */
+@Serializable data object FeedbackRoute : NavKey
+
+/** 上次崩溃报告全文（查看、复制、分享 .txt）。 */
+@Serializable data object CrashReportRoute : NavKey
+
+/** 同步：账号、设备列表、同步哪些、自动同步、冲突。 */
+@Serializable data object SyncRoute : NavKey
+
+/** 远程管理（另一个功能登记页面，这里只声明）：设置里的入口跳过来，没登记时显示「还不可用」页而不是崩溃。 */
+@Serializable data object RemoteManageRoute : NavKey
+
+/** 投屏接收设置（另一个功能登记页面，这里只声明）。 */
+@Serializable data object CastSettingsRoute : NavKey

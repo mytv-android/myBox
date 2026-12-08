@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.mytv.box.data.AppNetwork
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
 import com.mytv.box.data.HistoryRepository
@@ -16,9 +17,11 @@ import com.mytv.box.data.PlayerSettingsRepository
 import com.mytv.box.data.SearchHistoryRepository
 import com.mytv.box.data.SettingsRepository
 import com.mytv.box.data.SourceRepository
+import com.mytv.box.data.UserLiveSources
 import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
+import com.mytv.box.diag.AppLog
 import com.mytv.box.library.MediaLibrary
 import com.mytv.box.media.smb.SmbStreamRoute
 import com.mytv.box.media.stream.HttpRelayRoute
@@ -32,6 +35,7 @@ import com.mytv.box.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
@@ -63,11 +67,19 @@ class AppContainer(context: Context) {
     /** 进程级协程作用域：配置加载、更新下载这类不该随界面销毁而取消的任务。 */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** 应用级网络开关（设置 › 网络）：DoH、hosts、代理、默认 UA，改了立即生效。 */
+    val appNetwork = AppNetwork()
+
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followSslRedirects(true)
         .cache(Cache(File(appContext.cacheDir, "http"), 64L * 1024 * 1024))
+        .dns(appNetwork.dns)
+        .proxySelector(appNetwork.proxySelector)
+        .proxyAuthenticator(appNetwork.proxyAuthenticator)
+        .addInterceptor(appNetwork.userAgentInterceptor)
+        .addInterceptor(appNetwork.logInterceptor)
         .build()
 
     val settings = SettingsRepository(appContext)
@@ -81,8 +93,11 @@ class AppContainer(context: Context) {
     val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported)
     val vod = VodRepository(okHttp, sources, providers)
     /** 播放、解析、嗅探、直播用的 OkHttp（配置的 hosts / 请求头 / 代理 / 广告拦截，不写磁盘缓存）。 */
-    val mediaHttp = MediaHttp(okHttp, sources)
+    val mediaHttp = MediaHttp(okHttp, sources) { appNetwork.options }
     val live = LiveRepository(appContext, mediaHttp)
+
+    /** 用户自己加的直播源（设置、分享进来的频道列表），排在配置的 `lives[]` 后面。 */
+    val userLives = UserLiveSources(appContext)
     val playerSettings = PlayerSettingsRepository(appContext)
     val parseStats = ParseStats(appContext)
     val playResolver = PlayResolver(vod, mediaHttp, parseStats)
@@ -185,5 +200,18 @@ class AppContainer(context: Context) {
     init {
         server.register(DownloadRoute { downloads.root })
         follow.schedule()
+
+        // 设置 › 网络：设置或配置（doh / hosts / proxy）一变就换掉 DNS、代理和 UA
+        combine(settings.settings.map { it.network }.distinctUntilChanged(), sources.state.map { (it as? ConfigState.Ready)?.config }.distinctUntilChanged()) { n, c -> n to c }
+            .onEach { (n, c) -> appNetwork.apply(n, c) }
+            .launchIn(appScope)
+        // 运行日志开关
+        settings.settings.map { it.internalLog }.distinctUntilChanged()
+            .onEach { AppLog.enabled = it }
+            .launchIn(appScope)
+        // 设置 › 直播 › 节目单地址：覆盖直播源自带的 epg
+        playerSettings.settings.map { it.live.epgUrl }.distinctUntilChanged()
+            .onEach { live.epgOverride = it }
+            .launchIn(appScope)
     }
 }

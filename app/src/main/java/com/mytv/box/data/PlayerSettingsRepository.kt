@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.mytv.box.tvbox.danmaku.DanmakuSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 
@@ -75,6 +76,8 @@ data class LivePrefs(
     val showTime: Boolean = true,
     /** 直播画面比例（`live_scale`）。 */
     val aspect: AspectMode = AspectMode.Default,
+    /** 用户指定的节目单地址（`epg_url`）；空 = 跟随直播源（`lives[].epg` → 配置 `epg`）。 */
+    val epgUrl: String = "",
 )
 
 data class PlayerSettings(
@@ -105,6 +108,10 @@ data class PlayerSettings(
     val live: LivePrefs = LivePrefs(),
     /** 「用其它播放器打开」默认用哪个（`play_external`，`pl` 编码；0 = 每次询问）。 */
     val externalPlayer: Int = 0,
+    /** 出错时自动换源（设计稿 S18）：当前线路失败，按 S09 的顺序换下一个同名片源。 */
+    val autoChangeSource: Boolean = true,
+    /** 默认解析器（`parse_default`）：配置 `parses[]` 里的名字；空 = 自动。 */
+    val parseDefault: String = "",
 )
 
 /** 用户为某部剧设的片头 / 片尾（毫秒）：[openingEndMs] 片头到这里结束，[endingLengthMs] 片尾的长度（最后 N 毫秒）。 */
@@ -146,6 +153,9 @@ class PlayerSettingsRepository(private val context: Context) {
         val liveNetSpeed = booleanPreferencesKey("live_show_net_speed")
         val liveTime = booleanPreferencesKey("live_show_time")
         val liveScale = intPreferencesKey("live_scale")
+        val epgUrl = stringPreferencesKey("epg_url")
+        val autoChangeSource = booleanPreferencesKey("auto_change_source")
+        val parseDefault = stringPreferencesKey("parse_default")
     }
 
     val settings: Flow<PlayerSettings> = context.playerStore.data.map { it.toSettings() }.distinctUntilChanged()
@@ -171,6 +181,98 @@ class PlayerSettingsRepository(private val context: Context) {
     suspend fun setExternalPlayer(code: Int) = edit { it.copy(externalPlayer = code) }
     suspend fun setDanmaku(transform: (DanmakuPrefs) -> DanmakuPrefs) = edit { it.copy(danmaku = transform(it.danmaku)) }
     suspend fun setLive(transform: (LivePrefs) -> LivePrefs) = edit { it.copy(live = transform(it.live)) }
+    suspend fun setAutoChangeSource(enabled: Boolean) = edit { it.copy(autoChangeSource = enabled) }
+    suspend fun setParseDefault(name: String) = edit { it.copy(parseDefault = name) }
+
+    // ---- 恢复本组默认（设计稿 S18）----
+
+    /** 播放组：倍速、步长、画面、解码、渲染、直通、连播、跳过、旋转、画中画、外部播放器、自动换源。 */
+    suspend fun resetPlayback() = edit { d ->
+        val def = PlayerSettings()
+        d.copy(
+            speed = def.speed, longPressSpeed = def.longPressSpeed, timeStepSec = def.timeStepSec, aspect = def.aspect,
+            render = def.render, decoder = def.decoder, audioPassthrough = def.audioPassthrough, autoNext = def.autoNext,
+            autoSkip = def.autoSkip, autoRotate = def.autoRotate, pip = def.pip, externalPlayer = def.externalPlayer,
+            autoChangeSource = def.autoChangeSource,
+        )
+    }
+
+    suspend fun resetParse() = edit { it.copy(parseDefault = "") }
+
+    suspend fun resetLive() = edit { it.copy(live = LivePrefs()) }
+
+    suspend fun resetSubtitleDanmaku() = edit { d ->
+        val def = PlayerSettings()
+        d.copy(subtitleSize = def.subtitleSize, subtitleDelayMs = def.subtitleDelayMs, danmaku = DanmakuPrefs())
+    }
+
+    // ---- 同步（S23）：播放器内核、解码、渲染、外部播放器跟设备有关，不同步 ----
+
+    suspend fun syncable(): Map<String, String> {
+        val s = context.playerStore.data.map { it.toSettings() }.first()
+        return buildMap {
+            put("play_speed", s.speed.toString())
+            put("play_long_press_speed", s.longPressSpeed.toString())
+            put("play_time_step", s.timeStepSec.toString())
+            put("play_scale", s.aspect.name)
+            put("play_auto_next", s.autoNext.toString())
+            put("play_auto_skip", s.autoSkip.toString())
+            put("auto_change_source", s.autoChangeSource.toString())
+            put("parse_default", s.parseDefault)
+            put("subtitle_text_size", s.subtitleSize.toString())
+            put("subtitle_time_delay", s.subtitleDelayMs.toString())
+            put("danmu_open", s.danmaku.open.toString())
+            put("danmu_max_line", s.danmaku.maxLine.toString())
+            put("danmu_speed", s.danmaku.speed.toString())
+            put("danmu_alpha", s.danmaku.alpha.toString())
+            put("danmu_size_scale", s.danmaku.sizeScale.toString())
+            put("danmu_random_color", s.danmaku.randomColor.toString())
+            put("danmu_area", s.danmaku.area.name)
+            put("danmu_api", s.danmaku.api)
+            put("live_channel_reverse", s.live.reverse.toString())
+            put("live_cross_group", s.live.crossGroup.toString())
+            put("live_connect_timeout", s.live.connectTimeoutSec.toString())
+            put("live_show_net_speed", s.live.showNetSpeed.toString())
+            put("live_show_time", s.live.showTime.toString())
+            put("epg_url", s.live.epgUrl)
+        }
+    }
+
+    suspend fun applySyncable(v: Map<String, String>) = edit { s ->
+        fun b(k: String) = v[k]?.toBooleanStrictOrNull()
+        fun i(k: String) = v[k]?.toIntOrNull()
+        fun f(k: String) = v[k]?.toFloatOrNull()
+        s.copy(
+            speed = f("play_speed") ?: s.speed,
+            longPressSpeed = f("play_long_press_speed") ?: s.longPressSpeed,
+            timeStepSec = i("play_time_step") ?: s.timeStepSec,
+            aspect = v["play_scale"]?.let { n -> AspectMode.entries.firstOrNull { it.name == n } } ?: s.aspect,
+            autoNext = b("play_auto_next") ?: s.autoNext,
+            autoSkip = b("play_auto_skip") ?: s.autoSkip,
+            autoChangeSource = b("auto_change_source") ?: s.autoChangeSource,
+            parseDefault = v["parse_default"] ?: s.parseDefault,
+            subtitleSize = i("subtitle_text_size") ?: s.subtitleSize,
+            subtitleDelayMs = v["subtitle_time_delay"]?.toLongOrNull() ?: s.subtitleDelayMs,
+            danmaku = s.danmaku.copy(
+                open = b("danmu_open") ?: s.danmaku.open,
+                maxLine = i("danmu_max_line") ?: s.danmaku.maxLine,
+                speed = f("danmu_speed") ?: s.danmaku.speed,
+                alpha = f("danmu_alpha") ?: s.danmaku.alpha,
+                sizeScale = f("danmu_size_scale") ?: s.danmaku.sizeScale,
+                randomColor = b("danmu_random_color") ?: s.danmaku.randomColor,
+                area = v["danmu_area"]?.let { n -> DanmakuArea.entries.firstOrNull { it.name == n } } ?: s.danmaku.area,
+                api = v["danmu_api"] ?: s.danmaku.api,
+            ),
+            live = s.live.copy(
+                reverse = b("live_channel_reverse") ?: s.live.reverse,
+                crossGroup = b("live_cross_group") ?: s.live.crossGroup,
+                connectTimeoutSec = i("live_connect_timeout") ?: s.live.connectTimeoutSec,
+                showNetSpeed = b("live_show_net_speed") ?: s.live.showNetSpeed,
+                showTime = b("live_show_time") ?: s.live.showTime,
+                epgUrl = v["epg_url"] ?: s.live.epgUrl,
+            ),
+        )
+    }
 
     /** 某部剧的片头片尾（[seriesKey] 见 [seriesKey]）。 */
     fun skipTimes(seriesKey: String): Flow<SkipTimes> {
@@ -214,6 +316,9 @@ class PlayerSettingsRepository(private val context: Context) {
         this[Keys.liveNetSpeed] = s.live.showNetSpeed
         this[Keys.liveTime] = s.live.showTime
         this[Keys.liveScale] = s.live.aspect.ordinal
+        this[Keys.epgUrl] = s.live.epgUrl.trim()
+        this[Keys.autoChangeSource] = s.autoChangeSource
+        this[Keys.parseDefault] = s.parseDefault
     }
 
     private fun Preferences.toSettings() = PlayerSettings(
@@ -248,7 +353,10 @@ class PlayerSettingsRepository(private val context: Context) {
             showNetSpeed = this[Keys.liveNetSpeed] ?: true,
             showTime = this[Keys.liveTime] ?: true,
             aspect = AspectMode.entries.getOrElse(this[Keys.liveScale] ?: 0) { AspectMode.Default },
+            epgUrl = this[Keys.epgUrl].orEmpty(),
         ),
+        autoChangeSource = this[Keys.autoChangeSource] ?: true,
+        parseDefault = this[Keys.parseDefault].orEmpty(),
     )
 
     companion object {

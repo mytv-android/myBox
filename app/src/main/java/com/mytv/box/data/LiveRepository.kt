@@ -45,6 +45,11 @@ class LiveRepository(private val context: Context, private val http: MediaHttp) 
     /** 节目单加载器（所有直播界面共用一份缓存）。 */
     val epg: EpgLoader by lazy { EpgLoader(http.client()) }
 
+    /** 用户在设置里指定的节目单地址（`epg_url`）；空 = 跟随直播源。由 AppContainer 从播放器设置同步过来。 */
+    @Volatile var epgOverride: String = ""
+
+    private fun epgFor(live: Live): String? = epgOverride.takeIf { it.isNotBlank() } ?: live.epg ?: http.config?.epg
+
     private object Keys {
         val favourites = stringPreferencesKey("favourites")
         val recents = stringPreferencesKey("recents")
@@ -74,11 +79,11 @@ class LiveRepository(private val context: Context, private val http: MediaHttp) 
     fun zone(live: Live): ZoneId = EpgSchedule.zoneOf(live.timeZone)
 
     suspend fun nowNext(live: Live, playlist: LivePlaylist, channel: LiveChannel, atMs: Long = System.currentTimeMillis()): EpgNowNext =
-        runCatching { epg.nowNext(channel, atMs, live.epg ?: http.config?.epg, playlist.epgUrls, zone(live), live.headers) }
+        runCatching { epg.nowNext(channel, atMs, epgFor(live), playlist.epgUrls, zone(live), live.headers) }
             .getOrDefault(EpgNowNext.EMPTY)
 
     suspend fun programmes(live: Live, playlist: LivePlaylist, channel: LiveChannel, date: LocalDate): List<EpgProgramme> =
-        runCatching { epg.load(channel, date, live.epg ?: http.config?.epg, playlist.epgUrls, zone(live), live.headers) }
+        runCatching { epg.load(channel, date, epgFor(live), playlist.epgUrls, zone(live), live.headers) }
             .getOrDefault(emptyList())
 
     /** 台标：频道自己的 http 台标 → 源级 `logo` 模板（规范 §6.5）→ 已缓存 XMLTV 的 `<icon>`。 */
