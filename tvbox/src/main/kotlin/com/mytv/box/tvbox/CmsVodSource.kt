@@ -31,9 +31,10 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
         return VodHome(classes = filterCategories(result.classes), items = withPictures(result.list).map(CmsVod::toItem))
     }
 
-    override suspend fun category(typeId: String, page: Int): VodPage {
+    override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage {
         val pg = page.coerceAtLeast(1)
-        val params = mapOf("t" to typeId, "pg" to pg.toString())
+        // 苹果 CMS 没有标准筛选参数；筛选键原样作为查询参数透传（部分站点支持 year / area / class）
+        val params = filters.filterValues(String::isNotBlank) + mapOf("t" to typeId, "pg" to pg.toString())
         val result = if (site.type == 0) {
             request(params + ("ac" to "videolist"))
         } else {
@@ -67,7 +68,7 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
         return vod.toDetail()
     }
 
-    override suspend fun search(keyword: String): List<VodItem> {
+    override suspend fun search(keyword: String, quick: Boolean): List<VodItem> {
         val params = buildMap {
             put("wd", keyword)
             if (site.type != 0) put("ac", "detail")
@@ -75,7 +76,7 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
         return withPictures(request(params).list).map(CmsVod::toItem)
     }
 
-    override suspend fun play(flag: String, episodeUrl: String): PlayTarget {
+    override suspend fun play(flag: String, episodeUrl: String, vipFlags: List<String>): PlayTarget {
         val url = episodeUrl.trim()
         val prefix = site.playUrl?.trim().orEmpty()
         val hint = parseHints[flag] ?: parseHints[""]
@@ -135,6 +136,12 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
 object VodSources {
     /** CmsVodSource for type 0/1; null for types not supported yet (type 3 jar/js/py spiders, type 4 remote). */
     fun create(site: Site, client: OkHttpClient): VodSource? = if (isSupported(site)) CmsVodSource(site, client) else null
+
+    /** type 0 / 1 苹果 CMS 的 [VodSourceProvider]。 */
+    val cms: VodSourceProvider = object : VodSourceProvider {
+        override fun supports(site: Site) = isSupported(site)
+        override fun create(site: Site, env: SourceEnv): VodSource = CmsVodSource(site, env.client)
+    }
 
     fun isSupported(site: Site): Boolean =
         (site.type == 0 || site.type == 1) && site.api.trim().toHttpUrlOrNull() != null

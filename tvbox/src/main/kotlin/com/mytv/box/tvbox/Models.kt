@@ -76,16 +76,39 @@ class TvBoxException(message: String, cause: Throwable? = null) : Exception(mess
 // 点播模型
 // ---------------------------------------------------------------------------------------------
 
-data class VodClass(val typeId: String, val typeName: String)
+/** 分类。[folder] = `type_flag == "1"`：文件夹型分类（网盘/AList），点击进入下一级目录。 */
+data class VodClass(val typeId: String, val typeName: String, val folder: Boolean = false)
+
+/** 筛选项的一个取值：`n` 显示名、`v` 回传值（规范 §4.3.5 Filter/Value）。 */
+data class VodFilterValue(val name: String, val value: String)
+
+/** 一组筛选：[key] 回传时成为 `categoryContent(extend)` 的键，[init] 是默认值。 */
+data class VodFilter(val key: String, val name: String, val init: String? = null, val values: List<VodFilterValue> = emptyList())
+
+/** 卡片样式：`rect`（默认 0.75）/ `oval`（默认 1.0）/ `list`；ratio = 宽 / 高，上限 4。 */
+data class VodStyle(val type: String = "rect", val ratio: Float? = null)
 
 data class VodItem(
     val vodId: String,
     val vodName: String,
     val vodPic: String? = null,
     val vodRemarks: String? = null,
-)
+    val vodYear: String? = null,
+    /** `"folder"` = 文件夹卡片：点击用 [vodId] 作为 typeId 再调 `category` 进入下一级。 */
+    val vodTag: String? = null,
+    /** 卡片点击透传给 [VodSource.action]（爬虫自定义动作）。 */
+    val action: String? = null,
+    val style: VodStyle? = null,
+) {
+    val isFolder: Boolean get() = vodTag == "folder"
+}
 
-data class VodHome(val classes: List<VodClass>, val items: List<VodItem>)
+/** [filters]：typeId → 该分类的筛选组；键必须等于某个 [VodClass.typeId]。 */
+data class VodHome(
+    val classes: List<VodClass>,
+    val items: List<VodItem>,
+    val filters: Map<String, List<VodFilter>> = emptyMap(),
+)
 
 data class VodPage(val page: Int, val pageCount: Int, val items: List<VodItem>)
 
@@ -122,13 +145,60 @@ data class PlayTarget(
     val needsParse: Boolean = false,
     val flag: String = "",
     val playUrl: String = "",
+    /** `jx=1`：强制走配置里的 VIP 解析（规范 §5.2）。 */
+    val jx: Boolean = false,
+    /** 多画质（`url` 为数组或 `{values,position}` 时）；[url] 是当前选中的那一个。 */
+    val qualities: List<Quality> = emptyList(),
+    val subtitles: List<Subtitle> = emptyList(),
+    /** 弹幕文件地址（XML / JSON），没有为 null。 */
+    val danmaku: String? = null,
+    val drm: Drm? = null,
+    /** 片头片尾等跳过区间（毫秒）。 */
+    val skips: List<SkipSegment> = emptyList(),
+    /** 起播位置（毫秒）。 */
+    val positionMs: Long? = null,
+    /** 媒体格式提示（MIME，如 `application/x-mpegURL`）。 */
+    val format: String? = null,
+    /** 嗅探时注入网页的自定义脚本（`click`）。 */
+    val click: String? = null,
+    /** 无源时爬虫给的提示（`msg`）。 */
+    val message: String? = null,
 )
+
+data class Quality(val name: String, val url: String)
+
+/** 字幕：[mimeType] 如 `application/x-subrip`、`text/vtt`；[flag] 1 默认选中、2 强制。 */
+data class Subtitle(val url: String, val name: String = "", val lang: String? = null, val mimeType: String? = null, val flag: Int = 0)
+
+/** DRM：[type] ∈ widevine / playready / clearkey。 */
+data class Drm(val type: String, val key: String, val forceKey: Boolean = false, val headers: Map<String, String> = emptyMap())
+
+/** [type] ∈ opening / middle / ending；ending 可以没有 [endMs]（到片尾）。 */
+data class SkipSegment(val type: String, val startMs: Long, val endMs: Long? = null)
 
 interface VodSource {
     val site: Site
     suspend fun home(): VodHome
-    suspend fun category(typeId: String, page: Int): VodPage
+    /** [filters]：筛选键 → 取值（`categoryContent` 的 `extend`）；文件夹卡片的下一级也走这里（typeId = vodId）。 */
+    suspend fun category(typeId: String, page: Int, filters: Map<String, String> = emptyMap()): VodPage
     suspend fun detail(vodId: String): VodDetail?
-    suspend fun search(keyword: String): List<VodItem>
-    suspend fun play(flag: String, episodeUrl: String): PlayTarget
+    /** [quick] = 快速搜索（同名换源、搜索联想），站点 `quickSearch == 0` 时调用方不应传 true。 */
+    suspend fun search(keyword: String, quick: Boolean = false): List<VodItem>
+    /** [vipFlags]：配置的 `flags`，爬虫据此决定是否返回 `jx=1`。 */
+    suspend fun play(flag: String, episodeUrl: String, vipFlags: List<String> = emptyList()): PlayTarget
+    /** 卡片 `action` 透传；返回爬虫给的 JSON（`{"msg"}` / `{"web"}`），不支持时返回 null。 */
+    suspend fun action(action: String): String? = null
+    /** 释放爬虫实例（切换配置时调用）。 */
+    fun close() {}
 }
+
+/**
+ * 站点 → [VodSource] 的工厂。app 把多个 provider（苹果 CMS、jar / js / py 爬虫）串起来，
+ * 第一个 [supports] 的负责创建。[env] 带着整份配置（全局 `spider` jar）和配置地址（相对路径基准）。
+ */
+interface VodSourceProvider {
+    fun supports(site: Site): Boolean
+    fun create(site: Site, env: SourceEnv): VodSource
+}
+
+data class SourceEnv(val config: TvBoxConfig, val configUrl: String, val client: okhttp3.OkHttpClient)
