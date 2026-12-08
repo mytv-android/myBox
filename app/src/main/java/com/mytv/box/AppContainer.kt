@@ -1,6 +1,9 @@
 package com.mytv.box
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.util.Log
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
 import com.mytv.box.data.HistoryRepository
@@ -11,6 +14,7 @@ import com.mytv.box.data.SourceRepository
 import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
+import com.mytv.box.server.LocalHttpServer
 import com.mytv.box.update.UpdateController
 import com.mytv.box.update.UpdateRepository
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +25,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -53,6 +58,15 @@ class AppContainer(context: Context) {
     val live = LiveRepository(okHttp)
     val updates = UpdateController(appContext, UpdateRepository(appContext, okHttp), settings, appScope)
 
+    /**
+     * 本地 HTTP 服务（默认 9978）：爬虫 `/proxy`、远程管理、SMB 播放转发共用。各功能模块在
+     * [MyBoxApplication] 里向它注册路由；进程起来就启动，播放器、爬虫随时可能要用。
+     */
+    val server = LocalHttpServer(
+        tempDir = File(appContext.cacheDir, "upload").apply { mkdirs() },
+        logger = { message, error -> Log.w("LocalServer", message, error) },
+    )
+
     init {
         // 换了配置（地址变了）就释放旧配置的站点实例：爬虫里的 JS 引擎、Python 解释器、dex 都要关掉
         sources.state
@@ -61,5 +75,20 @@ class AppContainer(context: Context) {
             .drop(1)
             .onEach { vod.closeAll() }
             .launchIn(appScope)
+
+        appScope.launch(Dispatchers.IO) {
+            runCatching { server.start() }
+                .onSuccess { Log.i("LocalServer", "listening on ${it}") }
+                .onFailure { Log.e("LocalServer", "start failed", it) }
+        }
+        // 换 Wi-Fi / 连上热点后局域网地址会变：推送给其它设备、远程管理二维码都要用新地址
+        runCatching {
+            appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = server.refreshLanAddress()
+                    override fun onLost(network: Network) = server.refreshLanAddress()
+                },
+            )
+        }
     }
 }

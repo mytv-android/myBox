@@ -37,8 +37,12 @@ data class LocalRequest(
     /** 查询参数（已解码）；POST 表单参数也合并进来。 */
     val params: Map<String, String>,
     val headers: Map<String, String>,
-    /** 原始请求体（非表单的 POST / PUT），没有为 null。 */
+    /** 原始请求体（非表单的 POST / PUT），没有为 null。超过 4 MB 的请求体不放内存，见 [bodyFile]。 */
     val body: ByteArray? = null,
+    /** 大请求体（文件上传）落在临时文件里；请求处理完后服务端会删除它。 */
+    val bodyFile: java.io.File? = null,
+    /** 对端地址（远程管理记录「谁发来的」）。 */
+    val remoteAddress: String? = null,
 )
 
 class LocalResponse(
