@@ -18,6 +18,7 @@ import json
 import math
 import random
 import re
+import socket
 import struct
 import sys
 import threading
@@ -585,6 +586,9 @@ ROUTES = [(re.compile(p), fn) for p, fn in [
 # ------------------------------------------------------------------ HTTP 服务
 class Handler(BaseHTTPRequestHandler):
     server_version = "myBoxMock/1.0"
+    # HTTP/1.1 长连接：HTTP/1.0「写完就关」在 Windows + 模拟器 NAT 下偶发把响应尾部截断
+    # （客户端报 unexpected end of stream），所有响应都带 Content-Length，长连接安全
+    protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # 统一走 log_request
         pass
@@ -642,6 +646,18 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = sys.platform != "win32"  # Windows 上 SO_REUSEADDR 会允许两个实例抢同一端口
+
+    def shutdown_request(self, request):
+        # 先半关写端、等客户端读完自己关（lingering close）：直接 close 在 Windows + 模拟器 NAT 下会发 RST，
+        # 把还在路上的响应尾部丢掉
+        try:
+            request.shutdown(socket.SHUT_WR)
+            request.settimeout(2)
+            while request.recv(4096):
+                pass
+        except OSError:
+            pass
+        self.close_request(request)
 
     def handle_error(self, request, client_address):
         if isinstance(sys.exc_info()[1], ConnectionError):
