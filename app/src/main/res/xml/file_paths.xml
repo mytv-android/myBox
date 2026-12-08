@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- 问题反馈：分享崩溃报告 .txt 和诊断包 .zip 的临时文件（设计稿 S23） -->
+    <cache-path name="feedback" path="feedback/" />
 </paths>
