@@ -100,10 +100,10 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
 
     private data class Extras(val lives: List<UserLive>, val stats: Map<String, ParseStat>, val grid: Boolean, val fast: Boolean, val searchSites: Int)
 
-    val state: StateFlow<SettingsUiState> = combine(base, extras, container.updates.state, storage) { b, e, update, st ->
+    val state: StateFlow<SettingsUiState> = combine(base, extras, container.updates.state, storage, container.sync.summary) { b, e, update, st, sync ->
         b.copy(
             userLives = e.lives, parseStats = e.stats, searchGrid = e.grid, fastSearch = e.fast,
-            searchSites = e.searchSites, update = update, storage = st,
+            searchSites = e.searchSites, update = update, storage = st, syncSummary = sync,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 

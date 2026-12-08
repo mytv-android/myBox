@@ -1,5 +1,6 @@
 package com.mytv.box.ui
 
+import com.mytv.box.ui.sync.syncEntries
 import com.mytv.box.diag.CrashContext
 import com.mytv.box.ui.feedback.CrashPrompt
 import com.mytv.box.ui.feedback.crashActivityLabel
@@ -225,6 +226,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 mineEntries(container, nav)
                 settingsEntries(container, nav)
                 feedbackEntries(container, nav)
+                syncEntries(container, nav)
             },
         )
     }
