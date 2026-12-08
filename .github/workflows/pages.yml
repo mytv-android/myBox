@@ -1,0 +1,43 @@
+name: Pages
+
+# 设计稿（index.html + assets/）发布到 GitHub Pages：https://mytv-android.github.io/myBox/
+# 改了设计稿推到 main 会自动发布；也可以在 Actions → Pages → Run workflow 手动重新发布。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'assets/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # 只发布设计稿本身，不把 app/、tvbox/ 等源码目录放进站点
+      - name: Collect site
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r assets _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
