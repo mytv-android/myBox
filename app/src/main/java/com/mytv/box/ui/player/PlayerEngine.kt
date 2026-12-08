@@ -167,7 +167,12 @@ class PlayerEngine(
             playWhenReady = true
         }
 
-    /** 打开 [media]；[keepPosition] 时从当前位置继续（换画质、加字幕）。 */
+    /**
+     * 打开 [media]；[keepPosition] 时从当前位置继续（换画质、加字幕）。
+     *
+     * 这是唯一把已经解析好的播放地址交给内置播放器的地方（点播、直播、回看都走这里，MediaItem 在 [mediaItem] 里拼）；
+     * 播放前要再处理一次地址（例如磁力 / BT 先起本地流）就加在这里之前。外部播放器走 `ExternalPlayers.open`。
+     */
     fun open(media: PlayableMedia, keepPosition: Boolean = false) {
         val position = if (keepPosition) player.currentPosition else media.startPositionMs
         val factory = mediaSourceFactory(media)

@@ -183,7 +183,13 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                     siteMessage = null, pageUrl = null, danmaku = DanmakuState(), siteSkips = emptyList(),
                 )
             }
-            val d = detail ?: runCatching { c.vod.detail(r.siteKey, r.vodId) }.getOrNull()
+            val d = detail ?: try {
+                c.vod.detail(r.siteKey, r.vodId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (d == null) {
                 _ui.update { it.copy(phase = PlayerPhase.Failed("详情加载失败，站点可能已经失效")) }
                 return@launch
@@ -449,13 +455,22 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             if (!prefs.open || route !is VodPlayerRoute) return@launch
             _ui.update { it.copy(danmaku = DanmakuState(loading = true)) }
             val s = _ui.value
-            val items = runCatching {
+            val items = danmakuCall {
                 c.mediaExtras.danmakuApi(prefs.api).find(s.title, s.episodeName.takeIf { s.episodes.size > 1 }, detail?.vodYear?.take(4)?.toIntOrNull())
-            }.getOrDefault(emptyList())
+            }
             _ui.update {
                 it.copy(danmaku = DanmakuState(items, source = if (items.isEmpty()) "" else "按片名与集数找到", message = if (items.isEmpty()) "没有找到匹配的弹幕" else null))
             }
         }
+    }
+
+    /** 弹幕接口调用：网络或解析失败当作没有结果；协程取消照常抛出，免得被取消的旧任务把「没有找到」写进界面。 */
+    private suspend fun <T> danmakuCall(block: suspend () -> List<T>): List<T> = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     /** 「换一个」：按片名列出候选。 */
@@ -465,7 +480,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             val prefs = c.playerSettings.settings.first().danmaku
             _ui.update { it.copy(danmaku = it.danmaku.copy(searching = true, matches = emptyList(), message = null)) }
             val s = _ui.value
-            val matches = runCatching { c.mediaExtras.danmakuApi(prefs.api).search(s.title, s.episodeName.ifBlank { null }) }.getOrDefault(emptyList())
+            val matches = danmakuCall { c.mediaExtras.danmakuApi(prefs.api).search(s.title, s.episodeName.ifBlank { null }) }
             _ui.update { it.copy(danmaku = it.danmaku.copy(searching = false, matches = matches, message = if (matches.isEmpty()) "没有搜到候选" else null)) }
         }
     }
@@ -475,7 +490,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         danmakuJob = viewModelScope.launch {
             val prefs = c.playerSettings.settings.first().danmaku
             _ui.update { it.copy(danmaku = it.danmaku.copy(loading = true)) }
-            val items = runCatching { c.mediaExtras.danmakuApi(prefs.api).comments(match) }.getOrDefault(emptyList())
+            val items = danmakuCall { c.mediaExtras.danmakuApi(prefs.api).comments(match) }
             _ui.update { it.copy(danmaku = DanmakuState(items, source = match.title, message = if (items.isEmpty()) "这个候选没有弹幕" else null)) }
         }
     }

@@ -43,6 +43,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -50,14 +52,12 @@ import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Textsms
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -567,7 +567,8 @@ private fun PlayerContent(
         val video: @Composable (Modifier, Boolean) -> Unit = { modifier, interactive ->
             Box(modifier.background(Color.Black)) {
                 PlayerSurface(player, settings.aspect, render, subtitleScale)
-                if (!pipMode) {
+                // 画中画、解析中和出错时不画弹幕（出错时画面停在最后一帧，弹幕也会定在那里）
+                if (!pipMode && ui.phase is PlayerPhase.Ready) {
                     DanmakuOverlay(
                         ui.danmaku.items, position = { player.currentPosition }, playing = pb.isPlaying, prefs = danmakuPrefs,
                         topPaddingPx = with(density) { 8.dp.toPx() },
@@ -614,7 +615,7 @@ private fun PlayerContent(
                 }
                 // 手势与临时提示
                 gestureLevel?.let { (isBrightness, v) ->
-                    LevelIndicator(if (isBrightness) Icons.Rounded.BrightnessMedium else Icons.Rounded.VolumeUp, v, Modifier.align(Alignment.TopCenter).padding(top = 48.dp))
+                    LevelIndicator(if (isBrightness) Icons.Rounded.BrightnessMedium else Icons.AutoMirrored.Rounded.VolumeUp, v, Modifier.align(Alignment.TopCenter).padding(top = 48.dp))
                 }
                 seekPreview?.let { target ->
                     SeekPreview(target, pb.duration, target - pb.position, Modifier.align(Alignment.Center))
@@ -717,7 +718,7 @@ private fun PlayerContent(
         }
         val hasLines = ui.lines.size > 1 || ui.parseReason != null
         val functions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector?, () -> Unit>> = buildList {
-            if (ui.isVod) add(Triple("选集", Icons.Rounded.PlaylistPlay, { panel = PlayerPanel.Episodes }))
+            if (ui.isVod) add(Triple("选集", Icons.AutoMirrored.Rounded.PlaylistPlay, { panel = PlayerPanel.Episodes }))
             if (hasLines) add(Triple("线路", Icons.Rounded.Route, { panel = PlayerPanel.Lines }))
             if (isTv && ui.qualities.size > 1) add(Triple("画质", Icons.Rounded.Hd, { panel = PlayerPanel.Quality }))
             add(Triple(if (isTv) "字幕" else "字幕", Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
