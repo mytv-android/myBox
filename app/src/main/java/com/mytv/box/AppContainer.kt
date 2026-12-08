@@ -28,6 +28,7 @@ import com.mytv.box.media.stream.HttpRelayRoute
 import com.mytv.box.server.LocalHttpServer
 import com.mytv.box.spider.SpiderVodSourceProvider
 import com.mytv.box.spider.py.ChaquopyEngine
+import com.mytv.box.sync.SyncRepository
 import com.mytv.box.torrent.TorrentEngine
 import com.mytv.box.torrent.TorrentStreamRoute
 import com.mytv.box.update.UpdateController
@@ -213,5 +214,12 @@ class AppContainer(context: Context) {
         playerSettings.settings.map { it.live.epgUrl }.distinctUntilChanged()
             .onEach { live.epgOverride = it }
             .launchIn(appScope)
+    }
+
+    /** 同步（S23）：收藏、进度、配置和设置存到用户自己的 WebDAV / Gist / Gitee；电视扫码设置挂在本地服务上。 */
+    val sync = SyncRepository(appContext, appScope, okHttp, settings, playerSettings, sources, userLives, db, history, media)
+
+    init {
+        server.register(sync.setupRoute)
     }
 }

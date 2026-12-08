@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 同步（S23）：files/sync/ 里的账号（不含密码）可以随备份迁移，加密的凭据 credentials.bin 不行——
+     密钥在 Android Keystore 里，换了设备也解不开；同步的快照、设备 ID 在 files/sync-state/，不备份，
+     新设备按新设备处理 -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="datastore/" />
+        <include domain="file" path="sync/" />
+        <exclude domain="file" path="sync/credentials.bin" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="datastore/" />
+        <include domain="file" path="sync/" />
+        <exclude domain="file" path="sync/credentials.bin" />
     </device-transfer>
 </data-extraction-rules>
