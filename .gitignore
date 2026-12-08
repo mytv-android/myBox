@@ -6,3 +6,28 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+**/build/
+.cxx/
+local.properties
+captures/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 签名与发布产物：签名文件只存在于本地和 CI secrets
+*.jks
+*.keystore
+signing.properties
+keystore.properties
+*.apk
+*.aab
+*.apks
+dist/

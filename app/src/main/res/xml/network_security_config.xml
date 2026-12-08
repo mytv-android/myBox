@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  全局放行明文：TVBox 配置、站点接口、直播源和解析接口大量只有 http://，地址又由用户填写的配置决定，
+  不可能预先列出域名；局域网里的 Emby / Jellyfin、配置推送服务（端口 9978）也都是 http。
+  minSdk 24 起网络安全性配置在所有支持的系统上生效，不再需要清单里的 usesCleartextTraffic。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <!-- Let's Encrypt 的 ISRG Root X1：Android 7.0–7.1.0 的系统根证书里没有它，
+                 用 Let's Encrypt 证书的配置站、网盘在这些系统上会握手失败（设计稿附录「minSdk 24 的取舍」）。
+                 SHA-256 96:BC:EC:06:26:49:76:F3:74:60:77:9A:CF:28:C5:A7:CF:E8:A3:C0:AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6 -->
+            <certificates src="@raw/isrg_root_x1" />
+            <!-- 用户自己装的证书：自建 NAS、内网反代常用自签名证书 -->
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

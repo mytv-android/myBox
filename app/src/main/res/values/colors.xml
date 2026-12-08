@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌种子色「丝绒红」：没有封面可取色时的兜底，与设计稿 BRAND_SEED、启动器图标底色一致 -->
+    <color name="brand_seed">#FF9C2C2C</color>
+    <color name="window_background_dark">#FF1A1111</color>
+</resources>

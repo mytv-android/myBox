@@ -1,0 +1,508 @@
+{
+  "project": {
+    "name": "myBox",
+    "license": "AGPL-3.0-only",
+    "licenseFile": "AGPL-3.0.txt",
+    "source": "https://github.com/mytv-android/myBox",
+    "copyright": "Copyright (C) 2026 mytv-android contributors"
+  },
+  "libraries": [
+    {
+      "name": "Accompanist Drawable Painter",
+      "artifacts": [
+        "com.google.accompanist:accompanist-drawablepainter"
+      ],
+      "version": "0.37.3",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/accompanist",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Activity",
+      "artifacts": [
+        "androidx.activity:activity",
+        "androidx.activity:activity-ktx",
+        "androidx.activity:activity-compose"
+      ],
+      "version": "1.13.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/activity",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Core",
+      "artifacts": [
+        "androidx.core:core",
+        "androidx.core:core-ktx"
+      ],
+      "version": "1.20.0-alpha01",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/core",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX DataStore",
+      "artifacts": [
+        "androidx.datastore:datastore",
+        "androidx.datastore:datastore-core",
+        "androidx.datastore:datastore-core-okio",
+        "androidx.datastore:datastore-preferences",
+        "androidx.datastore:datastore-preferences-core",
+        "androidx.datastore:datastore-preferences-proto"
+      ],
+      "version": "1.3.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/datastore",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Lifecycle",
+      "artifacts": [
+        "androidx.lifecycle:lifecycle-common",
+        "androidx.lifecycle:lifecycle-common-java8",
+        "androidx.lifecycle:lifecycle-livedata-core",
+        "androidx.lifecycle:lifecycle-process",
+        "androidx.lifecycle:lifecycle-runtime",
+        "androidx.lifecycle:lifecycle-runtime-ktx",
+        "androidx.lifecycle:lifecycle-runtime-compose",
+        "androidx.lifecycle:lifecycle-viewmodel",
+        "androidx.lifecycle:lifecycle-viewmodel-ktx",
+        "androidx.lifecycle:lifecycle-viewmodel-compose",
+        "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+        "androidx.lifecycle:lifecycle-viewmodel-navigation3"
+      ],
+      "version": "2.11.1",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Media3",
+      "artifacts": [
+        "androidx.media3:media3-common",
+        "androidx.media3:media3-container",
+        "androidx.media3:media3-database",
+        "androidx.media3:media3-datasource",
+        "androidx.media3:media3-datasource-okhttp",
+        "androidx.media3:media3-decoder",
+        "androidx.media3:media3-exoplayer",
+        "androidx.media3:media3-exoplayer-dash",
+        "androidx.media3:media3-exoplayer-hls",
+        "androidx.media3:media3-extractor",
+        "androidx.media3:media3-ui"
+      ],
+      "version": "1.11.1",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/androidx/media",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Navigation 3",
+      "artifacts": [
+        "androidx.navigation3:navigation3-runtime",
+        "androidx.navigation3:navigation3-ui"
+      ],
+      "version": "1.2.2",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/navigation3",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Profile Installer",
+      "artifacts": [
+        "androidx.profileinstaller:profileinstaller"
+      ],
+      "version": "1.4.1",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/profileinstaller",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX Window",
+      "artifacts": [
+        "androidx.window:window",
+        "androidx.window:window-core"
+      ],
+      "version": "1.5.1",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/window",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "AndroidX（其他传递依赖）",
+      "artifacts": [
+        "androidx.annotation:annotation:1.11.0",
+        "androidx.annotation:annotation-experimental:1.5.1",
+        "androidx.appcompat:appcompat-resources:1.7.1",
+        "androidx.arch.core:core-common:2.2.0",
+        "androidx.arch.core:core-runtime:2.2.0",
+        "androidx.autofill:autofill:1.0.0",
+        "androidx.collection:collection:1.7.0",
+        "androidx.collection:collection-ktx:1.7.0",
+        "androidx.concurrent:concurrent-futures:1.2.0",
+        "androidx.core:core-viewtree:1.0.0",
+        "androidx.customview:customview:1.0.0",
+        "androidx.customview:customview-poolingcontainer:1.0.0",
+        "androidx.emoji2:emoji2:1.7.0",
+        "androidx.exifinterface:exifinterface:1.4.2",
+        "androidx.graphics:graphics-path:1.1.0",
+        "androidx.graphics:graphics-shapes:1.1.0",
+        "androidx.interpolator:interpolator:1.0.0",
+        "androidx.navigationevent:navigationevent:1.2.0",
+        "androidx.navigationevent:navigationevent-compose:1.2.0",
+        "androidx.recyclerview:recyclerview:1.3.0",
+        "androidx.savedstate:savedstate:1.6.0-alpha07",
+        "androidx.savedstate:savedstate-ktx:1.6.0-alpha07",
+        "androidx.savedstate:savedstate-compose:1.6.0-alpha07",
+        "androidx.startup:startup-runtime:1.2.0",
+        "androidx.tracing:tracing:2.0.5",
+        "androidx.tracing:tracing-ktx:2.0.5",
+        "androidx.vectordrawable:vectordrawable:1.1.0",
+        "androidx.vectordrawable:vectordrawable-animated:1.1.0",
+        "androidx.versionedparcelable:versionedparcelable:1.1.1"
+      ],
+      "version": "多个版本（见坐标）",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "Boost Math（Kotlin 标准库中的派生代码）",
+      "artifacts": [
+        "org.jetbrains.kotlin:kotlin-stdlib"
+      ],
+      "version": "2.5.0",
+      "license": "BSL-1.0",
+      "licenseFile": "BSL-1.0.txt",
+      "url": "https://www.boost.org/",
+      "copyright": "Copyright Eric Ford & Hubert Holin 2001"
+    },
+    {
+      "name": "Coil",
+      "artifacts": [
+        "io.coil-kt.coil3:coil",
+        "io.coil-kt.coil3:coil-core",
+        "io.coil-kt.coil3:coil-compose",
+        "io.coil-kt.coil3:coil-compose-core",
+        "io.coil-kt.coil3:coil-network-core",
+        "io.coil-kt.coil3:coil-network-okhttp"
+      ],
+      "version": "3.7.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/coil-kt/coil",
+      "copyright": "Coil Contributors"
+    },
+    {
+      "name": "Colormath",
+      "artifacts": [
+        "com.github.ajalt.colormath:colormath"
+      ],
+      "version": "3.7.1",
+      "license": "MIT",
+      "licenseFile": "MIT-Colormath.txt",
+      "url": "https://github.com/ajalt/colormath",
+      "copyright": "Copyright 2021 AJ Alt"
+    },
+    {
+      "name": "Compose Material 3",
+      "artifacts": [
+        "androidx.compose.material3:material3",
+        "androidx.compose.material3:material3-adaptive-navigation-suite",
+        "androidx.compose.material3:material3-ripple"
+      ],
+      "version": "1.6.0-alpha02",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/compose-material3",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "Compose Material 3 Adaptive",
+      "artifacts": [
+        "androidx.compose.material3.adaptive:adaptive"
+      ],
+      "version": "1.3.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "Compose Multiplatform（JetBrains）",
+      "artifacts": [
+        "org.jetbrains.compose.runtime:runtime",
+        "org.jetbrains.compose.runtime:runtime-saveable",
+        "org.jetbrains.compose.ui:ui",
+        "org.jetbrains.compose.ui:ui-geometry",
+        "org.jetbrains.compose.ui:ui-graphics",
+        "org.jetbrains.compose.ui:ui-text",
+        "org.jetbrains.compose.ui:ui-unit",
+        "org.jetbrains.compose.ui:ui-util",
+        "org.jetbrains.compose.foundation:foundation",
+        "org.jetbrains.compose.foundation:foundation-layout",
+        "org.jetbrains.compose.animation:animation",
+        "org.jetbrains.compose.animation:animation-core",
+        "org.jetbrains.compose.material3:material3:1.12.0-alpha03",
+        "org.jetbrains.compose.material:material-ripple:1.12.0-beta01",
+        "org.jetbrains.androidx.lifecycle:lifecycle-common:2.11.0",
+        "org.jetbrains.androidx.lifecycle:lifecycle-runtime:2.11.0",
+        "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.11.0",
+        "org.jetbrains.androidx.savedstate:savedstate:1.3.6",
+        "org.jetbrains.androidx.savedstate:savedstate-compose:1.3.6"
+      ],
+      "version": "1.13.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/JetBrains/compose-multiplatform",
+      "copyright": "JetBrains s.r.o. and respective authors and developers; The Android Open Source Project"
+    },
+    {
+      "name": "Desugar JDK Libs",
+      "artifacts": [
+        "com.android.tools:desugar_jdk_libs_nio"
+      ],
+      "version": "2.1.5",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "licenseFile": "GPL-2.0-with-classpath-exception.txt",
+      "url": "https://github.com/google/desugar_jdk_libs",
+      "copyright": "Oracle and/or its affiliates; Google LLC"
+    },
+    {
+      "name": "Desugar JDK Libs Configuration",
+      "artifacts": [
+        "com.android.tools:desugar_jdk_libs_configuration_nio"
+      ],
+      "version": "2.1.5",
+      "license": "BSD-3-Clause",
+      "licenseFile": "BSD-3-Clause-R8.txt",
+      "url": "https://r8.googlesource.com/r8",
+      "copyright": "Copyright (c) 2016, the R8 project authors"
+    },
+    {
+      "name": "Guava",
+      "artifacts": [
+        "com.google.guava:guava",
+        "com.google.guava:failureaccess",
+        "com.google.guava:listenablefuture"
+      ],
+      "version": "33.3.1-android",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/guava",
+      "copyright": "The Guava Authors"
+    },
+    {
+      "name": "Haze",
+      "artifacts": [
+        "dev.chrisbanes.haze:haze",
+        "dev.chrisbanes.haze:haze-blur",
+        "dev.chrisbanes.haze:haze-blur-materials",
+        "dev.chrisbanes.haze:haze-utils"
+      ],
+      "version": "2.2.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/chrisbanes/haze",
+      "copyright": "Copyright 2024 Chris Banes"
+    },
+    {
+      "name": "JetBrains Java Annotations",
+      "artifacts": [
+        "org.jetbrains:annotations"
+      ],
+      "version": "23.0.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/JetBrains/java-annotations",
+      "copyright": "JetBrains s.r.o."
+    },
+    {
+      "name": "Jetpack Compose",
+      "artifacts": [
+        "androidx.compose.runtime:runtime",
+        "androidx.compose.runtime:runtime-annotation",
+        "androidx.compose.runtime:runtime-retain",
+        "androidx.compose.runtime:runtime-saveable",
+        "androidx.compose.ui:ui",
+        "androidx.compose.ui:ui-geometry",
+        "androidx.compose.ui:ui-graphics",
+        "androidx.compose.ui:ui-text",
+        "androidx.compose.ui:ui-unit",
+        "androidx.compose.ui:ui-util",
+        "androidx.compose.ui:ui-tooling-preview",
+        "androidx.compose.foundation:foundation",
+        "androidx.compose.foundation:foundation-layout",
+        "androidx.compose.animation:animation",
+        "androidx.compose.animation:animation-core",
+        "androidx.compose.material:material-ripple",
+        "androidx.compose.material:material-icons-core",
+        "androidx.compose.material:material-icons-extended"
+      ],
+      "version": "BOM 2026.12.00",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/compose",
+      "copyright": "The Android Open Source Project"
+    },
+    {
+      "name": "JSpecify",
+      "artifacts": [
+        "org.jspecify:jspecify"
+      ],
+      "version": "1.0.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://jspecify.dev/",
+      "copyright": "Copyright 2018-2020 The JSpecify Authors"
+    },
+    {
+      "name": "Kotlin Standard Library",
+      "artifacts": [
+        "org.jetbrains.kotlin:kotlin-stdlib",
+        "org.jetbrains.kotlin:kotlin-stdlib-common"
+      ],
+      "version": "2.5.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/JetBrains/kotlin",
+      "copyright": "JetBrains s.r.o. and Kotlin Programming Language contributors"
+    },
+    {
+      "name": "kotlinx.atomicfu",
+      "artifacts": [
+        "org.jetbrains.kotlinx:atomicfu"
+      ],
+      "version": "0.28.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/Kotlin/kotlinx-atomicfu",
+      "copyright": "Copyright 2017 JetBrains s.r.o and respective authors and developers"
+    },
+    {
+      "name": "kotlinx.coroutines",
+      "artifacts": [
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-android"
+      ],
+      "version": "1.11.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/Kotlin/kotlinx.coroutines",
+      "copyright": "Copyright 2016-2025 JetBrains s.r.o and contributors"
+    },
+    {
+      "name": "kotlinx.serialization",
+      "artifacts": [
+        "org.jetbrains.kotlinx:kotlinx-serialization-core",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json"
+      ],
+      "version": "1.13.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/Kotlin/kotlinx.serialization",
+      "copyright": "Copyright 2017-2019 JetBrains s.r.o and respective authors and developers"
+    },
+    {
+      "name": "Material Color Utilities（MaterialKolor 内置的 Kotlin 移植）",
+      "artifacts": [
+        "com.materialkolor:material-color-utilities"
+      ],
+      "version": "6.1.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/material-foundation/material-color-utilities",
+      "copyright": "Copyright 2021 Google LLC"
+    },
+    {
+      "name": "MaterialKolor",
+      "artifacts": [
+        "com.materialkolor:material-kolor-material3",
+        "com.materialkolor:material-kolor-core",
+        "com.materialkolor:material-color-utilities"
+      ],
+      "version": "6.1.0",
+      "license": "MIT",
+      "licenseFile": "MIT-MaterialKolor.txt",
+      "url": "https://github.com/jordond/MaterialKolor",
+      "copyright": "Copyright (c) 2026 Jordon de Hoog"
+    },
+    {
+      "name": "OkHttp",
+      "artifacts": [
+        "com.squareup.okhttp3:okhttp"
+      ],
+      "version": "5.5.1",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://square.github.io/okhttp/",
+      "copyright": "Copyright 2019 Square, Inc."
+    },
+    {
+      "name": "Okio",
+      "artifacts": [
+        "com.squareup.okio:okio"
+      ],
+      "version": "3.18.2",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://square.github.io/okio/",
+      "copyright": "Copyright 2013 Square, Inc."
+    },
+    {
+      "name": "Poko Annotations",
+      "artifacts": [
+        "dev.drewhamilton.poko:poko-annotations"
+      ],
+      "version": "0.23.2",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/drewhamilton/Poko",
+      "copyright": "Copyright 2020 Drew Hamilton"
+    },
+    {
+      "name": "Protocol Buffers（DataStore 内置的 protobuf-javalite 重打包）",
+      "artifacts": [
+        "androidx.datastore:datastore-preferences-external-protobuf"
+      ],
+      "version": "1.3.0",
+      "license": "BSD-3-Clause",
+      "licenseFile": "BSD-3-Clause-Protobuf.txt",
+      "url": "https://github.com/protocolbuffers/protobuf",
+      "copyright": "Copyright 2008 Google Inc."
+    },
+    {
+      "name": "Public Suffix List",
+      "artifacts": [
+        "com.squareup.okhttp3:okhttp",
+        "com.google.guava:guava"
+      ],
+      "version": "随 OkHttp 5.5.1 / Guava 33.3.1 打包",
+      "license": "MPL-2.0",
+      "licenseFile": "MPL-2.0.txt",
+      "url": "https://publicsuffix.org/",
+      "copyright": "Mozilla Foundation and Public Suffix List contributors"
+    },
+    {
+      "name": "ThreeTen-BP（Kotlin 标准库 kotlin.time 中的派生代码）",
+      "artifacts": [
+        "org.jetbrains.kotlin:kotlin-stdlib"
+      ],
+      "version": "2.5.0",
+      "license": "BSD-3-Clause",
+      "licenseFile": "BSD-3-Clause-ThreeTenBP.txt",
+      "url": "https://github.com/ThreeTen/threetenbp",
+      "copyright": "Copyright (c) 2007-present, Stephen Colebourne & Michael Nascimento Santos"
+    }
+  ]
+}
