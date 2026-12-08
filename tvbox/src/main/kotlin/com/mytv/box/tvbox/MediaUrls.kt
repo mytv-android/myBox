@@ -7,7 +7,7 @@ package com.mytv.box.tvbox
 object MediaUrls {
     private const val EXT =
         "m3u8|mp4|mkv|flv|ts|m4v|mov|avi|wmv|webm|mpd|f4v|3gp|rmvb|rm|mpg|mpeg|m2ts|mts|vob|ogv|" +
-            "mp3|m4a|aac|flac|wav|ogg|opus"
+            "mp3|m4a|aac|flac|wav|ogg|opus|torrent"
 
     /** `.m3u8`、`.mp4?sign=…`、`/a.m3u8/xx`：扩展名后面是结尾或 `? & # / ;`。 */
     private val EXT_IN_URL = Regex("\\.($EXT)(?=$|[?&#/;])", RegexOption.IGNORE_CASE)
@@ -20,11 +20,17 @@ object MediaUrls {
 
     private val STREAM_SCHEMES = listOf("rtmp://", "rtmps://", "rtsp://", "rtp://", "udp://", "mms://", "mmsh://", "srt://")
 
+    /**
+     * 磁力、迅雷 / 快车 / QQ 旋风、电驴（规范 §5.10）：起播前就认出来，交给 BT 引擎直接播，不走解析和嗅探；
+     * `.torrent` 种子文件地址按扩展名在下面判断。
+     */
+    private val P2P_SCHEMES = listOf("magnet:", "thunder://", "flashget://", "qqdl://", "ed2k://")
+
     fun isMediaUrl(url: String?): Boolean {
         val u = url?.trim().orEmpty()
         if (u.isEmpty()) return false
         val lower = u.lowercase()
-        if (STREAM_SCHEMES.any(lower::startsWith)) return true
+        if (STREAM_SCHEMES.any(lower::startsWith) || P2P_SCHEMES.any(lower::startsWith)) return true
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
         // 解析页/网页：?url=http…、?v=http…、.html（FongMi 同样先排除这几种）
         if (lower.contains("url=http") || lower.contains("v=http") || lower.contains(".html") || lower.contains(".htm?")) {

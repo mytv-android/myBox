@@ -85,7 +85,7 @@ import java.util.Locale
 // 压暗的 thick 材质，画面在后面继续播放；电视上同一套内容改成焦点操作。竖屏播放页把同样的内容放在画面下方。
 // ---------------------------------------------------------------------------------------------
 
-enum class PlayerPanel { Episodes, Lines, Quality, Subtitle, Danmaku, More }
+enum class PlayerPanel { Episodes, Lines, Quality, Subtitle, Danmaku, More, Cast }
 
 /** 面板外壳：标题、副标题（片名，第 N 集）、关闭；内容可滚动，超出时底部渐隐。 */
 @Composable
