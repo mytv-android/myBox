@@ -105,8 +105,8 @@ class LiveViewModel(
 
     init {
         viewModelScope.launch {
-            c.sources.state.collect { s ->
-                val all = (s as? ConfigState.Ready)?.config?.lives.orEmpty()
+            // 单独设置了直播地址（手机推送、管理网页「设为直播源」）时替换配置里的 lives[]
+            combine(c.sources.state, c.liveApi.lives) { s, pushed -> pushed ?: (s as? ConfigState.Ready)?.config?.lives.orEmpty() }.collect { all ->
                 val items = all.mapIndexedNotNull { i, l -> if (l.url.isNotBlank() || l.groups != null || l.api != null) LiveSourceItem(i, l) else null }
                 if (items.map { it.live } != _ui.value.lives.map { it.live }) {
                     _ui.update { LiveUi(lives = items, favourites = it.favourites) }

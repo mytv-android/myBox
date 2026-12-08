@@ -22,6 +22,8 @@ import com.mytv.box.tvbox.SniffPage
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.danmaku.DanmakuItem
 import com.mytv.box.tvbox.danmaku.DanmakuMatch
+import com.mytv.box.torrent.P2pException
+import com.mytv.box.torrent.P2pLinks
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import kotlinx.coroutines.CancellationException
@@ -534,13 +536,43 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         loadJob = viewModelScope.launch {
             val start = r.startPositionMs
                 ?: if (r.sourceKey != null && r.itemId != null) c.history.position(r.sourceKey, r.itemId, "", 0) ?: 0L else 0L
+            // 磁力、种子、迅雷 / 快车 / 旋风（手机推送、剪贴板、DLNA 都可能给这种地址）：边下边播，经本地服务读
+            var playUrl = url
+            var p2pSubs = emptyList<PreparedSubtitle>()
+            val unwrapped = P2pLinks.unwrap(url)
+            if (P2pLinks.isP2p(unwrapped)) {
+                _ui.update { it.copy(urlIndex = index, phase = PlayerPhase.Loading("正在连接 BT 网络，获取文件列表")) }
+                try {
+                    val meta = c.torrent.open(unwrapped)
+                    val playable = c.torrent.play(meta)
+                    playUrl = playable.url
+                    p2pSubs = playable.subtitles.map { (f, u) -> PreparedSubtitle(u, f.name, subtitleMime(f.name), null, 1) }
+                    if (r.title.isBlank() || r.title == "磁力链接") _ui.update { it.copy(title = meta.name) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: P2pException) {
+                    fail(e.message ?: "BT 链接打不开")
+                    return@launch
+                } catch (e: Exception) {
+                    fail("BT 链接打不开：${e.message ?: e.javaClass.simpleName}")
+                    return@launch
+                }
+            } else if (unwrapped != url) {
+                playUrl = unwrapped
+            }
             _ui.update { it.copy(urlIndex = index, phase = PlayerPhase.Loading("正在加载字幕")) }
             val subs = prepareSubtitles(
                 r.subtitles.mapIndexed { i, s -> Triple(com.mytv.box.tvbox.Subtitle(s.url, s.name, s.lang, s.mimeType), if (i == 0) 1 else 0, r.headers) },
             )
-            val media = PlayableMedia(url, r.headers, subs + extraSubtitles, start, title = r.title, artwork = r.pic)
+            val media = PlayableMedia(playUrl, r.headers, subs + p2pSubs + extraSubtitles, start, title = _ui.value.title.ifBlank { r.title }, artwork = r.pic)
             _ui.update { it.copy(phase = PlayerPhase.Ready(media)) }
         }
+    }
+
+    private fun subtitleMime(name: String): String = when (name.substringAfterLast('.').lowercase()) {
+        "ass", "ssa" -> "text/x-ssa"
+        "vtt" -> "text/vtt"
+        else -> "application/x-subrip"
     }
 
     // ------------------------------------------------------------------------------------ 公共
