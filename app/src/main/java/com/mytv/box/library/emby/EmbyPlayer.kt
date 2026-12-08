@@ -5,6 +5,7 @@ import android.media.MediaCodecList
 import android.os.Build
 import android.view.Display
 import android.hardware.display.DisplayManager
+import com.mytv.box.library.net.LanProxySelector
 import com.mytv.box.media.emby.EmbyClient
 import com.mytv.box.media.emby.EmbyImageType
 import com.mytv.box.media.emby.EmbyItem
@@ -35,7 +36,15 @@ data class EmbyPlayChoice(
  * 起播（S15「版本与播放方式」）：`PlaybackInfo` → 选版本 → 播放地址 + 外挂字幕 → [UrlPlayerRoute]。
  * 播放页不知道 Emby：进度由 [EmbyProgressReporter] 观察历史表回写，这里把会话信息登记给它。
  */
-class EmbyPlayer(private val repo: EmbyRepository, capabilitiesProvider: () -> PlaybackCapabilities) {
+class EmbyPlayer(
+    private val repo: EmbyRepository,
+    capabilitiesProvider: () -> PlaybackCapabilities,
+    /**
+     * 本地转发（url, 文件名, 请求头 → 127.0.0.1 地址）。家里的服务器被 Wi-Fi 代理拦着时，直接播放 / 直接串流和
+     * 外挂字幕改走它；HLS 转码的分片是相对地址，转发不了，照旧直连。
+     */
+    private val relay: ((String, String, Map<String, String>) -> String)? = null,
+) {
 
     /** 解码能力第一次起播时才检测（枚举解码器要几十到几百毫秒，不放在启动路径上）。 */
     private val capabilities by lazy(capabilitiesProvider)
@@ -63,11 +72,13 @@ class EmbyPlayer(private val repo: EmbyRepository, capabilitiesProvider: () -> P
         val stream = client.resolve(info, version)
         repo.markOk(account.id)
         sessions[account.sourceKey to item.id] = stream
-        val subtitles = if (choice.subtitleStreamIndex == -1) emptyList() else subtitlesOf(stream, choice.subtitleStreamIndex)
+        val subtitles = (if (choice.subtitleStreamIndex == -1) emptyList() else subtitlesOf(stream, choice.subtitleStreamIndex))
+            .map { if (relay != null && LanProxySelector.isProxiedLan(it.url)) it.copy(url = relay(it.url, "subtitle", emptyMap())) else it }
+        val relayed = relay != null && !stream.isHls && LanProxySelector.isProxiedLan(stream.url)
         return UrlPlayerRoute(
             title = titleOf(item),
-            urls = listOf(stream.url),
-            headers = stream.headers,
+            urls = listOf(if (relayed) relay(stream.url, titleOf(item), stream.headers) else stream.url),
+            headers = if (relayed) emptyMap() else stream.headers,
             subtitles = subtitles,
             sourceKey = account.sourceKey,
             itemId = item.id,

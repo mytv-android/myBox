@@ -8,6 +8,7 @@ import com.mytv.box.data.SourceRepository
 import com.mytv.box.library.crypto.SecretCipher
 import com.mytv.box.library.db.DriveEntity
 import com.mytv.box.library.db.MediaDatabase
+import com.mytv.box.library.net.LanProxySelector
 import com.mytv.box.media.MediaErrorKind
 import com.mytv.box.media.MediaException
 import com.mytv.box.media.MediaFileRef
@@ -240,15 +241,29 @@ class DriveRepository(
 
     suspend fun playable(id: String, path: String): Playable = fileSystem(id).playable(path)
 
+    /**
+     * 给播放器的地址。播放器用的是应用共用的 OkHttp（跟随系统代理）：局域网地址被 Wi-Fi 代理拦着时
+     * （代理到不了家里的 NAS，只会回 502），改走本地转发，由媒体库自己的客户端直连。
+     */
+    suspend fun playerPlayable(id: String, path: String): Playable {
+        val p = playable(id, path)
+        if (!LanProxySelector.isProxiedLan(p.url)) return p
+        return p.copy(url = relay(p, MediaFileRef(id, path)), headers = emptyMap(), headerlessUrl = null)
+    }
+
     /** 不需要请求头就能打开的地址（图片、字幕、外部播放器）。 */
     suspend fun headerlessUrl(ref: MediaFileRef): String? = runCatching {
         val p = playable(ref.sourceId, ref.path)
         when {
+            LanProxySelector.isProxiedLan(p.headerlessUrl ?: p.url) -> relay(p, ref)
             p.headers.isEmpty() -> p.url
             p.headerlessUrl != null -> p.headerlessUrl
-            else -> httpRelay.urlOf(httpRelay.register(p.url, MediaPaths.name(ref.path), okHttp, p.headers, key = "${ref.sourceId}\u0000${ref.path}"))
+            else -> relay(p, ref)
         }
     }.getOrNull()
+
+    private fun relay(p: Playable, ref: MediaFileRef): String =
+        httpRelay.urlOf(httpRelay.register(p.url, MediaPaths.name(ref.path), okHttp, p.headers, key = "${ref.sourceId}\u0000${ref.path}"))
 
     private val imageCache = ConcurrentHashMap<String, String>()
 

@@ -151,13 +151,15 @@ class EmbyHomeModel(private val container: AppContainer) : ViewModel() {
         val latest = latestViews.map { view -> async { view to runCatching { client.latest(parentId = view.id, limit = 16) }.getOrDefault(emptyList()) } }
         val counts = v.map { view ->
             async {
-                val count = view.childCount ?: view.recursiveItemCount ?: runCatching {
+                // ChildCount 是直接子项（常常是文件夹数），电影 / 剧集按类型数才对得上「N 部」
+                val typed = runCatching {
                     when (view.collectionType) {
                         "movies" -> client.count(view.id, listOf(EmbyItemTypes.MOVIE))
                         "tvshows" -> client.count(view.id, listOf(EmbyItemTypes.SERIES))
                         else -> null
                     }
                 }.getOrNull()
+                val count = typed ?: view.recursiveItemCount ?: view.childCount
                 view.id to count
             }
         }
@@ -301,16 +303,17 @@ fun ServerBadge(kind: ServerKind, size: Int = 36) {
 private fun EmbyHomeRows(data: EmbyHomeData, account: EmbyAccount, client: EmbyClient, nav: Navigator) {
     val gutter = horizontalGutter()
     val tv = LocalIsTv.current
-    val hero = data.resume.firstOrNull() ?: data.nextUp.firstOrNull()
+    // 顶部背景取自「继续观看」第一项；那一项没有背景图就往后找，都没有就不画（不留空白）
+    val heroBackdrop = remember(data) {
+        (data.resume + data.nextUp).firstNotNullOfOrNull { client.imageFor(it, EmbyImageType.Backdrop, maxWidth = 1280, withToken = true) }
+    }
     val now = System.currentTimeMillis()
     fun open(item: EmbyItem) = nav.open(EmbyItemRoute(account.id, item.id, item.name))
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        if (hero != null) {
+        if (heroBackdrop != null) {
             item(key = "hero") {
-                // 顶部背景取自「继续观看」第一项
-                val backdrop = client.imageFor(hero, EmbyImageType.Backdrop, maxWidth = 1280, withToken = true)
                 Box(Modifier.fillMaxWidth().height(if (tv) 120.dp else 96.dp)) {
-                    if (backdrop != null) AsyncImage(backdrop, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = .45f)
+                    AsyncImage(heroBackdrop, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = .45f)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surface))))
                     Text("媒体库", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = gutter, vertical = 8.dp))
                 }
@@ -346,7 +349,7 @@ private fun EmbyHomeRows(data: EmbyHomeData, account: EmbyAccount, client: EmbyC
                         MediaPosterCard(
                             title = item.seriesName ?: item.name,
                             subtitle = listOfNotNull(item.episodeLabel, if (runtime > 0) Fmt.remaining(runtime - pos) else null).joinToString(" "),
-                            image = client.imageFor(item, EmbyImageType.Thumb, maxWidth = 480, withToken = true) ?: client.imageFor(item, EmbyImageType.Backdrop, maxWidth = 480, withToken = true),
+                            image = client.imageFor(item, EmbyImageType.Thumb, maxWidth = 480, withToken = true) ?: client.imageFor(item, EmbyImageType.Primary, maxWidth = 480, withToken = true),
                             progress = item.playedPercent?.let { (it / 100).toFloat() } ?: if (runtime > 0) pos.toFloat() / runtime else null,
                             aspect = 16f / 9f,
                             modifier = Modifier.width(if (tv) 260.dp else 200.dp),

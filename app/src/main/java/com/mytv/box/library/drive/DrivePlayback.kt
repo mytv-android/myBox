@@ -31,7 +31,7 @@ class DrivePlayback(private val drives: DriveRepository, private val history: Hi
         subtitlesOff: Boolean = false,
         startPositionMs: Long? = null,
     ): UrlPlayerRoute {
-        val playable = drives.playable(driveId, path)
+        val playable = drives.playerPlayable(driveId, path)
         val ordered = when {
             subtitlesOff -> emptyList()
             else -> {

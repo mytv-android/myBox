@@ -188,4 +188,12 @@ class SmbProtocolTest {
         buf.put(stub)
         return buf.array()
     }
+
+    @Test
+    fun closedShareIsReconnectable() {
+        assertTrue(SmbConnector.isConnectionError(com.hierynomus.smbj.common.SMBRuntimeException("DiskShare has already been closed")))
+        assertTrue(SmbConnector.isConnectionError(RuntimeException("wrapped", com.hierynomus.smbj.common.SMBRuntimeException("Session has already been closed"))))
+        assertFalse(SmbConnector.isConnectionError(com.hierynomus.smbj.common.SMBRuntimeException("something else")))
+        assertFalse(SmbConnector.isConnectionError(MediaException("没有权限", MediaErrorKind.Unauthorized)))
+    }
 }

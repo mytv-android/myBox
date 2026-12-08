@@ -1,5 +1,6 @@
 package com.mytv.box.ui.library.drive
 
+import androidx.activity.compose.BackHandler
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -273,6 +274,11 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
 
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // 返回只退一层（设计稿 back.html）：先收起目录内搜索，再离开目录
+    BackHandler(enabled = searchOpen) {
+        searchOpen = false
+        query = ""
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var switcherOpen by remember { mutableStateOf(false) }
     var selectedPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -623,7 +629,8 @@ private fun SortBar(prefs: MediaPrefs, sort: BrowseSort, countText: String?, onS
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
-        if (countText != null) item { Text(countText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // 一直占着第一项：加载完再插进来的话，LazyRow 会锚定原来的第一项，把计数挤到屏幕外
+        item(key = "count") { Text(countText.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(BrowseSort.entries.toList(), key = { it.name }) { s ->
             FilterChip(
                 selected = s == sort,

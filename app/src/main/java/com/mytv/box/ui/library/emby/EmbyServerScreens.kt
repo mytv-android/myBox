@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -280,12 +285,21 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
 
 @Composable
 private fun UserChip(name: String, image: String?, selected: Boolean, icon: Boolean = false, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
-        FocusBox(onClick = onClick, shape = androidx.compose.foundation.shape.CircleShape) {
-            if (icon) {
-                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null) }
-            } else {
-                LetterAvatar(name.take(1), size = 56.dp, image = image, container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer)
+    // 名字也能点（触屏）；遥控器的焦点只停在头像上
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.width(72.dp)
+            .focusProperties { canFocus = false }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+    ) {
+        FocusBox(onClick = onClick, shape = CircleShape) {
+            val ring = if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(5.dp) else Modifier.padding(5.dp)
+            Box(ring) {
+                if (icon) {
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PersonAdd, null) }
+                } else {
+                    LetterAvatar(name.take(1), size = 56.dp, image = image, container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer)
+                }
             }
         }
         Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(top = 4.dp), color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)

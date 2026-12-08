@@ -3,21 +3,15 @@ package com.mytv.box.ui.library
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -30,8 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.mytv.box.AppContainer
 import com.mytv.box.ui.library.common.horizontalGutter
 import com.mytv.box.ui.library.drive.DrivesSection
@@ -41,14 +34,14 @@ import com.mytv.box.ui.library.scrape.LibraryWall
 import com.mytv.box.ui.navigation.Navigator
 import kotlinx.coroutines.launch
 
-private enum class Segment(val key: String, val label: String, val icon: ImageVector) {
-    Servers("servers", "媒体服务器", Icons.Rounded.Dns),
-    Drives("drives", "NAS、网盘与本地", Icons.Rounded.FolderShared),
-    Library("library", "影视库", Icons.Rounded.AutoAwesomeMosaic),
+private enum class Segment(val key: String, val label: String) {
+    Servers("servers", "媒体服务器"),
+    Drives("drives", "NAS、网盘与本地"),
+    Library("library", "影视库"),
 }
 
 /**
- * 媒体库首页：媒体服务器（S15）、NAS、网盘与本地（S16）、影视库（S21）三个分段，记住上次停在哪一段。
+ * 媒体库首页：媒体服务器（S15）、NAS、网盘与本地（S16）、影视库（S21）三个页签，记住上次停在哪一页。
  */
 @Composable
 fun LibraryScreen(container: AppContainer, nav: Navigator) {
@@ -80,14 +73,10 @@ fun LibraryScreen(container: AppContainer, nav: Navigator) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = horizontalGutter()).widthIn(max = 720.dp).fillMaxWidth()) {
-                Segment.entries.forEachIndexed { i, s ->
-                    SegmentedButton(
-                        selected = s == current,
-                        onClick = { select(s) },
-                        shape = SegmentedButtonDefaults.itemShape(i, Segment.entries.size),
-                        icon = { SegmentedButtonDefaults.Icon(s == current) { Icon(s.icon, null) } },
-                    ) { Text(s.label, maxLines = 1) }
+            // 设计稿 S16：顶部是「媒体服务器 | NAS、网盘与本地」页签，S21 再加「影视库」
+            PrimaryScrollableTabRow(selectedTabIndex = current.ordinal, edgePadding = horizontalGutter(), containerColor = Color.Transparent) {
+                Segment.entries.forEach { s ->
+                    Tab(selected = s == current, onClick = { select(s) }, text = { Text(s.label, maxLines = 1) })
                 }
             }
             if (segment == null) return@Column

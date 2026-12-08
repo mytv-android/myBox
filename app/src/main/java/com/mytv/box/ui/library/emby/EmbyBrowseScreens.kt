@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -697,14 +699,14 @@ fun EmbyPlaySheet(container: AppContainer, account: EmbyAccount, item: EmbyItem,
                     val subs = streams.filter { it.type == "Subtitle" }
                     val audioIndex = audio ?: chosen?.source?.defaultAudioStreamIndex ?: audios.firstOrNull { it.isDefault }?.index
                     val subIndex = subtitle ?: chosen?.source?.defaultSubtitleStreamIndex ?: -1
-                    Picker("音轨", audios.firstOrNull { it.index == audioIndex }?.displayTitle ?: "默认", audios.map { it.index to (it.displayTitle ?: it.codec ?: "音轨 ${it.index}") }) { audio = it }
+                    Picker("音轨", audios.firstOrNull { it.index == audioIndex }?.displayTitle ?: "默认", audios.map { it.index to (it.displayTitle ?: it.codec ?: "音轨 ${it.index}") }, icon = Icons.Rounded.Audiotrack) { audio = it }
                     Picker(
                         "字幕",
                         subs.firstOrNull { it.index == subIndex }?.let { (it.displayTitle ?: it.language ?: "字幕") + if (it.isExternal) " 外挂" else "" } ?: "不加载",
                         listOf(-1 to "不加载") + subs.map { it.index to ((it.displayTitle ?: it.language ?: "字幕 ${it.index}") + if (it.isExternal) " 外挂" else "") },
                         icon = Icons.Rounded.Subtitles,
                     ) { subtitle = it }
-                    Picker("最高码率", BITRATES.first { it.first == bitrate }.second, BITRATES.map { (it.first ?: 0L).toInt() to it.second }) { v -> bitrate = BITRATES.firstOrNull { (it.first ?: 0L).toInt() == v }?.first }
+                    Picker("最高码率", BITRATES.first { it.first == bitrate }.second, BITRATES.map { (it.first ?: 0L).toInt() to it.second }, icon = Icons.Rounded.Speed) { v -> bitrate = BITRATES.firstOrNull { (it.first ?: 0L).toInt() == v }?.first }
                     Button(
                         onClick = { onPlay(EmbyPlayChoice(mediaSourceId = chosen?.source?.id, audioStreamIndex = audio, subtitleStreamIndex = subtitle, maxBitrate = bitrate)) },
                         enabled = chosen?.playMethod != null,

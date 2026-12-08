@@ -214,7 +214,7 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
             runCatching {
                 val fs = MediaStoreFileSystem("summary", "手机存储", context, container.media.localStream)
                 val (count, buckets) = fs.summary()
-                if (count == 0) "没有找到视频" else (if (buckets.isNotEmpty()) buckets.joinToString("、") + " 里" else "") + "有 $count 个视频"
+                if (count == 0) "没有找到视频" else summaryText(buckets.filter { it != "其他" }, count)
             }.getOrNull()
         }
     }
@@ -772,4 +772,12 @@ fun DriveFormScreen(container: AppContainer, nav: Navigator, route: DriveFormRou
             }
         }
     }
+}
+
+/** 「Movies、Download 里有 23 个视频」：拉丁字母结尾才空一格。 */
+private fun summaryText(buckets: List<String>, count: Int): String {
+    if (buckets.isEmpty()) return "有 $count 个视频"
+    val names = buckets.joinToString("、")
+    val gap = if (names.last().code < 0x2E80) " " else ""
+    return "$names${gap}里有 $count 个视频"
 }

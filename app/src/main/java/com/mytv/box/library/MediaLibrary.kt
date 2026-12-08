@@ -15,6 +15,7 @@ import com.mytv.box.library.emby.DeviceCapabilities
 import com.mytv.box.library.emby.EmbyPlayer
 import com.mytv.box.library.emby.EmbyProgressReporter
 import com.mytv.box.library.emby.EmbyRepository
+import com.mytv.box.library.net.LanProxySelector
 import com.mytv.box.library.scan.LibraryRepository
 import com.mytv.box.library.scan.LibraryScanWorker
 import com.mytv.box.media.smb.SmbStreamRoute
@@ -42,6 +43,9 @@ class MediaLibrary(
 ) {
     private val appContext = context.applicationContext
 
+    /** 媒体库自己的 HTTP 客户端：局域网地址（NAS、家里的 Emby）不走系统代理，其余照旧。 */
+    private val http: OkHttpClient = okHttp.newBuilder().proxySelector(LanProxySelector()).build()
+
     val cipher: SecretCipher = SecretCipher.androidKeystore()
     val db: MediaDatabase = MediaDatabase.create(appContext)
     val settings = MediaSettings(appContext, cipher)
@@ -49,16 +53,20 @@ class MediaLibrary(
     /** 本机文件（SAF / MediaStore）的播放转发：AppContainer 要把它注册到本地服务。 */
     val localStream = LocalStreamRoute()
 
-    val emby = EmbyRepository(db, cipher, settings, okHttp, BuildConfig.VERSION_NAME)
-    val embyPlayer = EmbyPlayer(emby) { DeviceCapabilities.detect(appContext) }
+    val emby = EmbyRepository(db, cipher, settings, http, BuildConfig.VERSION_NAME)
+    val embyPlayer = EmbyPlayer(
+        emby,
+        capabilitiesProvider = { DeviceCapabilities.detect(appContext) },
+        relay = { url, name, headers -> httpRelay.urlOf(httpRelay.register(url, name, http, headers, key = url)) },
+    )
     val embyReporter = EmbyProgressReporter(history, emby, embyPlayer)
 
-    val drives = DriveRepository(appContext, db, cipher, okHttp, sources, smbStream, httpRelay, localStream, scope)
+    val drives = DriveRepository(appContext, db, cipher, http, sources, smbStream, httpRelay, localStream, scope)
     val drivePlayback = DrivePlayback(drives, history)
     val smbDiscovery = SmbDiscovery(appContext)
 
     val store = RoomLibraryStore(db)
-    val library = LibraryRepository(db, store, drives, settings, okHttp, scope)
+    val library = LibraryRepository(db, store, drives, settings, http, scope)
 
     /** 启动后台部分：进度回写、定期刮削的排期。 */
     fun start() {
