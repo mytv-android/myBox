@@ -18,3 +18,7 @@ rootProject.name = "myBox"
 include(":app")
 // TVBox 协议层：纯 Kotlin/JVM，不依赖 Android，单元测试直接在 JVM 上跑
 include(":tvbox")
+// type 3 爬虫（jar / JS / drpy2）与 type 4 接口：Android 库，依赖 :tvbox
+include(":spider")
+// Python 爬虫（Chaquopy）：单独成模块，app 按需引入（会显著增大 APK）
+include(":spider-py")
