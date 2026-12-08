@@ -14,6 +14,8 @@ kotlin {
 
 dependencies {
     api(libs.okhttp)
+    // DoH（规范 §8.1）：与 okhttp 同版本发布
+    implementation(libs.okhttp.dnsoverhttps)
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?><i><chatserver>chat.bilibili.com</chatserver><chatid>123456789</chatid><mission>0</mission><maxlimit>3000</maxlimit><state>0</state><real_name>0</real_name><source>k-v</source>
+<d p="12.345,1,25,16777215,1700000000,0,abc,123">文本</d>
+<d p="30.0,4,25,16777215,1700000000,0,abc,124">底部弹幕</d>
+<d p="5.5,5,18,16711680,1700000001,0,def,125">顶部红色小字</d>
+<d p="5.5,1,25,65280,1700000002,0,ghi,126">同一时间第二条</d>
+<d p="61.2,1,36,255,1700000003,0,jkl,127">大号蓝色 &amp; 符号 &lt;b&gt;</d>
+</i>

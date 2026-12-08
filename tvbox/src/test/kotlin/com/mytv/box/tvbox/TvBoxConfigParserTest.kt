@@ -116,7 +116,10 @@ class TvBoxConfigParserTest {
         assertEquals(1, weird.searchable)
         assertEquals("weird", weird.name) // 空名称回落为 key
 
-        assertEquals(1, config.lives.size) // 形态 B 不在这一层支持
+        // 形态 A 一项 + 形态 B 内联分组合并成的一项（url 为空，app 现有的直播页按 url 过滤掉它）
+        assertEquals(2, config.lives.size)
+        assertEquals(LiveKind.INLINE, config.lives[1].kind)
+        assertEquals("", config.lives[1].url)
         val live = config.lives[0]
         assertEquals("http://host/cfg/tv.txt", live.url)
         assertEquals("http://epg/?ch={name}&date={date}", live.epg)

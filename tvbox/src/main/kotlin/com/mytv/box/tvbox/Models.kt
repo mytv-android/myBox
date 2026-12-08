@@ -12,12 +12,45 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class TvBoxConfig(
     val spider: String? = null,
+    /** 第一张壁纸；全部见 [wallpapers]。 */
     val wallpaper: String? = null,
     val sites: List<Site> = emptyList(),
     val lives: List<Live> = emptyList(),
     val parses: List<Parse> = emptyList(),
     val flags: List<String> = emptyList(),
+    /** 广告域名片段（规范 §3.6 / §8.4）；为空时 [com.mytv.box.tvbox.net.AdBlocker] 用内置默认表。 */
     val ads: List<String> = emptyList(),
+    /** 全部壁纸（逗号串 / 字符串数组 / `[{"url"}]` 三种写法都展开，已解析相对路径）。 */
+    val wallpapers: List<String> = emptyList(),
+    /** 顶栏图标（GIF/PNG）。 */
+    val logo: String? = null,
+    /** 公告文本（`notice`，对象时取 `msg`/`text`/`content`）。 */
+    val notice: String? = null,
+    /** 嗅探/点击规则（两代结构，规范 §3.6 / §8.5）。 */
+    val rules: List<SniffRule> = emptyList(),
+    /** DNS 覆盖表 `域名=IP` / `域名=目标域名`（规范 §8.3）。 */
+    val hosts: List<String> = emptyList(),
+    /** 配置自带的 DoH 服务器（规范 §8.1）。 */
+    val doh: List<Doh> = emptyList(),
+    /** 按域名附加的请求头（规范 §8.6）。 */
+    val headers: List<HostHeader> = emptyList(),
+    /** 按域名走的代理（http / socks）。 */
+    val proxy: List<ProxyRule> = emptyList(),
+    /** IJK 解码器选项分组（只解析，myBox 不用 IJK）。 */
+    val ijk: List<IjkGroup> = emptyList(),
+    /** 全局 EPG 模板（直播源没有 `epg` 时使用）。 */
+    val epg: String? = null,
+    /** 弹幕搜索接口地址（`danmaku` 为字符串，或对象的 `api`/`url`）。 */
+    val danmaku: String? = null,
+    /** 字幕搜索接口（`assrt`），原样保留。 */
+    val assrt: String? = null,
+    /** M3 的 `jarCache`：`"false"` 时 jar 缓存必须重新校验 md5。 */
+    val jarCache: Boolean = true,
+    /**
+     * `rules`/`headers`/`proxy`/`doh` 里出现的字符串（外部 JSON 文件，规范 §3.1.1 第 4 条），
+     * 由 [TvBoxConfigLoader] 拉取后合并进对应字段；合并完成后清空。
+     */
+    val includes: List<ConfigInclude> = emptyList(),
 )
 
 @Serializable
@@ -40,8 +73,19 @@ data class Site(
     val hide: Int = 0,
     /** 站点级请求头（对象，或字符串化的 JSON 对象）；采集站请求与播放都会带上。 */
     val header: JsonElement? = null,
+    /** 网页点击规则 `URL片段;JS代码`（规范 §3.3 / §5.7），见 [com.mytv.box.tvbox.sniff.Sniffer.clickScripts]。 */
+    val click: String? = null,
 )
 
+/**
+ * `lives[]` 的一项（规范 §6.1）。三种形态都落到这个模型上：
+ * - 形态 A 源描述符：[url] 指向 txt / m3u / JSON 列表；
+ * - 形态 B 内联分组：同一配置里所有 `{"group","channels"}` 合并成一项，原样放在 [groups]，[url] 为空；
+ * - 形态 C / type 0 代理：[url] 是 `proxy://do=live&type=txt&ext=<base64>`，由 [com.mytv.box.tvbox.live.LiveLoader] 解包；
+ * - 爬虫直播：`type == 3` 或 [api] 非空（见 [kind]），只建模，由 app 的爬虫层实现 `liveContent`。
+ *
+ * [ua] 已合并 `header` 里的 `User-Agent`；[header] 是完整的请求头对象（或字符串化的 JSON）。
+ */
 @Serializable
 data class Live(
     val name: String = "",
@@ -50,7 +94,47 @@ data class Live(
     val epg: String? = null,
     val logo: String? = null,
     val ua: String? = null,
-)
+    val api: String? = null,
+    val ext: JsonElement? = null,
+    val jar: String? = null,
+    val click: String? = null,
+    val origin: String? = null,
+    val referer: String? = null,
+    /** EPG 时间换算用的时区（如 `Asia/Shanghai`、`GMT+8`）。 */
+    val timeZone: String? = null,
+    /** 超时（秒）。 */
+    val timeout: Int? = null,
+    val header: JsonElement? = null,
+    val catchup: com.mytv.box.tvbox.live.Catchup? = null,
+    /** 形态 B 的内联分组（原始 JSON 数组），由 [com.mytv.box.tvbox.live.LivePlaylistParser.parseGroups] 解析。 */
+    val groups: JsonElement? = null,
+    /** 开机自启动。 */
+    val boot: Boolean = false,
+    /** true = 分组名里的 `_` 不当密码分隔符（FongMi `Live.pass`）。 */
+    val pass: Boolean = false,
+    val playerType: Int = -1,
+) {
+    /** 直播源的来源类别。 */
+    val kind: LiveKind
+        get() = when {
+            type == 3 || !api.isNullOrBlank() -> LiveKind.SPIDER
+            url.isBlank() && groups != null -> LiveKind.INLINE
+            else -> LiveKind.REMOTE
+        }
+
+    /** 播放与拉取用的请求头：`header` 对象 + `ua`/`referer`/`origin`（后者覆盖前者）。 */
+    val headers: Map<String, String>
+        get() {
+            val out = Headers.canonical(header.toHeaderMap())
+            ua?.takeIf(String::isNotBlank)?.let { out.putHeader("User-Agent", it) }
+            referer?.takeIf(String::isNotBlank)?.let { out.putHeader("Referer", it) }
+            origin?.takeIf(String::isNotBlank)?.let { out.putHeader("Origin", it) }
+            return out
+        }
+}
+
+/** [Live.kind]：远程列表（形态 A / C）、内联分组（形态 B）、爬虫直播（`type 3` / `api`）。 */
+enum class LiveKind { REMOTE, INLINE, SPIDER }
 
 @Serializable
 data class Parse(
@@ -60,6 +144,8 @@ data class Parse(
     val ext: JsonElement? = null,
     /** 解析请求头（对象）；`ext.header` 里的请求头同样生效。 */
     val header: JsonElement? = null,
+    /** type 0 解析页的 WebView 点击脚本（规范 §3.5）。 */
+    val click: String? = null,
 )
 
 /** 多仓订阅（`urls` / `storeHouse`）里的一条线路。 */
