@@ -133,6 +133,7 @@ dependencies {
     // 磁力 / BT（libtorrent 原生库，每个 ABI 约 +6 MB 压缩后）
     implementation(project(":torrent"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

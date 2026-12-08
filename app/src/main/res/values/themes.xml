@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 只负责冷启动的第一帧；界面颜色全部由 Compose 主题（MaterialKolor）决定 -->
+    <!-- 冷启动第一帧之后的窗口：界面颜色全部由 Compose 主题（MaterialKolor）决定，窗口底色先用默认外观的 surface -->
     <style name="Theme.MyBox" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/window_background_dark</item>
+        <item name="android:windowBackground">@color/splash_surface</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- 启动屏（core-splashscreen）：背景只能读颜色资源，按深浅色取默认外观的 surface；应用接管后换回 Theme.MyBox -->
+    <style name="Theme.MyBox.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_surface</item>
+        <item name="postSplashScreenTheme">@style/Theme.MyBox</item>
+        <item name="android:windowBackground">@color/splash_surface</item>
     </style>
 </resources>

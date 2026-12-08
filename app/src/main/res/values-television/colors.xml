@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 电视一律深色（与 MyBoxTheme 一致）：默认外观的 surface，见 values/colors.xml -->
+    <color name="splash_surface">#FF130C0C</color>
+</resources>

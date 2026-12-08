@@ -1,29 +1,84 @@
 package com.mytv.box
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.mytv.box.data.AppSettings
 import com.mytv.box.ui.MyBoxApp
 import com.mytv.box.ui.theme.MyBoxTheme
+import com.mytv.box.ui.theme.appColorScheme
+import com.mytv.box.ui.theme.useDarkTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
+    /** 外观设置读到了没有。读失败、超时也算读到（fail-open），不能把人卡在启动屏上。 */
+    @Volatile private var settingsReady = false
+
+    /** 启动时读到的外观设置：Compose 首帧就用它，和接管后的窗口底色一致，不会先按默认值画一帧再跳色。 */
+    private val startSettings = mutableStateOf<AppSettings?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 启动屏背景是颜色资源里的默认外观 surface；设置读到后换成用户实际外观的 surface 再放行
+        val splash = installSplashScreen()
         // 系统栏透明，界面画到边缘；深浅色图标由 Compose 主题决定
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { !settingsReady }
         val container = appContainer
         if (savedInstanceState == null) container.updates.checkOnLaunch()
-        setContent {
-            val settings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
-            MyBoxTheme(settings) { MyBoxApp(container) }
+
+        lifecycleScope.launch {
+            var settings = AppSettings()
+            try {
+                settings = withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { container.settings.settings.first() } ?: settings
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("MainActivity", "读取外观设置失败，按默认外观启动", e)
+            } finally {
+                runCatching { setWindowSurface(settings) }
+                startSettings.value = settings
+                settingsReady = true
+            }
         }
+
+        setContent {
+            val start = startSettings.value ?: return@setContent
+            val settings by container.settings.settings.collectAsStateWithLifecycle(start)
+            MyBoxTheme(settings) {
+                // 之后在设置里换了外观，窗口底色跟着换（转场、键盘弹出时露出来的就是它）
+                val surface = MaterialTheme.colorScheme.surface
+                LaunchedEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
+                MyBoxApp(container)
+            }
+        }
+    }
+
+    /** 按用户实际外观算 surface（与 [MyBoxTheme] 同一套逻辑），盖掉主题里的默认值。 */
+    private fun setWindowSurface(settings: AppSettings) {
+        val scheme = appColorScheme(this, settings, useDarkTheme(settings))
+        window.setBackgroundDrawable(ColorDrawable(scheme.surface.toArgb()))
+    }
+
+    private companion object {
+        const val SETTINGS_TIMEOUT_MS = 1_500L
     }
 }

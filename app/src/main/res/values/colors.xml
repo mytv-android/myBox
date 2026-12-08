@@ -2,5 +2,7 @@
 <resources>
     <!-- 品牌种子色「丝绒红」：没有封面可取色时的兜底，与设计稿 BRAND_SEED、启动器图标底色一致 -->
     <color name="brand_seed">#FF9C2C2C</color>
-    <color name="window_background_dark">#FF1A1111</color>
+    <!-- 启动屏与窗口底色 = 默认外观（品牌种子色、TonalSpot）算出的 surface；系统画启动屏时读不到运行时主题，
+         应用接管后 MainActivity 再按用户实际外观覆盖。改种子色或配色逻辑后由 SplashColorsTest 校验同步 -->
+    <color name="splash_surface">#FFFFF8F7</color>
 </resources>

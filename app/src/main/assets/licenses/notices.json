@@ -44,6 +44,17 @@
       "copyright": "The Android Open Source Project"
     },
     {
+      "name": "AndroidX Core SplashScreen",
+      "artifacts": [
+        "androidx.core:core-splashscreen"
+      ],
+      "version": "1.2.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/core",
+      "copyright": "The Android Open Source Project"
+    },
+    {
       "name": "AndroidX DataStore",
       "artifacts": [
         "androidx.datastore:datastore",
