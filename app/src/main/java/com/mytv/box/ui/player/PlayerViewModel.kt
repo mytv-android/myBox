@@ -22,12 +22,19 @@ import com.mytv.box.tvbox.SniffPage
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.danmaku.DanmakuItem
 import com.mytv.box.tvbox.danmaku.DanmakuMatch
+import com.mytv.box.torrent.P2pKind
+import com.mytv.box.torrent.P2pLinks
+import com.mytv.box.torrent.TorrentMeta
+import com.mytv.box.torrent.TorrentPlayable
+import com.mytv.box.torrent.TorrentSelection
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** S11 逐步清单里一步的状态。 */
@@ -69,6 +77,9 @@ sealed interface PlayerPhase {
         val steps: List<ParseStepUi> = emptyList(),
         val siteClick: String? = null,
     ) : PlayerPhase
+
+    /** 磁力 / 种子 / 迅雷链接：拿种子信息、选文件、边下边播（S11「磁力与迅雷」）。 */
+    data class Torrent(val t: TorrentUi) : PlayerPhase
 
     data class Ready(val media: PlayableMedia) : PlayerPhase
 
@@ -176,6 +187,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         loadJob?.cancel()
         danmakuJob?.cancel()
         extraSubtitles.clear()
+        releaseTorrent()
         loadJob = viewModelScope.launch {
             _ui.update {
                 it.copy(
@@ -378,6 +390,11 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         val qualityIndex = target.qualities.indexOfFirst { it.url == target.url }.coerceAtLeast(0)
         _ui.update { it.copy(phase = PlayerPhase.Loading("正在加载字幕"), qualities = target.qualities, qualityIndex = qualityIndex) }
         val subs = prepareSubtitles(target.subtitles.map { Triple(it, it.flag, target.headers) })
+        if (P2pLinks.isP2p(finalUrl)) {
+            startTorrent(finalUrl, target.positionMs ?: start, subs + extraSubtitles)
+            loadDanmaku(target)
+            return
+        }
         val media = PlayableMedia(
             url = finalUrl, headers = target.headers, subtitles = subs + extraSubtitles,
             startPositionMs = target.positionMs ?: start, format = target.format, drm = target.drm,
@@ -531,6 +548,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             return
         }
         loadJob?.cancel()
+        releaseTorrent()
         loadJob = viewModelScope.launch {
             val start = r.startPositionMs
                 ?: if (r.sourceKey != null && r.itemId != null) c.history.position(r.sourceKey, r.itemId, "", 0) ?: 0L else 0L
@@ -538,9 +556,164 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             val subs = prepareSubtitles(
                 r.subtitles.mapIndexed { i, s -> Triple(com.mytv.box.tvbox.Subtitle(s.url, s.name, s.lang, s.mimeType), if (i == 0) 1 else 0, r.headers) },
             )
+            if (P2pLinks.isP2p(url)) {
+                startTorrent(url, start, subs + extraSubtitles)
+                return@launch
+            }
             val media = PlayableMedia(url, r.headers, subs + extraSubtitles, start, title = r.title, artwork = r.pic)
             _ui.update { it.copy(phase = PlayerPhase.Ready(media)) }
         }
+    }
+
+    // ------------------------------------------------------------------------------------ 磁力 / BT（S11）
+
+    private var torrentHash: String? = null
+    private var torrentMeta: TorrentMeta? = null
+    private var torrentPlayable: TorrentPlayable? = null
+    private var torrentStart = 0L
+    private var torrentBaseSubs: List<PreparedSubtitle> = emptyList()
+    private var torrentWatch: Job? = null
+
+    /**
+     * 地址是磁力 / 种子 / 迅雷链接：先拿种子信息，默认选最大的视频并马上开始下载；种子里只有一个视频就直接播，
+     * 有多个就停在文件选择页，等用户点「播放所选文件」（[playTorrentSelection]）。
+     */
+    private suspend fun startTorrent(link: String, start: Long, baseSubs: List<PreparedSubtitle>) {
+        releaseTorrent()
+        val raw = link.trim()
+        val unwrapped = P2pLinks.unwrap(raw)
+        val wrapped = unwrapped != raw
+        val label = when {
+            wrapped -> "迅雷链接"
+            P2pLinks.kind(raw) == P2pKind.MAGNET -> "磁力链接"
+            P2pLinks.kind(raw) == P2pKind.ED2K -> "电驴链接"
+            else -> "种子文件"
+        }
+        val initial = TorrentUi(title = P2pLinks.displayName(unwrapped) ?: mediaTitle(), linkLabel = label, link = raw, unwrapped = wrapped)
+        _ui.update { it.copy(phase = PlayerPhase.Torrent(initial)) }
+        val meta = try {
+            c.torrent.open(raw)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fail("${label}打不开", detailMessage = e.message ?: "${label}打不开")
+            return
+        }
+        val video = meta.defaultFile ?: run {
+            fail("种子里没有视频文件", detailMessage = "这个种子里有 ${meta.files.size} 个文件，没有能播放的视频。")
+            return
+        }
+        torrentMeta = meta
+        torrentHash = meta.infoHash
+        torrentStart = start
+        torrentBaseSubs = baseSubs
+        val files = meta.files.map {
+            val kind = when {
+                it.isVideo -> TorrentFileUi.Kind.Video
+                it.isSubtitle -> TorrentFileUi.Kind.Subtitle
+                else -> TorrentFileUi.Kind.Other
+            }
+            TorrentFileUi(it.index, it.name, it.size, kind)
+        }
+        val free = withContext(Dispatchers.IO) { runCatching { c.torrent.freeSpace() }.getOrDefault(0L) }
+        val chooser = initial.copy(title = meta.name.ifBlank { initial.title }, fetching = false, files = files, freeSpace = free)
+        _ui.update { it.copy(phase = PlayerPhase.Torrent(chooser)) }
+        if (!selectTorrentFileNow(video.index)) return
+        watchTorrent(meta.infoHash)
+        if (chooser.videoCount <= 1) playTorrentSelection()
+    }
+
+    /** 文件选择页换了视频：改下载优先级（同名字幕跟着换）。 */
+    fun selectTorrentFile(index: Int) {
+        viewModelScope.launch { selectTorrentFileNow(index) }
+    }
+
+    private suspend fun selectTorrentFileNow(index: Int): Boolean {
+        val meta = torrentMeta ?: return false
+        val playable = try {
+            withContext(Dispatchers.IO) { c.torrent.play(meta, index) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fail("种子播放失败", detailMessage = e.message ?: "种子播放失败")
+            return false
+        }
+        torrentPlayable = playable
+        updateTorrentUi { it.copy(selected = index, subtitleIndexes = playable.subtitles.map { s -> s.first.index }.toSet(), bufferedPercent = 0) }
+        return true
+    }
+
+    /** 文件选择页每秒刷新：开播前的缓冲比例、节点数、速度。 */
+    private fun watchTorrent(hash: String) {
+        torrentWatch?.cancel()
+        torrentWatch = viewModelScope.launch {
+            while (true) {
+                val selected = (_ui.value.phase as? PlayerPhase.Torrent)?.t?.selected
+                if (selected != null && selected >= 0) {
+                    val (progress, buffered) = withContext(Dispatchers.IO) {
+                        c.torrent.progress(hash) to c.torrent.bufferedAhead(hash, selected, 0)
+                    }
+                    val percent = (buffered * 100 / TORRENT_BUFFER_TARGET).toInt().coerceIn(0, 100)
+                    updateTorrentUi { it.copy(bufferedPercent = percent, peers = progress?.peers ?: 0, downloadRate = progress?.downloadRate ?: 0) }
+                }
+                delay(1000)
+            }
+        }
+    }
+
+    private fun updateTorrentUi(transform: (TorrentUi) -> TorrentUi) {
+        _ui.update { s -> (s.phase as? PlayerPhase.Torrent)?.let { s.copy(phase = PlayerPhase.Torrent(transform(it.t))) } ?: s }
+    }
+
+    /** 播放选中的文件：视频与同名字幕都经本地服务 `/torrent/...` 边下边读。 */
+    fun playTorrentSelection() {
+        val playable = torrentPlayable ?: return
+        val video = playable.file
+        viewModelScope.launch {
+            torrentWatch?.cancel()
+            _ui.update { it.copy(phase = PlayerPhase.Loading("正在加载字幕")) }
+            val subs = prepareSubtitles(
+                playable.subtitles.mapIndexed { i, (file, url) ->
+                    val lang = TorrentSelection.subtitleLanguage(file, video)
+                    Triple(com.mytv.box.tvbox.Subtitle(url, file.name, lang, subtitleMime(file.name)), if (i == 0) 1 else 0, emptyMap())
+                },
+            )
+            // 等字幕期间换了集 / 换了线路：这个种子已经放掉了
+            if (torrentPlayable !== playable) return@launch
+            val media = PlayableMedia(
+                url = playable.url, subtitles = subs + torrentBaseSubs, startPositionMs = torrentStart,
+                title = mediaTitle(), artwork = _ui.value.pic,
+            )
+            _ui.update { it.copy(phase = PlayerPhase.Ready(media)) }
+        }
+    }
+
+    private fun subtitleMime(name: String): String? = when (name.substringAfterLast('.').lowercase()) {
+        "srt" -> "application/x-subrip"
+        "ass", "ssa" -> "text/x-ssa"
+        "vtt" -> "text/vtt"
+        else -> null
+    }
+
+    /** 停掉当前种子：数据留 24 小时（再播同一个不用重下），顺手清掉过期的。 */
+    private fun releaseTorrent() {
+        torrentWatch?.cancel()
+        torrentWatch = null
+        val hash = torrentHash ?: return
+        torrentHash = null
+        torrentMeta = null
+        torrentPlayable = null
+        c.appScope.launch(Dispatchers.IO) {
+            runCatching {
+                c.torrent.stop(hash, deleteFiles = false)
+                c.torrent.clearCache()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        releaseTorrent()
+        super.onCleared()
     }
 
     // ------------------------------------------------------------------------------------ 公共
@@ -624,6 +797,8 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         const val STEP_TIMEOUT_MS = 10_000L
         const val GOD_TIMEOUT_MS = 20_000L
         const val SUBTITLE_TIMEOUT_MS = 8_000L
+        /** 文件选择页的「已缓冲」以开头这么多字节为 100%（够播放器起播）。 */
+        const val TORRENT_BUFFER_TARGET = 8L * 1024 * 1024
 
         private fun now() = System.currentTimeMillis()
 

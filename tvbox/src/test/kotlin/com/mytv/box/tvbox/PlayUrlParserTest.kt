@@ -89,6 +89,12 @@ class PlayUrlParserTest {
             "https://v3-dy-o.zjcdn.com/abc/video/tos/cn/tos-cn-ve-15/xxx/",
             "rtmp://live.example.com/app/stream",
             "https://cdn.example.com/a.mkv",
+            // P2P（规范 §5.10）：交给 BT 引擎直接播，不走解析
+            "magnet:?xt=urn:btih:abc",
+            "thunder://QUFodHRwOi8veC95Lm1wNFpa",
+            "ed2k://|file|a.mkv|1|0123456789ABCDEF0123456789ABCDEF|/",
+            "https://bt.example.com/files/a.torrent",
+            "https://bt.example.com/get?id=1&format=torrent",
         )
         val pages = listOf(
             "https://v.qq.com/x/cover/abc/def.html",
@@ -98,7 +104,7 @@ class PlayUrlParserTest {
             "https://site.mov/watch/1",
             "ftp://x/a.mp4",
             "",
-            "magnet:?xt=urn:btih:abc",
+            "https://bt.example.com/torrent/list.html",
         )
         media.forEach { assertTrue("should be media: $it", MediaUrls.isMediaUrl(it)) }
         pages.forEach { assertFalse("should not be media: $it", MediaUrls.isMediaUrl(it)) }
