@@ -125,6 +125,8 @@ androidComponents {
 dependencies {
     implementation(project(":tvbox"))
     implementation(project(":server"))
+    // 媒体库协议层：Emby / Jellyfin、WebDAV、AList、SMB、刮削
+    implementation(project(":media"))
     // type 3 / type 4 站点；Python 爬虫（Chaquopy，每个 ABI 约 +17~22 MB）
     implementation(project(":spider"))
     implementation(project(":spider-py"))

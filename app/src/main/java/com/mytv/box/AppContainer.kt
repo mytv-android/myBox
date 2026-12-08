@@ -14,6 +14,8 @@ import com.mytv.box.data.SourceRepository
 import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
+import com.mytv.box.media.smb.SmbStreamRoute
+import com.mytv.box.media.stream.HttpRelayRoute
 import com.mytv.box.server.LocalHttpServer
 import com.mytv.box.spider.SpiderVodSourceProvider
 import com.mytv.box.spider.py.ChaquopyEngine
@@ -59,6 +61,12 @@ class AppContainer(context: Context) {
     val vod = VodRepository(okHttp, sources, providers)
     val live = LiveRepository(okHttp)
 
+    /** SMB 文件经本地服务变成可 Range 读取的 http 地址（`/smb/<令牌>/<文件名>`），地址里不含账号密码。 */
+    val smbStream = SmbStreamRoute()
+
+    /** 需要 Digest 认证的 WebDAV 文件经本地服务转发（`/relay/<令牌>/<文件名>`）。 */
+    val httpRelay = HttpRelayRoute()
+
     /** type 3（jar / JS / drpy2 / Python）爬虫与 type 4 接口；构造时只初始化运行时，爬虫按站点懒加载。 */
     val spiders = SpiderVodSourceProvider(appContext, okHttp, pythonEngine = ChaquopyEngine())
     val updates = UpdateController(appContext, UpdateRepository(appContext, okHttp), settings, appScope)
@@ -75,6 +83,8 @@ class AppContainer(context: Context) {
     init {
         providers.register(spiders)
         server.register(spiders.proxyRoute)
+        server.register(smbStream)
+        server.register(httpRelay)
 
         // 换了配置（地址变了）就释放旧配置的站点实例：爬虫里的 JS 引擎、Python 解释器、dex 都要关掉
         sources.state

@@ -24,3 +24,5 @@ include(":server")
 include(":spider")
 // Python 爬虫（Chaquopy）：单独成模块，app 按需引入（会显著增大 APK）
 include(":spider-py")
+// 媒体库协议层：Emby / Jellyfin、WebDAV、AList、SMB 与刮削，纯 Kotlin/JVM
+include(":media")
