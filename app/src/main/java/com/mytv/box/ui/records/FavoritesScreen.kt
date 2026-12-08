@@ -1,0 +1,362 @@
+package com.mytv.box.ui.records
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.BookmarkRemove
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import coil3.compose.AsyncImage
+import com.mytv.box.AppContainer
+import com.mytv.box.data.ConfigState
+import com.mytv.box.data.db.VodCollect
+import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.vod.ChangeSourceSheet
+import com.mytv.box.ui.vod.EmptyState
+import com.mytv.box.ui.vod.PosterGridSkeleton
+import com.mytv.box.ui.vod.WidthClass
+import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.ui.vod.widthClass
+import com.mytv.box.vod.Pinyin
+import com.mytv.box.vod.RecordGroups
+import com.mytv.box.vod.SourceCandidate
+import com.mytv.box.vod.follow.FollowCheck
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class CollectSort(val label: String) { Recent("最近收藏"), Name("片名"), Site("站点") }
+
+data class CollectRow(val collect: VodCollect, val newEpisodes: Int, val exists: Boolean)
+
+class FavoritesViewModel(private val c: AppContainer) : ViewModel() {
+    val rows: StateFlow<List<CollectRow>?> = combine(
+        c.favorites.observe(),
+        c.vodExtras.vodPrefs().observeAll(),
+        c.sources.state.map { s -> (s as? ConfigState.Ready)?.config?.sites?.map { it.key }?.toSet() },
+    ) { list, prefs, keys ->
+        val seen = prefs.associate { RecordGroups.key(it.sourceKey, it.vodId) to it.seenEpisodes }
+        list.map { col ->
+            CollectRow(
+                col, FollowCheck.newEpisodes(col, seen[RecordGroups.key(col.sourceKey, col.vodId)] ?: -1),
+                exists = keys == null || col.sourceKey in keys || RecordGroups.isLibrary(col.sourceKey),
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val checking = c.follow.checking
+
+    fun checkNow() = c.follow.checkNow()
+    fun markAllSeen() = viewModelScope.launch { c.follow.markAllSeen() }
+    fun setFollow(col: VodCollect, on: Boolean) = viewModelScope.launch { c.follow.setFollow(col, on) }
+    fun remove(col: VodCollect) = viewModelScope.launch { c.favorites.remove(col.sourceKey, col.vodId) }
+    fun restore(col: VodCollect) = viewModelScope.launch { c.favorites.add(col) }
+
+    /** 失效收藏换到新站点：写回这条收藏（保留追更状态）。 */
+    fun rebind(col: VodCollect, cand: SourceCandidate) = viewModelScope.launch {
+        c.favorites.remove(col.sourceKey, col.vodId)
+        c.favorites.add(
+            col.copy(
+                id = 0, sourceKey = cand.site.key, vodId = cand.item.vodId, siteName = cand.site.name,
+                pic = cand.item.vodPic ?: col.pic, remarks = cand.item.vodRemarks ?: col.remarks,
+                episodeCount = cand.detail?.let(FollowCheck::episodeCount) ?: col.episodeCount, hasUpdate = false,
+            ),
+        )
+    }
+}
+
+/** 收藏与追更（设计稿 S14）：有更新的追更置顶并标「新 N 集」；站点没了的收藏变灰，点它进入同名换源，换到的站点写回收藏。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey) -> Unit, back: () -> Unit) {
+    val vm: FavoritesViewModel = viewModel { FavoritesViewModel(container) }
+    val rows by vm.rows.collectAsStateWithLifecycle()
+    val checking by vm.checking.collectAsStateWithLifecycle(false)
+    val tv = LocalIsTv.current
+    val width = widthClass()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var onlyFollow by rememberSaveable { mutableStateOf(followOnly) }
+    var sort by rememberSaveable { mutableStateOf(CollectSort.Recent) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var rebind by remember { mutableStateOf<VodCollect?>(null) }
+
+    val all = rows.orEmpty()
+    val updates = all.filter { it.collect.follow && it.collect.hasUpdate }
+    val list = remember(all, onlyFollow, sort, query) {
+        all.filter { (!onlyFollow || it.collect.follow) && (query.isBlank() || Pinyin.matches(it.collect.name, query.trim())) }
+            .filterNot { it.collect.follow && it.collect.hasUpdate && query.isBlank() }
+            .let { l ->
+                when (sort) {
+                    CollectSort.Recent -> l.sortedByDescending { it.collect.updateTime }
+                    CollectSort.Name -> l.sortedBy { it.collect.name }
+                    CollectSort.Site -> l.sortedWith(compareBy({ it.collect.siteName }, { -it.collect.updateTime }))
+                }
+            }
+    }
+
+    fun openRow(r: CollectRow) {
+        if (r.exists) open(DetailRoute(r.collect.sourceKey, r.collect.vodId, r.collect.name, r.collect.pic)) else rebind = r.collect
+    }
+    fun remove(col: VodCollect) {
+        vm.remove(col)
+        scope.launch {
+            if (snackbar.showSnackbar("已取消收藏《${col.name}》", actionLabel = "撤销") == SnackbarResult.ActionPerformed) vm.restore(col)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (searching) {
+                        OutlinedTextField(
+                            query, { query = it }, singleLine = true, placeholder = { Text("片名或拼音首字母") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else Text(if (onlyFollow) "追更" else "收藏")
+                },
+                navigationIcon = { BackButton(back) },
+                actions = {
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "关闭搜索" else "搜索收藏")
+                    }
+                    IconButton(onClick = vm::checkNow, enabled = !checking, modifier = Modifier.tvFocus(CircleShape)) {
+                        if (checking) LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Rounded.Refresh, "立即检查更新")
+                    }
+                    Box {
+                        IconButton(onClick = { sortMenu = true }, modifier = Modifier.tvFocus(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.Sort, "排序") }
+                        DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
+                            CollectSort.entries.forEach { s ->
+                                DropdownMenuItem(text = { Text(s.label + if (s == sort) " ✓" else "") }, onClick = { sort = s; sortMenu = false })
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        val columns = when {
+            tv -> GridCells.Adaptive(150.dp)
+            width == WidthClass.Compact -> GridCells.Fixed(3)
+            else -> GridCells.Adaptive(140.dp)
+        }
+        when {
+            rows == null -> PosterGridSkeleton(Modifier.padding(padding), columns = if (tv) 6 else 3)
+            all.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding)) {
+                EmptyState(
+                    Icons.Rounded.Bookmarks, "还没有收藏", "在详情页点「收藏」，想追的剧再点「追更」，有新集时这里会置顶提醒。",
+                    shape = MaterialShapes.Heart,
+                )
+            }
+            else -> LazyVerticalGrid(
+                columns, Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        FilterChip(!onlyFollow, { onlyFollow = false }, { Text("全部 ${all.size}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        FilterChip(onlyFollow, { onlyFollow = true }, { Text("追更 ${all.count { it.collect.follow }}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (updates.isNotEmpty() && query.isBlank()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("有更新", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { vm.markAllSeen() }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+                                Icon(Icons.Rounded.DoneAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("标为已读")
+                            }
+                        }
+                    }
+                    items(updates, key = { "u#${it.collect.id}" }, span = { GridItemSpan(maxLineSpan) }) { r ->
+                        UpdateRow(r, onClick = { openRow(r) })
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(if (onlyFollow) "全部追更" else "全部收藏", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+                if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        if (query.isNotBlank()) "没有找到「$query」。" else if (onlyFollow) "还没有追更的剧。在详情页点「追更」即可。" else "没有其他收藏。",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+                items(list, key = { it.collect.id }) { r ->
+                    CollectCard(r, onClick = { openRow(r) }, onRemove = { remove(r.collect) }, onFollow = { vm.setFollow(r.collect, !r.collect.follow) }, onRebind = { rebind = r.collect })
+                }
+            }
+        }
+    }
+
+    rebind?.let { col ->
+        ChangeSourceSheet(
+            container, name = col.name, year = null, siteKey = col.sourceKey, vodId = col.vodId, current = null, record = null,
+            onPlay = { cand -> rebind = null; vm.rebind(col, cand); open(DetailRoute(cand.site.key, cand.item.vodId, cand.item.vodName, cand.item.vodPic ?: col.pic)) },
+            onDetail = { cand -> rebind = null; vm.rebind(col, cand); open(DetailRoute(cand.site.key, cand.item.vodId, cand.item.vodName, cand.item.vodPic ?: col.pic)) },
+            onDismiss = { rebind = null },
+        )
+    }
+}
+
+@Composable
+private fun UpdateRow(r: CollectRow, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Surface(onClick = onClick, shape = shape, color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth().tvFocus(shape, 1.02f)) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(48.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(c.surfaceContainerHigh)) {
+                if (!r.collect.pic.isNullOrBlank()) AsyncImage(r.collect.pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = c.error, shape = RoundedCornerShape(6.dp)) {
+                        Text("新 ${r.newEpisodes} 集", color = c.onError, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(r.collect.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val sub = listOfNotNull(
+                    r.collect.remarks?.takeIf(String::isNotBlank) ?: "共 ${r.collect.episodeCount} 集",
+                    r.collect.siteName.takeIf(String::isNotBlank),
+                    r.collect.lastCheck.takeIf { it > 0 }?.let { RecordGroups.timeLabel(it, System.currentTimeMillis()) },
+                ).joinToString("，")
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Rounded.NotificationsActive, null, tint = c.primary)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CollectCard(r: CollectRow, onClick: () -> Unit, onRemove: () -> Unit, onFollow: () -> Unit, onRebind: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Box {
+        Column(
+            Modifier.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { menu = true; true } else false },
+        ) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(2f / 3f).tvFocus(shape).clip(shape)
+                    .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                    .background(c.surfaceContainerHigh)
+                    .alpha(if (r.exists) 1f else .45f),
+            ) {
+                if (!r.collect.pic.isNullOrBlank()) AsyncImage(r.collect.pic, r.collect.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Icon(Icons.Rounded.Movie, null, tint = c.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .65f))))) {
+                    Text(
+                        r.collect.siteName.ifBlank { r.collect.sourceKey }, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
+                    )
+                }
+                if (r.collect.follow) {
+                    Icon(
+                        Icons.Rounded.NotificationsActive, "追更中", tint = Color.White,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(c.primary, CircleShape).padding(3.dp),
+                    )
+                }
+            }
+            if (!r.exists) {
+                Text("站点已移除 · 找其他站点", style = MaterialTheme.typography.labelSmall, color = c.error, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+            }
+            Text(
+                r.collect.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = if (r.exists) 6.dp else 0.dp),
+            )
+        }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (r.collect.follow) "取消追更" else "追更") },
+                leadingIcon = { Icon(if (r.collect.follow) Icons.Rounded.NotificationsNone else Icons.Rounded.NotificationsActive, null) },
+                onClick = { menu = false; onFollow() },
+            )
+            DropdownMenuItem(text = { Text("换个站点") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) }, onClick = { menu = false; onRebind() })
+            DropdownMenuItem(text = { Text("取消收藏") }, leadingIcon = { Icon(Icons.Rounded.BookmarkRemove, null) }, onClick = { menu = false; onRemove() })
+        }
+    }
+}

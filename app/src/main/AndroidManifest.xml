@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 应用内更新：下载完成、校验 SHA-256 后交给系统安装器（设计稿 S22） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 点播缓存：WorkManager 前台任务（dataSync）与下载进度、追更提醒通知（设计稿 S08 / S14） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- 同一个包同时跑在手机、平板与电视上：都不强制 -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -44,6 +48,12 @@
                 android:name="beidouui_icon"
                 android:value="tcl_launcher_card.png" />
         </activity>
+
+        <!-- 点播缓存的下载队列跑在 WorkManager 的前台服务里（Android 14 起必须声明类型） -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

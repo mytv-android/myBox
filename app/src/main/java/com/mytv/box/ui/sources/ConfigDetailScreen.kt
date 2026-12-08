@@ -1,0 +1,500 @@
+package com.mytv.box.ui.sources
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import com.mytv.box.AppContainer
+import com.mytv.box.data.ConfigState
+import com.mytv.box.tvbox.TvBoxConfig
+import com.mytv.box.ui.vod.ConfigDetailRoute
+import com.mytv.box.ui.vod.EmptyState
+import com.mytv.box.ui.vod.KindBadge
+import com.mytv.box.ui.vod.ListSkeleton
+import com.mytv.box.ui.vod.RawConfigRoute
+import com.mytv.box.ui.vod.SiteAvatar
+import com.mytv.box.ui.vod.Tone
+import com.mytv.box.ui.vod.latencyText
+import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.vod.SiteEntry
+import com.mytv.box.vod.SiteSort
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 仓库详情（设计稿 S05）：站点（两个开关：参与搜索、在切源面板显示；排序与测速）、解析、直播、爬虫包与壁纸、原始配置。
+ * 只有正在用的仓库有完整的站点数据；其余仓库给出「使用这个仓库」。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfigDetailScreen(container: AppContainer, route: ConfigDetailRoute, open: (NavKey) -> Unit, back: () -> Unit) {
+    val state by container.sources.state.collectAsState()
+    val subs by container.sources.subscriptions.collectAsState(emptyList())
+    val dir by container.sites.collectAsState()
+    val sort by container.vodPrefs.siteSort.collectAsState(SiteSort.Config)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val ready = (state as? ConfigState.Ready)?.takeIf { it.subscriptionUrl == route.url }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(route.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
+                actions = {
+                    IconButton(onClick = {
+                        val sub = subs.firstOrNull { it.url == route.url } ?: return@IconButton
+                        scope.launch {
+                            val r = container.sources.refresh(sub)
+                            snackbar.showSnackbar(if (r.isSuccess) "已刷新" else "刷新失败：${r.exceptionOrNull()?.message}")
+                        }
+                    }) { Icon(Icons.Rounded.Refresh, "刷新") }
+                    IconButton(onClick = { open(RawConfigRoute(ready?.url ?: route.url, route.name)) }) { Icon(Icons.Rounded.DataObject, "原始配置") }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        if (ready == null) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                if (state is ConfigState.Loading) {
+                    ListSkeleton()
+                } else {
+                    EmptyState(
+                        Icons.Rounded.Extension, "这个仓库还没在用",
+                        "站点、解析和直播要加载后才能管理。切换到这个仓库后再来看。",
+                        tone = Tone.Tertiary, shape = MaterialShapes.Cookie9Sided,
+                        primary = "使用这个仓库" to { subs.firstOrNull { it.url == route.url }?.let { container.sources.select(it) } },
+                        secondary = "查看原始配置" to { open(RawConfigRoute(route.url, route.name)) },
+                    )
+                }
+            }
+            return@Scaffold
+        }
+        val config = ready.config
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
+                Tab(tab == 0, { tab = 0 }, text = { Text("站点 ${config.sites.size}") })
+                Tab(tab == 1, { tab = 1 }, text = { Text("解析 ${config.parses.size}") })
+                Tab(tab == 2, { tab = 2 }, text = { Text("直播 ${config.lives.size}") })
+                Tab(tab == 3, { tab = 3 }, text = { Text("爬虫包与壁纸") })
+            }
+            when (tab) {
+                0 -> SitesTab(
+                    entries = dir.entries, testing = dir.testing, sort = sort,
+                    onSort = { s -> scope.launch { container.vodPrefs.setSiteSort(s) } },
+                    onSpeed = { list -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.speedTest(k, list.map { it.site }) } } },
+                    onSearch = { e, on -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setSearchOff(k, e.key, !on) } } },
+                    onVisible = { e, on -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setHidden(k, e.key, !on) } } },
+                    onPin = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setPinned(k, e.key, !e.pinned) } } },
+                    onMove = { e, delta ->
+                        dir.configKey?.let { k ->
+                            val keys = dir.entries.map { it.key }.toMutableList()
+                            val i = keys.indexOf(e.key)
+                            val to = (i + delta).coerceIn(0, keys.lastIndex)
+                            if (i >= 0 && to != i) {
+                                keys.add(to, keys.removeAt(i))
+                                scope.launch { container.siteDirectory.saveOrder(k, keys) }
+                            }
+                        }
+                    },
+                    onReset = { dir.configKey?.let { k -> scope.launch { container.siteDirectory.resetPrefs(k) } } },
+                )
+                1 -> ParsesTab(config)
+                2 -> LivesTab(config)
+                else -> ExtrasTab(config)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SitesTab(
+    entries: List<SiteEntry>,
+    testing: Set<String>,
+    sort: SiteSort,
+    onSort: (SiteSort) -> Unit,
+    onSpeed: (List<SiteEntry>) -> Unit,
+    onSearch: (SiteEntry, Boolean) -> Unit,
+    onVisible: (SiteEntry, Boolean) -> Unit,
+    onPin: (SiteEntry) -> Unit,
+    onMove: (SiteEntry, Int) -> Unit,
+    onReset: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var sortMenu by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box {
+                    AssistChip(onClick = { sortMenu = true }, label = { Text(sort.label) }, leadingIcon = { Icon(Icons.Rounded.Sort, null, Modifier.size(18.dp)) }, trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) })
+                    DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
+                        SiteSort.entries.forEach { s -> DropdownMenuItem(text = { Text(s.label) }, onClick = { sortMenu = false; onSort(s) }) }
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text("恢复默认（清除置顶、隐藏与顺序）") }, onClick = { sortMenu = false; onReset() })
+                    }
+                }
+                Text("可搜索 ${entries.count { it.searchable }}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.weight(1f))
+                AssistChip(onClick = { onSpeed(entries.filter { it.supported }) }, label = { Text("测速") }, leadingIcon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) })
+            }
+        }
+        itemsIndexed(entries, key = { _, e -> e.key }) { _, e ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                Row(
+                    Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(12.dp), 1.02f)
+                        .combinedClickable(onClick = { menu = true }, onLongClick = { menu = true })
+                        .alpha(if (e.hidden) .55f else 1f)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.DragIndicator, null, tint = c.outline)
+                    Spacer(Modifier.width(4.dp))
+                    SiteAvatar(e.site.name, e.key, 36.dp, health = when {
+                        e.latencyMs != null -> true
+                        e.failed -> false
+                        else -> null
+                    })
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.site.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (e.pinned) Icon(Icons.Rounded.PushPin, null, Modifier.padding(start = 4.dp).size(14.dp), tint = c.primary)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            KindBadge(e.kind, e.supported)
+                            Text(
+                                if (e.hidden) "已隐藏，不出现在切源面板" else listOf(
+                                    latencyText(e.health?.latencyMs, e.failed),
+                                    "${(e.site.timeout ?: 15).coerceIn(5, 60)} s",
+                                ).filter(String::isNotEmpty).joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall, color = if (e.failed) c.error else c.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (e.key in testing) LoadingIndicator(Modifier.size(24.dp))
+                    val canSearch = e.site.searchable != 0 && e.supported
+                    IconToggleButton(checked = e.searchable, onCheckedChange = { onSearch(e, it) }, enabled = canSearch) {
+                        Icon(if (e.searchable) Icons.Rounded.Search else Icons.Rounded.SearchOff, if (e.searchable) "参与搜索" else "不参与搜索", tint = if (e.searchable) c.primary else c.outline)
+                    }
+                    IconToggleButton(checked = !e.hidden, onCheckedChange = { onVisible(e, it) }) {
+                        Icon(if (e.hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (e.hidden) "已隐藏" else "显示", tint = if (e.hidden) c.outline else c.primary)
+                    }
+                }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (e.pinned) "取消置顶" else "置顶") }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = { menu = false; onPin(e) })
+                    DropdownMenuItem(text = { Text("上移") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = { menu = false; onMove(e, -1) })
+                    DropdownMenuItem(text = { Text("下移") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = { menu = false; onMove(e, 1) })
+                    DropdownMenuItem(text = { Text("测速") }, leadingIcon = { Icon(Icons.Rounded.Speed, null) }, onClick = { menu = false; onSpeed(listOf(e)) })
+                }
+            }
+        }
+        item {
+            Text(
+                "排序会作用到首页、切源面板和搜索结果。放大镜控制是否参与聚合搜索，眼睛控制是否在切源面板与首页出现。",
+                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+private fun parseType(type: Int): String = when (type) {
+    0 -> "嗅探"
+    1 -> "JSON"
+    2 -> "JSON 扩展"
+    3 -> "聚合"
+    else -> "type $type"
+}
+
+@Composable
+private fun ParsesTab(config: TvBoxConfig) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        if (config.parses.isEmpty()) {
+            item { Text("这份配置没有解析。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+            item {
+                ListItem(
+                    leadingContent = { Icon(Icons.Rounded.Route, null, tint = MaterialTheme.colorScheme.primary) },
+                    headlineContent = { Text("自动") },
+                    supportingContent = { Text("按顺序逐个尝试下面的解析") },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            items(config.parses) { p ->
+                ListItem(
+                    headlineContent = { Text(p.name.ifBlank { "未命名" }) },
+                    supportingContent = { Text(p.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingContent = { Text(parseType(p.type), style = MaterialTheme.typography.labelMedium) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+        if (config.flags.isNotEmpty()) item {
+            Text("VIP 标志：${config.flags.joinToString("、")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun LivesTab(config: TvBoxConfig) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        if (config.lives.isEmpty()) item { Text("这份配置没有直播源。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(config.lives) { l ->
+            ListItem(
+                headlineContent = { Text(l.name.ifBlank { "直播" }) },
+                supportingContent = { Text(l.url.ifBlank { l.api.orEmpty() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                trailingContent = { Text(if (l.type == 0) "txt / m3u" else "type ${l.type}", style = MaterialTheme.typography.labelMedium) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExtrasTab(config: TvBoxConfig) {
+    val jars = config.sites.mapNotNull { s -> s.jar?.takeIf(String::isNotBlank)?.let { it to s.name } }.groupBy({ it.first }, { it.second })
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { Text("爬虫包", style = MaterialTheme.typography.titleSmall) }
+        if (config.spider == null && jars.isEmpty()) item { Text("没有爬虫包。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        config.spider?.let { sp -> item { JarRow(sp, "顶层 spider") } }
+        jars.forEach { (jar, names) -> item { JarRow(jar, "${names.size} 个站点：${names.take(3).joinToString("、")}") } }
+        item { Text("md5 一致时用缓存；无 md5 的缓存满一周后自动重新下载。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        item { Text("壁纸", style = MaterialTheme.typography.titleSmall) }
+        val walls = config.wallpapers.ifEmpty { listOfNotNull(config.wallpaper) }
+        if (walls.isEmpty()) item { Text("配置里没有壁纸。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(walls) { w ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Image, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(w, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        item {
+            Text(
+                "规则 ${config.rules.size} 条，广告过滤 ${config.ads.size} 条，hosts ${config.hosts.size} 条，DoH ${config.doh.size} 个",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun JarRow(spec: String, sub: String) {
+    val parts = spec.split(";md5;")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(parts[0].substringAfterLast('/').ifBlank { parts[0] }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(
+                    parts.getOrNull(1)?.let { "md5 ${it.take(8)}…${it.takeLast(4)}" } ?: "无 md5，按缓存时间更新",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------- 原始配置
+
+private val TOP_KEYS = listOf("spider", "sites", "lives", "parses", "flags", "rules", "ads", "doh", "wallpaper")
+
+/** 原始配置（设计稿 S05）：解密并补全相对路径后的文本；按顶层键跳转、搜索、复制、另存、分享。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RawConfigScreen(container: AppContainer, route: RawConfigRoute, back: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var text by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var matchIndex by remember { mutableIntStateOf(0) }
+    val list = rememberLazyListState()
+    LaunchedEffect(route.url) {
+        val r = container.sources.rawText(route.url)
+        text = r.getOrNull()
+        error = r.exceptionOrNull()?.message
+    }
+    val lines = remember(text) { text?.lines().orEmpty() }
+    val matches = remember(lines, query) { if (query.isBlank()) emptyList() else lines.indices.filter { lines[it].contains(query, ignoreCase = true) } }
+    LaunchedEffect(matches, matchIndex) { matches.getOrNull(matchIndex)?.let { list.animateScrollToItem(it + 1) } }
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val t = text
+        if (uri != null && t != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(t.toByteArray()) } }.isSuccess }
+            snackbar.showSnackbar(if (ok) "已保存" else "保存失败")
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (searching) {
+                        OutlinedTextField(query, { query = it; matchIndex = 0 }, singleLine = true, placeholder = { Text("搜索") }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        Text("原始配置")
+                    }
+                },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
+                actions = {
+                    if (searching && matches.isNotEmpty()) {
+                        Text("${matchIndex + 1}/${matches.size}", style = MaterialTheme.typography.labelMedium)
+                        IconButton(onClick = { matchIndex = (matchIndex + 1) % matches.size }) { Icon(Icons.Rounded.ArrowDownward, "下一个") }
+                    }
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "搜索") }
+                    IconButton(onClick = { text?.let { clipboard.setText(AnnotatedString(it)); scope.launch { snackbar.showSnackbar("已复制 ${it.length} 个字符") } } }) { Icon(Icons.Rounded.ContentCopy, "复制") }
+                    IconButton(onClick = {
+                        val t = text ?: return@IconButton
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t.take(100_000)).putExtra(Intent.EXTRA_SUBJECT, route.name)
+                        runCatching { context.startActivity(Intent.createChooser(send, "发给源作者")) }
+                    }) { Icon(Icons.Rounded.Share, "分享") }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        val t = text
+        when {
+            t == null && error == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            t == null -> Box(Modifier.fillMaxSize().padding(padding)) {
+                EmptyState(Icons.Rounded.DataObject, "没有原始配置", "这份配置还没成功下载过，或者缓存已被清除。$error", tone = Tone.Neutral)
+            }
+            else -> LazyColumn(Modifier.fillMaxSize().padding(padding), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
+                item {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.LockOpen, null)
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "${route.name}，解密并补全路径后的明文，${lines.size} 行，${t.length / 1024} KB",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 8.dp)) {
+                            items(TOP_KEYS.filter { k -> t.contains("\"$k\"") }) { k ->
+                                AssistChip(onClick = {
+                                    val i = lines.indexOfFirst { it.contains("\"$k\"") }
+                                    if (i >= 0) scope.launch { list.animateScrollToItem(i + 1) }
+                                }, label = { Text(k) })
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { saver.launch("${route.name}.json") }) {
+                                Icon(Icons.Rounded.Save, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("另存为文件")
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(lines) { i, line ->
+                    val hit = matches.getOrNull(matchIndex) == i
+                    Row(Modifier.fillMaxWidth().background(if (hit) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent).padding(horizontal = 8.dp)) {
+                        Text(
+                            (i + 1).toString().padStart(4), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.outline, modifier = Modifier.width(40.dp),
+                        )
+                        Text(line, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                    }
+                }
+            }
+        }
+    }
+}

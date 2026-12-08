@@ -34,6 +34,19 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.mytv.box.vod.ChangeSourceRepository
+import com.mytv.box.vod.NetworkMonitor
+import com.mytv.box.vod.SiteDirectory
+import com.mytv.box.vod.SiteDirectoryState
+import com.mytv.box.vod.VodPrefs
+import com.mytv.box.vod.backup.BackupManager
+import com.mytv.box.vod.db.VodExtrasDatabase
+import com.mytv.box.vod.download.DownloadRepository
+import com.mytv.box.vod.download.DownloadRoute
+import com.mytv.box.vod.follow.FollowRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 
 /** 手写的依赖容器：应用规模还小，不引入 DI 框架。所有单例都挂在 [MyBoxApplication] 上。 */
 class AppContainer(context: Context) {
@@ -111,5 +124,37 @@ class AppContainer(context: Context) {
                 },
             )
         }
+    }
+
+    // ---- 点播：首页、切源、源中心、搜索、详情、换源、历史收藏追更、下载与备份（设计稿 S01–S09、S14、S20）----
+
+    /** 点播侧的小块状态（最近配置地址、最近站点、搜索视图、多仓线路选择……）。 */
+    val vodPrefs = VodPrefs(appContext)
+
+    /** 点播附加数据（`vod_extras.db`）：站点设置、测速、下载任务、选集倒序、追更已读、配置加载记录。 */
+    val vodExtras: VodExtrasDatabase = VodExtrasDatabase.get(appContext)
+
+    /** 当前配置的站点目录：配置顺序 + 用户的隐藏 / 搜索开关 / 置顶 / 排序 + 测速结果。 */
+    val siteDirectory = SiteDirectory(sources, vod, vodExtras.sitePrefs(), vodExtras.health(), vodPrefs)
+    val sites: StateFlow<SiteDirectoryState> = siteDirectory.state.stateIn(appScope, SharingStarted.Eagerly, SiteDirectoryState())
+
+    /** 同名换源（S09）：详情页、播放失败自动换源共用，结果缓存 10 分钟。 */
+    val changeSource = ChangeSourceRepository(vod) { sites.value }
+
+    /** 点播缓存：WorkManager 前台任务下载，本地服务 `/download/<id>/<文件>` 播放。 */
+    val downloads = DownloadRepository(appContext, okHttp, vod, sources, vodExtras.downloads(), appScope)
+
+    /** 追更：每天后台检查一次，有更新时置角标并发通知。 */
+    val follow = FollowRepository(appContext, favorites, vod, sources, vodExtras.vodPrefs())
+
+    /** 备份与恢复（myBox JSON；也能导入 FongMi 备份与 TVBox OSC 数据库）。 */
+    val backup = BackupManager(appContext, db, sources)
+
+    /** 断网横幅（S20）。 */
+    val network = NetworkMonitor(appContext)
+
+    init {
+        server.register(DownloadRoute { downloads.root })
+        follow.schedule()
     }
 }
