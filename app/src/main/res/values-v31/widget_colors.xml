@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 起小组件取系统动态色。Material 3 动态配色的色调对应（浅色）：surfaceContainer≈N95、
+     surfaceContainerHighest=N90、onSurface=N10、onSurfaceVariant=NV30、primary=A1-40、onPrimary=A1-100 -->
+<resources>
+    <color name="widget_background">@android:color/system_neutral1_50</color>
+    <color name="widget_placeholder">@android:color/system_neutral1_100</color>
+    <color name="widget_on_surface">@android:color/system_neutral1_900</color>
+    <color name="widget_on_surface_variant">@android:color/system_neutral2_700</color>
+    <color name="widget_primary">@android:color/system_accent1_600</color>
+    <color name="widget_on_primary">@android:color/system_accent1_0</color>
+</resources>

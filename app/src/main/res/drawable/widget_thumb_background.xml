@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 缩略图的圆角底：图还没加载出来时显示这个颜色；Android 12 起同时作为裁剪轮廓（clipToOutline） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_placeholder" />
+    <corners android:radius="@dimen/widget_inner_radius" />
+</shape>

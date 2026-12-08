@@ -211,6 +211,9 @@ class AppContainer(context: Context) {
     /** 断网横幅（S20）。 */
     val network = NetworkMonitor(appContext)
 
+    /** 系统入口（S23）：桌面「继续观看」小组件、长按图标的快捷方式、电视主屏的 Watch Next 行。 */
+    val systemEntries = com.mytv.box.system.SystemEntries(appContext, history, vodExtras.vodPrefs().observeHidden(), appScope)
+
     init {
         server.register(DownloadRoute { downloads.root })
         follow.schedule()
@@ -227,5 +230,7 @@ class AppContainer(context: Context) {
         playerSettings.settings.map { it.live.epgUrl }.distinctUntilChanged()
             .onEach { live.epgOverride = it }
             .launchIn(appScope)
+        // 桌面小组件、长按图标、电视「继续观看」行（S23 系统入口）
+        systemEntries.start()
     }
 }

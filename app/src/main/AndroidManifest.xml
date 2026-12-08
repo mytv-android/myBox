@@ -19,6 +19,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 电视主屏的「继续观看」（设计稿 S23）：把没看完的片子写进系统的 Watch Next 行 -->
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+    <!-- tvprovider 库自带读取全部节目单的权限：只读写自己的 Watch Next 节目用不着，不合并进来 -->
+    <uses-permission
+        android:name="com.android.providers.tv.permission.READ_EPG_DATA"
+        tools:node="remove" />
 
     <!-- 同一个包同时跑在手机、平板与电视上：都不强制 -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -35,6 +41,8 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="video/*" />
         </intent>
+        <!-- 电视的 TvProvider（Watch Next 行） -->
+        <provider android:authorities="android.media.tv" />
     </queries>
 
     <application
@@ -126,6 +134,16 @@
                 <data android:scheme="thunder" />
                 <data android:scheme="ed2k" />
             </intent-filter>
+            <!-- 系统入口（设计稿 S23）：小组件、长按图标、电视「继续观看」行打开的 mybox://play、history、search、live、push -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mybox" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <!-- TCL 灵控桌面（beidouui）的全幅应用卡片：306 × 196，fitXY，应用名已画在图里；
                  value 是相对 assets 根目录的路径，出自 my-series-brand/tcl-card.html -->
             <meta-data
@@ -138,6 +156,19 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- 「继续观看」桌面小组件（设计稿 S23） -->
+        <receiver
+            android:name=".system.ContinueWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_continue_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -52,6 +52,8 @@ androidxTestCore = "1.7.0"
 libtorrent4j = "2.1.0-35"
 # 点播：电视推送二维码用 ZXing core（只生成不扫描）；WorkManager 与媒体库共用上面的 work
 zxing = "3.5.4"
+# 系统入口（S23）：电视主屏的「继续观看」行（Watch Next）用 androidx.tvprovider（Apache-2.0），1.1.0 是最新稳定版
+tvprovider = "1.1.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -124,6 +126,8 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 # 点播：电视推送二维码
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+# 系统入口：电视主屏的「继续观看」行
+androidx-tvprovider = { module = "androidx.tvprovider:tvprovider", version.ref = "tvprovider" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
