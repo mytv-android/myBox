@@ -51,7 +51,7 @@ import com.mytv.box.ui.components.BackButton
 import com.mytv.box.ui.components.LoadingBox
 import com.mytv.box.ui.components.MessageBox
 import com.mytv.box.ui.navigation.DetailRoute
-import com.mytv.box.ui.navigation.PlayerRoute
+import com.mytv.box.ui.navigation.VodPlayerRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,8 +112,7 @@ private fun DetailContent(d: VodDetail, route: DetailRoute, open: (NavKey) -> Un
     val play: (Int) -> Unit = { i ->
         val ep = current?.episodes?.getOrNull(i)
         if (ep != null) {
-            val title = if (current.episodes.size > 1) "${d.vodName} · ${ep.name}" else d.vodName
-            open(PlayerRoute(title = title, urls = listOf(ep.url), siteKey = route.siteKey, flag = current.flag))
+            open(VodPlayerRoute(route.siteKey, route.vodId, d.vodName, d.vodPic ?: route.pic, current.flag, i))
         }
     }
     LazyColumn(Modifier.fillMaxSize()) {

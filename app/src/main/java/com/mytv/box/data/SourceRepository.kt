@@ -9,7 +9,6 @@ import com.mytv.box.tvbox.Depot
 import com.mytv.box.tvbox.Site
 import com.mytv.box.tvbox.TvBoxConfig
 import com.mytv.box.tvbox.TvBoxConfigLoader
-import com.mytv.box.tvbox.VodSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +45,8 @@ class SourceRepository(
     private val context: Context,
     okHttp: OkHttpClient,
     private val scope: CoroutineScope,
+    /** 站点是否有可用实现（[VodProviders.isSupported]）。 */
+    private val isSupported: (Site) -> Boolean,
 ) {
     private val loader = TvBoxConfigLoader(okHttp)
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
@@ -128,8 +129,8 @@ class SourceRepository(
     /** 当前站点：记住的那个，失效时退回第一个能用的。 */
     fun pickSite(config: TvBoxConfig, remembered: String?): Site? {
         val visible = config.sites.filter { it.hide != 1 }
-        return visible.firstOrNull { it.key == remembered && VodSources.isSupported(it) }
-            ?: visible.firstOrNull { VodSources.isSupported(it) }
+        return visible.firstOrNull { it.key == remembered && isSupported(it) }
+            ?: visible.firstOrNull { isSupported(it) }
     }
 
     private suspend fun load(url: String, keepCacheOnError: Boolean) {

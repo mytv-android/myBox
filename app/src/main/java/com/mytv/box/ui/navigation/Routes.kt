@@ -3,6 +3,10 @@ package com.mytv.box.ui.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
+// ---------------------------------------------------------------------------------------------
+// 跨功能共享的路由。只在一个功能内部用的子页面路由，放在那个功能自己的包里（避免多人同时改这个文件）。
+// ---------------------------------------------------------------------------------------------
+
 /** 底栏 / 侧栏的五个一级页面（设计稿 2.2）。 */
 @Serializable data object HomeRoute : NavKey
 @Serializable data object LiveRoute : NavKey
@@ -12,17 +16,52 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class DetailRoute(val siteKey: String, val vodId: String, val name: String, val pic: String? = null) : NavKey
 
+/** 带关键字打开搜索（同名换源、历史里的失效条目、远程推送的搜索）。 */
+@Serializable data class SearchQueryRoute(val keyword: String) : NavKey
+
 /**
- * 播放页。点播带 siteKey，由播放页自己调站点的 play 接口和解析；直播 siteKey 为空，urls 直接可播，
- * 多个地址是同一频道的备用线路。
+ * 点播播放：播放页自己取详情（[com.mytv.box.data.VodRepository.detail] 有缓存）、按 [flag] 找线路、
+ * 按 [episodeIndex] 找集，再走站点 play + 解析 / 嗅探。[startPositionMs] 为 null 时用记住的进度。
  */
 @Serializable
-data class PlayerRoute(
+data class VodPlayerRoute(
+    val siteKey: String,
+    val vodId: String,
+    val vodName: String,
+    val vodPic: String? = null,
+    val flag: String,
+    val episodeIndex: Int,
+    val startPositionMs: Long? = null,
+) : NavKey
+
+/** 外挂字幕（播放地址之外单独给的）。 */
+@Serializable data class SubtitleRef(val url: String, val name: String = "", val mimeType: String? = null, val lang: String? = null)
+
+/**
+ * 直接可播的地址：媒体库（Emby / Jellyfin / SMB / WebDAV / 本地文件）、远程推送、投屏接收。
+ * 多个 [urls] 依次当备用线路。[sourceKey] + [itemId] 不为空时记历史和进度（sourceKey 形如 `emby:<服务器>`）。
+ */
+@Serializable
+data class UrlPlayerRoute(
     val title: String,
     val urls: List<String>,
-    val siteKey: String? = null,
-    val flag: String = "",
     val headers: Map<String, String> = emptyMap(),
+    val subtitles: List<SubtitleRef> = emptyList(),
+    val sourceKey: String? = null,
+    val itemId: String? = null,
+    val pic: String? = null,
+    val startPositionMs: Long? = null,
+) : NavKey
+
+/**
+ * 直播播放：[liveIndex] 是配置 `lives[]` 里的第几个源；频道用分组名 + 频道名定位（列表刷新后下标会变）。
+ * 播放页可以在频道之间切换（遥控器上下键），所以带的是定位信息而不是地址。
+ */
+@Serializable
+data class LivePlayerRoute(
+    val liveIndex: Int,
+    val group: String,
+    val channel: String,
 ) : NavKey
 
 @Serializable data object SourcesRoute : NavKey

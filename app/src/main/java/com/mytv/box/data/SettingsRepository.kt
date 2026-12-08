@@ -3,6 +3,7 @@ package com.mytv.box.data
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,6 +24,8 @@ data class AppSettings(
     val palette: PaletteChoice = PaletteChoice.TonalSpot,
     val updateChannel: UpdateChannel = UpdateChannel.Stable,
     val autoCheckUpdate: Boolean = true,
+    /** 观看历史保留条数（规范 §5.8.0 `history_num`）。 */
+    val historyLimit: Int = 100,
 )
 
 private val Context.settingsStore by preferencesDataStore(name = "settings")
@@ -34,6 +37,7 @@ class SettingsRepository(private val context: Context) {
         val palette = stringPreferencesKey("palette")
         val updateChannel = stringPreferencesKey("update_channel")
         val autoCheckUpdate = booleanPreferencesKey("auto_check_update")
+        val historyLimit = intPreferencesKey("history_num")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { it.toSettings() }
@@ -43,6 +47,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPalette(palette: PaletteChoice) = edit { it[Keys.palette] = palette.name }
     suspend fun setUpdateChannel(channel: UpdateChannel) = edit { it[Keys.updateChannel] = channel.name }
     suspend fun setAutoCheckUpdate(enabled: Boolean) = edit { it[Keys.autoCheckUpdate] = enabled }
+    suspend fun setHistoryLimit(limit: Int) = edit { it[Keys.historyLimit] = limit }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.settingsStore.edit(block)
@@ -54,6 +59,7 @@ class SettingsRepository(private val context: Context) {
         palette = enumOr(this[Keys.palette], PaletteChoice.TonalSpot),
         updateChannel = enumOr(this[Keys.updateChannel], UpdateChannel.Stable),
         autoCheckUpdate = this[Keys.autoCheckUpdate] ?: true,
+        historyLimit = this[Keys.historyLimit] ?: 100,
     )
 }
 

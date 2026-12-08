@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -70,6 +71,7 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         job?.cancel()
         job = viewModelScope.launch {
             _ui.update { it.copy(searched = q, running = true, results = emptyList()) }
+            c.searchHistory.add(q)
             c.vod.search(q).collect { r -> _ui.update { it.copy(results = it.results + r) } }
             _ui.update { it.copy(running = false) }
         }
@@ -77,9 +79,12 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun SearchScreen(container: AppContainer, open: (NavKey) -> Unit) {
+fun SearchScreen(container: AppContainer, open: (NavKey) -> Unit, initialKeyword: String? = null, back: (() -> Unit)? = null) {
     val vm: SearchViewModel = viewModel { SearchViewModel(container) }
     val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(initialKeyword) {
+        if (!initialKeyword.isNullOrBlank() && ui.searched == null) { vm.onQuery(initialKeyword); vm.search() }
+    }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(

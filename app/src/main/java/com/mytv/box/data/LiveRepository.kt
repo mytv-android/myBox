@@ -12,8 +12,16 @@ data class LiveGroup(val name: String, val channels: List<LiveChannel>)
 
 /** 配置里 lives 指向的直播列表：TXT（`分组,#genre#` + `频道,地址#地址`）或 M3U。 */
 class LiveRepository(private val okHttp: OkHttpClient) {
+    /** 最近加载的列表（按直播源）：频道表和播放页共用，10 分钟内不重复下载。 */
+    private val cache = java.util.concurrent.ConcurrentHashMap<Live, Pair<Long, List<LiveGroup>>>()
 
-    suspend fun load(live: Live): List<LiveGroup> = withContext(Dispatchers.IO) {
+    suspend fun load(live: Live, refresh: Boolean = false): List<LiveGroup> {
+        val hit = cache[live]
+        if (!refresh && hit != null && System.currentTimeMillis() - hit.first < 10 * 60_000) return hit.second
+        return fetch(live).also { cache[live] = System.currentTimeMillis() to it }
+    }
+
+    private suspend fun fetch(live: Live): List<LiveGroup> = withContext(Dispatchers.IO) {
         val url = LiveParser.unwrapProxy(live.url)
         require(url.isNotBlank()) { "这个直播源没有地址" }
         val request = Request.Builder().url(url)

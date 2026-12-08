@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
-import com.mytv.box.tvbox.VodSources
 import com.mytv.box.ui.components.BackButton
 import kotlinx.coroutines.launch
 
@@ -75,7 +74,7 @@ fun SourcesScreen(container: AppContainer, back: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { StatusCard(state) }
+            item { StatusCard(state, container.vod::isSupported) }
             val depots = state as? ConfigState.Depots
             if (depots != null) {
                 item { Text("「${depots.subscription.name}」是多仓配置，选一个仓", style = MaterialTheme.typography.titleMedium) }
@@ -139,7 +138,7 @@ fun SourcesScreen(container: AppContainer, back: () -> Unit) {
 }
 
 @Composable
-private fun StatusCard(state: ConfigState) {
+private fun StatusCard(state: ConfigState, isSupported: (com.mytv.box.tvbox.Site) -> Boolean) {
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (state) {
@@ -155,7 +154,7 @@ private fun StatusCard(state: ConfigState) {
                 is ConfigState.Depots -> Text("等待选择仓库（共 ${state.depots.size} 个）")
                 is ConfigState.Ready -> {
                     val c = state.config
-                    val supported = c.sites.count { it.hide != 1 && VodSources.isSupported(it) }
+                    val supported = c.sites.count { it.hide != 1 && isSupported(it) }
                     Text("正在使用", style = MaterialTheme.typography.titleSmall)
                     Text(state.url, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(

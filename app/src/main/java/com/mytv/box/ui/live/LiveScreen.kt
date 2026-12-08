@@ -44,7 +44,7 @@ import com.mytv.box.data.LiveGroup
 import com.mytv.box.tvbox.Live
 import com.mytv.box.ui.components.LoadingBox
 import com.mytv.box.ui.components.MessageBox
-import com.mytv.box.ui.navigation.PlayerRoute
+import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.navigation.SourcesRoute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +55,8 @@ import kotlinx.coroutines.launch
 
 data class LiveUiState(
     val lives: List<Live> = emptyList(),
+    /** [lives] 每一项在配置 `lives[]` 里的下标（播放页按下标找回直播源）。 */
+    val configIndices: List<Int> = emptyList(),
     val selected: Int = 0,
     val loading: Boolean = false,
     val groups: List<LiveGroup> = emptyList(),
@@ -70,9 +72,11 @@ class LiveViewModel(private val c: AppContainer) : ViewModel() {
     init {
         viewModelScope.launch {
             c.sources.state.collect { s ->
-                val lives = (s as? ConfigState.Ready)?.config?.lives.orEmpty().filter { it.url.isNotBlank() }
+                val all = (s as? ConfigState.Ready)?.config?.lives.orEmpty()
+                val indices = all.indices.filter { all[it].url.isNotBlank() }
+                val lives = indices.map { all[it] }
                 if (lives != _ui.value.lives) {
-                    _ui.update { LiveUiState(lives = lives) }
+                    _ui.update { LiveUiState(lives = lives, configIndices = indices) }
                     if (lives.isNotEmpty()) select(0)
                 }
             }
@@ -137,7 +141,10 @@ private fun ChannelBrowser(ui: LiveUiState, vm: LiveViewModel, open: (NavKey) ->
                             }
                         },
                         colors = ListItemDefaults.colors(),
-                        modifier = Modifier.clickable { open(PlayerRoute(title = ch.name, urls = ch.urls)) },
+                        modifier = Modifier.clickable {
+                            val group = ui.groups.getOrNull(ui.group)?.name.orEmpty()
+                            open(LivePlayerRoute(ui.configIndices.getOrElse(ui.selected) { 0 }, group, ch.name))
+                        },
                     )
                 }
             }

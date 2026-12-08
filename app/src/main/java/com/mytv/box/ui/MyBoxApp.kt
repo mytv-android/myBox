@@ -21,40 +21,27 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.mytv.box.AppContainer
-import com.mytv.box.ui.detail.DetailScreen
-import com.mytv.box.ui.home.HomeScreen
-import com.mytv.box.ui.library.LibraryScreen
-import com.mytv.box.ui.live.LiveScreen
-import com.mytv.box.ui.mine.AboutScreen
-import com.mytv.box.ui.mine.AppearanceScreen
-import com.mytv.box.ui.mine.LicenseTextScreen
-import com.mytv.box.ui.mine.LicensesScreen
-import com.mytv.box.ui.mine.MineScreen
-import com.mytv.box.ui.navigation.AboutRoute
-import com.mytv.box.ui.navigation.AppearanceRoute
-import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.home.vodEntries
+import com.mytv.box.ui.library.libraryEntries
+import com.mytv.box.ui.live.liveEntries
+import com.mytv.box.ui.mine.mineEntries
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
-import com.mytv.box.ui.navigation.LicenseTextRoute
-import com.mytv.box.ui.navigation.LicensesRoute
 import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.MineRoute
-import com.mytv.box.ui.navigation.PlayerRoute
+import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.navigation.SearchRoute
-import com.mytv.box.ui.navigation.SourcesRoute
-import com.mytv.box.ui.player.PlayerScreen
-import com.mytv.box.ui.search.SearchScreen
-import com.mytv.box.ui.sources.SourcesScreen
+import com.mytv.box.ui.player.playerEntries
 import com.mytv.box.update.UpdateUiState
 
 private data class TopLevel(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -67,17 +54,10 @@ private val TOP_LEVEL = listOf(
     TopLevel(MineRoute, "我的", Icons.Outlined.Person, Icons.Rounded.Person),
 )
 
-/** 切一级页面：返回栈收成「首页 → 目标页」，从任何一级页面按返回都先回首页，再退出（设计稿 2.7）。 */
-private fun NavBackStack<NavKey>.switchTo(key: NavKey) {
-    if (lastOrNull() == key) return
-    clear()
-    add(HomeRoute)
-    if (key != HomeRoute) add(key)
-}
-
 @Composable
 fun MyBoxApp(container: AppContainer) {
     val backStack = rememberNavBackStack(HomeRoute)
+    val nav = remember(backStack) { Navigator(backStack) }
     val top = backStack.lastOrNull()
     val currentTop = backStack.lastOrNull { k -> TOP_LEVEL.any { it.key == k } } ?: HomeRoute
     val update by container.updates.state.collectAsStateWithLifecycle()
@@ -97,7 +77,7 @@ fun MyBoxApp(container: AppContainer) {
                 val selected = t.key == currentTop
                 item(
                     selected = selected,
-                    onClick = { backStack.switchTo(t.key) },
+                    onClick = { nav.switchTo(t.key) },
                     icon = {
                         if (t.key == MineRoute && hasUpdate) {
                             BadgedBox(badge = { Badge() }) { Icon(if (selected) t.selectedIcon else t.icon, null) }
@@ -112,26 +92,18 @@ fun MyBoxApp(container: AppContainer) {
     ) {
         NavDisplay(
             backStack = backStack,
-            onBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+            onBack = nav::back,
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
+            // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
             entryProvider = entryProvider {
-                val open: (NavKey) -> Unit = { backStack.add(it) }
-                val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-                entry<HomeRoute> { HomeScreen(container, open) }
-                entry<LiveRoute> { LiveScreen(container, open) }
-                entry<SearchRoute> { SearchScreen(container, open) }
-                entry<LibraryRoute> { LibraryScreen() }
-                entry<MineRoute> { MineScreen(container, open) }
-                entry<DetailRoute> { DetailScreen(container, it, open, back) }
-                entry<PlayerRoute> { PlayerScreen(container, it, back) }
-                entry<SourcesRoute> { SourcesScreen(container, back) }
-                entry<AppearanceRoute> { AppearanceScreen(container, back) }
-                entry<AboutRoute> { AboutScreen(container, open, back) }
-                entry<LicensesRoute> { LicensesScreen(open, back) }
-                entry<LicenseTextRoute> { LicenseTextScreen(it, back) }
+                vodEntries(container, nav)
+                liveEntries(container, nav)
+                playerEntries(container, nav)
+                libraryEntries(container, nav)
+                mineEntries(container, nav)
             },
         )
     }

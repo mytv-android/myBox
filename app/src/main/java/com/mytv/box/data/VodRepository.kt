@@ -3,51 +3,92 @@ package com.mytv.box.data
 import com.mytv.box.tvbox.ParseResolver
 import com.mytv.box.tvbox.PlayTarget
 import com.mytv.box.tvbox.Site
+import com.mytv.box.tvbox.SourceEnv
+import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.VodItem
 import com.mytv.box.tvbox.VodSource
-import com.mytv.box.tvbox.VodSources
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 
-/** 一个站点的搜索结果；[error] 不为空时表示这个站点失败了（设计稿 S06：失败的站点单独标出，不影响其他站点）。 */
+/** 一个站点的搜索结果；[error] 不为空时表示这个站点失败了（设计稿 S07：失败的站点单独标出，不影响其他站点）。 */
 data class SiteResults(val site: Site, val items: List<VodItem>, val error: String? = null)
 
+/**
+ * 点播数据入口：按站点挑实现（[VodProviders]），缓存站点实例和最近看过的详情。
+ * 配置换了以后旧实例会 close（爬虫要释放 JS 引擎 / Python 解释器里的状态）。
+ */
 class VodRepository(
     private val okHttp: OkHttpClient,
     private val sources: SourceRepository,
+    val providers: VodProviders,
 ) {
     private val cache = ConcurrentHashMap<String, VodSource>()
     private val parseResolver = ParseResolver(okHttp)
+    private val details = object : LinkedHashMap<String, VodDetail>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VodDetail>?) = size > 32
+    }
+
+    private val ready: ConfigState.Ready? get() = sources.state.value as? ConfigState.Ready
+
+    fun isSupported(site: Site): Boolean = providers.isSupported(site)
 
     /** 当前配置里 key 对应站点的数据源；配置换了以后同 key 的站点会重新创建。 */
     fun source(siteKey: String): VodSource? {
-        val config = (sources.state.value as? ConfigState.Ready)?.config ?: return null
-        val site = config.sites.firstOrNull { it.key == siteKey } ?: return null
+        val state = ready ?: return null
+        val site = state.config.sites.firstOrNull { it.key == siteKey } ?: return null
         val cached = cache[siteKey]
         if (cached != null && cached.site == site) return cached
-        return VodSources.create(site, okHttp)?.also { cache[siteKey] = it }
+        val provider = providers.find(site) ?: return null
+        val created = runCatching { provider.create(site, SourceEnv(state.config, state.url, okHttp)) }.getOrNull() ?: return null
+        cache.put(siteKey, created)?.let { old -> runCatching { old.close() } }
+        return created
     }
 
+    /** 切换配置时释放所有站点实例。 */
+    fun closeAll() {
+        cache.values.forEach { runCatching { it.close() } }
+        cache.clear()
+        synchronized(details) { details.clear() }
+    }
+
+    /** 详情（带缓存）：播放页、换集、追更检查都会反复要同一部片子的详情。 */
+    suspend fun detail(siteKey: String, vodId: String, refresh: Boolean = false): VodDetail? {
+        val key = "$siteKey\u0000$vodId"
+        if (!refresh) synchronized(details) { details[key] }?.let { return it }
+        val src = source(siteKey) ?: error("站点已不在当前配置里")
+        val detail = withContext(Dispatchers.IO) { src.detail(vodId) } ?: return null
+        synchronized(details) { details[key] = detail }
+        return detail
+    }
+
+    /** 可参与搜索的站点：未隐藏、searchable != 0、当前版本支持。[quick] 时还要求 quickSearch != 0。 */
+    fun searchableSites(quick: Boolean = false): List<Site> =
+        ready?.config?.sites.orEmpty().filter {
+            it.hide != 1 && it.searchable != 0 && (!quick || it.quickSearch != 0) && isSupported(it)
+        }
+
     /**
-     * 聚合搜索：所有可搜索、当前版本支持的站点并发搜，最多同时 4 个，每站 15 秒超时。
-     * 结果按站点返回顺序逐个发出，界面可以边搜边显示。
+     * 聚合搜索：可搜索的站点并发搜，最多同时 [parallelism] 个，每站超时取站点 timeout（5–60 秒，默认 15）。
+     * 结果按站点返回顺序逐个发出，界面可以边搜边显示。[sites] 为空时搜全部。
      */
-    fun search(keyword: String): Flow<SiteResults> = channelFlow {
-        val config = (sources.state.value as? ConfigState.Ready)?.config ?: return@channelFlow
-        val sites = config.sites.filter { it.hide != 1 && it.searchable != 0 && VodSources.isSupported(it) }
-        val gate = Semaphore(4)
+    fun search(keyword: String, quick: Boolean = false, sites: List<Site>? = null, parallelism: Int = 4): Flow<SiteResults> = channelFlow {
+        val targets = sites ?: searchableSites(quick)
+        val gate = Semaphore(parallelism)
         coroutineScope {
-            for (site in sites) launch {
+            for (site in targets) launch {
                 gate.withPermit {
                     val src = source(site.key) ?: return@withPermit
-                    val result = runCatching { withTimeoutOrNull(15_000) { src.search(keyword) } }
+                    val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L
+                    val result = runCatching { withTimeoutOrNull(timeout) { withContext(Dispatchers.IO) { src.search(keyword, quick) } } }
                     send(
                         result.fold(
                             onSuccess = { items -> if (items == null) SiteResults(site, emptyList(), "超时") else SiteResults(site, items) },
@@ -59,13 +100,20 @@ class VodRepository(
         }
     }
 
-    /** 把选集地址变成能直接播放的地址：站点自己的 play 接口 → 配置里的 JSON 解析。 */
+    /**
+     * 把选集地址变成播放目标：站点自己的 play 接口 → 配置里的 JSON 解析。
+     * 返回的 [PlayTarget.needsParse] 仍为 true 时，说明只能网页嗅探（交给播放页的嗅探器）。
+     */
     suspend fun resolve(siteKey: String, flag: String, episodeUrl: String): PlayTarget {
         val src = source(siteKey) ?: error("站点已不在当前配置里")
-        val target = src.play(flag, episodeUrl)
-        if (!target.needsParse) return target
-        val parses = (sources.state.value as? ConfigState.Ready)?.config?.parses.orEmpty()
-        return parseResolver.resolve(target, parses)
-            ?: error("这条线路需要网页解析，当前版本还不支持网页嗅探，请换一条线路")
+        val config = ready?.config
+        val target = withContext(Dispatchers.IO) { src.play(flag, episodeUrl, config?.flags.orEmpty()) }
+        if (!target.needsParse && !target.jx) return target
+        val parses = config?.parses.orEmpty()
+        return parseResolver.resolve(target, parses) ?: target
     }
+
+    /** 网页嗅探的候选页面（按解析顺序），供播放页的 WebView 嗅探器逐个尝试。 */
+    fun sniffPages(target: PlayTarget): List<String> =
+        parseResolver.sniffUrls(target, ready?.config?.parses.orEmpty(), ready?.config?.flags.orEmpty())
 }

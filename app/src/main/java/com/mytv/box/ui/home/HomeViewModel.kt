@@ -7,7 +7,6 @@ import com.mytv.box.data.ConfigState
 import com.mytv.box.tvbox.Site
 import com.mytv.box.tvbox.VodClass
 import com.mytv.box.tvbox.VodItem
-import com.mytv.box.tvbox.VodSources
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +53,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun isSupported(site: Site) = VodSources.isSupported(site)
+    fun isSupported(site: Site) = c.vod.isSupported(site)
 
     fun selectSite(site: Site) {
         viewModelScope.launch { c.sources.setActiveSite(site.key) }
