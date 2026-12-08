@@ -149,8 +149,16 @@ class TorrentTest {
             val progress = engine.progress(meta.infoHash)!!
             assertTrue(progress.totalDone >= video.size)
 
-            engine.stop(meta.infoHash)
-            assertFalse(File(engineDir, "data/${meta.infoHash}").exists())
+            // 退出播放：数据先留着（24 小时内再播不用重下），过期后清掉
+            engine.stop(meta.infoHash, deleteFiles = false)
+            val data = File(engineDir, "data/${meta.infoHash}")
+            assertTrue(data.exists())
+            assertTrue(engine.cacheSize() >= video.size)
+            engine.clearCache()
+            assertTrue(data.exists())
+            engine.clearCache(olderThanMs = 0)
+            assertFalse(data.exists())
+            assertTrue(engine.freeSpace() > 0)
             http.newCall(Request.Builder().url(playable.url).build()).execute().use { assertEquals(404, it.code) }
         } finally {
             server.stop()

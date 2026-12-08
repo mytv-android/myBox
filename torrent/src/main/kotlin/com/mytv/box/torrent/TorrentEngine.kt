@@ -272,13 +272,17 @@ class TorrentEngine(
         return bytes
     }
 
-    /** 停掉一个种子并删除下载的数据（退出播放后调用）。 */
+    /**
+     * 停掉一个种子。退出播放时传 `deleteFiles = false`：数据留 [CACHE_KEEP_MS]（设计稿 S11「退出播放后 24 小时自动清理」），
+     * 期间再播同一个种子不用重新下载。
+     */
     fun stop(hash: String, deleteFiles: Boolean = true) {
         val info = metas.remove(hash)?.second ?: return
         session?.let { sm ->
             sm.find(info.infoHash())?.takeIf { it.isValid }?.let { th -> runCatching { sm.remove(th) } }
         }
-        if (deleteFiles) File(dataDir, hash).deleteRecursively()
+        val dir = File(dataDir, hash)
+        if (deleteFiles) dir.deleteRecursively() else dir.setLastModified(System.currentTimeMillis())
         locks.remove(hash)?.let { synchronized(it) { it.notifyAll() } }
     }
 
@@ -289,9 +293,22 @@ class TorrentEngine(
         session = null
     }
 
-    /** 清掉上次没清理的下载数据（应用启动时调用）。 */
-    fun clearCache() {
-        if (session == null) dataDir.deleteRecursively()
+    /** 删掉停止超过 [olderThanMs] 的下载数据（应用启动与每次退出播放时调用）；正在播的不动。 */
+    fun clearCache(olderThanMs: Long = CACHE_KEEP_MS) {
+        val now = System.currentTimeMillis()
+        dataDir.listFiles()?.forEach { dir ->
+            if (!metas.containsKey(dir.name) && now - dir.lastModified() >= olderThanMs) dir.deleteRecursively()
+        }
+    }
+
+    /** 缓存目录剩余空间（文件选择页「缓存目录剩余 46 GB」）。 */
+    fun freeSpace(): Long = workDir.apply { mkdirs() }.usableSpace
+
+    /** 缓存目录里已下载数据的总大小。 */
+    fun cacheSize(): Long = dataDir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+
+    companion object {
+        const val CACHE_KEEP_MS = 24L * 60 * 60 * 1000
     }
 
     // ------------------------------------------------------------------------------------ 边下边读

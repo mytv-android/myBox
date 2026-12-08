@@ -106,7 +106,7 @@ class AppContainer(context: Context) {
             }
             .launchIn(appScope)
 
-        // 上次没退出干净留下的 BT 下载数据（可能很大）
+        // 停止播放超过 24 小时的 BT 下载数据（可能很大）
         appScope.launch(Dispatchers.IO) { runCatching { torrent.clearCache() } }
         appScope.launch(Dispatchers.IO) {
             runCatching { server.start() }
