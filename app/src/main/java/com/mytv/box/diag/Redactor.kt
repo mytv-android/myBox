@@ -37,8 +37,14 @@ object Redactor {
 
     private val JWT = Regex("""\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}""")
 
-    /** 网址（用来找查询串）。 */
-    private val URL = Regex("""(?i)\b(?:https?|rtmp|rtsp|ftp)://[^\s"'<>]+""")
+    /**
+     * 网址（用来找查询串）。已经脱敏的 `<redacted>` 算网址的一部分：否则 `?token=<redacted>&wd=片名`
+     * 会在 `<` 处断开，后面的普通参数就漏掉了 `…` 替换。
+     */
+    private val URL = Regex("""(?i)\b(?:https?|rtmp|rtsp|ftp)://(?:${Regex.escape(MASK)}|[^\s"'<>])+""")
+
+    /** 诊断包、测速结果里只留主机名：`https://a.example/api?x=1` → `a.example`。 */
+    fun hostsOnly(text: String): String = redact(text).replace(URL) { m -> hostOf(m.value) ?: "…" }
 
     /** 报告、诊断包用：抹掉凭据，保留普通查询参数。 */
     fun redact(text: String): String = text
