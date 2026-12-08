@@ -1,101 +1,137 @@
 package com.mytv.box.data
 
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import com.mytv.box.tvbox.Live
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okio.ByteString.Companion.decodeBase64
+import com.mytv.box.tvbox.live.EpgLoader
+import com.mytv.box.tvbox.live.EpgNowNext
+import com.mytv.box.tvbox.live.EpgProgramme
+import com.mytv.box.tvbox.live.EpgSchedule
+import com.mytv.box.tvbox.live.EpgTemplates
+import com.mytv.box.tvbox.live.LiveChannel
+import com.mytv.box.tvbox.live.LiveLoader
+import com.mytv.box.tvbox.live.LivePlaylist
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 
-data class LiveChannel(val name: String, val urls: List<String>, val logo: String? = null)
-data class LiveGroup(val name: String, val channels: List<LiveChannel>)
+/** 频道在本地数据（收藏、最近、上次观看）里的键：直播源名 + 分组 + 频道名（列表刷新后下标会变，名字不会）。 */
+@Serializable
+data class LiveChannelKey(val live: String, val group: String, val channel: String)
 
-/** 配置里 lives 指向的直播列表：TXT（`分组,#genre#` + `频道,地址#地址`）或 M3U。 */
-class LiveRepository(private val okHttp: OkHttpClient) {
-    /** 最近加载的列表（按直播源）：频道表和播放页共用，10 分钟内不重复下载。 */
-    private val cache = java.util.concurrent.ConcurrentHashMap<Live, Pair<Long, List<LiveGroup>>>()
+private val Context.liveStore by preferencesDataStore(name = "live")
 
-    suspend fun load(live: Live, refresh: Boolean = false): List<LiveGroup> {
+/**
+ * 直播数据入口（规范 §6，设计稿 S12 / S13）：
+ * - 列表由 [LiveLoader] 拉取解析（txt / m3u / 内联分组 / `proxy://`），按直播源缓存 10 分钟；
+ * - 节目单由共享的 [EpgLoader] 加载（XMLTV 整包按地址缓存），换台、换日期都不会重复下载；
+ * - 收藏、最近观看、上次频道（`last_live_channel_name`）、记住的分组密码存在 DataStore `live` 里。
+ */
+class LiveRepository(private val context: Context, private val http: MediaHttp) {
+    private val cache = ConcurrentHashMap<Live, Pair<Long, LivePlaylist>>()
+    private val json = Json { ignoreUnknownKeys = true }
+    private val keyList = ListSerializer(LiveChannelKey.serializer())
+    private val passwordMap = MapSerializer(String.serializer(), String.serializer())
+
+    /** 节目单加载器（所有直播界面共用一份缓存）。 */
+    val epg: EpgLoader by lazy { EpgLoader(http.client()) }
+
+    private object Keys {
+        val favourites = stringPreferencesKey("favourites")
+        val recents = stringPreferencesKey("recents")
+        val last = stringPreferencesKey("last_live_channel_name")
+        val passwords = stringPreferencesKey("group_passwords")
+    }
+
+    suspend fun load(live: Live, refresh: Boolean = false): LivePlaylist {
         val hit = cache[live]
-        if (!refresh && hit != null && System.currentTimeMillis() - hit.first < 10 * 60_000) return hit.second
-        return fetch(live).also { cache[live] = System.currentTimeMillis() to it }
+        if (!refresh && hit != null && System.currentTimeMillis() - hit.first < CACHE_MS) return hit.second
+        val playlist = LiveLoader(http.client()).load(live)
+        if (playlist.isEmpty) error("直播列表里没有频道")
+        cache[live] = System.currentTimeMillis() to playlist
+        return playlist
     }
 
-    private suspend fun fetch(live: Live): List<LiveGroup> = withContext(Dispatchers.IO) {
-        val url = LiveParser.unwrapProxy(live.url)
-        require(url.isNotBlank()) { "这个直播源没有地址" }
-        val request = Request.Builder().url(url)
-            .header("User-Agent", live.ua?.takeIf { it.isNotBlank() } ?: "okhttp/3.12.13")
-            .build()
-        val body = okHttp.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) error("直播列表下载失败（HTTP ${resp.code}）")
-            resp.body.string()
+    /** 已缓存的列表（不发请求）。 */
+    fun cached(live: Live): LivePlaylist? = cache[live]?.second
+
+    fun clearCache() {
+        cache.clear()
+        epg.clearCache()
+    }
+
+    // ---- 节目单 ----
+
+    fun zone(live: Live): ZoneId = EpgSchedule.zoneOf(live.timeZone)
+
+    suspend fun nowNext(live: Live, playlist: LivePlaylist, channel: LiveChannel, atMs: Long = System.currentTimeMillis()): EpgNowNext =
+        runCatching { epg.nowNext(channel, atMs, live.epg ?: http.config?.epg, playlist.epgUrls, zone(live), live.headers) }
+            .getOrDefault(EpgNowNext.EMPTY)
+
+    suspend fun programmes(live: Live, playlist: LivePlaylist, channel: LiveChannel, date: LocalDate): List<EpgProgramme> =
+        runCatching { epg.load(channel, date, live.epg ?: http.config?.epg, playlist.epgUrls, zone(live), live.headers) }
+            .getOrDefault(emptyList())
+
+    /** 台标：频道自己的 http 台标 → 源级 `logo` 模板（规范 §6.5）→ 已缓存 XMLTV 的 `<icon>`。 */
+    fun logo(live: Live, playlist: LivePlaylist?, channel: LiveChannel): String? {
+        channel.logo?.takeIf { it.startsWith("http", ignoreCase = true) }?.let { return it }
+        live.logo?.takeIf { EpgTemplates.isTemplate(it) }?.let { return EpgTemplates.logoUrl(it, channel) }
+        return epg.cachedIcon(channel, playlist?.epgUrls.orEmpty())
+    }
+
+    // ---- 收藏 / 最近 / 上次频道 / 分组密码 ----
+
+    val favourites: Flow<List<LiveChannelKey>> = context.liveStore.data.map { decodeKeys(it[Keys.favourites]) }
+    val recents: Flow<List<LiveChannelKey>> = context.liveStore.data.map { decodeKeys(it[Keys.recents]) }
+    val lastChannel: Flow<LiveChannelKey?> = context.liveStore.data.map { prefs ->
+        prefs[Keys.last]?.let { runCatching { json.decodeFromString(LiveChannelKey.serializer(), it) }.getOrNull() }
+    }
+
+    /** 记住的分组密码：键 = 「直播源名|分组名」。 */
+    val passwords: Flow<Map<String, String>> = context.liveStore.data.map { prefs ->
+        prefs[Keys.passwords]?.let { runCatching { json.decodeFromString(passwordMap, it) }.getOrNull() }.orEmpty()
+    }
+
+    suspend fun toggleFavourite(key: LiveChannelKey) {
+        context.liveStore.edit { prefs ->
+            val list = decodeKeys(prefs[Keys.favourites]).toMutableList()
+            if (!list.removeAll { it.live == key.live && it.channel == key.channel }) list.add(0, key)
+            prefs[Keys.favourites] = json.encodeToString(keyList, list)
         }
-        LiveParser.parse(body).ifEmpty { error("直播列表里没有频道") }
-    }
-}
-
-object LiveParser {
-    /** 旧式配置把列表地址包在 `proxy://do=live&type=txt&ext=<base64>` 里。 */
-    fun unwrapProxy(url: String): String {
-        if (!url.startsWith("proxy://")) return url
-        val ext = url.substringAfter("ext=", "").substringBefore('&')
-        if (ext.isEmpty()) return url
-        // okio 同时认标准和 URL 安全两种字母表；java.util.Base64 要 API 26，不能用
-        return ext.decodeBase64()?.utf8()?.trim() ?: url
     }
 
-    fun parse(text: String): List<LiveGroup> {
-        val body = text.removePrefix("﻿")
-        return if (body.trimStart().startsWith("#EXTM3U", ignoreCase = true)) parseM3u(body) else parseTxt(body)
-    }
-
-    private fun parseTxt(text: String): List<LiveGroup> {
-        val groups = LinkedHashMap<String, LinkedHashMap<String, MutableList<String>>>()
-        var group = "未分组"
-        for (raw in text.lineSequence()) {
-            val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("//")) continue
-            val comma = line.indexOf(',')
-            if (comma <= 0) continue
-            val name = line.substring(0, comma).trim()
-            val rest = line.substring(comma + 1).trim()
-            if (rest.equals("#genre#", ignoreCase = true)) { group = name; continue }
-            val urls = rest.split('#').map { it.trim() }.filter { it.contains("://") }
-            if (urls.isEmpty()) continue
-            groups.getOrPut(group) { LinkedHashMap() }.getOrPut(name) { mutableListOf() }.addAll(urls)
+    /** 换台时调用：记进「最近」（最多 [MAX_RECENTS] 个）并作为下次打开的频道。 */
+    suspend fun markWatched(key: LiveChannelKey) {
+        context.liveStore.edit { prefs ->
+            val list = decodeKeys(prefs[Keys.recents]).filterNot { it.live == key.live && it.channel == key.channel }
+            prefs[Keys.recents] = json.encodeToString(keyList, (listOf(key) + list).take(MAX_RECENTS))
+            prefs[Keys.last] = json.encodeToString(LiveChannelKey.serializer(), key)
         }
-        return groups.map { (g, channels) -> LiveGroup(g, channels.map { (n, u) -> LiveChannel(n, u.distinct()) }) }
-            .filter { it.channels.isNotEmpty() }
     }
 
-    private val attr = Regex("""([\w-]+)="([^"]*)"""")
-
-    private fun parseM3u(text: String): List<LiveGroup> {
-        val groups = LinkedHashMap<String, LinkedHashMap<String, Pair<String?, MutableList<String>>>>()
-        var pendingName: String? = null
-        var pendingGroup = "未分组"
-        var pendingLogo: String? = null
-        for (raw in text.lineSequence()) {
-            val line = raw.trim()
-            when {
-                line.startsWith("#EXTINF", ignoreCase = true) -> {
-                    val attrs = attr.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
-                    pendingName = line.substringAfterLast(',').trim().ifEmpty { attrs["tvg-name"] ?: "频道" }
-                    pendingGroup = attrs["group-title"]?.takeIf { it.isNotBlank() } ?: "未分组"
-                    pendingLogo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() }
-                }
-                line.isEmpty() || line.startsWith("#") -> Unit
-                pendingName != null -> {
-                    val entry = groups.getOrPut(pendingGroup) { LinkedHashMap() }
-                        .getOrPut(pendingName) { pendingLogo to mutableListOf() }
-                    entry.second.add(line)
-                    pendingName = null
-                }
-            }
+    suspend fun rememberPassword(live: Live, group: String, password: String) {
+        context.liveStore.edit { prefs ->
+            val map = prefs[Keys.passwords]?.let { runCatching { json.decodeFromString(passwordMap, it) }.getOrNull() }.orEmpty()
+            prefs[Keys.passwords] = json.encodeToString(passwordMap, map + (passwordKey(live, group) to password))
         }
-        return groups.map { (g, channels) ->
-            LiveGroup(g, channels.map { (n, v) -> LiveChannel(n, v.second.distinct(), v.first) })
-        }.filter { it.channels.isNotEmpty() }
+    }
+
+    private fun decodeKeys(raw: String?): List<LiveChannelKey> =
+        raw?.let { runCatching { json.decodeFromString(keyList, it) }.getOrNull() }.orEmpty()
+
+    companion object {
+        const val CACHE_MS = 10 * 60_000L
+        const val MAX_RECENTS = 12
+
+        fun passwordKey(live: Live, group: String) = "${live.name}|$group"
     }
 }

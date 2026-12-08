@@ -1,0 +1,468 @@
+package com.mytv.box.ui.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import com.mytv.box.ui.theme.LocalIsTv
+import kotlinx.coroutines.delay
+
+// ---------------------------------------------------------------------------------------------
+// 播放器控制层（设计稿 S10）：顶栏、中央按钮、进度条（缓冲 + 片头片尾标记）、功能行、锁、各种提示。
+// 只负责画和回调，状态在 PlayerScreen。
+// ---------------------------------------------------------------------------------------------
+
+/** 播放器状态的 Compose 镜像：监听器即时更新状态，位置每 250 ms 刷一次。 */
+@Stable
+class PlaybackState(val player: Player) {
+    var isPlaying by mutableStateOf(player.isPlaying)
+        internal set
+    var playWhenReady by mutableStateOf(player.playWhenReady)
+        internal set
+    var state by mutableIntStateOf(player.playbackState)
+        internal set
+    var position by mutableLongStateOf(0L)
+        internal set
+    var duration by mutableLongStateOf(0L)
+        internal set
+    var buffered by mutableLongStateOf(0L)
+        internal set
+    var speed by mutableFloatStateOf(1f)
+        internal set
+    var videoSize: VideoSize by mutableStateOf(VideoSize.UNKNOWN)
+        internal set
+    var tracks: Tracks by mutableStateOf(Tracks.EMPTY)
+        internal set
+    var isLive by mutableStateOf(false)
+        internal set
+
+    val buffering: Boolean get() = state == Player.STATE_BUFFERING && playWhenReady
+
+    /** 视频宽高比（未知时 16:9）。 */
+    val aspect: Float
+        get() {
+            val w = videoSize.width * videoSize.pixelWidthHeightRatio
+            val h = videoSize.height
+            return if (w > 0 && h > 0) w / h else 16f / 9f
+        }
+
+    fun refresh() {
+        position = player.currentPosition.coerceAtLeast(0)
+        duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        buffered = player.bufferedPosition.coerceAtLeast(0)
+        isLive = player.isCurrentMediaItemLive
+    }
+}
+
+@Composable
+fun rememberPlaybackState(player: Player): PlaybackState {
+    val s = remember(player) { PlaybackState(player) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) {
+                s.isPlaying = p.isPlaying
+                s.playWhenReady = p.playWhenReady
+                s.state = p.playbackState
+                s.speed = p.playbackParameters.speed
+                s.videoSize = p.videoSize
+                s.tracks = p.currentTracks
+                s.refresh()
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    LaunchedEffect(player) {
+        while (true) {
+            s.refresh()
+            delay(250)
+        }
+    }
+    return s
+}
+
+private val Scrim = Color.Black.copy(alpha = .55f)
+val OnVideo = Color.White
+val OnVideoDim = Color.White.copy(alpha = .7f)
+
+/** 顶部与底部各一层渐变压暗，保证白字可读。 */
+@Composable
+fun BoxScope.ControlScrims() {
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Scrim, Color.Transparent))))
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Scrim, Color.Black.copy(alpha = .7f)))))
+}
+
+/** 顶栏：返回、片名与集数、站点与线路；右侧角标、画中画、更多。 */
+@Composable
+fun PlayerTopBar(
+    title: String,
+    subtitle: String,
+    source: String,
+    badges: List<String>,
+    onBack: () -> Unit,
+    onPip: (() -> Unit)?,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    clock: String? = null,
+) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!LocalIsTv.current) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(
+                listOf(title, subtitle).filter(String::isNotBlank).joinToString(" "), color = OnVideo,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (source.isNotBlank()) Text(source, color = OnVideoDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        badges.forEach { Badge(it) }
+        if (!LocalIsTv.current) {
+            onPip?.let { IconButton(it) { Icon(Icons.Rounded.PictureInPictureAlt, "画中画", tint = OnVideo) } }
+            IconButton(onMore) { Icon(Icons.Rounded.MoreVert, "更多", tint = OnVideo) }
+        }
+        clock?.let { Text(it, color = OnVideo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
+    }
+}
+
+@Composable
+fun Badge(text: String, color: Color = Color.White.copy(alpha = .16f)) {
+    Text(
+        text, color = OnVideo, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(horizontal = 4.dp).background(color, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/** 中央播放 / 暂停：播放时是圆角方形的「暂停」，暂停时形变成圆形的「播放」，按下有弹簧回弹。 */
+@Composable
+fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, size: Dp = 72.dp, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val corner by animateDpAsState(if (playing) size * 0.3f else size / 2, spring(dampingRatio = 0.55f, stiffness = 400f), label = "corner")
+    val scale by animateFloatAsState(if (pressed) 0.88f else if (focused) 1.08f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "scale")
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(size).scale(scale),
+        shape = RoundedCornerShape(corner),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        interactionSource = interaction,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "暂停" else "播放", Modifier.size(size * 0.5f))
+        }
+    }
+}
+
+@Composable
+fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 52.dp, enabled: Boolean = true) {
+    IconButton(onClick, Modifier.size(size), enabled = enabled) {
+        Icon(icon, label, Modifier.size(size * 0.6f), tint = if (enabled) OnVideo else OnVideo.copy(alpha = .3f))
+    }
+}
+
+/** 中央一排：上一集、快退、播放暂停、快进、下一集。 */
+@Composable
+fun CenterControls(
+    playing: Boolean,
+    onToggle: () -> Unit,
+    onRewind: () -> Unit,
+    onForward: () -> Unit,
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
+    big: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val unit = if (big) 1.25f else 1f
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(20.dp * unit), verticalAlignment = Alignment.CenterVertically) {
+        if (onPrevious != null) RoundIcon(Icons.Rounded.SkipPrevious, "上一集", onPrevious, 44.dp * unit)
+        RoundIcon(Icons.Rounded.Replay10, "快退", onRewind, 52.dp * unit)
+        PlayPauseButton(playing, onToggle, 72.dp * unit)
+        RoundIcon(Icons.Rounded.Forward10, "快进", onForward, 52.dp * unit)
+        if (onNext != null) RoundIcon(Icons.Rounded.SkipNext, "下一集", onNext, 44.dp * unit)
+    }
+}
+
+/**
+ * 进度条：缓冲段浅一层、片头片尾（[markers]）用第三色标出；可拖动。
+ * [livePointMs] 不为 null 时画红色直播点刻度，拖动不能越过它（回看，设计稿 S13）。
+ * [focused] 时（电视焦点在进度条上）加粗并放大滑块。
+ */
+@Composable
+fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    bufferedMs: Long,
+    markers: List<LongRange>,
+    onSeekPreview: (Long?) -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+    livePointMs: Long? = null,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    var dragging by remember { mutableStateOf(false) }
+    val thick = if (focused || dragging) 6.dp else 4.dp
+    val limit = livePointMs?.coerceAtMost(durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE) ?: durationMs
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(durationMs, limit) {
+                if (durationMs <= 0) return@pointerInput
+                detectSeekGestures(
+                    onStart = { x -> dragging = true; onSeekPreview(((x / size.width) * durationMs).toLong().coerceIn(0, limit)) },
+                    onMove = { x -> onSeekPreview(((x / size.width) * durationMs).toLong().coerceIn(0, limit)) },
+                    onEnd = { x ->
+                        dragging = false
+                        onSeekPreview(null)
+                        onSeek(((x / size.width) * durationMs).toLong().coerceIn(0, limit))
+                    },
+                )
+            },
+    ) {
+        val h = thick.toPx()
+        val y = size.height / 2
+        val w = size.width
+        val r = CornerRadius(h / 2, h / 2)
+        drawRoundRect(Color.White.copy(alpha = .24f), Offset(0f, y - h / 2), Size(w, h), r)
+        if (durationMs > 0) {
+            fun x(ms: Long) = (ms.toFloat() / durationMs).coerceIn(0f, 1f) * w
+            drawRoundRect(Color.White.copy(alpha = .45f), Offset(0f, y - h / 2), Size(x(bufferedMs), h), r)
+            markers.forEach { m -> drawRect(tertiary, Offset(x(m.first), y - h / 2), Size((x(m.last) - x(m.first)).coerceAtLeast(2f), h)) }
+            drawRoundRect(primary, Offset(0f, y - h / 2), Size(x(positionMs), h), r)
+            livePointMs?.let { lp -> drawRect(Color(0xFFE53935), Offset(x(lp) - 1.5.dp.toPx(), y - h * 1.6f), Size(3.dp.toPx(), h * 3.2f)) }
+            val thumb = if (focused || dragging) 9.dp.toPx() else 7.dp.toPx()
+            drawCircle(primary, thumb, Offset(x(positionMs), y))
+            if (focused) drawCircle(Color.White, thumb, Offset(x(positionMs), y), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+        }
+    }
+}
+
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectSeekGestures(
+    onStart: (Float) -> Unit,
+    onMove: (Float) -> Unit,
+    onEnd: (Float) -> Unit,
+) {
+    awaitPointerEventScope {
+        while (true) {
+            val down = awaitPointerEvent().changes.firstOrNull { it.pressed } ?: continue
+            var x = down.position.x
+            onStart(x)
+            down.consume()
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                x = change.position.x.coerceIn(0f, size.width.toFloat())
+                change.consume()
+                if (!change.pressed) break
+                onMove(x)
+            }
+            onEnd(x)
+        }
+    }
+}
+
+/** 时间 + 进度条一行：`18:42 / 45:10`。 */
+@Composable
+fun TimeLine(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) {
+    Text(
+        "${formatTime(positionMs)} / ${formatTime(durationMs)}", modifier, color = OnVideo,
+        style = MaterialTheme.typography.labelLarge,
+    )
+}
+
+/** 功能行里的一颗按钮：图标 + 文字（或直接显示当前值，如 1.0×）。电视上获得焦点时反白。 */
+@Composable
+fun FunctionButton(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "fscale")
+    Surface(
+        onClick = onClick,
+        modifier = modifier.scale(scale).then(if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier),
+        shape = RoundedCornerShape(12.dp),
+        color = if (focused) Color.White else Color.White.copy(alpha = .1f),
+        contentColor = if (focused) Color.Black else OnVideo,
+        interactionSource = interaction,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { Icon(it, null, Modifier.size(18.dp)) }
+            Text(label, Modifier.padding(start = if (icon != null) 6.dp else 0.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** 锁屏按钮：锁定后只保留它。 */
+@Composable
+fun LockButton(locked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, modifier = modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .4f), contentColor = OnVideo) {
+        Box(contentAlignment = Alignment.Center) { Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (locked) "解锁" else "锁定") }
+    }
+}
+
+/** 胶囊提示（已跳过片头 1:32 撤销 / 长按 2.0× 快进中 …）。 */
+@Composable
+fun Pill(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, action: String? = null, onAction: (() -> Unit)? = null) {
+    Surface(modifier, shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = .62f), contentColor = OnVideo) {
+        Row(Modifier.padding(start = 14.dp, end = if (action != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+            Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = if (action == null) 6.dp else 0.dp))
+            if (action != null && onAction != null) {
+                TextButton(onAction) { Text(action, color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+/** 手势调节的指示（亮度 / 音量）：图标 + 竖向进度。 */
+@Composable
+fun LevelIndicator(icon: ImageVector, value: Float, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = Color.Black.copy(alpha = .6f), contentColor = OnVideo) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null)
+            LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = Modifier.padding(start = 10.dp).width(120.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = .25f))
+            Text("${(value * 100).toInt()}", Modifier.padding(start = 10.dp).widthIn(min = 28.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** 拖动进度时屏幕中央的大号时间（没有缩略图可用，只显示目标时间和差值）。 */
+@Composable
+fun SeekPreview(targetMs: Long, durationMs: Long, deltaMs: Long, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(18.dp), color = Color.Black.copy(alpha = .62f), contentColor = OnVideo) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${formatTime(targetMs)} / ${formatTime(durationMs)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text((if (deltaMs >= 0) "+" else "") + formatTime(deltaMs), style = MaterialTheme.typography.labelLarge, color = OnVideoDim)
+        }
+    }
+}
+
+/** 电视按键提示：控制层出现时常驻底部，与控制层一起淡出。 */
+@Composable
+fun KeyHints(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        hints.forEach { (key, what) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    key, color = Color.Black, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(Color.White.copy(alpha = .85f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                Text(what, Modifier.padding(start = 6.dp), color = OnVideoDim, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+/** 片尾的「接下来」提示：10 秒倒计时后自动播下一集，可取消。 */
+@Composable
+fun AutoNextCard(nextName: String, secondsLeft: Int, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(18.dp), color = Color.Black.copy(alpha = .72f), contentColor = OnVideo) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.widthIn(max = 260.dp)) {
+                Text("接下来 $nextName", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$secondsLeft 秒后播放", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+            }
+            TextButton(onCancel) { Text("取消", color = OnVideo) }
+            Surface(onClick = onPlayNow, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SkipNext, null)
+                    Text("立即播放", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+/** 淡入淡出的包装（控制层 3 秒无操作淡出）。 */
+@Composable
+fun Fading(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) { content() }
+}
+
+/** 一个可聚焦但不可见的占位（电视进度条的焦点目标）。 */
+@Composable
+fun Modifier.tvFocusTarget(interaction: MutableInteractionSource): Modifier = this.focusable(interactionSource = interaction)
+
+/** 竖屏 / 小窗用的细进度条（不可拖动）。 */
+@Composable
+fun ThinProgress(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) {
+    val p = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    Box(modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .2f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(p).background(MaterialTheme.colorScheme.primary).clip(RoundedCornerShape(2.dp)))
+    }
+}

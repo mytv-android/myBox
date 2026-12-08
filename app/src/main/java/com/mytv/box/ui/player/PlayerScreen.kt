@@ -1,179 +1,1084 @@
 package com.mytv.box.ui.player
 
-import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
-import android.view.ViewGroup
+import android.provider.OpenableColumns
+import android.view.KeyEvent as AndroidKeyEvent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Textsms
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
-import com.mytv.box.ui.components.BackButton
-import com.mytv.box.ui.components.LoadingBox
-import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.data.ConfigState
+import com.mytv.box.data.ExternalPlayer
+import com.mytv.box.data.PlayerSettings
+import com.mytv.box.tvbox.sniff.Sniffer
+import com.mytv.box.ui.navigation.SearchQueryRoute
+import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.player.danmaku.DanmakuOverlay
+import com.mytv.box.ui.theme.LocalIsTv
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 
 /**
- * 播放页（设计稿 S10）。[route] 是 [com.mytv.box.ui.navigation.VodPlayerRoute] /
- * [com.mytv.box.ui.navigation.UrlPlayerRoute] / [com.mytv.box.ui.navigation.LivePlayerRoute] 之一。
+ * 点播 / 直链播放页（设计稿 S10、S11）。[route] 是 [VodPlayerRoute] 或 [com.mytv.box.ui.navigation.UrlPlayerRoute]。
+ * 直播见 [com.mytv.box.ui.live.LivePlayerScreen]。
  */
-@OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(container: AppContainer, route: NavKey, back: () -> Unit) {
-    val context = LocalContext.current
+fun PlayerScreen(container: AppContainer, route: NavKey, back: () -> Unit, open: (NavKey) -> Unit) {
     val vm: PlayerViewModel = viewModel { PlayerViewModel(container, route) }
-    val ui by vm.ui.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-
-    val player = remember {
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(container.okHttp)))
-            .build()
-            .apply { playWhenReady = true }
+    val settingsFlow = remember { container.playerSettings.settings }
+    val settings = settingsFlow.collectAsStateWithLifecycle(initialValue = null).value
+    if (settings == null) {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        return
     }
-    val isLive = route is com.mytv.box.ui.navigation.LivePlayerRoute
+    PlayerContent(container, vm, route, settings, back, open)
+}
 
+private fun now() = System.currentTimeMillis()
+
+/** 播放器报错 → 人话。 */
+fun playbackErrorMessage(error: PlaybackException): String = when (error.errorCode) {
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> {
+        val code = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+        "服务器拒绝了请求" + (code?.let { "（HTTP $it）" } ?: "")
+    }
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "连不上视频服务器"
+    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "视频文件不存在"
+    PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED -> "系统不允许明文 HTTP"
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+    -> "格式不支持或地址返回的不是视频"
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    -> "解码失败，可以在「更多」里换成软解再试"
+    PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED, PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED,
+    PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED, PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR,
+    PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION, PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR,
+    -> "DRM 授权失败"
+    else -> "播放失败（${error.errorCodeName}）"
+}
+
+fun copyText(context: Context, label: String, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+}
+
+private enum class DragMode { None, Undecided, Seek, Brightness, Volume }
+
+@OptIn(UnstableApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerContent(
+    container: AppContainer,
+    vm: PlayerViewModel,
+    route: NavKey,
+    settings: PlayerSettings,
+    back: () -> Unit,
+    open: (NavKey) -> Unit,
+) {
+    val context = LocalContext.current
+    val isTv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val stats by remember { container.parseStats.stats }.collectAsStateWithLifecycle(emptyMap())
+    val config = (container.sources.state.collectAsStateWithLifecycle().value as? ConfigState.Ready)?.config
+    val sniffer = remember(config) { Sniffer.from(config) }
+
+    // 「更多」里的内核选项只影响这一部片（设计稿 S10）
+    var decoder by rememberSaveable { mutableStateOf(settings.decoder) }
+    var render by rememberSaveable { mutableStateOf(settings.render) }
+    var speed by rememberSaveable { mutableFloatStateOf(settings.speed) }
+    var resumeAt by remember { mutableLongStateOf(-1L) }
+    val engine = rememberPlayerEngine(container, EngineOptions(decoder, settings.audioPassthrough))
+    val player = engine.player
+    val pb = rememberPlaybackState(player)
+    engine.subtitleDelay.delayMs = settings.subtitleDelayMs
+
+    val media = (ui.phase as? PlayerPhase.Ready)?.media
+    var lastMedia by remember { mutableStateOf<PlayableMedia?>(null) }
+    LaunchedEffect(engine, media) {
+        val m = media ?: return@LaunchedEffect
+        lastMedia = m
+        if (resumeAt >= 0) {
+            engine.open(m.copy(startPositionMs = resumeAt))
+            resumeAt = -1
+        } else {
+            engine.open(m, keepPosition = m.startPositionMs < 0)
+        }
+    }
+    LaunchedEffect(media == null) { if (media == null) player.stop() }
+    var longPressing by remember { mutableStateOf(false) }
+    LaunchedEffect(engine, speed, longPressing) { player.setPlaybackSpeed(if (longPressing) settings.longPressSpeed else speed) }
+
+    // ------------------------------------------------------------------ 控制层状态
+    var controls by remember { mutableStateOf(true) }
+    var poked by remember { mutableLongStateOf(now()) }
+    var panel by remember { mutableStateOf<PlayerPanel?>(null) }
+    var locked by rememberSaveable { mutableStateOf(false) }
+    var tvRow by remember { mutableStateOf(false) }
+    var seekPreview by remember { mutableStateOf<Long?>(null) }
+    var seekCommitAt by remember { mutableLongStateOf(0L) }
+    var toast by remember { mutableStateOf<Pair<String, (() -> Unit)?>?>(null) }
+    var toastAt by remember { mutableLongStateOf(0L) }
+    var sleep by remember { mutableStateOf<Int?>(null) }
+    var sleepDeadline by remember { mutableStateOf<Long?>(null) }
+    var gestureLevel by remember { mutableStateOf<Pair<Boolean, Float>?>(null) }
+    var fullscreen by rememberSaveable { mutableStateOf(settings.autoRotate) }
+    var fullscreenByUser by rememberSaveable { mutableStateOf(false) }
+    val rootFocus = remember { FocusRequester() }
+    val rowFocus = remember { FocusRequester() }
+    val pipMode by rememberPipMode()
+    val brightness = rememberWindowBrightness()
+    val volume = remember { MediaVolume(context) }
+    val stepMs = settings.timeStepSec * 1000L
+
+    fun poke() {
+        controls = true
+        poked = now()
+    }
+
+    fun showToast(text: String, undo: (() -> Unit)? = null) {
+        toast = text to undo
+        toastAt = now()
+    }
+
+    fun duration() = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+
+    fun saveNow() {
+        val m = lastMedia ?: return
+        if (m.live) return
+        val pos = player.currentPosition
+        val dur = duration()
+        if (pos > 0) container.appScope.launch { vm.saveProgress(pos, dur) }
+    }
+
+    fun togglePlay() {
+        if (player.isPlaying) {
+            player.pause()
+            saveNow()
+        } else {
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            player.play()
+        }
+    }
+
+    fun seekBy(delta: Long) {
+        val dur = duration()
+        player.seekTo(SeekAccel.clamp(player.currentPosition + delta, dur))
+        showToast(if (delta >= 0) "快进 ${delta / 1000} 秒" else "快退 ${-delta / 1000} 秒")
+    }
+
+    fun playEpisode(index: Int) {
+        saveNow()
+        panel = null
+        vm.playEpisode(index)
+    }
+
+    LaunchedEffect(controls, poked, pb.isPlaying, panel, tvRow, seekPreview) {
+        if (controls && pb.isPlaying && panel == null && seekPreview == null) {
+            delay(if (isTv) 4_000 else 3_000)
+            controls = false
+            tvRow = false
+        }
+    }
+    LaunchedEffect(toastAt) {
+        if (toast != null) {
+            delay(if (toast?.second != null) 5_000 else 1_500)
+            toast = null
+        }
+    }
+    LaunchedEffect(seekCommitAt) {
+        if (seekCommitAt <= 0) return@LaunchedEffect
+        delay((seekCommitAt - now()).coerceAtLeast(0))
+        seekPreview?.let { player.seekTo(it) }
+        seekPreview = null
+        seekCommitAt = 0
+    }
+    // 焦点：没有面板时回到根（电视遥控器的按键都从这里分发）
+    LaunchedEffect(panel, tvRow) {
+        if (panel == null && !tvRow) runCatching { rootFocus.requestFocus() }
+        if (panel == null && tvRow) runCatching { rowFocus.requestFocus() }
+    }
+
+    // ------------------------------------------------------------------ 播放器事件
+    val currentSettings by rememberUpdatedState(settings)
+    val currentUi by rememberUpdatedState(ui)
+    val currentSleep by rememberUpdatedState(sleep)
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                vm.onError("播放失败：${error.errorCodeName}")
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    return
+                }
+                saveNow()
+                vm.onError(playbackErrorMessage(error))
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && !isLive) vm.onEnded()
+                if (state != Player.STATE_ENDED) return
+                if (currentSleep == 0) {
+                    sleep = null
+                    showToast("定时关闭：本集已结束")
+                    return
+                }
+                if (currentSettings.autoNext && currentUi.hasNext) vm.onEnded() else {
+                    container.appScope.launch { vm.saveProgress(0, 0, finishedEpisode = true) }
+                    poke()
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying && player.playbackState == Player.STATE_READY) saveNow()
             }
         }
         player.addListener(listener)
         onDispose {
-            // 离开播放页时记下最后的位置（用进程级作用域：界面作用域此时已取消）
+            player.removeListener(listener)
+            val m = lastMedia
             val pos = player.currentPosition
             val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-            if (!isLive && pos > 0) container.appScope.launch { vm.saveProgress(pos, dur) }
-            player.removeListener(listener)
-            player.release()
+            if (m != null && !m.live && pos > 0) container.appScope.launch { vm.saveProgress(pos, dur) }
         }
     }
-
-    // 切到新的媒体
-    val media = (ui.phase as? PlayerPhase.Ready)?.media
-    LaunchedEffect(media) {
-        val m = media ?: return@LaunchedEffect
-        val factory = DefaultMediaSourceFactory(OkHttpDataSource.Factory(container.okHttp).setDefaultRequestProperties(m.headers))
-        val item = MediaItem.Builder().setUri(m.url).apply {
-            // 不带扩展名的 m3u8 地址很常见，按内容特征显式告诉播放器
-            val mime = m.target?.format ?: if (m.url.contains("m3u8", ignoreCase = true)) MimeTypes.APPLICATION_M3U8 else null
-            if (mime != null) setMimeType(mime)
-            if (m.subtitles.isNotEmpty()) {
-                setSubtitleConfigurations(
-                    m.subtitles.map { s ->
-                        MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url))
-                            .setMimeType(s.mimeType ?: MimeTypes.APPLICATION_SUBRIP)
-                            .setLanguage(s.lang).setLabel(s.name)
-                            .build()
-                    },
-                )
-            }
-        }.build()
-        player.setMediaSource(factory.createMediaSource(item))
-        if (m.startPositionMs > 0) player.seekTo(m.startPositionMs)
-        player.prepare()
-    }
-
     // 每 5 秒记一次进度
-    LaunchedEffect(player, isLive) {
-        if (isLive) return@LaunchedEffect
+    LaunchedEffect(player) {
         while (true) {
             delay(5_000)
-            if (player.isPlaying) {
-                val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-                scope.launch { vm.saveProgress(player.currentPosition, dur) }
-            }
+            if (player.isPlaying) saveNow()
         }
     }
 
-    ImmersiveMode()
-
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    this.player = player
-                    keepScreenOn = true
-                    setShowNextButton(false)
-                    setShowPreviousButton(false)
-                    // 电视遥控器：焦点直接落在播放器上，方向键和确认键交给控制栏
-                    isFocusable = true
-                    requestFocus()
+    // ------------------------------------------------------------------ 片头片尾、自动连播
+    val plan = SkipLogic.plan(ui.siteSkips, ui.userSkips, pb.duration)
+    var undone by remember(ui.episodeIndex, ui.lineFlag) { mutableStateOf(setOf<Long>()) }
+    var autoNextLeft by remember(ui.episodeIndex) { mutableIntStateOf(-1) }
+    var autoNextDismissed by remember(ui.episodeIndex) { mutableStateOf(false) }
+    LaunchedEffect(plan, settings.autoSkip, undone, media) {
+        if (media == null) return@LaunchedEffect
+        while (true) {
+            delay(500)
+            if (!player.isPlaying) continue
+            val pos = player.currentPosition
+            if (settings.autoSkip) {
+                val target = SkipLogic.skipTarget(plan, pos)
+                if (target != null && target !in undone) {
+                    val from = pos
+                    player.seekTo(target)
+                    val what = if (plan.opening != null && target == plan.opening.last + 1) "片头" else "广告段"
+                    showToast("已跳过$what ${formatTime(target)}") {
+                        undone = undone + target
+                        player.seekTo(from)
+                    }
                 }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-        when (val p = ui.phase) {
-            is PlayerPhase.Loading -> LoadingBox(label = p.label)
-            is PlayerPhase.Failed -> MessageBox(Icons.Rounded.ErrorOutline, "无法播放", p.message, primary = "重试" to vm::retry, secondary = "返回" to back)
-            is PlayerPhase.NeedsSniff -> MessageBox(
-                Icons.Rounded.ErrorOutline, "需要网页嗅探",
-                "这条线路只给了网页地址（${p.pages.size} 个解析页面）。", primary = "返回" to back,
+            }
+            if (settings.autoNext && ui.hasNext && !autoNextDismissed && autoNextLeft < 0 && SkipLogic.inEnding(plan, pos, duration())) {
+                autoNextLeft = 10
+            }
+        }
+    }
+    LaunchedEffect(autoNextLeft >= 0) {
+        if (autoNextLeft < 0) return@LaunchedEffect
+        while (autoNextLeft > 0) {
+            delay(1_000)
+            if (player.isPlaying) autoNextLeft -= 1
+        }
+        autoNextLeft = -1
+        if (currentUi.hasNext) playEpisode(currentUi.episodeIndex + 1)
+    }
+
+    SleepTimerEffect(sleepDeadline) {
+        if (sleepDeadline != null) {
+            player.pause()
+            sleep = null
+            sleepDeadline = null
+            showToast("定时关闭：已暂停")
+        }
+    }
+
+    // ------------------------------------------------------------------ 系统
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val phone = !isTv && minOf(maxWidth, maxHeight) < 600.dp
+        val tabletop = rememberTabletopPosture()
+        val portraitLayout = phone && maxHeight > maxWidth && !fullscreen && !pipMode
+        val videoPortrait = pb.videoSize.width in 1 until pb.videoSize.height
+        OrientationLock(if (!phone) null else if (fullscreen) (if (videoPortrait) null else true) else false)
+        ImmersiveMode(!portraitLayout)
+        KeepScreenOn(pb.isPlaying || pb.buffering)
+        MediaSessionEffect(player)
+        PipController(player, settings.pip && media != null, { pb.aspect }, stepMs)
+
+        // 返回：每次只关最上面一层（面板 › 锁 › 控制层 › 全屏 › 页面）
+        var backProgress by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(enabled = panel != null) { events ->
+            try {
+                events.collect { backProgress = it.progress }
+                panel = null
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                backProgress = 0f
+            }
+        }
+        BackHandler(enabled = panel == null && (locked || (isTv && controls && media != null) || tvRow)) {
+            when {
+                locked -> poke()
+                else -> {
+                    controls = false
+                    tvRow = false
+                }
+            }
+        }
+        BackHandler(enabled = panel == null && !locked && phone && fullscreen && fullscreenByUser && !(isTv && controls)) {
+            fullscreen = false
+            fullscreenByUser = false
+        }
+
+        val localSubtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) scope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) c.getString(0) else null
+                        } ?: uri.lastPathSegment.orEmpty()
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                        name to bytes
+                    }.getOrNull()
+                }
+                if (loaded != null && loaded.second.isNotEmpty() && loaded.second.size <= 8 * 1024 * 1024) vm.addLocalSubtitle(loaded.second, loaded.first)
+                else Toast.makeText(context, "读不了这个字幕文件", Toast.LENGTH_SHORT).show()
+            }
+        }
+        fun openLocalSubtitle() {
+            try {
+                localSubtitle.launch(arrayOf("*/*"))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "这台设备没有文件选择器", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        fun openExternal(p: ExternalPlayer?) {
+            val m = lastMedia ?: return
+            player.pause()
+            saveNow()
+            if (!ExternalPlayers.open(context, p, m.url, m.headers, m.title)) Toast.makeText(context, "没有找到能播放的应用", Toast.LENGTH_SHORT).show()
+        }
+
+        // ------------------------------------------------------------------ 遥控器
+        val keyHandler: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = handler@{ event ->
+            val native = event.nativeKeyEvent
+            val down = event.type == KeyEventType.KeyDown
+            val up = event.type == KeyEventType.KeyUp
+            val code = native.keyCode
+            if (panel != null) {
+                if (code == AndroidKeyEvent.KEYCODE_MENU && up) panel = null
+                return@handler code == AndroidKeyEvent.KEYCODE_MENU
+            }
+            if (media == null) return@handler false
+            if (locked) {
+                if (down) poke()
+                return@handler code != AndroidKeyEvent.KEYCODE_BACK
+            }
+            if (tvRow) {
+                if (code == AndroidKeyEvent.KEYCODE_DPAD_UP) {
+                    if (down) {
+                        tvRow = false
+                        poke()
+                    }
+                    return@handler true
+                }
+                if (code == AndroidKeyEvent.KEYCODE_MENU) {
+                    if (up) panel = PlayerPanel.More
+                    return@handler true
+                }
+                if (down) poke()
+                return@handler false
+            }
+            when (code) {
+                AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MEDIA_REWIND, AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    if (pb.isLive) return@handler false
+                    if (down) {
+                        val dir = if (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT || code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND) -1 else 1
+                        val base = seekPreview ?: player.currentPosition
+                        seekPreview = SeekAccel.clamp(base + dir * SeekAccel.stepMs(stepMs, native.repeatCount), duration())
+                        seekCommitAt = 0
+                        poke()
+                    } else if (up) {
+                        seekCommitAt = now() + 1_000
+                    }
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_SPACE,
+                AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    if (up) {
+                        seekPreview?.let { player.seekTo(it); seekPreview = null; seekCommitAt = 0 }
+                        togglePlay()
+                        poke()
+                    }
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> { if (up) player.play(); true }
+                AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> { if (up) player.pause(); true }
+                AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                    if (up) panel = PlayerPanel.Lines
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (up) {
+                        if (controls) {
+                            tvRow = true
+                            poke()
+                        } else {
+                            panel = if (ui.isVod) PlayerPanel.Episodes else PlayerPanel.Quality
+                        }
+                    }
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_SETTINGS -> {
+                    if (up) panel = PlayerPanel.More
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_PAGE_UP, AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                    if (up && ui.hasPrevious) playEpisode(ui.episodeIndex - 1)
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_CHANNEL_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN, AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    if (up && ui.hasNext) playEpisode(ui.episodeIndex + 1)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // ------------------------------------------------------------------ 画面 + 手势
+        val danmakuPrefs = settings.danmaku
+        val subtitleScale = settings.subtitleSize / 100f
+        val density = LocalDensity.current
+        val video: @Composable (Modifier, Boolean) -> Unit = { modifier, interactive ->
+            Box(modifier.background(Color.Black)) {
+                PlayerSurface(player, settings.aspect, render, subtitleScale)
+                if (!pipMode) {
+                    DanmakuOverlay(
+                        ui.danmaku.items, position = { player.currentPosition }, playing = pb.isPlaying, prefs = danmakuPrefs,
+                        topPaddingPx = with(density) { 8.dp.toPx() },
+                    )
+                }
+                if (pb.buffering && media != null) LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
+                if (interactive && !isTv) {
+                    GestureLayer(
+                        locked = locked,
+                        onTap = { if (controls && !locked) { controls = false } else poke() },
+                        onDoubleTap = { x, w ->
+                            when {
+                                x < w * 0.3f -> seekBy(-stepMs)
+                                x > w * 0.7f -> seekBy(stepMs)
+                                else -> togglePlay()
+                            }
+                        },
+                        onLongPress = { if (player.isPlaying) longPressing = true },
+                        onRelease = { longPressing = false },
+                        onDragStart = { mode ->
+                            when (mode) {
+                                DragMode.Seek -> player.currentPosition.toFloat()
+                                DragMode.Brightness -> brightness.value
+                                DragMode.Volume -> volume.value
+                                else -> 0f
+                            }
+                        },
+                        onDrag = { mode, start, fraction ->
+                            when (mode) {
+                                DragMode.Seek -> if (duration() > 0) seekPreview = SeekAccel.clamp((start + fraction * 120_000f).toLong(), duration())
+                                DragMode.Brightness -> { val v = (start - fraction).coerceIn(0f, 1f); brightness.value = v; gestureLevel = true to v }
+                                DragMode.Volume -> { val v = (start - fraction).coerceIn(0f, 1f); volume.value = v; gestureLevel = false to v }
+                                else -> Unit
+                            }
+                        },
+                        onDragEnd = { mode ->
+                            if (mode == DragMode.Seek) {
+                                seekPreview?.let { player.seekTo(it) }
+                                seekPreview = null
+                            }
+                            gestureLevel = null
+                        },
+                    )
+                }
+                // 手势与临时提示
+                gestureLevel?.let { (isBrightness, v) ->
+                    LevelIndicator(if (isBrightness) Icons.Rounded.BrightnessMedium else Icons.Rounded.VolumeUp, v, Modifier.align(Alignment.TopCenter).padding(top = 48.dp))
+                }
+                seekPreview?.let { target ->
+                    SeekPreview(target, pb.duration, target - pb.position, Modifier.align(Alignment.Center))
+                }
+                if (longPressing) Pill("长按 ${formatSpeed(settings.longPressSpeed)} 快进中", Modifier.align(Alignment.TopCenter).padding(top = 56.dp), icon = Icons.Rounded.FastForward)
+            }
+        }
+
+        val badges = buildList {
+            val fmt = engine.player.videoFormat
+            if (fmt != null) {
+                when {
+                    fmt.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> add("杜比视界")
+                    fmt.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> add("HDR10")
+                    fmt.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> add("HLG")
+                }
+                val h = minOf(fmt.width, fmt.height)
+                when {
+                    h >= 2000 -> add("4K")
+                    h >= 1000 -> add("1080P")
+                    h >= 700 -> add("720P")
+                }
+            }
+            ui.qualities.getOrNull(ui.qualityIndex)?.name?.takeIf { ui.qualities.size > 1 && it !in this }?.let(::add)
+        }
+        val sourceLine = listOf(ui.siteName, ui.lineFlag).filter(String::isNotBlank).joinToString(" / ")
+        val panelSubtitle = listOf(ui.title, ui.episodeName.takeIf { ui.episodes.size > 1 }).filterNotNull().filter(String::isNotBlank).joinToString("，")
+        val skipInfo = when {
+            ui.userSkips.openingEndMs > 0 || ui.userSkips.endingLengthMs > 0 ->
+                "你为这部剧设的：" + listOfNotNull(
+                    ui.userSkips.openingEndMs.takeIf { it > 0 }?.let { "片头到 ${formatTime(it)}" },
+                    ui.userSkips.endingLengthMs.takeIf { it > 0 }?.let { "片尾最后 ${formatTime(it)}" },
+                ).joinToString("，")
+            plan.opening != null || plan.endingStartMs != null ->
+                "站点提供：" + listOfNotNull(
+                    plan.opening?.let { "片头 ${formatTime(it.first)}–${formatTime(it.last + 1)}" },
+                    plan.endingStartMs?.let { if (pb.duration > 0) "片尾最后 ${formatTime(pb.duration - it)}" else "片尾从 ${formatTime(it)}" },
+                ).joinToString("，")
+            else -> "这部剧没有片头片尾信息，可以用下面的按钮自己设"
+        }
+
+        val panelContent: @Composable androidx.compose.foundation.layout.ColumnScope.(PlayerPanel) -> Unit = { p ->
+            when (p) {
+                PlayerPanel.Episodes -> EpisodesContent(
+                    lines = ui.lines, lineFlag = ui.lineFlag, episodes = ui.episodes, current = ui.episodeIndex,
+                    onEpisode = ::playEpisode, onLine = { saveNow(); vm.switchLine(it) },
+                    skipInfo = skipInfo, autoSkip = settings.autoSkip,
+                    onAutoSkip = { v -> scope.launch { container.playerSettings.setAutoSkip(v) } },
+                    autoNext = settings.autoNext, onAutoNext = { v -> scope.launch { container.playerSettings.setAutoNext(v) } },
+                    onSetOpening = { vm.setOpeningEnd(player.currentPosition); showToast("片头结束设为 ${formatTime(player.currentPosition)}") },
+                    onSetEnding = { vm.setEndingStart(player.currentPosition, duration()); showToast("片尾开始设为 ${formatTime(player.currentPosition)}") },
+                    onClearSkips = { vm.clearSkips() },
+                )
+                PlayerPanel.Lines -> LinesContent(
+                    lines = ui.lines, lineFlag = ui.lineFlag, onLine = { saveNow(); panel = null; vm.switchLine(it) },
+                    urlIndex = ui.urlIndex, urlCount = ui.urlCount, onUrl = null,
+                    parseReason = ui.parseReason, parses = ui.parses, chosenParse = ui.chosenParse, stats = stats,
+                    onParse = { saveNow(); panel = null; vm.chooseParse(it) },
+                )
+                PlayerPanel.Quality -> QualityContent(
+                    qualities = ui.qualities, qualityIndex = ui.qualityIndex, onQuality = { vm.selectQuality(it) },
+                    speed = speed, onSpeed = { speed = it }, longPressSpeed = settings.longPressSpeed,
+                    aspect = settings.aspect, onAspect = { a -> scope.launch { container.playerSettings.setAspect(a) } },
+                )
+                PlayerPanel.Subtitle -> SubtitleContent(
+                    tracks = pb.tracks, player = player, onLocalFile = ::openLocalSubtitle,
+                    sizePercent = settings.subtitleSize, onSize = { v -> scope.launch { container.playerSettings.setSubtitleSize(v) } },
+                    delayMs = settings.subtitleDelayMs, onDelay = { v -> scope.launch { container.playerSettings.setSubtitleDelay(v) } },
+                )
+                PlayerPanel.Danmaku -> DanmakuContent(
+                    state = ui.danmaku, prefs = settings.danmaku,
+                    onPrefs = { t -> scope.launch { container.playerSettings.setDanmaku(t) } },
+                    onSearch = vm::searchDanmaku, onChoose = vm::chooseDanmaku,
+                )
+                PlayerPanel.More -> MoreContent(
+                    decoder = decoder, onDecoder = { if (it != decoder) { resumeAt = player.currentPosition; decoder = it } },
+                    render = render, onRender = { render = it },
+                    timeStepSec = settings.timeStepSec, onTimeStep = { v -> scope.launch { container.playerSettings.setTimeStep(v) } },
+                    passthrough = settings.audioPassthrough,
+                    onPassthrough = { v -> resumeAt = player.currentPosition; scope.launch { container.playerSettings.setAudioPassthrough(v) } },
+                    sleep = sleep,
+                    onSleep = { v ->
+                        sleep = v
+                        sleepDeadline = if (v != null && v > 0) now() + v * 60_000L else null
+                        showToast(if (v == null) "已关闭定时" else if (v == 0) "本集结束后暂停" else "$v 分钟后暂停")
+                    },
+                    externalPlayers = remember { ExternalPlayers.installed(context) }, onExternal = ::openExternal,
+                )
+            }
+        }
+        val panelTitle = { p: PlayerPanel ->
+            when (p) {
+                PlayerPanel.Episodes -> "选集"
+                PlayerPanel.Lines -> "线路与解析"
+                PlayerPanel.Quality -> "画质、倍速与画面"
+                PlayerPanel.Subtitle -> "字幕与音轨"
+                PlayerPanel.Danmaku -> "弹幕"
+                PlayerPanel.More -> "更多"
+            }
+        }
+        val hasLines = ui.lines.size > 1 || ui.parseReason != null
+        val functions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector?, () -> Unit>> = buildList {
+            if (ui.isVod) add(Triple("选集", Icons.Rounded.PlaylistPlay, { panel = PlayerPanel.Episodes }))
+            if (hasLines) add(Triple("线路", Icons.Rounded.Route, { panel = PlayerPanel.Lines }))
+            if (isTv && ui.qualities.size > 1) add(Triple("画质", Icons.Rounded.Hd, { panel = PlayerPanel.Quality }))
+            add(Triple(if (isTv) "字幕" else "字幕", Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
+            if (isTv) add(Triple("音轨", Icons.Rounded.Audiotrack, { panel = PlayerPanel.Subtitle }))
+            add(Triple("弹幕", Icons.Rounded.Textsms, { panel = PlayerPanel.Danmaku }))
+            add(Triple(formatSpeed(speed), if (isTv) Icons.Rounded.Speed else null, { panel = PlayerPanel.Quality }))
+            if (isTv && route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { open(SearchQueryRoute(ui.title)) }))
+            if (isTv) add(Triple("更多", Icons.Rounded.MoreHoriz, { panel = PlayerPanel.More }))
+        }
+
+        // 失败页的下一步（按最可能成功排序）
+        val failureActions = buildList {
+            if (route is VodPlayerRoute) add(FailureAction(FailureIcons.Source, "换源", "在其它站点搜「${ui.title}」", primary = true) { open(SearchQueryRoute(ui.title)) })
+            val other = ui.lines.firstOrNull { it.flag != ui.lineFlag }
+            if (other != null) add(FailureAction(FailureIcons.Line, "换到「${other.flag}」线路", "同站点，${other.episodes.size} 集") { vm.switchLine(other.flag) })
+            ui.pageUrl?.let { url ->
+                add(FailureAction(FailureIcons.Browser, "用浏览器打开播放页", "在网页里手动播放") {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
+                })
+            }
+            if (lastMedia != null) add(FailureAction(FailureIcons.External, "用其它播放器打开", "MX Player、Kodi、VLC、Reex") { openExternal(ExternalPlayer.of(settings.externalPlayer)) })
+        }
+
+        val overlayPhase: @Composable (Modifier) -> Unit = { m ->
+            when (val p = ui.phase) {
+                is PlayerPhase.Loading -> Box(m, contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        LoadingIndicator(Modifier.size(64.dp), color = MaterialTheme.colorScheme.primary)
+                        Text(p.label, color = OnVideoDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+                is PlayerPhase.Resolving -> ParseProgressView(
+                    p.steps, p.current, sniffing = false, onCancel = back, onSkip = vm::skipStep,
+                    onSwitchLine = if (hasLines) ({ panel = PlayerPanel.Lines }) else null,
+                    onSwitchSource = if (route is VodPlayerRoute) ({ open(SearchQueryRoute(ui.title)) }) else null,
+                    modifier = m.background(Color.Black),
+                )
+                is PlayerPhase.NeedsSniff -> ParseProgressView(
+                    p.steps, p.steps.lastIndex, sniffing = true, onCancel = back, onSkip = vm::skipStep,
+                    onSwitchLine = if (hasLines) ({ panel = PlayerPanel.Lines }) else null,
+                    onSwitchSource = if (route is VodPlayerRoute) ({ open(SearchQueryRoute(ui.title)) }) else null,
+                    modifier = m.background(Color.Black),
+                    sniffer = { sm ->
+                        WebSniffer(
+                            p.pages, p.pageIndex, p.concurrent, sniffer, p.siteClick,
+                            onHit = vm::onSniffed, onPageFailed = vm::onSniffPageFailed, modifier = sm,
+                        )
+                    },
+                )
+                is PlayerPhase.Failed -> PlaybackFailedView(
+                    p, failureActions, onRetry = vm::retry,
+                    onCopyDiagnostics = { copyText(context, "myBox 播放诊断", p.diagnostics) }, onBack = back, modifier = m,
+                )
+                is PlayerPhase.Ready -> Unit
+            }
+        }
+
+        val rootModifier = Modifier
+            .fillMaxSize()
+            .focusRequester(rootFocus)
+            .onPreviewKeyEvent(keyHandler)
+            .focusable()
+
+        if (pipMode) {
+            video(Modifier.fillMaxSize(), false)
+            return@BoxWithConstraints
+        }
+
+        if (portraitLayout) {
+            PortraitPlayer(
+                modifier = rootModifier,
+                ui = ui, pb = pb, video = video, overlayPhase = overlayPhase, controls = controls,
+                onBack = back, onToggle = ::togglePlay, onFullscreen = { fullscreen = true; fullscreenByUser = true },
+                onSeek = { player.seekTo(it) }, onSeekPreview = { seekPreview = it }, seekPreview = seekPreview,
+                markers = plan.markers(pb.duration), panelContent = panelContent, onNext = if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
+                sourceLine = sourceLine, speed = speed,
             )
-            is PlayerPhase.Ready -> Unit
+            return@BoxWithConstraints
         }
-        Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(4.dp)) {
-            BackButton(back)
-        }
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(ui.title, color = Color.White, style = MaterialTheme.typography.titleMedium)
-            if (ui.subtitle.isNotEmpty()) Text(ui.subtitle, color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
+
+        Box(rootModifier) {
+            if (tabletop != null && ui.phase is PlayerPhase.Ready) {
+                // 桌面姿态：画面在折痕上方，控制条常驻下半屏
+                val hingeDp = with(density) { tabletop.hingeTopPx.toDp() }
+                Column(Modifier.fillMaxSize()) {
+                    video(Modifier.fillMaxWidth().height(hingeDp), true)
+                    Column(Modifier.fillMaxSize().background(Color(0xFF101114)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(listOf(ui.title, ui.subtitle).filter(String::isNotBlank).joinToString(" "), color = OnVideo, style = MaterialTheme.typography.titleMedium)
+                        SeekBar(pb.position.takeIf { seekPreview == null } ?: seekPreview!!, pb.duration, pb.buffered, plan.markers(pb.duration), { seekPreview = it }, { player.seekTo(it) })
+                        TimeLine(seekPreview ?: pb.position, pb.duration)
+                        CenterControls(
+                            pb.isPlaying, ::togglePlay, { seekBy(-stepMs) }, { seekBy(stepMs) },
+                            if (ui.hasPrevious) ({ playEpisode(ui.episodeIndex - 1) }) else null, if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
+                            big = true, modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { functions.forEach { (l, i, a) -> FunctionButton(l, i, a) } }
+                    }
+                }
+            } else {
+                video(Modifier.fillMaxSize(), true)
+            }
+
+            // 控制层
+            val showControls = controls && media != null && tabletop == null
+            Fading(showControls && !locked, Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize()) {
+                    ControlScrims()
+                    PlayerTopBar(
+                        title = ui.title, subtitle = ui.subtitle, source = sourceLine, badges = badges, onBack = back,
+                        onPip = if (context.supportsPip()) ({ context.findActivity()?.enterPip(pb.aspect, pb.isPlaying) }) else null,
+                        onMore = { panel = PlayerPanel.More },
+                        modifier = Modifier.align(Alignment.TopCenter).then(if (isTv) Modifier.padding(horizontal = 40.dp, vertical = 20.dp) else Modifier.safeDrawingPadding()),
+                        clock = if (isTv) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()) else null,
+                    )
+                    if (!isTv) {
+                        CenterControls(
+                            pb.isPlaying, ::togglePlay, { seekBy(-stepMs) }, { seekBy(stepMs) }, null, null,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .then(if (isTv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp) else Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (!pb.isLive) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isTv) PlayPauseButton(pb.isPlaying, ::togglePlay, 48.dp)
+                                Spacer(Modifier.width(if (isTv) 16.dp else 0.dp))
+                                Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelLarge)
+                                SeekBar(
+                                    seekPreview ?: pb.position, pb.duration, pb.buffered, plan.markers(pb.duration),
+                                    onSeekPreview = { seekPreview = it; poke() }, onSeek = { player.seekTo(it) },
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp), focused = isTv && !tvRow,
+                                )
+                                Text(formatTime(pb.duration), color = OnVideo, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!isTv) {
+                                LockButton(locked, { locked = !locked; poke() })
+                                IconButton(::togglePlay) { Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = OnVideo) }
+                                if (ui.hasNext) IconButton({ playEpisode(ui.episodeIndex + 1) }) { Icon(Icons.Rounded.SkipNext, "下一集", tint = OnVideo) }
+                                Spacer(Modifier.weight(1f))
+                            }
+                            functions.forEachIndexed { i, (label, icon, action) ->
+                                FunctionButton(label, icon, { action(); poke() }, if (i == 0) Modifier.focusRequester(rowFocus) else Modifier)
+                            }
+                            if (!isTv && phone) {
+                                IconButton({ fullscreen = false; fullscreenByUser = false }) { Icon(Icons.Rounded.FullscreenExit, "退出全屏", tint = OnVideo) }
+                            }
+                        }
+                        if (isTv) {
+                            KeyHints(
+                                listOf("◀ ▶" to "快退快进 ${settings.timeStepSec} 秒，按住加速", "OK" to "暂停", "▼" to "功能行", "▲" to "线路与画质", "菜单" to "更多面板"),
+                                Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            // 锁定后只留锁
+            if (locked && controls) {
+                LockButton(true, { locked = false; poke() }, Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
+            }
+
+            toast?.let { (text, undo) ->
+                Pill(
+                    text, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = if (controls) 140.dp else 32.dp),
+                    action = if (undo != null) "撤销" else null, onAction = undo?.let { u -> { u(); toast = null } },
+                )
+            }
+            if (autoNextLeft >= 0 && ui.hasNext) {
+                AutoNextCard(
+                    ui.episodes[ui.episodeIndex + 1].name, autoNextLeft,
+                    onPlayNow = { autoNextLeft = -1; playEpisode(ui.episodeIndex + 1) },
+                    onCancel = { autoNextLeft = -1; autoNextDismissed = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+                )
+            }
+
+            overlayPhase(Modifier.fillMaxSize())
+            if (ui.phase !is PlayerPhase.Ready && !isTv) {
+                IconButton(back, Modifier.statusBarsPadding().padding(4.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
+            }
+
+            // 右侧面板
+            AnimatedVisibility(
+                panel != null, Modifier.align(Alignment.CenterEnd),
+                enter = slideInHorizontally { it }, exit = slideOutHorizontally { it },
+            ) {
+                val p = panel ?: PlayerPanel.More
+                SidePanel(
+                    panelTitle(p), panelSubtitle, onClose = { panel = null },
+                    modifier = Modifier.graphicsLayer {
+                        translationX = backProgress * 64.dp.toPx()
+                        alpha = 1f - backProgress * 0.4f
+                    },
+                ) { panelContent(p) }
+            }
         }
     }
 }
 
-/** 播放时隐藏状态栏和导航栏，从边缘滑动可临时呼出；离开播放页恢复。 */
+/** 触摸手势层（设计稿 S10）：单击显隐控制层、双击暂停 / 两侧快退快进、长按倍速、左右滑拖进度、左半屏亮度、右半屏音量。 */
 @Composable
-private fun ImmersiveMode() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+private fun GestureLayer(
+    locked: Boolean,
+    onTap: () -> Unit,
+    onDoubleTap: (Float, Float) -> Unit,
+    onLongPress: () -> Unit,
+    onRelease: () -> Unit,
+    onDragStart: (DragMode) -> Float,
+    onDrag: (DragMode, Float, Float) -> Unit,
+    onDragEnd: (DragMode) -> Unit,
+) {
+    val tap by rememberUpdatedState(onTap)
+    val doubleTap by rememberUpdatedState(onDoubleTap)
+    val longPress by rememberUpdatedState(onLongPress)
+    val release by rememberUpdatedState(onRelease)
+    val dragStart by rememberUpdatedState(onDragStart)
+    val drag by rememberUpdatedState(onDrag)
+    val dragEnd by rememberUpdatedState(onDragEnd)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(locked) {
+                detectTapGestures(
+                    onTap = { tap() },
+                    onDoubleTap = if (locked) null else ({ o: Offset -> doubleTap(o.x, size.width.toFloat()) }),
+                    onLongPress = if (locked) null else ({ _: Offset -> longPress() }),
+                    onPress = {
+                        tryAwaitRelease()
+                        release()
+                    },
+                )
+            }
+            .pointerInput(locked) {
+                if (locked) return@pointerInput
+                var mode = DragMode.None
+                var origin = Offset.Zero
+                var total = Offset.Zero
+                var start = 0f
+                detectDragGestures(
+                    onDragStart = { o ->
+                        origin = o
+                        total = Offset.Zero
+                        mode = DragMode.Undecided
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        total += amount
+                        if (mode == DragMode.Undecided) {
+                            mode = if (abs(total.x) > abs(total.y)) DragMode.Seek else if (origin.x < size.width / 2f) DragMode.Brightness else DragMode.Volume
+                            start = dragStart(mode)
+                        }
+                        val fraction = if (mode == DragMode.Seek) total.x / size.width else total.y / (size.height * 0.8f)
+                        drag(mode, start, fraction)
+                    },
+                    onDragEnd = {
+                        dragEnd(mode)
+                        mode = DragMode.None
+                    },
+                    onDragCancel = {
+                        dragEnd(mode)
+                        mode = DragMode.None
+                    },
+                )
+            },
+    )
+}
+
+/** 手机竖屏播放页：画面固定在顶部，下方分段按钮切换选集 / 线路 / 字幕 / 弹幕，以及「接下来」卡片。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PortraitPlayer(
+    modifier: Modifier,
+    ui: PlayerUiState,
+    pb: PlaybackState,
+    video: @Composable (Modifier, Boolean) -> Unit,
+    overlayPhase: @Composable (Modifier) -> Unit,
+    controls: Boolean,
+    onBack: () -> Unit,
+    onToggle: () -> Unit,
+    onFullscreen: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onSeekPreview: (Long?) -> Unit,
+    seekPreview: Long?,
+    markers: List<LongRange>,
+    panelContent: @Composable androidx.compose.foundation.layout.ColumnScope.(PlayerPanel) -> Unit,
+    onNext: (() -> Unit)?,
+    sourceLine: String,
+    speed: Float,
+) {
+    val tabs = buildList {
+        if (ui.isVod) add(PlayerPanel.Episodes to "选集")
+        add(PlayerPanel.Lines to "线路")
+        add(PlayerPanel.Subtitle to "字幕")
+        add(PlayerPanel.Danmaku to "弹幕")
+        add(PlayerPanel.Quality to formatSpeed(speed))
+    }
+    var tab by rememberSaveable { mutableStateOf(tabs.first().first) }
+    Column(modifier.background(Color(0xFF101114)).statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            video(Modifier.fillMaxSize(), true)
+            if (ui.phase is PlayerPhase.Ready) {
+                Fading(controls, Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize()) {
+                        ControlScrims()
+                        IconButton(onBack, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
+                        PlayPauseButton(pb.isPlaying, onToggle, 56.dp, Modifier.align(Alignment.Center))
+                        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelMedium)
+                            SeekBar(seekPreview ?: pb.position, pb.duration, pb.buffered, markers, onSeekPreview, onSeek, Modifier.weight(1f).padding(horizontal = 8.dp))
+                            Text(formatTime(pb.duration), color = OnVideo, style = MaterialTheme.typography.labelMedium)
+                            IconButton(onFullscreen) { Icon(Icons.Rounded.Fullscreen, "全屏", tint = OnVideo) }
+                        }
+                    }
+                }
+            } else {
+                if (ui.phase is PlayerPhase.Loading) overlayPhase(Modifier.fillMaxSize())
+                IconButton(onBack, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
+            }
+        }
+        if (ui.phase !is PlayerPhase.Ready && ui.phase !is PlayerPhase.Loading) {
+            overlayPhase(Modifier.fillMaxSize())
+            return@Column
+        }
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(ui.title, color = OnVideo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(ui.subtitle, sourceLine).filter(String::isNotBlank).joinToString("，"), color = OnVideoDim, style = MaterialTheme.typography.bodyMedium)
+            }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                tabs.forEachIndexed { i, (p, label) ->
+                    SegmentedButton(
+                        selected = tab == p, onClick = { tab = p }, shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (onNext != null && ui.hasNext) {
+                    val left = (pb.duration - pb.position).coerceAtLeast(0) / 60_000
+                    Surface(onClick = onNext, shape = RoundedCornerShape(16.dp), color = Color.White.copy(alpha = .06f), contentColor = OnVideo) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("接下来 ${ui.episodes[ui.episodeIndex + 1].name}", style = MaterialTheme.typography.titleSmall)
+                                if (pb.duration > 0) Text("本集剩 $left 分钟", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+                            }
+                            Icon(Icons.Rounded.SkipNext, "下一集")
+                        }
+                    }
+                }
+                panelContent(tab)
+                Spacer(Modifier.height(24.dp))
+            }
+        }
     }
 }

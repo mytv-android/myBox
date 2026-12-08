@@ -1,8 +1,10 @@
 package com.mytv.box.data
 
+import com.mytv.box.tvbox.ParseOutcome
 import com.mytv.box.tvbox.ParseResolver
 import com.mytv.box.tvbox.PlayTarget
 import com.mytv.box.tvbox.Site
+import com.mytv.box.tvbox.SniffPage
 import com.mytv.box.tvbox.SourceEnv
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.VodItem
@@ -101,19 +103,28 @@ class VodRepository(
     }
 
     /**
-     * 把选集地址变成播放目标：站点自己的 play 接口 → 配置里的 JSON 解析。
-     * 返回的 [PlayTarget.needsParse] 仍为 true 时，说明只能网页嗅探（交给播放页的嗅探器）。
+     * 把选集地址变成播放目标（规范 §5.2 / §5.6）：站点 play → 需要解析（`parse=1` 或 `jx=1`）时按
+     * [ParseResolver.resolveAll] 的计划依次走 JSON / 扩展解析，第一个拿到地址的直接返回（保留站点给的字幕、弹幕、
+     * 跳过区间、起播位置）。只能网页嗅探时返回的 [PlayTarget.needsParse] 仍为 true，嗅探页面见 [sniffPages]。
+     * 播放页需要逐步显示进度时用 [PlayResolver]（同样的计划，每一步单独执行）。
      */
     suspend fun resolve(siteKey: String, flag: String, episodeUrl: String): PlayTarget {
         val src = source(siteKey) ?: error("站点已不在当前配置里")
         val config = ready?.config
         val target = withContext(Dispatchers.IO) { src.play(flag, episodeUrl, config?.flags.orEmpty()) }
         if (!target.needsParse && !target.jx) return target
-        val parses = config?.parses.orEmpty()
-        return parseResolver.resolve(target, parses) ?: target
+        val outcome = parseResolver.resolveAll(target.copy(needsParse = true), config?.parses.orEmpty(), config?.flags.orEmpty())
+        return if (outcome is ParseOutcome.Resolved) PlayResolver.merge(target, outcome.target) else target.copy(needsParse = true)
     }
 
-    /** 网页嗅探的候选页面（按解析顺序），供播放页的 WebView 嗅探器逐个尝试。 */
-    fun sniffPages(target: PlayTarget): List<String> =
-        parseResolver.sniffUrls(target, ready?.config?.parses.orEmpty(), ready?.config?.flags.orEmpty())
+    /** 网页嗅探的候选页面（按解析顺序；带解析的请求头与点击脚本），供播放页的 WebView 嗅探器逐个尝试。 */
+    suspend fun sniffPages(target: PlayTarget): List<SniffPage> {
+        val config = ready?.config
+        val parses = config?.parses.orEmpty()
+        val needs = target.copy(needsParse = true)
+        return parseResolver.plan(needs, parses, config?.flags.orEmpty())
+            .filter { it.type == 0 }
+            .flatMap { (parseResolver.execute(it, needs, parses) as? ParseOutcome.Sniff)?.pages.orEmpty() }
+            .distinctBy { it.url }
+    }
 }

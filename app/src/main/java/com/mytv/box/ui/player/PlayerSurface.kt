@@ -1,0 +1,119 @@
+package com.mytv.box.ui.player
+
+import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
+import android.view.LayoutInflater
+import androidx.annotation.OptIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import com.mytv.box.R
+import com.mytv.box.data.AspectMode
+import com.mytv.box.data.RenderMode
+
+/**
+ * 播放画面：Media3 的 PlayerView 只当画布用（不要它的控制栏），画面比例六种（设计稿 S10）、字幕字号即时生效。
+ * [render] 变了要换 SurfaceView / TextureView，只能重建视图（规范 §5.8.0 play_render）。
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerSurface(
+    player: Player,
+    aspect: AspectMode,
+    render: RenderMode,
+    subtitleScale: Float,
+    modifier: Modifier = Modifier,
+) {
+    var videoSize by remember { mutableStateOf(player.videoSize) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(size: VideoSize) {
+                videoSize = size
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val frame = when (aspect) {
+            AspectMode.Ratio16x9 -> Modifier.aspectRatio(16f / 9f, matchHeightConstraintsFirst = maxWidth / maxHeight > 16f / 9f)
+            AspectMode.Ratio4x3 -> Modifier.aspectRatio(4f / 3f, matchHeightConstraintsFirst = maxWidth / maxHeight > 4f / 3f)
+            AspectMode.Original -> {
+                // 原始大小：按视频像素显示，超出屏幕时等比缩小
+                val w = videoSize.width
+                val h = (videoSize.height * videoSize.pixelWidthHeightRatio).toInt().takeIf { it > 0 } ?: videoSize.height
+                if (w > 0 && h > 0) {
+                    with(density) {
+                        val scale = minOf(1f, maxWidth.toPx() / w, maxHeight.toPx() / h)
+                        Modifier.size((w * scale).toDp(), (h * scale).toDp())
+                    }
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            }
+            else -> Modifier.fillMaxSize()
+        }
+        val resize = when (aspect) {
+            AspectMode.Default -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+        }
+        Box(frame) {
+            key(render) {
+                AndroidView(
+                    factory = { ctx ->
+                        val layout = if (render == RenderMode.Texture) R.layout.mybox_player_texture else R.layout.mybox_player_surface
+                        (LayoutInflater.from(ctx).inflate(layout, null, false) as PlayerView).apply {
+                            this.player = player
+                            setKeepContentOnPlayerReset(true)
+                            subtitleView?.apply {
+                                setApplyEmbeddedStyles(true)
+                                setApplyEmbeddedFontSizes(false)
+                                setStyle(
+                                    CaptionStyleCompat(
+                                        AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+                                        CaptionStyleCompat.EDGE_TYPE_OUTLINE, AndroidColor.BLACK, Typeface.DEFAULT_BOLD,
+                                    ),
+                                )
+                                setBottomPaddingFraction(0.06f)
+                            }
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== player) view.player = player
+                        view.resizeMode = resize
+                        view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
+                    },
+                    onRelease = { it.player = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+/** 竖屏播放页顶部的固定 16:9 画面区域高度（随宽度）。 */
+fun portraitVideoHeight(widthDp: Float) = min((widthDp * 9f / 16f).dp, 420.dp)
