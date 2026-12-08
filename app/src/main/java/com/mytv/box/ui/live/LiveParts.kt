@@ -1,0 +1,562 @@
+package com.mytv.box.ui.live
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.SelectableChipColors
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import coil3.compose.AsyncImage
+import com.mytv.box.data.LivePrefs
+import com.mytv.box.data.RenderMode
+import com.mytv.box.tvbox.SniffPage
+import com.mytv.box.tvbox.live.EpgProgramme
+import com.mytv.box.tvbox.live.LiveChannel
+import com.mytv.box.tvbox.sniff.Sniffer
+import com.mytv.box.ui.player.PlayerEngine
+import com.mytv.box.ui.player.PlayerSurface
+import com.mytv.box.ui.player.WebSniffer
+import com.mytv.box.ui.player.playbackErrorMessage
+import com.mytv.box.ui.theme.LocalIsTv
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// ---------------------------------------------------------------------------------------------
+// 直播页和直播播放页共用的零件：播放（含连接超时自动换线、网页线路嗅探）、台标、频道行、节目单列表、PIN 键盘、信息条。
+// ---------------------------------------------------------------------------------------------
+
+private val Hm = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
+fun hm(ms: Long, zone: ZoneId): String = Hm.format(java.time.Instant.ofEpochMilli(ms).atZone(zone))
+
+/**
+ * 直播画面：打开 [LiveViewModel] 当前频道的当前线路；[LivePrefs.connectTimeoutSec] 内没出画面或出错就换下一条线路，
+ * 全部失败停在最后一条（设计稿 S12「超时与换线」）。线路是网页（parse=1）时先嗅探。
+ */
+@Composable
+fun LiveVideo(
+    vm: LiveViewModel,
+    ui: LiveUi,
+    engine: PlayerEngine,
+    prefs: LivePrefs,
+    render: RenderMode,
+    sniffer: Sniffer,
+    modifier: Modifier = Modifier,
+) {
+    val player = engine.player
+    val playing = ui.playing
+    var tried by remember(playing?.channel?.name, playing?.catchup) { mutableIntStateOf(1) }
+    var ready by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(false) }
+    val currentPlaying by rememberUpdatedState(playing)
+    val media = playing?.let(vm::mediaOf)
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == Player.STATE_BUFFERING
+                if (state == Player.STATE_READY) ready = true
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    return
+                }
+                if (currentPlaying == null) return
+                tried += 1
+                vm.onLineFailed(shortReason(error), tried - 1)
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    LaunchedEffect(engine, media, playing?.attempt) {
+        ready = false
+        if (media == null) {
+            player.stop()
+            return@LaunchedEffect
+        }
+        engine.open(media)
+        // 连接超时：一段时间没出画面就换线（回看不自动换）
+        delay(prefs.connectTimeoutSec.coerceIn(3, 60) * 1000L)
+        if (!ready && media.live) {
+            tried += 1
+            vm.onLineFailed("连接超时", tried - 1)
+        }
+    }
+
+    Box(modifier.background(Color.Black)) {
+        PlayerSurface(player, prefs.aspect, render, 1f)
+        val source = playing?.source
+        if (playing != null && source != null && source.parse && playing.sniffed == null && playing.catchup == null) {
+            // 网页线路：后台嗅探（卡片放在画面角上）
+            WebSniffer(
+                listOf(SniffPage(source.url, source.headers, source.click, "网页线路")), 0, false, sniffer, source.click,
+                onHit = vm::onSniffed, onPageFailed = { _, reason -> tried += 1; vm.onLineFailed(reason, tried - 1) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).width(320.dp).graphicsLayer { alpha = 0.92f },
+            )
+        }
+        if (playing?.failed == true) {
+            Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(playing.message ?: "这个频道暂时无法播放", color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                TextButton({ tried = 1; vm.retry() }) { Text("重新连接", color = MaterialTheme.colorScheme.inversePrimary) }
+            }
+        } else if (buffering || (media != null && !ready)) {
+            LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+private fun shortReason(error: PlaybackException): String = when (error.errorCode) {
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "连接失败"
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "被服务器拒绝"
+    else -> playbackErrorMessage(error).substringBefore("，")
+}
+
+/** 台标：有图用图，没有用频道名前几个字。 */
+@Composable
+fun ChannelLogo(url: String?, name: String, modifier: Modifier = Modifier) {
+    val base = LocalContentColor.current
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(base.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
+        Text(
+            name.replace(Regex("[-_ ]"), "").take(4), color = base.copy(alpha = .8f), fontSize = 11.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+        if (!url.isNullOrBlank()) AsyncImage(url, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+    }
+}
+
+/**
+ * 焦点反白的配色：深色底（播放器浮层、深色主题，判断依据是当前内容色够亮）用白底黑字；
+ * 浅色页面用 inverseSurface，免得白底落在浅色背景上看不出来。
+ */
+private class FocusColors(val base: Color, val focusBg: Color, val focusFg: Color, val border: Color)
+
+@Composable
+private fun focusColors(): FocusColors {
+    val base = LocalContentColor.current
+    return if (base.luminance() > 0.5f) {
+        FocusColors(base, Color.White, Color.Black, Color.White)
+    } else {
+        val scheme = MaterialTheme.colorScheme
+        FocusColors(base, scheme.inverseSurface, scheme.inverseOnSurface, scheme.primary)
+    }
+}
+
+/** 电视焦点三件套：放大 1.08、白色描边、反白（设计稿 tv.html）。未选中的行沿用外层内容色。 */
+@Composable
+fun FocusSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    focusRequester: FocusRequester? = null,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable (Color) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val focusedCallback by rememberUpdatedState(onFocused)
+    LaunchedEffect(focused) { if (focused) focusedCallback?.invoke() }
+    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "focus")
+    val colors = focusColors()
+    val bg = when {
+        focused -> colors.focusBg
+        selected -> MaterialTheme.colorScheme.primaryContainer
+        else -> Color.Transparent
+    }
+    val fg = when {
+        focused -> colors.focusFg
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> colors.base
+    }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.scale(scale).then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .then(if (focused) Modifier.border(2.dp, colors.border, shape) else Modifier),
+        shape = shape, color = bg, contentColor = fg, interactionSource = interaction,
+    ) { content(fg) }
+}
+
+/** 分组栏的一项：「收藏」「最近」带图标；加锁分组只显示锁，不显示频道数。 */
+@Composable
+fun GroupRow(group: GroupItem, selected: Boolean, unlocked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onFocused: (() -> Unit)? = null, focusRequester: FocusRequester? = null) {
+    FocusSurface(onClick, modifier.fillMaxWidth(), selected, onFocused = onFocused, focusRequester = focusRequester) { fg ->
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            when {
+                group.virtual && group.name == "收藏" -> Icon(Icons.Rounded.Star, null, Modifier.size(18.dp).padding(end = 2.dp), tint = fg)
+                group.virtual -> Icon(Icons.Rounded.History, null, Modifier.size(18.dp).padding(end = 2.dp), tint = fg)
+                else -> Unit
+            }
+            Text(group.name, Modifier.weight(1f).padding(start = if (group.virtual) 6.dp else 0.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (group.locked && !unlocked) Icon(Icons.Rounded.Lock, "加锁", Modifier.size(16.dp), tint = fg)
+            else Text("${group.channels.size}", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .6f))
+        }
+    }
+}
+
+/** 频道行：频道号、台标、频道名、当前节目；正在播放的用主色容器和音浪图标标出。 */
+@Composable
+fun ChannelRow(
+    channel: LiveChannel,
+    number: String?,
+    logo: String?,
+    nowTitle: String?,
+    playing: Boolean,
+    favourite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocused: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+) {
+    FocusSurface(onClick, modifier.fillMaxWidth(), playing, onFocused = onFocused, focusRequester = focusRequester) { fg ->
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (number != null) Text(number, Modifier.width(40.dp), style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = .7f))
+            ChannelLogo(logo, channel.name, Modifier.size(width = 52.dp, height = 36.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(channel.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (favourite) Icon(Icons.Rounded.Star, "已收藏", Modifier.padding(start = 4.dp).size(14.dp), tint = Color(0xFFFFC107))
+                }
+                Text(nowTitle ?: " ", style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (playing) Icon(Icons.Rounded.GraphicEq, "正在播放", Modifier.size(18.dp), tint = fg)
+        }
+    }
+}
+
+/** 日期栏：往前到可回看的天数，往后一天（设计稿 S13）。 */
+fun epgDates(today: LocalDate, catchupDays: Int): List<LocalDate> {
+    val past = catchupDays.coerceIn(1, 7)
+    return (-past..1).map { today.plusDays(it.toLong()) }
+}
+
+/** 未选中的 Chip 文字跟外层内容色走：播放器深色浮层里是白字，浅色页面里是深色字。 */
+@Composable
+fun contentChipColors(): SelectableChipColors {
+    val base = LocalContentColor.current
+    return FilterChipDefaults.filterChipColors(labelColor = base.copy(alpha = .85f), iconColor = base.copy(alpha = .85f))
+}
+
+/** 节目单的日期 Chip 横排：「今天」排在靠后的位置，进来时和换日期后把选中的那天滚进视野。 */
+@Composable
+fun EpgDateRow(
+    dates: List<LocalDate>,
+    today: LocalDate,
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val index = dates.indexOf(selected).takeIf { it >= 0 } ?: dates.indexOf(today).coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (index - 1).coerceAtLeast(0))
+    LaunchedEffect(index, dates.size) {
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) state.animateScrollToItem((index - 1).coerceAtLeast(0))
+    }
+    LazyRow(modifier, state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(dates) { d -> FilterChip(d == selected, { onSelect(d) }, label = { Text(dateLabel(d, today)) }, colors = contentChipColors()) }
+    }
+}
+
+fun dateLabel(date: LocalDate, today: LocalDate): String = when (date) {
+    today -> "今天"
+    today.minusDays(1) -> "昨天"
+    today.plusDays(1) -> "明天"
+    else -> "周" + "一二三四五六日"[date.dayOfWeek.value - 1] + " ${date.dayOfMonth} 日"
+}
+
+/**
+ * 节目单列表：已结束且可回看的带回看图标（确认直接回看）；正在播的标「从头看」；未开播的可预约（只显示铃铛）。
+ * [catchupPlaying] 是正在回看的节目（第三色）。[anchor] 的那一条（正在播或正在回看）出现时滚进视野，
+ * [focusOnAnchor] 时顺便拿焦点（电视上打开节目单，确认键直接落在当前节目上）。
+ */
+@Composable
+fun ProgrammeRow(
+    p: EpgProgramme,
+    zone: ZoneId,
+    now: Long,
+    canCatchup: Boolean,
+    catchupPlaying: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    anchor: Boolean = false,
+    focusOnAnchor: Boolean = false,
+) {
+    val live = p.contains(now)
+    val tv = LocalIsTv.current
+    val bring = remember { BringIntoViewRequester() }
+    val requester = focusRequester ?: remember { FocusRequester() }
+    LaunchedEffect(anchor, p.startMs, p.title) {
+        if (!anchor) return@LaunchedEffect
+        if (focusOnAnchor) runCatching { requester.requestFocus() }
+        bring.bringIntoView()
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val colors = focusColors()
+    val bg = when {
+        focused -> colors.focusBg
+        catchupPlaying -> MaterialTheme.colorScheme.tertiaryContainer
+        live -> MaterialTheme.colorScheme.primaryContainer
+        else -> Color.Transparent
+    }
+    val fg = when {
+        focused -> colors.focusFg
+        catchupPlaying -> MaterialTheme.colorScheme.onTertiaryContainer
+        live -> MaterialTheme.colorScheme.onPrimaryContainer
+        p.isEnded(now) && !canCatchup -> colors.base.copy(alpha = .5f)
+        else -> colors.base
+    }
+    Surface(
+        onClick = onClick, modifier = modifier.fillMaxWidth().bringIntoViewRequester(bring).focusRequester(requester),
+        shape = RoundedCornerShape(10.dp), color = bg, contentColor = fg, interactionSource = interaction,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(hm(p.startMs, zone), Modifier.width(52.dp), style = MaterialTheme.typography.labelLarge)
+                Text(p.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when {
+                    catchupPlaying -> Text("回看中", style = MaterialTheme.typography.labelMedium)
+                    focused && tv && canCatchup -> Text(if (live) "确认 从头看" else "确认 回看", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    live -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp))
+                        Text(" 剩 ${((p.endMs - now) / 60_000).coerceAtLeast(0)} 分", style = MaterialTheme.typography.labelMedium)
+                    }
+                    p.isEnded(now) && canCatchup -> Icon(Icons.Rounded.History, "可回看", Modifier.size(18.dp))
+                    p.isFuture(now) -> Icon(Icons.Rounded.NotificationsNone, "未开播", Modifier.size(18.dp))
+                }
+            }
+            if (live) {
+                LinearProgressIndicator(
+                    progress = { p.progress(now) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 52.dp).height(3.dp),
+                    color = fg, trackColor = fg.copy(alpha = .2f),
+                )
+            }
+        }
+    }
+}
+
+/** 分组密码：数字键盘 + 4 位 PIN 格；输满自动校验，输错清空（设计稿 S12）。电视上用遥控器数字键直接输入。 */
+@Composable
+fun PinPadDialog(groupName: String, onSubmit: (String, Boolean) -> Boolean, onDismiss: () -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var rememberIt by remember { mutableStateOf(true) }
+    var wrong by remember { mutableIntStateOf(0) }
+    val shake by animateFloatAsState(if (wrong % 2 == 1) 1f else 0f, label = "shake")
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    fun press(d: String) {
+        if (pin.length >= 8) return
+        pin += d
+        if (pin.length >= 4) {
+            if (onSubmit(pin, rememberIt)) return
+            if (pin.length >= 4) {
+                wrong++
+                pin = ""
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Lock, null) },
+        title = { Text(groupName) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text("输入密码后显示这个分组的频道", style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.padding(vertical = 12.dp).graphicsLayer { translationX = shake * 12.dp.toPx() * if (wrong % 4 == 1) 1 else -1 }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(4) { i ->
+                        Box(
+                            Modifier.size(40.dp).border(2.dp, if (i == pin.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (i < pin.length) Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape)) }
+                    }
+                }
+                if (wrong > 0) Text("密码不对，再试一次", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    keys.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { k ->
+                                if (k.isEmpty()) Spacer(Modifier.size(64.dp, 48.dp)) else {
+                                    Surface(
+                                        onClick = { if (k == "⌫") pin = pin.dropLast(1) else press(k) },
+                                        modifier = Modifier.size(64.dp, 48.dp).then(if (k == "1") Modifier.focusRequester(first) else Modifier),
+                                        shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (k == "⌫") Icon(Icons.AutoMirrored.Rounded.Backspace, "删除") else Text(k, style = MaterialTheme.typography.titleLarge)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Checkbox(rememberIt, { rememberIt = it })
+                    Text("记住密码，以后不再询问", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+        modifier = Modifier.onDigitKeys { d -> press(d.toString()) },
+    )
+}
+
+/** 遥控器数字键（PIN 输入）。 */
+fun Modifier.onDigitKeys(onDigit: (Int) -> Unit): Modifier = onPreviewKeyEvent { e ->
+    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    val d = digitOf(e.nativeKeyEvent.keyCode)
+    if (d >= 0) {
+        onDigit(d)
+        true
+    } else {
+        false
+    }
+}
+
+/** 数字键 → 0..9；不是数字键返回 -1。 */
+fun digitOf(code: Int): Int = when (code) {
+    in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> code - android.view.KeyEvent.KEYCODE_0
+    in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> code - android.view.KeyEvent.KEYCODE_NUMPAD_0
+    else -> -1
+}
+
+/** 换台后的信息条（停留 4 秒）：台标、频道号、频道名、清晰度、线路、可回看；当前节目带进度和剩余时间，下一个节目。 */
+@Composable
+fun ChannelInfoBar(
+    channel: LiveChannel,
+    number: String,
+    logo: String?,
+    quality: String?,
+    line: Int,
+    lineCount: Int,
+    lineMessage: String?,
+    catchupDays: Int,
+    now: EpgProgramme?,
+    next: EpgProgramme?,
+    zone: ZoneId,
+    modifier: Modifier = Modifier,
+) {
+    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            clock = System.currentTimeMillis()
+        }
+    }
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color(0xE6141518), contentColor = Color.White) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(logo, channel.name, Modifier.size(width = 96.dp, height = 64.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(number, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = .7f))
+                    Text(channel.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    quality?.let { InfoTag(it) }
+                    if (lineCount > 1) InfoTag("线路 ${line + 1} / $lineCount")
+                    if (catchupDays > 0) InfoTag("可回看 $catchupDays 天")
+                }
+                lineMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.inversePrimary) }
+                Spacer(Modifier.height(6.dp))
+                if (now != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("正在播 ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .6f))
+                        Text("${hm(now.startMs, zone)} ${now.title}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("剩 ${((now.endMs - clock) / 60_000).coerceAtLeast(0)} 分", style = MaterialTheme.typography.labelMedium)
+                    }
+                    LinearProgressIndicator(progress = { now.progress(clock) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                } else {
+                    Text("暂无节目信息", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .6f))
+                }
+                next?.let {
+                    Text("接下来 ${hm(it.startMs, zone)} ${it.title}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InfoTag(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium, color = Color.White,
+        modifier = Modifier.background(Color.White.copy(alpha = .14f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}

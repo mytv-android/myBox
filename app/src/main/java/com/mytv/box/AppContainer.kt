@@ -8,6 +8,11 @@ import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
 import com.mytv.box.data.HistoryRepository
 import com.mytv.box.data.LiveRepository
+import com.mytv.box.data.MediaExtras
+import com.mytv.box.data.MediaHttp
+import com.mytv.box.data.ParseStats
+import com.mytv.box.data.PlayResolver
+import com.mytv.box.data.PlayerSettingsRepository
 import com.mytv.box.data.SearchHistoryRepository
 import com.mytv.box.data.SettingsRepository
 import com.mytv.box.data.SourceRepository
@@ -61,7 +66,13 @@ class AppContainer(context: Context) {
     val providers = VodProviders()
     val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported)
     val vod = VodRepository(okHttp, sources, providers)
-    val live = LiveRepository(okHttp)
+    /** 播放、解析、嗅探、直播用的 OkHttp（配置的 hosts / 请求头 / 代理 / 广告拦截，不写磁盘缓存）。 */
+    val mediaHttp = MediaHttp(okHttp, sources)
+    val live = LiveRepository(appContext, mediaHttp)
+    val playerSettings = PlayerSettingsRepository(appContext)
+    val parseStats = ParseStats(appContext)
+    val playResolver = PlayResolver(vod, mediaHttp, parseStats)
+    val mediaExtras = MediaExtras(appContext.cacheDir, mediaHttp)
 
     /** SMB 文件经本地服务变成可 Range 读取的 http 地址（`/smb/<令牌>/<文件名>`），地址里不含账号密码。 */
     val smbStream = SmbStreamRoute()
@@ -103,6 +114,7 @@ class AppContainer(context: Context) {
             .onEach {
                 vod.closeAll()
                 spiders.destroyAll()
+                live.clearCache()
             }
             .launchIn(appScope)
 

@@ -109,6 +109,9 @@ libtorrent4j-android-amd64 = { module = "org.libtorrent4j:libtorrent4j-android-x
 libtorrent4j-windows = { module = "org.libtorrent4j:libtorrent4j-windows", version.ref = "libtorrent4j" }
 libtorrent4j-linux = { module = "org.libtorrent4j:libtorrent4j-linux", version.ref = "libtorrent4j" }
 libtorrent4j-macos = { module = "org.libtorrent4j:libtorrent4j-macos", version.ref = "libtorrent4j" }
+# 播放器：系统媒体会话（画中画里的播放控制、媒体信息）与 RTSP 直播线路，和其它 Media3 模块同版本（Apache-2.0）
+androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+androidx-media3-exoplayer-rtsp = { module = "androidx.media3:media3-exoplayer-rtsp", version.ref = "media3" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

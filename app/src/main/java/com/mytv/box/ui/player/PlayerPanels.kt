@@ -1,0 +1,585 @@
+package com.mytv.box.ui.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import com.mytv.box.data.AspectMode
+import com.mytv.box.data.DanmakuArea
+import com.mytv.box.data.DanmakuPrefs
+import com.mytv.box.data.DecoderMode
+import com.mytv.box.data.ExternalPlayer
+import com.mytv.box.data.ParseStat
+import com.mytv.box.data.RenderMode
+import com.mytv.box.tvbox.Episode
+import com.mytv.box.tvbox.Parse
+import com.mytv.box.tvbox.ParseResolver
+import com.mytv.box.tvbox.PlayLine
+import com.mytv.box.tvbox.Quality
+import com.mytv.box.tvbox.danmaku.DanmakuMatch
+import com.mytv.box.ui.theme.LocalIsTv
+import java.util.Locale
+
+// ---------------------------------------------------------------------------------------------
+// 右侧面板（设计稿 S10）：选集、线路与解析、画质倍速画面、字幕与音轨、弹幕、更多。
+// 压暗的 thick 材质，画面在后面继续播放；电视上同一套内容改成焦点操作。竖屏播放页把同样的内容放在画面下方。
+// ---------------------------------------------------------------------------------------------
+
+enum class PlayerPanel { Episodes, Lines, Quality, Subtitle, Danmaku, More }
+
+/** 面板外壳：标题、副标题（片名，第 N 集）、关闭；内容可滚动，超出时底部渐隐。 */
+@Composable
+fun SidePanel(
+    title: String,
+    subtitle: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tv = LocalIsTv.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (tv) runCatching { focus.requestFocus() } }
+    Surface(modifier.fillMaxHeight().width(if (tv) 440.dp else 380.dp), color = Color(0xF0141518), contentColor = Color.White) {
+        Column(Modifier.fillMaxSize().padding(top = if (tv) 27.dp else 12.dp)) {
+            Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnVideoDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!tv) IconButton(onClose) { Icon(Icons.Rounded.Close, "关闭") }
+            }
+            Box(Modifier.weight(1f)) {
+                Column(
+                    Modifier.fillMaxSize().focusRequester(focus).focusGroup().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    content = content,
+                )
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0141518)))))
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = OnVideoDim)
+        trailing?.invoke()
+    }
+}
+
+/** 一排可选项（FilterChip，电视上可聚焦）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> ChoiceChips(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, error: (T) -> Boolean = { false }) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            val isSelected = o == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(o) },
+                label = { Text(label(o)) },
+                leadingIcon = if (isSelected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null,
+                colors = FilterChipDefaults.filterChipColors(
+                    labelColor = if (error(o)) Color(0xFFF28B82) else Color.White,
+                    containerColor = Color.White.copy(alpha = .06f),
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Surface(onClick = { onChange(!checked) }, shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+            }
+            Switch(checked, onCheckedChange = null)
+        }
+    }
+}
+
+/** 「− 值 +」步进器（字幕偏移、快进步长、弹幕行数）。 */
+@Composable
+fun StepperRow(title: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, detail: String? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+        }
+        IconButton(onMinus) { Icon(Icons.Rounded.Remove, "减少", tint = Color.White) }
+        Text(value, Modifier.width(76.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+        IconButton(onPlus) { Icon(Icons.Rounded.Add, "增加", tint = Color.White) }
+    }
+}
+
+@Composable
+fun ActionRow(title: String, detail: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+            }
+            Icon(Icons.Rounded.ChevronRight, null)
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ 选集
+
+/** 选集：线路 Chip 在上，集数网格在下（已看的变暗，当前高亮），片头片尾与自动连播也在这里。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ColumnScope.EpisodesContent(
+    lines: List<PlayLine>,
+    lineFlag: String,
+    episodes: List<Episode>,
+    current: Int,
+    onEpisode: (Int) -> Unit,
+    onLine: (String) -> Unit,
+    skipInfo: String,
+    autoSkip: Boolean,
+    onAutoSkip: (Boolean) -> Unit,
+    autoNext: Boolean,
+    onAutoNext: (Boolean) -> Unit,
+    onSetOpening: (() -> Unit)?,
+    onSetEnding: (() -> Unit)?,
+    onClearSkips: (() -> Unit)?,
+) {
+    var reversed by remember { mutableStateOf(false) }
+    if (lines.size > 1) ChoiceChips(lines.map { it.flag }, lineFlag, { it }, onLine)
+    SectionTitle("全 ${episodes.size} 集") {
+        TextButton({ reversed = !reversed }) {
+            Icon(Icons.Rounded.SwapVert, null, tint = Color.White)
+            Text(if (reversed) "倒序" else "正序", color = Color.White)
+        }
+    }
+    val wide = episodes.any { it.name.length > 5 }
+    val order = if (reversed) episodes.indices.reversed() else episodes.indices
+    val focusCurrent = remember { FocusRequester() }
+    val tv = LocalIsTv.current
+    LaunchedEffect(current) { if (tv) runCatching { focusCurrent.requestFocus() } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        order.forEach { i ->
+            val ep = episodes[i]
+            val isCurrent = i == current
+            Surface(
+                onClick = { onEpisode(i) },
+                modifier = Modifier.width(if (wide) 160.dp else 60.dp).height(44.dp)
+                    .then(if (isCurrent) Modifier.focusRequester(focusCurrent) else Modifier)
+                    .alpha(if (i < current) 0.55f else 1f),
+                shape = RoundedCornerShape(12.dp),
+                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .08f),
+                contentColor = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        ep.name.ifBlank { "${i + 1}" }, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    SectionTitle("片头片尾")
+    SwitchRow("跳过片头片尾", skipInfo, autoSkip, onAutoSkip)
+    if (onSetOpening != null || onSetEnding != null) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            onSetOpening?.let { TextButtonChip("当前位置设为片头结束", it) }
+            onSetEnding?.let { TextButtonChip("当前位置设为片尾开始", it) }
+            onClearSkips?.let { TextButtonChip("清除这部剧的设置", it) }
+        }
+    }
+    SwitchRow("自动连播下一集", "片尾开始时提示，10 秒后播下一集", autoNext, onAutoNext)
+}
+
+@Composable
+fun TextButtonChip(text: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = .08f), contentColor = Color.White) {
+        Text(text, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+// ------------------------------------------------------------------------------------ 线路与解析
+
+@Composable
+fun ColumnScope.LinesContent(
+    lines: List<PlayLine>,
+    lineFlag: String,
+    onLine: (String) -> Unit,
+    urlIndex: Int,
+    urlCount: Int,
+    onUrl: ((Int) -> Unit)?,
+    parseReason: String?,
+    parses: List<Parse>,
+    chosenParse: String?,
+    stats: Map<String, ParseStat>,
+    onParse: (String?) -> Unit,
+) {
+    if (lines.isNotEmpty()) {
+        SectionTitle("线路")
+        lines.forEach { line ->
+            val current = line.flag == lineFlag
+            Surface(
+                onClick = { onLine(line.flag) }, shape = RoundedCornerShape(14.dp),
+                color = if (current) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .05f),
+                contentColor = if (current) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+            ) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(line.flag, style = MaterialTheme.typography.bodyLarge)
+                        val detail = if (current) parseReason?.let { "需要解析，$it" } ?: "直连播放" else "${line.episodes.size} 集"
+                        Text(detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (current) Icon(Icons.Rounded.Check, null)
+                }
+            }
+        }
+    }
+    if (urlCount > 1 && onUrl != null) {
+        SectionTitle("地址")
+        ChoiceChips((0 until urlCount).toList(), urlIndex, { "地址 ${it + 1}" }, onUrl)
+    }
+    if (parseReason != null && parses.isNotEmpty()) {
+        SectionTitle("解析（只对需要解析的线路生效）")
+        val selected = chosenParse ?: ParseResolver.GOD_NAME
+        ChoiceChips(
+            parses.map { it.name }, selected, { it }, { onParse(if (it == ParseResolver.GOD_NAME) null else it) },
+            error = { (stats[it]?.failureStreak ?: 0) >= ParseStat.FAILING_STREAK },
+        )
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = OnVideoDim)
+            Text(
+                "「自动」按顺序逐个尝试，先拿到地址的就用；标红的解析器最近连续失败，排到最后。",
+                Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ 画质、倍速与画面
+
+val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f)
+
+@Composable
+fun ColumnScope.QualityContent(
+    qualities: List<Quality>,
+    qualityIndex: Int,
+    onQuality: (Int) -> Unit,
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    longPressSpeed: Float,
+    aspect: AspectMode,
+    onAspect: (AspectMode) -> Unit,
+    showSpeed: Boolean = true,
+) {
+    if (qualities.size > 1) {
+        SectionTitle("画质")
+        ChoiceChips(qualities.indices.toList(), qualityIndex, { qualities[it].name }, onQuality)
+    }
+    if (showSpeed) {
+        SectionTitle("倍速") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.TouchApp, null, Modifier.size(14.dp), tint = OnVideoDim)
+                Text("长按 ${formatSpeed(longPressSpeed)}", style = MaterialTheme.typography.labelMedium, color = OnVideoDim)
+            }
+        }
+        ChoiceChips(SPEEDS, SPEEDS.minByOrNull { kotlin.math.abs(it - speed) }, { formatSpeed(it).removeSuffix("×") }, onSpeed)
+    }
+    SectionTitle("画面比例")
+    ChoiceChips(AspectMode.entries, aspect, { it.label }, onAspect)
+}
+
+// ------------------------------------------------------------------------------------ 字幕与音轨
+
+/** 一个可选的轨道。 */
+data class TrackOption(val group: Tracks.Group, val index: Int, val label: String, val detail: String, val selected: Boolean)
+
+private fun languageName(lang: String?): String? {
+    val l = lang?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() && it != "und" } ?: return null
+    return when {
+        l.startsWith("yue") || l == "zh-hk" || l.contains("cantonese") -> "粤语"
+        l.startsWith("zh") || l.startsWith("chi") || l.startsWith("zho") || l.startsWith("cmn") || l == "chs" || l == "cht" -> "国语"
+        l.startsWith("en") -> "英语"
+        l.startsWith("ja") || l.startsWith("jpn") -> "日语"
+        l.startsWith("ko") -> "韩语"
+        l.startsWith("th") -> "泰语"
+        else -> Locale.forLanguageTag(l).getDisplayLanguage(Locale.CHINA).ifBlank { l }
+    }
+}
+
+private fun codecName(f: Format): String? {
+    val mime = f.sampleMimeType ?: return null
+    return when (mime) {
+        MimeTypes.AUDIO_AAC -> "AAC"
+        MimeTypes.AUDIO_AC3 -> "AC3"
+        MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3"
+        MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "DTS"
+        MimeTypes.AUDIO_TRUEHD -> "TrueHD"
+        MimeTypes.AUDIO_MPEG -> "MP3"
+        MimeTypes.AUDIO_OPUS -> "Opus"
+        MimeTypes.AUDIO_FLAC -> "FLAC"
+        MimeTypes.TEXT_SSA -> "ASS"
+        MimeTypes.APPLICATION_SUBRIP -> "SRT"
+        MimeTypes.TEXT_VTT -> "VTT"
+        MimeTypes.APPLICATION_TTML -> "TTML"
+        else -> mime.substringAfter('/').uppercase(Locale.ROOT)
+    }
+}
+
+private fun channelsName(c: Int) = when (c) {
+    1 -> "单声道"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> if (c > 0) "$c 声道" else null
+}
+
+private val BITMAP_SUBTITLES = setOf(MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS)
+
+/** 文字字幕轨（位图字幕跳过，规范 §5.8.3）与音轨。 */
+fun trackOptions(tracks: Tracks, type: Int): List<TrackOption> = buildList {
+    for (group in tracks.groups) {
+        if (group.type != type || !group.isSupported) continue
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val f = group.getTrackFormat(i)
+            if (type == C.TRACK_TYPE_TEXT && f.sampleMimeType in BITMAP_SUBTITLES) continue
+            val lang = languageName(f.language)
+            val label = f.label?.takeIf(String::isNotBlank) ?: lang ?: if (type == C.TRACK_TYPE_AUDIO) "音轨 ${size + 1}" else "字幕 ${size + 1}"
+            val external = f.id?.contains(":") == true || f.label != null && f.containerMimeType == null
+            val detail = listOfNotNull(
+                lang?.takeIf { it != label },
+                codecName(f),
+                if (type == C.TRACK_TYPE_AUDIO) channelsName(f.channelCount) else null,
+                if (type == C.TRACK_TYPE_TEXT && (f.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0) "默认" else null,
+                if (type == C.TRACK_TYPE_TEXT && !external) "内嵌" else null,
+            ).joinToString(" ")
+            add(TrackOption(group, i, label, detail, group.isTrackSelected(i)))
+        }
+    }
+}
+
+fun selectTrack(player: Player, option: TrackOption) {
+    val type = option.group.type
+    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+        .setTrackTypeDisabled(type, false)
+        .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+        .build()
+}
+
+fun disableText(player: Player) {
+    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+}
+
+val SUBTITLE_SIZES = listOf(75, 100, 125, 150, 200)
+
+@Composable
+fun ColumnScope.SubtitleContent(
+    tracks: Tracks,
+    player: Player,
+    onLocalFile: () -> Unit,
+    sizePercent: Int,
+    onSize: (Int) -> Unit,
+    delayMs: Long,
+    onDelay: (Long) -> Unit,
+) {
+    val text = trackOptions(tracks, C.TRACK_TYPE_TEXT)
+    val textDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+    SectionTitle("字幕")
+    if (text.isEmpty()) Text("这个视频没有可选的文字字幕", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+    text.forEach { t -> TrackRow(t.label, t.detail, t.selected && !textDisabled) { selectTrack(player, t) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButtonIcon("本地文件", Icons.Rounded.FolderOpen, onLocalFile)
+        TextButtonIcon("关闭字幕", Icons.Rounded.Close) { disableText(player) }
+    }
+    SectionTitle("字号")
+    ChoiceChips(SUBTITLE_SIZES, SUBTITLE_SIZES.minByOrNull { kotlin.math.abs(it - sizePercent) }, { "$it%" }, onSize)
+    StepperRow(
+        "时间偏移", String.format(Locale.ROOT, "%+.1f 秒", delayMs / 1000f),
+        onMinus = { onDelay(delayMs - 500) }, onPlus = { onDelay(delayMs + 500) }, detail = "字幕比声音早时往后调",
+    )
+    val audio = trackOptions(tracks, C.TRACK_TYPE_AUDIO)
+    if (audio.size > 1) {
+        SectionTitle("音轨")
+        audio.forEach { t -> TrackRow(t.label, t.detail, t.selected) { selectTrack(player, t) } }
+    }
+}
+
+@Composable
+fun TrackRow(label: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .05f),
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyLarge)
+                if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall)
+            }
+            if (selected) Icon(Icons.Rounded.Check, null)
+        }
+    }
+}
+
+@Composable
+fun TextButtonIcon(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = .08f), contentColor = Color.White) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp))
+            Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ 弹幕
+
+private val ALPHAS = listOf(0.3f, 0.5f, 0.7f, 0.85f, 1f)
+private val SIZES = listOf(0.7f, 0.85f, 1f, 1.2f, 1.5f)
+private val DANMAKU_SPEEDS = listOf(1.6f to "慢", 1.2f to "较慢", 1f to "正常", 0.8f to "较快", 0.6f to "快")
+
+@Composable
+fun ColumnScope.DanmakuContent(
+    state: DanmakuState,
+    prefs: DanmakuPrefs,
+    onPrefs: ((DanmakuPrefs) -> DanmakuPrefs) -> Unit,
+    onSearch: () -> Unit,
+    onChoose: (DanmakuMatch) -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Verified, null, tint = if (state.items.isNotEmpty()) MaterialTheme.colorScheme.primary else OnVideoDim)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(
+                    when {
+                        state.loading -> "正在加载弹幕…"
+                        state.items.isNotEmpty() -> "已匹配 ${state.items.size} 条弹幕"
+                        else -> state.message ?: "没有弹幕"
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+            }
+            TextButton(onSearch) { Text("换一个", color = MaterialTheme.colorScheme.inversePrimary) }
+        }
+    }
+    if (state.searching) Text("正在搜索候选…", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+    state.matches.forEach { m -> TrackRow(m.title, m.animeTitle?.takeIf { it != m.title }.orEmpty(), false) { onChoose(m) } }
+    SwitchRow("显示弹幕", null, prefs.open) { v -> onPrefs { it.copy(open = v) } }
+    SectionTitle("透明度")
+    ChoiceChips(ALPHAS, ALPHAS.minByOrNull { kotlin.math.abs(it - prefs.alpha) }, { "${(it * 100).toInt()}%" }, { v -> onPrefs { it.copy(alpha = v) } })
+    SectionTitle("字号")
+    ChoiceChips(SIZES, SIZES.minByOrNull { kotlin.math.abs(it - prefs.sizeScale) }, { "${(it * 100).toInt()}%" }, { v -> onPrefs { it.copy(sizeScale = v) } })
+    SectionTitle("速度")
+    ChoiceChips(DANMAKU_SPEEDS.map { it.first }, DANMAKU_SPEEDS.map { it.first }.minByOrNull { kotlin.math.abs(it - prefs.speed) }, { v -> DANMAKU_SPEEDS.first { it.first == v }.second }, { v -> onPrefs { it.copy(speed = v) } })
+    SectionTitle("显示区域")
+    ChoiceChips(DanmakuArea.entries, prefs.area, { if (it == DanmakuArea.Lines) "${prefs.maxLine} 行" else it.label }, { v -> onPrefs { it.copy(area = v) } })
+    if (prefs.area == DanmakuArea.Lines) {
+        StepperRow("行数", "${prefs.maxLine}", { onPrefs { it.copy(maxLine = (it.maxLine - 1).coerceAtLeast(1)) } }, { onPrefs { it.copy(maxLine = (it.maxLine + 1).coerceAtMost(15)) } })
+    }
+    SwitchRow("随机颜色", null, prefs.randomColor) { v -> onPrefs { it.copy(randomColor = v) } }
+}
+
+// ------------------------------------------------------------------------------------ 更多
+
+/** 定时关闭的选项：null = 关，0 = 本集结束，其它 = 分钟。 */
+val SLEEP_OPTIONS = listOf<Int?>(null, 0, 30, 60, 90)
+
+@Composable
+fun ColumnScope.MoreContent(
+    decoder: DecoderMode,
+    onDecoder: (DecoderMode) -> Unit,
+    render: RenderMode,
+    onRender: (RenderMode) -> Unit,
+    timeStepSec: Int,
+    onTimeStep: (Int) -> Unit,
+    passthrough: Boolean,
+    onPassthrough: (Boolean) -> Unit,
+    sleep: Int?,
+    onSleep: (Int?) -> Unit,
+    externalPlayers: List<ExternalPlayer>,
+    onExternal: (ExternalPlayer?) -> Unit,
+) {
+    SectionTitle("播放内核")
+    ChoiceChips(listOf("Exo"), "Exo", { it }, {})
+    Text("myBox 只内置 Media3 ExoPlayer；解码和渲染只影响这一部片，在设置里改全局默认。", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+    SectionTitle("解码")
+    ChoiceChips(DecoderMode.entries, decoder, { it.label }, onDecoder)
+    SectionTitle("渲染")
+    ChoiceChips(RenderMode.entries, render, { it.label }, onRender)
+    StepperRow("快进步长", "$timeStepSec 秒", { onTimeStep(timeStepSec - 5) }, { onTimeStep(timeStepSec + 5) })
+    SwitchRow("音频直通", "把杜比音频原样交给功放", passthrough, onPassthrough)
+    SectionTitle("定时关闭")
+    ChoiceChips(SLEEP_OPTIONS, sleep, { if (it == null) "关" else if (it == 0) "本集结束" else "$it 分" }, onSleep)
+    SectionTitle("用其它播放器打开")
+    val names = externalPlayers.joinToString("、") { it.label }
+    externalPlayers.forEach { p -> ActionRow(p.label, null, Icons.Rounded.OpenInNew) { onExternal(p) } }
+    ActionRow("选择应用…", if (names.isBlank()) "MX Player、Kodi、VLC、Reex 都没装时，交给系统挑选" else null, Icons.Rounded.OpenInNew) { onExternal(null) }
+}
