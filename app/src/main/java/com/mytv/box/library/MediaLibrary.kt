@@ -1,0 +1,73 @@
+package com.mytv.box.library
+
+import android.content.Context
+import com.mytv.box.BuildConfig
+import com.mytv.box.data.HistoryRepository
+import com.mytv.box.data.SourceRepository
+import com.mytv.box.library.crypto.SecretCipher
+import com.mytv.box.library.db.MediaDatabase
+import com.mytv.box.library.db.RoomLibraryStore
+import com.mytv.box.library.drive.DrivePlayback
+import com.mytv.box.library.drive.DriveRepository
+import com.mytv.box.library.drive.LocalStreamRoute
+import com.mytv.box.library.drive.SmbDiscovery
+import com.mytv.box.library.emby.DeviceCapabilities
+import com.mytv.box.library.emby.EmbyPlayer
+import com.mytv.box.library.emby.EmbyProgressReporter
+import com.mytv.box.library.emby.EmbyRepository
+import com.mytv.box.library.scan.LibraryRepository
+import com.mytv.box.library.scan.LibraryScanWorker
+import com.mytv.box.media.smb.SmbStreamRoute
+import com.mytv.box.media.stream.HttpRelayRoute
+import com.mytv.box.ui.theme.isTelevision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import okhttp3.OkHttpClient
+
+/**
+ * 媒体库的总入口（S15 / S16 / S21），挂在 AppContainer 上。自己的数据库 `media.db`、自己的设置、
+ * 自己的本地服务路由（`/local`：本机文件），和点播互不影响。
+ */
+class MediaLibrary(
+    context: Context,
+    okHttp: OkHttpClient,
+    sources: SourceRepository,
+    val history: HistoryRepository,
+    smbStream: SmbStreamRoute,
+    httpRelay: HttpRelayRoute,
+    private val scope: CoroutineScope,
+) {
+    private val appContext = context.applicationContext
+
+    val cipher: SecretCipher = SecretCipher.androidKeystore()
+    val db: MediaDatabase = MediaDatabase.create(appContext)
+    val settings = MediaSettings(appContext, cipher)
+
+    /** 本机文件（SAF / MediaStore）的播放转发：AppContainer 要把它注册到本地服务。 */
+    val localStream = LocalStreamRoute()
+
+    val emby = EmbyRepository(db, cipher, settings, okHttp, BuildConfig.VERSION_NAME)
+    val embyPlayer = EmbyPlayer(emby) { DeviceCapabilities.detect(appContext) }
+    val embyReporter = EmbyProgressReporter(history, emby, embyPlayer)
+
+    val drives = DriveRepository(appContext, db, cipher, okHttp, sources, smbStream, httpRelay, localStream, scope)
+    val drivePlayback = DrivePlayback(drives, history)
+    val smbDiscovery = SmbDiscovery(appContext)
+
+    val store = RoomLibraryStore(db)
+    val library = LibraryRepository(db, store, drives, settings, okHttp, scope)
+
+    /** 启动后台部分：进度回写、定期刮削的排期。 */
+    fun start() {
+        embyReporter.start(scope)
+        val tv = appContext.isTelevision()
+        settings.prefs
+            .map { it.periodicScan to it.periodicScanRequiresCharging }
+            .distinctUntilChanged()
+            .onEach { (enabled, charging) -> LibraryScanWorker.schedule(appContext, enabled, charging, tv) }
+            .launchIn(scope)
+    }
+}
