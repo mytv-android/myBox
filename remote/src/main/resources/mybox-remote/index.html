@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>myBox 远程管理</title>
+<style>
+:root{
+  --bg:#f7f9ff;--surface:#ffffff;--surface2:#eef2fb;--on:#181c22;--muted:#5b6472;--line:#d8dee9;
+  --primary:#2f5fb3;--on-primary:#fff;--primary-c:#d8e2ff;--on-primary-c:#0f2c5c;
+  --ok:#1f7a4d;--ok-c:#d4f3e1;--err:#ba1a1a;--err-c:#ffdad6;--radius:20px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111318;--surface:#1b1f26;--surface2:#232831;--on:#e2e2e9;--muted:#a6adbb;--line:#353b46;
+  --primary:#adc6ff;--on-primary:#102f60;--primary-c:#284777;--on-primary-c:#d8e2ff;
+  --ok:#8ad8a9;--ok-c:#14462c;--err:#ffb4ab;--err-c:#5c1212;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--on);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;padding:4px 0 16px}
+.logo{width:44px;height:44px;border-radius:14px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font-weight:800;font-size:22px;flex:none}
+header h1{font-size:18px;margin:0;font-weight:700}
+header p{margin:0;color:var(--muted);font-size:13px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-left:6px;vertical-align:middle}
+.dot.off{background:var(--err)}
+.tabs{display:flex;background:var(--surface2);border-radius:999px;padding:4px;margin-bottom:16px}
+.tabs button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:10px;border-radius:999px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--surface);color:var(--on);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.card{background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:16px;border:1px solid var(--line)}
+.card h2{font-size:14px;color:var(--muted);margin:0 0 12px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:none;color:var(--on);font:inherit;font-size:14px;padding:6px 14px;border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--primary-c);color:var(--on-primary-c);border-color:transparent}
+.chip svg{width:18px;height:18px}
+textarea,input[type=text]{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--on);border-radius:14px;padding:12px 14px;font:inherit;resize:vertical}
+textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;border-color:transparent}
+.hint{color:var(--muted);font-size:13px;margin:8px 2px 14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;background:var(--primary);color:var(--on-primary);font:inherit;font-weight:600;padding:12px 20px;cursor:pointer;width:100%}
+.btn:disabled{opacity:.5}
+.btn.tonal{background:var(--primary-c);color:var(--on-primary-c);width:auto;padding:8px 14px;font-size:14px}
+.btn.text{background:none;color:var(--primary);width:auto;padding:6px 10px;font-size:14px}
+.btn.danger{background:none;color:var(--err);width:auto;padding:6px 10px}
+.btn svg{width:20px;height:20px}
+.result{margin-top:12px;padding:10px 14px;border-radius:12px;display:none;align-items:center;gap:8px;font-size:14px}
+.result.ok{display:flex;background:var(--ok-c);color:var(--ok)}
+.result.err{display:flex;background:var(--err-c);color:var(--err)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list .ic{width:40px;height:40px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;flex:none;color:var(--primary)}
+.list .ic svg{width:22px;height:22px}
+.list .main{flex:1;min-width:0}
+.list .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .s{color:var(--muted);font-size:12px}
+.list li.clickable{cursor:pointer}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-bottom:12px;font-size:14px}
+.crumbs button{border:0;background:none;color:var(--primary);font:inherit;padding:4px 6px;border-radius:8px;cursor:pointer}
+.crumbs span{color:var(--muted)}
+.toolbar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.bar{height:4px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--primary);width:0}
+.empty{color:var(--muted);text-align:center;padding:24px 0;font-size:14px}
+.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">m</div>
+    <div>
+      <h1>myBox 远程管理</h1>
+      <p id="device">正在连接…</p>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="push">推送</button>
+    <button role="tab" aria-selected="false" data-tab="files">文件</button>
+  </div>
+
+  <section id="tab-push">
+    <div class="card">
+      <h2>发给电视的是</h2>
+      <div class="chips" id="types"></div>
+      <textarea id="input" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <div class="hint" id="hint"></div>
+      <button class="btn" id="send"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 20V4l19 8-19 8Zm2-3 11.85-5L5 7v3.5l6 1.5-6 1.5V17Z"/></svg><span id="sendLabel">推送到电视</span></button>
+      <div class="result" id="result"></div>
+    </div>
+    <div class="card" id="recentCard" hidden>
+      <h2>最近推送</h2>
+      <ul class="list" id="recent"></ul>
+    </div>
+    <p class="foot">电视上关掉「允许局域网设备管理」后，这个页面会打不开。</p>
+  </section>
+
+  <section id="tab-files" hidden>
+    <div class="card">
+      <div class="crumbs" id="crumbs"></div>
+      <div class="toolbar">
+        <button class="btn tonal" id="uploadBtn"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 16V7.85l-2.6 2.6L7 9l5-5 5 5-1.4 1.45-2.6-2.6V16h-2Zm-5 4q-.825 0-1.413-.588T4 18v-3h2v3h12v-3h2v3q0 .825-.588 1.413T18 20H6Z"/></svg>上传</button>
+        <button class="btn tonal" id="folderBtn"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M14 16h2v-2h2v-2h-2v-2h-2v2h-2v2h2v2ZM4 20q-.825 0-1.413-.588T2 18V6q0-.825.588-1.413T4 4h6l2 2h8q.825 0 1.413.588T22 8v10q0 .825-.588 1.413T20 20H4Z"/></svg>新建文件夹</button>
+        <input type="file" id="fileInput" multiple hidden>
+      </div>
+      <ul class="list" id="uploads"></ul>
+      <ul class="list" id="files"></ul>
+      <div class="empty" id="filesEmpty" hidden>这个文件夹是空的</div>
+    </div>
+    <p class="foot">json 文件可以直接设为点播配置，m3u / txt 设为直播源，电视上会先弹确认。</p>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const icons = {
+    search: 'M9.5 16q-2.725 0-4.612-1.888T3 9.5q0-2.725 1.888-4.612T9.5 3q2.725 0 4.612 1.888T16 9.5q0 1.1-.35 2.075T14.7 13.3l5.6 5.6-1.4 1.4-5.6-5.6q-.75.6-1.725.95T9.5 16Zm0-2q1.875 0 3.188-1.312T14 9.5q0-1.875-1.312-3.188T9.5 5Q7.625 5 6.312 6.312T5 9.5q0 1.875 1.312 3.188T9.5 14Z',
+    link: 'M11 17H7q-2.075 0-3.537-1.463T2 12q0-2.075 1.463-3.537T7 7h4v2H7q-1.25 0-2.125.875T4 12q0 1.25.875 2.125T7 15h4v2Zm-3-4v-2h8v2H8Zm5 4v-2h4q1.25 0 2.125-.875T20 12q0-1.25-.875-2.125T17 9h-4V7h4q2.075 0 3.538 1.463T22 12q0 2.075-1.463 3.538T17 17h-4Z',
+    hub: 'M7 9q.425 0 .713-.288T8 8q0-.425-.288-.712T7 7q-.425 0-.712.288T6 8q0 .425.288.713T7 9Zm0 8q.425 0 .713-.288T8 16q0-.425-.288-.712T7 15q-.425 0-.712.288T6 16q0 .425.288.713T7 17ZM4 3h16q.425 0 .713.288T21 4v7q0 .425-.288.713T20 12H4q-.425 0-.712-.288T3 11V4q0-.425.288-.712T4 3Zm1 2v5h14V5H5Zm-1 8h16q.425 0 .713.288T21 14v7q0 .425-.288.713T20 22H4q-.425 0-.712-.288T3 21v-7q0-.425.288-.712T4 13Zm1 2v5h14v-5H5Z',
+    live: 'M4 21v-2h16v2H4Zm-2-4V5q0-.825.588-1.413T4 3h16q.825 0 1.413.588T22 5v12H2Zm2-2h16V5H4v10Zm0 0V5v10Z',
+    chat: 'M6 14h8v-2H6v2Zm0-3h12V9H6v2Zm0-3h12V6H6v2ZM2 22V4q0-.825.588-1.413T4 2h16q.825 0 1.413.588T22 4v12q0 .825-.588 1.413T20 18H6l-4 4Z',
+    folder: 'M4 20q-.825 0-1.413-.588T2 18V6q0-.825.588-1.413T4 4h6l2 2h8q.825 0 1.413.588T22 8v10q0 .825-.588 1.413T20 20H4Z',
+    file: 'M6 22q-.825 0-1.413-.588T4 20V4q0-.825.588-1.413T6 2h8l6 6v12q0 .825-.588 1.413T18 22H6Zm7-13V4H6v16h12V9h-5Z',
+    movie: 'm4 4 2 4h3L7 4h2l2 4h3l-2-4h2l2 4h3l-2-4h3q.825 0 1.413.588T22 6v12q0 .825-.588 1.413T20 20H4q-.825 0-1.413-.588T2 18V6q0-.825.588-1.413T4 4Z',
+    sub: 'M6 16h8v-2H6v2Zm10 0h2v-2h-2v2ZM6 12h2v-2H6v2Zm4 0h8v-2h-8v2ZM4 20q-.825 0-1.413-.588T2 18V6q0-.825.588-1.413T4 4h16q.825 0 1.413.588T22 6v12q0 .825-.588 1.413T20 20H4Z',
+    json: 'M5 21q-.825 0-1.413-.588T3 19V5q0-.825.588-1.413T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.588 1.413T19 21H5Zm2-4h2v-2H7v2Zm0-4h6v-2H7v2Zm0-4h10V7H7v2Z',
+    del: 'M7 21q-.825 0-1.413-.588T5 19V6H4V4h5V3h6v1h5v2h-1v13q0 .825-.588 1.413T17 21H7Zm2-4h2V8H9v9Zm4 0h2V8h-2v9Z',
+    replay: 'M12 22q-1.875 0-3.512-.712t-2.85-1.925q-1.213-1.213-1.925-2.85T3 13h2q0 2.925 2.038 4.963T12 20q2.925 0 4.963-2.037T19 13q0-2.925-2.037-4.963T12 6h-.15l1.55 1.55L12 9 8 5l4-4 1.4 1.45L11.85 4H12q1.875 0 3.513.713t2.85 1.924q1.212 1.213 1.925 2.85T21 13q0 1.875-.712 3.513t-1.925 2.85q-1.213 1.212-2.85 1.925T12 22Z',
+    check: 'm10.6 16.6 7.05-7.05-1.4-1.4-5.65 5.65-2.85-2.85-1.4 1.4 4.25 4.25ZM12 22q-2.075 0-3.9-.788t-3.175-2.137Q3.575 17.725 2.788 15.9T2 12q0-2.075.788-3.9t2.137-3.175Q6.275 3.575 8.1 2.788T12 2q2.075 0 3.9.788t3.175 2.137q1.35 1.35 2.138 3.175T22 12q0 2.075-.788 3.9t-2.137 3.175q-1.35 1.35-3.175 2.138T12 22Z',
+    warn: 'M1 21 12 2l11 19H1Zm11-3q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18Zm-1-3h2v-5h-2v5Z'
+  };
+  const svg = (name, size) => `<svg viewBox="0 0 24 24" width="${size||20}" height="${size||20}"><path fill="currentColor" d="${icons[name]}"/></svg>`;
+
+  // ---------------------------------------------------------------- 设备
+  let deviceName = '电视';
+  fetch('/device').then(r => r.ok ? r.json() : null).then(d => {
+    if (d && d.name) deviceName = d.name;
+    $('#device').innerHTML = `${esc(deviceName)}，${esc(location.hostname)}<span class="dot"></span> 在线`;
+    $('#sendLabel').textContent = `推送到${deviceName}`;
+  }).catch(() => { $('#device').innerHTML = `${esc(location.host)}<span class="dot"></span> 在线`; });
+
+  // ---------------------------------------------------------------- 标签页
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+    $('#tab-push').hidden = b.dataset.tab !== 'push';
+    $('#tab-files').hidden = b.dataset.tab !== 'files';
+    if (b.dataset.tab === 'files' && !loaded) openDefault();
+  });
+
+  // ---------------------------------------------------------------- 推送
+  const types = [
+    {id:'search', icon:'search', label:'搜索词', ph:'要搜的片名', hint:'电视上直接出搜索结果，比遥控器打字快得多。'},
+    {id:'push', icon:'link', label:'播放链接', ph:'https://…/index.m3u8', hint:'需要请求头时，在链接后面用 | 接上，例如 |Referer=https://…'},
+    {id:'api', icon:'hub', label:'点播配置', ph:'配置地址（json）', hint:'换掉电视上的点播配置，电视会先弹窗确认。'},
+    {id:'liveApi', icon:'live', label:'直播源', ph:'直播源地址（m3u / txt）', hint:'电视上的直播源会被替换，电视会先弹窗确认。'},
+    {id:'danmuApi', icon:'chat', label:'弹幕源', ph:'弹幕接口地址', hint:'对方是 myBox 或新版 TVBox 才支持。'}
+  ];
+  let type = localStorage.getItem('mybox.type') || 'search';
+  const chips = $('#types');
+  types.forEach(t => {
+    const c = document.createElement('button');
+    c.className = 'chip'; c.dataset.id = t.id; c.innerHTML = svg(t.icon, 18) + t.label;
+    c.onclick = () => selectType(t.id);
+    chips.appendChild(c);
+  });
+  function selectType(id) {
+    type = id; localStorage.setItem('mybox.type', id);
+    const t = types.find(x => x.id === id) || types[0];
+    chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === t.id));
+    $('#input').placeholder = t.ph; $('#hint').textContent = t.hint;
+    $('#input').rows = t.id === 'search' ? 1 : 3;
+  }
+  selectType(type);
+
+  async function action(params) {
+    const body = new URLSearchParams(params);
+    const r = await fetch('/action', {method:'POST', body});
+    const text = (await r.text()).trim();
+    if (!r.ok) throw new Error(text || ('HTTP ' + r.status));
+    return text;
+  }
+
+  function showResult(ok, text) {
+    const el = $('#result');
+    el.className = 'result ' + (ok ? 'ok' : 'err');
+    el.innerHTML = svg(ok ? 'check' : 'warn', 18) + esc(text);
+  }
+
+  async function send(t, value) {
+    const params = {do: t};
+    if (t === 'search') params.word = value; else params.url = value;
+    try {
+      await action(params);
+      // /action 只能证明电视收到了请求，所以写「已收到」而不是「播放成功」
+      showResult(true, `${deviceName}已收到`);
+      remember(t, value);
+    } catch (e) {
+      showResult(false, '没有送达：' + e.message);
+    }
+  }
+
+  $('#send').onclick = () => {
+    const v = $('#input').value.trim();
+    if (!v) { $('#input').focus(); return; }
+    send(type, v);
+  };
+  $('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && type === 'search') { e.preventDefault(); $('#send').click(); } });
+
+  function recentList() { try { return JSON.parse(localStorage.getItem('mybox.recent') || '[]'); } catch { return []; } }
+  function remember(t, v) {
+    const list = recentList().filter(x => !(x.t === t && x.v === v));
+    list.unshift({t, v, at: Date.now()});
+    localStorage.setItem('mybox.recent', JSON.stringify(list.slice(0, 8)));
+    renderRecent();
+  }
+  function renderRecent() {
+    const list = recentList();
+    $('#recentCard').hidden = list.length === 0;
+    $('#recent').innerHTML = '';
+    list.forEach(x => {
+      const t = types.find(y => y.id === x.t) || types[0];
+      const li = document.createElement('li');
+      li.innerHTML = `<div class="ic">${svg(t.icon)}</div><div class="main"><div class="t">${esc(x.v)}</div><div class="s">${t.label}，${ago(x.at)}</div></div>`;
+      const b = document.createElement('button'); b.className = 'btn text'; b.innerHTML = svg('replay'); b.title = '再推一次';
+      b.onclick = () => send(x.t, x.v);
+      li.appendChild(b);
+      $('#recent').appendChild(li);
+    });
+  }
+  renderRecent();
+
+  // ---------------------------------------------------------------- 文件
+  let loaded = false, cwd = '', root = '';
+  async function list(path) {
+    const r = await fetch('/file' + encPath(path || ''));
+    if (!r.ok) throw new Error((await r.text()) || r.status);
+    return r.json();
+  }
+  async function openDefault() {
+    try {
+      const top = await list('');
+      root = top.root;
+      const dl = top.files.find(f => f.dir && f.name.toLowerCase() === 'download');
+      open(dl ? dl.path : top.path, dl ? null : top);
+    } catch (e) { $('#filesEmpty').hidden = false; $('#filesEmpty').textContent = '打不开存储：' + e.message; }
+  }
+  async function open(path, data) {
+    try {
+      const d = data || await list(path);
+      loaded = true; cwd = d.path; root = d.root;
+      renderCrumbs(d);
+      renderFiles(d.files);
+    } catch (e) { alert('打不开：' + e.message); }
+  }
+  function renderCrumbs(d) {
+    const c = $('#crumbs'); c.innerHTML = '';
+    const rel = d.path.startsWith(d.root) ? d.path.slice(d.root.length) : d.path;
+    const parts = rel.split(/[\\/]/).filter(Boolean);
+    const add = (label, path) => {
+      const b = document.createElement('button'); b.textContent = label; b.onclick = () => open(path); c.appendChild(b);
+    };
+    add('存储', d.root);
+    let acc = d.root;
+    parts.forEach(p => {
+      const s = document.createElement('span'); s.textContent = '›'; c.appendChild(s);
+      acc = acc.replace(/[\\/]$/, '') + '/' + p;
+      add(p, acc);
+    });
+  }
+  function kind(f) {
+    if (f.dir) return 'folder';
+    const ext = f.name.split('.').pop().toLowerCase();
+    if (['mp4','mkv','avi','mov','ts','flv','webm','m4v','rmvb','wmv','m2ts'].includes(ext)) return 'movie';
+    if (['srt','ass','ssa','vtt','sub'].includes(ext)) return 'sub';
+    if (ext === 'json') return 'json';
+    if (['m3u','m3u8','txt'].includes(ext)) return 'live';
+    return 'file';
+  }
+  function renderFiles(files) {
+    const ul = $('#files'); ul.innerHTML = '';
+    $('#filesEmpty').hidden = files.length > 0;
+    $('#filesEmpty').textContent = '这个文件夹是空的';
+    files.forEach(f => {
+      const k = kind(f);
+      const li = document.createElement('li');
+      const sub = f.dir ? '文件夹' : size(f.size) + (k === 'json' ? '，可作为配置地址' : '');
+      li.innerHTML = `<div class="ic">${svg(k)}</div><div class="main"><div class="t">${esc(f.name)}</div><div class="s">${sub}</div></div>`;
+      const fileUrl = 'file://' + f.path.replace(/\\/g, '/').replace(/^([A-Za-z]:)/, '/$1');
+      if (f.dir) { li.classList.add('clickable'); li.querySelector('.main').onclick = () => open(f.path); }
+      if (k === 'json') li.appendChild(btn('设为配置', 'text', () => send('api', fileUrl).then(() => tab('push'))));
+      if (k === 'live') li.appendChild(btn('设为直播源', 'text', () => send('liveApi', fileUrl).then(() => tab('push'))));
+      if (!f.dir) { const a = document.createElement('a'); a.href = '/file' + encPath(f.path); a.download = f.name; li.querySelector('.main').onclick = () => a.click(); li.classList.add('clickable'); }
+      li.appendChild(btn(svg('del'), 'danger', async () => {
+        if (!confirm(`删除「${f.name}」？${f.dir ? '文件夹里的内容会一起删掉。' : ''}`)) return;
+        try { await post(f.dir ? '/delFolder' : '/delFile', {path: f.path}); open(cwd); } catch (e) { alert('删除失败：' + e.message); }
+      }, '删除'));
+      ul.appendChild(li);
+    });
+  }
+  function btn(html, cls, onclick, title) {
+    const b = document.createElement('button'); b.className = 'btn ' + cls; b.innerHTML = html; if (title) b.title = title;
+    b.onclick = e => { e.stopPropagation(); onclick(); }; return b;
+  }
+  function tab(name) { document.querySelector(`.tabs button[data-tab=${name}]`).click(); }
+  async function post(url, params) {
+    const r = await fetch(url, {method:'POST', body: new URLSearchParams(params)});
+    if (!r.ok) throw new Error((await r.text()) || r.status);
+    return r.json().catch(() => ({}));
+  }
+  $('#folderBtn').onclick = async () => {
+    const name = prompt('新文件夹名称');
+    if (!name) return;
+    try { await post('/newFolder', {path: cwd, name}); open(cwd); } catch (e) { alert('新建失败：' + e.message); }
+  };
+  $('#uploadBtn').onclick = () => $('#fileInput').click();
+  $('#fileInput').onchange = () => {
+    const files = [...$('#fileInput').files];
+    $('#fileInput').value = '';
+    files.forEach(upload);
+  };
+  function upload(file) {
+    const li = document.createElement('li');
+    li.innerHTML = `<div class="ic">${svg(kind({name:file.name}))}</div><div class="main"><div class="t">${esc(file.name)}</div><div class="s">准备上传</div><div class="bar"><i></i></div></div>`;
+    $('#uploads').prepend(li);
+    const form = new FormData();
+    form.append('path', cwd);
+    form.append('files-0', file, file.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/upload?path=' + encodeURIComponent(cwd));
+    xhr.upload.onprogress = e => {
+      if (!e.lengthComputable) return;
+      li.querySelector('.s').textContent = `上传中，${size(e.loaded)} / ${size(e.total)}`;
+      li.querySelector('.bar i').style.width = (e.loaded / e.total * 100).toFixed(1) + '%';
+    };
+    xhr.onload = () => {
+      if (xhr.status === 200) { li.remove(); open(cwd); }
+      else { li.querySelector('.s').textContent = '上传失败：' + (xhr.responseText || xhr.status); }
+    };
+    xhr.onerror = () => { li.querySelector('.s').textContent = '上传失败：连接中断'; };
+    xhr.send(form);
+  }
+
+  // ---------------------------------------------------------------- 工具
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function encPath(p) { return p ? '/' + p.replace(/\\/g, '/').replace(/^\//, '').split('/').map(encodeURIComponent).join('/') : ''; }
+  function size(n) { if (n < 1024) return n + ' B'; if (n < 1048576) return (n/1024).toFixed(0) + ' KB'; if (n < 1073741824) return (n/1048576).toFixed(1) + ' MB'; return (n/1073741824).toFixed(1) + ' GB'; }
+  function ago(t) { const s = (Date.now() - t) / 1000; if (s < 60) return '刚刚'; if (s < 3600) return Math.floor(s/60) + ' 分钟前'; if (s < 86400) return Math.floor(s/3600) + ' 小时前'; return Math.floor(s/86400) + ' 天前'; }
+})();
+</script>
+</body>
+</html>

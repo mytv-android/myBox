@@ -26,3 +26,5 @@ include(":spider")
 include(":spider-py")
 // 媒体库协议层：Emby / Jellyfin、WebDAV、AList、SMB 与刮削，纯 Kotlin/JVM
 include(":media")
+// 投屏与远程管理协议层（DLNA、/action 推送、文件管理、管理网页）：纯 JVM
+include(":remote")
