@@ -6,6 +6,15 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 应用内更新：下载完成、校验 SHA-256 后交给系统安装器（设计稿 S22） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 媒体库（设计稿 S15 / S16）：局域网发现 Emby / Jellyfin、SMB 设备（UDP 广播与组播、mDNS），
+         「手机存储」列出本机视频 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <!-- 同一个包同时跑在手机、平板与电视上：都不强制 -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

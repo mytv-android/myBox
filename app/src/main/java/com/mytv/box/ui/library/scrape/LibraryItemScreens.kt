@@ -1,0 +1,872 @@
+package com.mytv.box.ui.library.scrape
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.automirrored.rounded.Help
+import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Sd
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.mytv.box.AppContainer
+import com.mytv.box.data.db.VodRecord
+import com.mytv.box.library.db.LibraryMerge
+import com.mytv.box.library.db.LockableField
+import com.mytv.box.library.db.RoomLibraryStore
+import com.mytv.box.library.drive.Drive
+import com.mytv.box.library.scan.FieldEdit
+import com.mytv.box.library.scan.LibraryRepository
+import com.mytv.box.media.MediaFileRef
+import com.mytv.box.media.MediaKind
+import com.mytv.box.media.MediaPaths
+import com.mytv.box.media.scrape.FilenameParser
+import com.mytv.box.media.scrape.LibraryEpisode
+import com.mytv.box.media.scrape.LibraryFile
+import com.mytv.box.media.scrape.LibraryIds
+import com.mytv.box.media.scrape.LibraryMovie
+import com.mytv.box.media.scrape.LibraryPerson
+import com.mytv.box.media.scrape.LibraryShow
+import com.mytv.box.media.scrape.MatchCandidate
+import com.mytv.box.media.scrape.MediaGuess
+import com.mytv.box.media.scrape.MetadataSource
+import com.mytv.box.media.scrape.TmdbType
+import com.mytv.box.media.scrape.UnmatchedItem
+import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.ui.library.LibraryInfoRoute
+import com.mytv.box.ui.library.LibraryItemRoute
+import com.mytv.box.ui.library.LibraryMatchRoute
+import com.mytv.box.ui.library.LibrarySettingsRoute
+import com.mytv.box.ui.library.common.EmptyHint
+import com.mytv.box.ui.library.common.Fmt
+import com.mytv.box.ui.library.common.FocusBox
+import com.mytv.box.ui.library.common.FocusListRow
+import com.mytv.box.ui.library.common.LetterAvatar
+import com.mytv.box.ui.library.common.LibraryPage
+import com.mytv.box.ui.library.common.LockMark
+import com.mytv.box.ui.library.common.SectionTitle
+import com.mytv.box.ui.library.common.SourceTag
+import com.mytv.box.ui.library.common.horizontalGutter
+import com.mytv.box.ui.library.common.rememberRefImage
+import com.mytv.box.ui.navigation.Navigator
+import com.mytv.box.ui.theme.LocalIsTv
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+private fun sourceLabel(s: MetadataSource) = LibraryRepository.sourceLabel(s)
+
+private fun resolutionRank(f: LibraryFile): Int {
+    val r = (f.resolution ?: f.versionLabel ?: MediaPaths.name(f.ref.path)).lowercase()
+    return when {
+        "2160" in r || "4k" in r || "uhd" in r -> 2160
+        "1440" in r -> 1440
+        "1080" in r -> 1080
+        "720" in r -> 720
+        "576" in r -> 576
+        "480" in r -> 480
+        else -> 0
+    }
+}
+
+private fun recordKey(ref: MediaFileRef) = Drive.SOURCE_PREFIX + ref.sourceId + "|" + MediaPaths.normalize(ref.path)
+
+@Composable
+private fun rememberRecords(container: AppContainer): Map<String, VodRecord> {
+    val flow = remember(container) {
+        container.history.observe().map { list -> list.filter { it.sourceKey.startsWith(Drive.SOURCE_PREFIX) }.associateBy { it.sourceKey + "|" + it.vodId } }
+    }
+    val map by flow.collectAsState(initial = emptyMap())
+    return map
+}
+
+private fun openUrl(context: android.content.Context, url: String) = try {
+    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+}
+
+/** 外部链接：TMDB、IMDb、TheTVDB。 */
+private fun externalLinks(ids: LibraryIds, tv: Boolean): List<Pair<String, String>> = listOfNotNull(
+    ids.tmdb?.let { "TMDB" to "https://www.themoviedb.org/${if (tv) "tv" else "movie"}/$it" },
+    ids.imdb?.let { "IMDb" to "https://www.imdb.com/title/$it/" },
+    ids.tvdb?.let { "TheTVDB" to "https://thetvdb.com/?tab=series&id=$it" },
+    ids.douban?.let { "豆瓣" to "https://movie.douban.com/subject/$it/" },
+)
+
+// ============================================================================================ 详情
+
+@Composable
+fun LibraryItemScreen(container: AppContainer, nav: Navigator, route: LibraryItemRoute) {
+    LibraryItemDetail(container, nav, route.kind, route.id, embedded = false)
+}
+
+/** 影视库条目详情：海报、简介、字段来源、版本、进度；剧集有季和集。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LibraryItemDetail(container: AppContainer, nav: Navigator, kind: String, id: String, embedded: Boolean) {
+    val store = container.media.store
+    val movieFlow = remember(kind, id) { if (kind == RoomLibraryStore.KIND_MOVIE) store.observeMovie(id) else null }
+    val showFlow = remember(kind, id) { if (kind != RoomLibraryStore.KIND_MOVIE) store.observeShow(id) else null }
+    val movie by (movieFlow ?: kotlinx.coroutines.flow.flowOf(null)).collectAsState(initial = null)
+    val show by (showFlow ?: kotlinx.coroutines.flow.flowOf(null)).collectAsState(initial = null)
+    val records = rememberRecords(container)
+    val context = LocalContext.current
+    val tv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val focus = remember { FocusRequester() }
+
+    val m: LibraryMovie? = movie?.first
+    val s: LibraryShow? = show?.first
+    val locks = movie?.second ?: show?.second ?: emptySet()
+    if (m == null && s == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        return
+    }
+    val title = m?.title ?: s!!.title
+    val artwork = m?.artwork ?: s!!.artwork
+    val poster = rememberRefImage(container, artwork.posterFile, artwork.posterUrl)
+    val backdrop = rememberRefImage(container, artwork.backdropFile, artwork.backdropUrl)
+    val source = m?.source ?: s!!.source
+
+    fun play(file: LibraryFile, label: String, fromStart: Boolean = false) {
+        scope.launch {
+            runCatching { container.media.drivePlayback.route(file, label, poster as? String, if (fromStart) 0 else null) }
+                .onSuccess { nav.open(it) }
+                .onFailure { snackbar.showSnackbar(it.message ?: "无法播放") }
+        }
+    }
+
+    // ---- 主按钮的目标
+    val movieFiles = m?.files.orEmpty().sortedByDescending(::resolutionRank)
+    val episodes = s?.seasons.orEmpty().sortedBy { if (it.number == 0) Int.MAX_VALUE else it.number }.flatMap { season -> season.episodes.sortedBy { it.episode } }
+    data class Target(val file: LibraryFile, val label: String, val record: VodRecord?)
+    val target: Target? = if (m != null) {
+        val resumed = movieFiles.mapNotNull { f -> records[recordKey(f.ref)]?.let { f to it } }.maxByOrNull { it.second.updateTime }
+        when {
+            resumed != null && !resumed.second.finished -> Target(resumed.first, title, resumed.second)
+            movieFiles.isNotEmpty() -> Target(movieFiles.first(), title, null)
+            else -> null
+        }
+    } else {
+        fun fileOf(e: LibraryEpisode) = e.files.maxByOrNull(::resolutionRank)
+        fun labelOf(e: LibraryEpisode) = "$title S%02dE%02d".format(e.season, e.episode) + (e.title?.let { " $it" } ?: "")
+        val last = episodes.mapNotNull { e -> fileOf(e)?.let { f -> records[recordKey(f.ref)]?.let { r -> Triple(e, f, r) } } }.maxByOrNull { it.third.updateTime }
+        when {
+            last != null && !last.third.finished -> Target(last.second, labelOf(last.first), last.third)
+            last != null -> episodes.getOrNull(episodes.indexOf(last.first) + 1)?.let { e -> fileOf(e)?.let { Target(it, labelOf(e), null) } }
+            else -> episodes.firstOrNull()?.let { e -> fileOf(e)?.let { Target(it, labelOf(e), null) } }
+        }
+    }
+    LaunchedEffect(target?.file?.ref?.path) { if (tv && !embedded && target != null) runCatching { focus.requestFocus() } }
+
+    var seasonNo by rememberSaveable(id) { mutableStateOf<Int?>(null) }
+    val seasons = s?.seasons.orEmpty().sortedBy { if (it.number == 0) Int.MAX_VALUE else it.number }
+    val currentSeason = seasons.firstOrNull { it.number == seasonNo }
+        ?: target?.let { t -> seasons.firstOrNull { season -> season.episodes.any { e -> e.files.any { it.ref == t.file.ref } } } }
+        ?: seasons.firstOrNull()
+    val gutter = horizontalGutter()
+
+    androidx.compose.material3.Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = if (embedded) Color.Transparent else MaterialTheme.colorScheme.surface) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            if (backdrop != null) {
+                AsyncImage(backdrop, null, contentScale = ContentScale.Crop, alpha = .35f, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surface))))
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+                if (!embedded) item { BackButton(nav::back) }
+                item(key = "head") {
+                    Row(Modifier.padding(horizontal = gutter, vertical = 8.dp)) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(if (tv) 160.dp else 112.dp).aspectRatio(2f / 3f)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Movie, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (poster != null) AsyncImage(poster, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f, fill = false))
+                                if (LockableField.Title in locks) LockMark(Modifier.padding(start = 6.dp))
+                            }
+                            val meta = listOfNotNull(
+                                m?.originalTitle ?: s?.originalTitle,
+                                (m?.year ?: s?.year)?.toString(),
+                                (m?.genres ?: s?.genres).orEmpty().take(3).joinToString(" / ").ifEmpty { null },
+                                m?.runtimeMinutes?.let(Fmt::runtime),
+                                s?.let { "${it.seasons.count { se -> se.number > 0 }.coerceAtLeast(1)} 季，${it.episodeCount} 集" },
+                            )
+                            Text(meta.joinToString("，"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                (m?.rating ?: s?.rating)?.takeIf { it > 0 }?.let { Text("${sourceLabel(source)} %.1f".format(it), style = MaterialTheme.typography.labelLarge) }
+                                val quality = if (m != null) LibraryMerge.qualityBadge(m.files) else null
+                                quality?.let { SourceTag(it) }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                FieldSource("片名", sourceLabel(source), LockableField.Title in locks)
+                                if ((m?.plot ?: s?.plot) != null) FieldSource("简介", sourceLabel(source), LockableField.Plot in locks)
+                                if (artwork.hasPoster) FieldSource("海报", if (artwork.posterFile != null) "NAS" else "TMDB", LockableField.Poster in locks)
+                            }
+                        }
+                    }
+                }
+                item(key = "actions") {
+                    FlowRow(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val resume = target?.record?.takeIf { !it.finished && it.positionMs > 0 }?.positionMs
+                        Button(onClick = { target?.let { play(it.file, it.label) } }, enabled = target != null, modifier = Modifier.focusRequester(focus)) {
+                            Icon(Icons.Rounded.PlayArrow, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    target == null -> "没有可播放的文件"
+                                    resume != null -> "从 ${Fmt.clock(resume)} 继续" + if (s != null) "（${target.label.removePrefix("$title ")}）" else ""
+                                    s != null -> "播放 " + target.label.removePrefix("$title ")
+                                    else -> "播放"
+                                },
+                            )
+                        }
+                        if (resume != null) {
+                            FilledTonalButton(onClick = { play(target.file, target.label, fromStart = true) }) {
+                                Icon(Icons.Rounded.Replay, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("从头播放")
+                            }
+                        }
+                        OutlinedButton(onClick = { nav.open(LibraryMatchRoute(LibraryRepository.FIX_PREFIX + kind + ":" + id, queue = false)) }) {
+                            Icon(Icons.Rounded.Edit, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("认错了")
+                        }
+                        OutlinedButton(onClick = { nav.open(LibraryInfoRoute(kind, id)) }) {
+                            Icon(Icons.Rounded.Info, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("媒体信息")
+                        }
+                        OutlinedButton(onClick = { scope.launch { container.media.library.rescanItem(kind, id); snackbar.showSnackbar("已开始重新刮削") } }) {
+                            Icon(Icons.Rounded.Refresh, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("重新刮削")
+                        }
+                    }
+                }
+                val plot = m?.plot ?: s?.plot
+                if (!plot.isNullOrBlank()) {
+                    item(key = "plot") {
+                        Text(plot, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = gutter, vertical = 12.dp).widthIn(max = 760.dp))
+                    }
+                }
+                if (m != null) {
+                    item(key = "versions-title") { SectionTitle("版本", Modifier.padding(horizontal = gutter)) }
+                    items(movieFiles, key = { "v" + it.ref.path }) { f ->
+                        val r = records[recordKey(f.ref)]
+                        val rank = resolutionRank(f)
+                        Box(Modifier.padding(horizontal = gutter - 8.dp)) {
+                            FocusListRow(
+                                title = listOfNotNull(f.versionLabel ?: f.resolution, f.ref.size.takeIf { it >= 0 }?.let(Fmt::size)).joinToString("，").ifEmpty { MediaPaths.name(f.ref.path) } + (f.part?.let { "，第 $it 部分" } ?: ""),
+                                subtitle = listOfNotNull(
+                                    MediaPaths.name(f.ref.path),
+                                    r?.let { if (it.finished) "已看完" else "看到 ${Fmt.clock(it.positionMs)}" },
+                                    f.subtitles.size.takeIf { it > 0 }?.let { "字幕 $it" },
+                                ).joinToString("，"),
+                                leading = { Icon(if (rank >= 720) Icons.Rounded.Hd else Icons.Rounded.Sd, null) },
+                                selected = f.ref == target?.file?.ref,
+                                onClick = { play(f, title) },
+                            )
+                        }
+                    }
+                }
+                if (s != null) {
+                    item(key = "seasons") {
+                        LazyRow(contentPadding = PaddingValues(horizontal = gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(seasons, key = { "season" + it.number }) { season ->
+                                FilterChip(
+                                    selected = season.number == currentSeason?.number,
+                                    onClick = { seasonNo = season.number },
+                                    label = { Text((season.title ?: if (season.number == 0) "特别篇" else "第 ${season.number} 季") + "  ${season.episodes.size} 集") },
+                                )
+                            }
+                        }
+                    }
+                    items(currentSeason?.episodes.orEmpty().sortedBy { it.episode }, key = { "ep" + it.season + "-" + it.episode + it.files.firstOrNull()?.ref?.path }) { e ->
+                        val f = e.files.maxByOrNull(::resolutionRank)
+                        val r = f?.let { records[recordKey(it.ref)] }
+                        Box(Modifier.padding(horizontal = gutter - 8.dp)) {
+                            FocusListRow(
+                                title = "${e.episode}${e.episodeEnd?.let { "-$it" } ?: ""}. ${e.title ?: "第 ${e.episode} 集"}",
+                                subtitle = listOfNotNull(
+                                    e.airDate,
+                                    e.runtimeMinutes?.let(Fmt::runtime),
+                                    r?.let { if (it.finished) "已看完" else "看到 ${Fmt.clock(it.positionMs)}" },
+                                    if (e.files.size > 1) "${e.files.size} 个版本" else null,
+                                ).joinToString("，").ifEmpty { null },
+                                leading = { if (r?.finished == true) Icon(Icons.Rounded.Check, "已看") else Text("${e.episode}", style = MaterialTheme.typography.titleMedium) },
+                                selected = f?.ref == target?.file?.ref,
+                                dimmed = f == null,
+                                onClick = { f?.let { play(it, "$title S%02dE%02d".format(e.season, e.episode) + (e.title?.let { t -> " $t" } ?: "")) } },
+                            )
+                        }
+                    }
+                }
+                val cast: List<LibraryPerson> = m?.cast ?: s?.cast.orEmpty()
+                if (cast.isNotEmpty() || !m?.directors.isNullOrEmpty()) {
+                    item(key = "cast-title") { SectionTitle("演职员", Modifier.padding(horizontal = gutter)) }
+                    item(key = "cast") {
+                        val people = m?.directors.orEmpty().map { LibraryPerson(it, role = "导演") } + cast.sortedBy { it.order }.take(20)
+                        LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            items(people, key = { it.name + it.role }) { p ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(80.dp)) {
+                                    LetterAvatar(p.name.take(1), size = 64.dp, image = p.profileUrl)
+                                    Text(p.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                                    p.role?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                }
+                            }
+                        }
+                    }
+                }
+                val links = externalLinks(m?.ids ?: s!!.ids, s != null)
+                if (links.isNotEmpty()) {
+                    item(key = "links") {
+                        FlowRow(Modifier.padding(horizontal = gutter, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            links.forEach { (name, url) ->
+                                AssistChip(onClick = { if (!openUrl(context, url)) scope.launch { snackbar.showSnackbar("没有浏览器") } }, label = { Text(name) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp)) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldSource(field: String, source: String, locked: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(field, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(4.dp))
+        SourceTag(source)
+        if (locked) LockMark(Modifier.padding(start = 2.dp))
+    }
+}
+
+// ============================================================================================ 媒体信息
+
+/** S21「媒体信息」：每个字段从哪来、锁定、手动改、换海报。 */
+@Composable
+fun LibraryInfoScreen(container: AppContainer, nav: Navigator, kind: String, id: String) {
+    val store = container.media.store
+    val repo = container.media.library
+    val scope = rememberCoroutineScope()
+    val flow = remember(kind, id) {
+        if (kind == RoomLibraryStore.KIND_MOVIE) store.observeMovie(id).map { p -> p?.let { Info.of(it.first) to it.second } }
+        else store.observeShow(id).map { p -> p?.let { Info.of(it.first) to it.second } }
+    }
+    val data by flow.collectAsState(initial = null)
+    var editing by remember { mutableStateOf<LockableField?>(null) }
+    val (info, locks) = data ?: (null to emptySet())
+
+    LibraryPage("媒体信息", nav::back, actions = {
+        IconButton(onClick = { scope.launch { repo.rescanItem(kind, id) } }) { Icon(Icons.Rounded.Refresh, "重新刮削") }
+    }) { padding ->
+        if (info == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            return@LibraryPage
+        }
+        val gutter = horizontalGutter()
+        val src = sourceLabel(info.source)
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = gutter - 8.dp, vertical = 8.dp)) {
+            item {
+                Column(Modifier.padding(horizontal = 8.dp)) {
+                    Text(info.title, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        listOfNotNull(
+                            info.ids.tmdb?.let { "TMDB ${if (kind == RoomLibraryStore.KIND_MOVIE) "电影" else "剧集"} $it" },
+                            info.ids.imdb?.let { "IMDb $it" },
+                            info.ids.tvdb?.let { "TheTVDB $it" },
+                        ).joinToString("，").ifEmpty { "没有外部编号（只按文件名或 NFO 认出）" },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item { SectionTitle("海报", Modifier.padding(horizontal = 8.dp)) }
+            item { PosterChoices(container, kind, id, info) }
+            item { SectionTitle("字段", Modifier.padding(horizontal = 8.dp)) }
+            val fields = listOf(
+                LockableField.Title to info.title,
+                LockableField.OriginalTitle to (info.originalTitle ?: "—"),
+                LockableField.Year to (info.year?.toString() ?: "—"),
+                LockableField.Plot to (info.plot ?: "—"),
+                LockableField.Genres to info.genres.joinToString("、").ifEmpty { "—" },
+                LockableField.Rating to (info.rating?.let { "%.1f".format(it) } ?: "—"),
+            )
+            items(fields, key = { it.first.name }) { (field, value) ->
+                val locked = field in locks
+                FocusListRow(
+                    title = field.label,
+                    subtitle = value,
+                    onClick = { editing = field },
+                    trailing = {
+                        SourceTag(if (locked && info.source == MetadataSource.Manual) "手动" else src)
+                        IconButton(onClick = { scope.launch { repo.setLocked(kind, id, field, !locked) } }) {
+                            Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (locked) "解锁" else "锁定", tint = if (locked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                )
+            }
+            if (info.cast.isNotEmpty()) {
+                item {
+                    FocusListRow(title = "演职员", subtitle = info.cast.take(8).joinToString("、") { it.name }, onClick = {}, trailing = { SourceTag(src) })
+                }
+            }
+            item {
+                Text(
+                    "点一个字段可以手动改；手动改过的字段会锁住，以后重新刮削也不覆盖。也可以点右边的锁手动锁定或解锁。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp),
+                )
+            }
+        }
+    }
+    editing?.let { field ->
+        val current = info ?: return@let
+        var text by remember(field) {
+            mutableStateOf(
+                when (field) {
+                    LockableField.Title -> current.title
+                    LockableField.OriginalTitle -> current.originalTitle.orEmpty()
+                    LockableField.Year -> current.year?.toString().orEmpty()
+                    LockableField.Plot -> current.plot.orEmpty()
+                    LockableField.Genres -> current.genres.joinToString("、")
+                    LockableField.Rating -> current.rating?.toString().orEmpty()
+                    else -> ""
+                },
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("修改${field.label}") },
+            text = {
+                OutlinedTextField(
+                    text, { text = it }, label = { Text(field.label) }, singleLine = field != LockableField.Plot, minLines = if (field == LockableField.Plot) 4 else 1,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (field == LockableField.Year || field == LockableField.Rating) KeyboardType.Decimal else KeyboardType.Text),
+                    supportingText = { if (field == LockableField.Genres) Text("用顿号或逗号分开") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editing = null
+                    val t = text.trim()
+                    val edit = when (field) {
+                        LockableField.Title -> FieldEdit(title = t.ifEmpty { null })
+                        LockableField.OriginalTitle -> FieldEdit(originalTitle = t)
+                        LockableField.Year -> FieldEdit(year = t.toIntOrNull())
+                        LockableField.Plot -> FieldEdit(plot = t)
+                        LockableField.Genres -> FieldEdit(genres = t.split('、', ',', '，', '/').map { it.trim() }.filter { it.isNotEmpty() })
+                        LockableField.Rating -> FieldEdit(rating = t.toDoubleOrNull())
+                        else -> FieldEdit()
+                    }
+                    scope.launch { repo.edit(kind, id, edit) }
+                }) { Text("保存并锁定") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
+        )
+    }
+}
+
+/** 媒体信息页用的统一视图（电影和剧集共用）。 */
+private data class Info(
+    val title: String,
+    val originalTitle: String?,
+    val year: Int?,
+    val plot: String?,
+    val genres: List<String>,
+    val rating: Double?,
+    val ids: LibraryIds,
+    val source: MetadataSource,
+    val posterUrl: String?,
+    val posterFile: MediaFileRef?,
+    val cast: List<LibraryPerson>,
+    /** 找同目录图片用的目录。 */
+    val folder: MediaFileRef?,
+) {
+    companion object {
+        fun of(m: LibraryMovie) = Info(
+            m.title, m.originalTitle, m.year, m.plot, m.genres, m.rating, m.ids, m.source, m.artwork.posterUrl, m.artwork.posterFile, m.cast,
+            m.files.firstOrNull()?.ref?.let { MediaFileRef(it.sourceId, MediaPaths.parent(it.path)) },
+        )
+
+        fun of(s: LibraryShow) = Info(
+            s.title, s.originalTitle, s.year, s.plot, s.genres, s.rating, s.ids, s.source, s.artwork.posterUrl, s.artwork.posterFile, s.cast,
+            s.folder ?: LibraryMerge.showFiles(s).firstOrNull()?.let { MediaFileRef(it.sourceId, MediaPaths.parent(it.path)) },
+        )
+    }
+}
+
+/** 换图：当前的、TMDB 的、NAS 上同目录的图片。 */
+@Composable
+private fun PosterChoices(container: AppContainer, kind: String, id: String, info: Info) {
+    val scope = rememberCoroutineScope()
+    val nasImages by produceState<List<MediaFileRef>>(emptyList(), info.folder) {
+        val folder = info.folder ?: return@produceState
+        value = runCatching {
+            container.media.drives.fileSystem(folder.sourceId).list(folder.path).entries
+                .filter { !it.isDirectory && it.kind == MediaKind.Image }
+                .take(12)
+                .map { MediaFileRef(folder.sourceId, it.path, it.size, it.modified) }
+        }.getOrDefault(emptyList())
+    }
+    val choices = buildList<Pair<String, Any?>> {
+        info.posterUrl?.let { add("TMDB" to it) }
+        nasImages.forEach { add("NAS" to it) }
+    }
+    if (choices.isEmpty()) {
+        EmptyHint("没有可选的海报。填了 TMDB 密钥后重新刮削，或者在 NAS 上同目录放一张 poster.jpg。")
+        return
+    }
+    LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(choices.size) { i ->
+            val (label, value) = choices[i]
+            val selected = (value is String && value == info.posterUrl && info.posterFile == null) || (value is MediaFileRef && value.path == info.posterFile?.path)
+            val image = if (value is MediaFileRef) rememberRefImage(container, value) else value
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(96.dp)) {
+                FocusBox(onClick = {
+                    scope.launch {
+                        if (value is MediaFileRef) container.media.library.setPoster(kind, id, null, value)
+                        else container.media.library.setPoster(kind, id, value as String, null)
+                    }
+                }, modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                        if (image != null) AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (selected) Icon(Icons.Rounded.CheckCircle, "当前", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                SourceTag(label)
+            }
+        }
+    }
+}
+
+// ============================================================================================ 待确认
+
+@Composable
+fun LibraryUnmatchedScreen(container: AppContainer, nav: Navigator) {
+    val items by container.media.store.observeUnmatched().collectAsState(initial = null)
+    LibraryPage("待确认", nav::back, subtitle = items?.let { "${it.size} 个文件等你确认" }) { padding ->
+        val list = items
+        when {
+            list == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            list.isEmpty() -> MessageBox(Icons.Rounded.CheckCircle, "都处理完了", "没认准的文件会出现在这里，由你来选是哪一部。", Modifier.padding(padding))
+            else -> LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = horizontalGutter() - 8.dp, vertical = 8.dp)) {
+                items(list, key = { it.id }) { u ->
+                    FocusListRow(
+                        title = u.parsedTitle.ifBlank { MediaPaths.name(u.files.firstOrNull()?.ref?.path.orEmpty()) },
+                        subtitle = listOfNotNull(MediaPaths.name(u.files.firstOrNull()?.ref?.path.orEmpty()), u.reason).joinToString("，"),
+                        leading = { Icon(if (u.candidates.size > 1) Icons.AutoMirrored.Rounded.Help else Icons.Rounded.Search, null) },
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        onClick = { nav.open(LibraryMatchRoute(u.id)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * S21「这是哪一部？」：识别结果 Chip、搜索、候选（写出对得上和对不上的地方）、记住规则、粘贴链接、忽略。
+ * 没有 TMDB 密钥时改成手动填片名和年份。
+ */
+@Composable
+fun LibraryMatchScreen(container: AppContainer, nav: Navigator, route: LibraryMatchRoute) {
+    val repo = container.media.library
+    val tv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
+    val queue by container.media.store.observeUnmatched().collectAsState(initial = emptyList())
+    var currentId by rememberSaveable { mutableStateOf(route.unmatchedId) }
+    val item by produceState<UnmatchedItem?>(null, currentId) { value = repo.unmatched(currentId) }
+    val hasTmdb by produceState<Boolean?>(null) { value = repo.hasTmdb() }
+    var query by rememberSaveable(currentId) { mutableStateOf("") }
+    var year by rememberSaveable(currentId) { mutableStateOf("") }
+    var candidates by remember(currentId) { mutableStateOf<List<MatchCandidate>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var chosen by remember(currentId) { mutableStateOf<MatchCandidate?>(null) }
+    var remember by remember(currentId) { mutableStateOf(false) }
+    var asShow by remember(currentId) { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var linkDialog by remember { mutableStateOf(false) }
+
+    val it0 = item
+    LaunchedEffect(it0?.id) {
+        val u = it0 ?: return@LaunchedEffect
+        query = u.parsedTitle
+        year = u.parsedYear?.toString().orEmpty()
+        asShow = u.kind == MediaGuess.Episode
+        candidates = u.candidates.takeIf { c -> c.isNotEmpty() }
+        chosen = null
+        error = null
+    }
+
+    fun next() {
+        val others = queue.filter { it.id != currentId }
+        if (route.queue && others.isNotEmpty()) currentId = others.first().id else nav.back()
+    }
+
+    fun search() {
+        val u = item ?: return
+        if (query.isBlank()) return
+        searching = true
+        error = null
+        scope.launch {
+            runCatching { repo.search(query, year.toIntOrNull(), u.kind == MediaGuess.Episode) }
+                .onSuccess { c -> candidates = c; chosen = null }
+                .onFailure { e -> error = e.message }
+            searching = false
+        }
+    }
+
+    LaunchedEffect(hasTmdb, it0?.id) { if (hasTmdb == true && it0 != null && candidates == null) search() }
+
+    fun act(block: suspend () -> Unit) {
+        busy = true
+        error = null
+        scope.launch {
+            runCatching { block() }.onSuccess { next() }.onFailure { e -> error = e.message ?: "失败" }
+            busy = false
+        }
+    }
+
+    val position = queue.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }?.let { "${it + 1} / ${queue.size}" }
+    LibraryPage("这是哪一部？", nav::back, subtitle = if (route.queue) position else null) { padding ->
+        val u = item
+        if (u == null || hasTmdb == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            return@LibraryPage
+        }
+        val gutter = horizontalGutter()
+        val parsed = remember(u.id) { u.files.firstOrNull()?.let { FilenameParser.parse(it.ref.path) } }
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).onPreviewKeyEvent { e ->
+                // 电视：右键跳过这个文件
+                if (tv && route.queue && e.type == KeyEventType.KeyUp && e.key == Key.DirectionRight && queue.size > 1) { next(); true } else false
+            },
+            contentPadding = PaddingValues(horizontal = gutter, vertical = 8.dp),
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(u.files.firstOrNull()?.ref?.path.orEmpty() + if (u.files.size > 1) " 等 ${u.files.size} 个文件" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(u.reason, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+                // 文件名拆出来的 Chip
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                    listOfNotNull(
+                        parsed?.title ?: u.parsedTitle,
+                        (parsed?.year ?: u.parsedYear)?.toString(),
+                        parsed?.episode?.let { e -> parsed.season?.let { "第 $it 季第 $e 集" } ?: "第 $e 集" },
+                        parsed?.resolution,
+                    ).forEach { chip -> AssistChip(onClick = { query = chip.takeIf { it == (parsed?.title ?: u.parsedTitle) } ?: query }, label = { Text(chip) }) }
+                }
+            }
+            if (hasTmdb == true) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("片名") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, singleLine = true, label = { Text("年份") }, modifier = Modifier.width(96.dp), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number))
+                        FilledTonalButton(onClick = ::search, enabled = !searching && query.isNotBlank()) { if (searching) LoadingIndicator(Modifier.size(20.dp)) else Text("搜索") }
+                    }
+                }
+                item { SectionTitle("候选") }
+                val list = candidates
+                when {
+                    list == null && searching -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }
+                    list.isNullOrEmpty() -> item { EmptyHint("没有找到。换个片名（比如英文原名）再搜，或者粘贴 TMDB / IMDb 链接。") }
+                    else -> items(list, key = { it.type.path + it.tmdbId }) { c -> CandidateRow(c, u, parsed?.episode, selected = chosen == c) { chosen = c } }
+                }
+                item {
+                    val keyword = (parsed?.title ?: u.parsedTitle).trim()
+                    if (keyword.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                            Checkbox(remember, { remember = it })
+                            Text("以后文件名里有「$keyword」，都认成这一部", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("没有设置 TMDB 密钥，不能联网搜索候选。可以直接写下片名和年份，以后不会被覆盖。", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { nav.open(LibrarySettingsRoute) }) { Text("去设置") }
+                            }
+                        }
+                        OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("片名") }, modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp))
+                        OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, singleLine = true, label = { Text("年份（可不填）") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number))
+                        SingleChoiceSegmentedButtonRow {
+                            SegmentedButton(!asShow, { asShow = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("电影") }
+                            SegmentedButton(asShow, { asShow = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("剧集") }
+                        }
+                    }
+                }
+            }
+            error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                    if (hasTmdb == true) {
+                        TextButton(onClick = { linkDialog = true }) {
+                            Icon(Icons.Rounded.Link, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("粘贴链接")
+                        }
+                    }
+                    if (!u.id.startsWith(LibraryRepository.FIX_PREFIX)) {
+                        TextButton(onClick = { act { repo.ignore(u) } }, enabled = !busy) {
+                            Icon(Icons.Rounded.VisibilityOff, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("不是影片，忽略")
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (route.queue && queue.size > 1) TextButton(onClick = ::next) { Text("下一个") }
+                    Button(
+                        onClick = {
+                            if (hasTmdb == true) chosen?.let { c -> act { repo.resolve(u, c, if (remember) (parsed?.title ?: u.parsedTitle) else null) } }
+                            else act { repo.resolveManually(u, query, year.toIntOrNull(), asShow) }
+                        },
+                        enabled = !busy && (if (hasTmdb == true) chosen != null else query.isNotBlank()),
+                    ) { if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text("确定") }
+                }
+            }
+        }
+    }
+    if (linkDialog) {
+        var text by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { linkDialog = false },
+            icon = { Icon(Icons.Rounded.ContentPaste, null) },
+            title = { Text("粘贴作品链接") },
+            text = { OutlinedTextField(text, { text = it }, label = { Text("TMDB、IMDb 或 TheTVDB 链接") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { linkDialog = false; item?.let { u -> act { repo.resolveLink(u, text) } } }) { Text("按链接认") } },
+            dismissButton = { TextButton(onClick = { linkDialog = false }) { Text("取消") } },
+        )
+    }
+}
+
+/** 一个候选：海报、片名、年份类型，一行写出对得上和对不上的地方。 */
+@Composable
+private fun CandidateRow(c: MatchCandidate, u: UnmatchedItem, episode: Int?, selected: Boolean, onClick: () -> Unit) {
+    val problems = buildList {
+        val y = u.parsedYear
+        if (y != null && c.year != null && kotlin.math.abs(y - c.year!!) > 1) add("年份差 ${kotlin.math.abs(y - c.year!!)} 年")
+        if (u.kind == MediaGuess.Episode && c.type == TmdbType.Movie) add(if (episode != null) "电影没有第 $episode 集" else "文件像剧集，这是电影")
+        if (u.kind == MediaGuess.Movie && c.type == TmdbType.Tv) add("文件像电影，这是剧集")
+    }
+    val good = c.reasons.ifEmpty { if (problems.isEmpty()) listOf("片名对得上") else emptyList() }
+    FocusListRow(
+        title = c.title + (c.originalTitle?.takeIf { it != c.title }?.let { "（$it）" } ?: ""),
+        subtitle = listOfNotNull(c.year?.toString(), if (c.type == TmdbType.Tv) "剧集" else "电影", c.overview?.take(40)).joinToString("，") + "\n" +
+            (if (problems.isEmpty()) good.joinToString("，") else problems.joinToString("；")),
+        selected = selected,
+        leading = {
+            Box(Modifier.fillMaxSize()) {
+                if (c.posterUrl != null) AsyncImage(c.posterUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Icon(Icons.Rounded.Movie, null, Modifier.align(Alignment.Center))
+            }
+        },
+        trailing = {
+            Icon(
+                if (problems.isEmpty()) Icons.Rounded.CheckCircle else Icons.Rounded.Error, null,
+                tint = if (problems.isEmpty()) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+            )
+            RadioButton(selected, null)
+            SourceTag("TMDB")
+        },
+        onClick = onClick,
+    )
+}

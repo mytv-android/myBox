@@ -19,6 +19,7 @@ import com.mytv.box.data.SourceRepository
 import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
+import com.mytv.box.library.MediaLibrary
 import com.mytv.box.media.smb.SmbStreamRoute
 import com.mytv.box.media.stream.HttpRelayRoute
 import com.mytv.box.server.LocalHttpServer
@@ -99,12 +100,17 @@ class AppContainer(context: Context) {
         logger = { message, error -> Log.w("LocalServer", message, error) },
     )
 
+    /** 媒体库：Emby / Jellyfin、NAS 与网盘、本机文件、刮削（S15 / S16 / S21），数据在单独的 media.db。 */
+    val media = MediaLibrary(appContext, okHttp, sources, history, smbStream, httpRelay, appScope)
+
     init {
         providers.register(spiders)
         server.register(spiders.proxyRoute)
         server.register(smbStream)
         server.register(httpRelay)
         server.register(TorrentStreamRoute(torrent))
+        server.register(media.localStream)
+        media.start()
 
         // 换了配置（地址变了）就释放旧配置的站点实例：爬虫里的 JS 引擎、Python 解释器、dex 都要关掉
         sources.state

@@ -149,6 +149,18 @@
       "copyright": "The Android Open Source Project"
     },
     {
+      "name": "AndroidX WorkManager",
+      "artifacts": [
+        "androidx.work:work-runtime",
+        "androidx.work:work-runtime-ktx"
+      ],
+      "version": "2.12.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/work",
+      "copyright": "The Android Open Source Project"
+    },
+    {
       "name": "AndroidX（其他传递依赖）",
       "artifacts": [
         "androidx.annotation:annotation:1.11.0",

@@ -75,7 +75,8 @@ class SmbConnector(
     private val config: SmbConfig = SmbConfig.builder()
         .withSecurityProvider(BCSecurityProvider())
         .withTimeout(timeoutSeconds, TimeUnit.SECONDS)
-        .withSoTimeout(timeoutSeconds + 10, TimeUnit.SECONDS)
+        // 不设 soTimeout：smbj 的收包线程把读超时当成连接出错并拆掉连接，空闲 30 秒共享就被关掉，
+        // 下一次列目录报「DiskShare has already been closed」。单次请求的等待已经由 withTimeout 管着。
         .withEncryptData(location.encrypt)
         // 先发 SMB1 多协议协商：只支持 SMB1 的老设备会回 SMB1 响应，能准确报「仅 SMB1」
         .withMultiProtocolNegotiate(true)
@@ -277,6 +278,8 @@ class SmbConnector(
                 when (t) {
                     is SMBApiException -> return t.status?.name in RECONNECT_STATUSES
                     is TransportException, is SocketException, is EOFException -> return true
+                    // 共享 / 会话已被关掉（连接被拆、服务器回收空闲会话）：重连能好
+                    is SMBRuntimeException -> if (t.message?.contains("already been closed", ignoreCase = true) == true) return true
                     is MediaException -> return false
                 }
                 t = t.cause
