@@ -25,6 +25,9 @@
     <uses-permission
         android:name="com.android.providers.tv.permission.READ_EPG_DATA"
         tools:node="remove" />
+    <!-- 同步（设计稿 S23）：Android 17 起 targetSdk 37 的应用接受局域网连接（手机扫码打开电视上的设置页）、
+         连家里 NAS 的 WebDAV 都要这个权限；低版本系统不认识它，运行时只在 37+ 上申请 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- 同一个包同时跑在手机、平板与电视上：都不强制 -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

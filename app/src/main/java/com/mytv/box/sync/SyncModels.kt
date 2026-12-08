@@ -38,8 +38,13 @@ enum class SyncSection(val key: String, val category: SyncCategory, val policy: 
 
     companion object {
         fun of(key: String): SyncSection? = entries.firstOrNull { it.key == key }
+
+        fun of(categories: Set<SyncCategory>): Set<SyncSection> = entries.filter { it.category in categories }.toSet()
     }
 }
+
+/** 分区 key → 记录 key → 记录。 */
+typealias SyncSections = Map<String, Map<String, SyncRecord>>
 
 /** 一条记录。[deletedAt] 不为空就是墓碑，[data] 可以为空。 */
 @Serializable
@@ -59,6 +64,9 @@ data class SyncRecord(
     fun sameContent(other: SyncRecord?): Boolean =
         other != null && deleted == other.deleted && (deleted || data == other.data)
 }
+
+/** 记录在不在（墓碑、缺失都算不在）。 */
+val SyncRecord?.present: Boolean get() = this != null && !deleted
 
 /** 上传过的设备（「这台手机、客厅电视（21:30）、书房平板（3 天前）」）。 */
 @Serializable
@@ -83,6 +91,9 @@ data class SyncDocument(
 
     fun withSection(s: SyncSection, records: Map<String, SyncRecord>): SyncDocument = copy(sections = sections + (s.key to records))
 
+    /** 最后上传的那台设备。 */
+    val uploader: SyncDevice? get() = devices.firstOrNull { it.id == updatedBy }
+
     companion object {
         const val APP = "myBox"
         const val FORMAT = 1
@@ -91,7 +102,11 @@ data class SyncDocument(
         /** 墓碑保留 90 天。 */
         const val TOMBSTONE_TTL_MS = 90L * 24 * 60 * 60 * 1000
 
-        val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false }
+        /** 观看历史在同步文件里最多留最近这么多条（单台设备的历史上限也是 1000）。 */
+        const val HISTORY_CAP = 1000
+
+        // 版本号、应用名必须写进文件（读的时候靠它们拒绝别的文件和更新的格式），所以 encodeDefaults 打开
+        val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
         fun decode(text: String): SyncDocument {
             val doc = try {

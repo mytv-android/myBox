@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 设置与配置订阅可以随系统备份迁移；下载中的更新包、图片缓存都在 cache 目录，不参与备份 -->
+<!-- 设置与配置订阅可以随系统备份迁移；下载中的更新包、图片缓存都在 cache 目录，不参与备份。
+     同步（S23）的账号可以迁移，加密的凭据 sync/credentials.bin 不行（密钥在 Keystore 里） -->
 <full-backup-content>
     <include domain="file" path="datastore/" />
+    <include domain="file" path="sync/" />
+    <exclude domain="file" path="sync/credentials.bin" />
 </full-backup-content>
