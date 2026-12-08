@@ -27,6 +27,9 @@ window = "1.5.1"
 profileinstaller = "1.4.1"
 desugar = "2.1.5"
 junit = "4.13.2"
+# 媒体库（:media）：smbj（Apache-2.0，SMB 2.0.2–3.1.1）与它要用的 Bouncy Castle（MIT 风格），取 2026-12 Maven Central 最新稳定版
+smbj = "0.15.0"
+bouncycastle = "1.87"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -68,6 +71,9 @@ androidx-window = { module = "androidx.window:window", version.ref = "window" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 junit = { module = "junit:junit", version.ref = "junit" }
+# 媒体库（:media）：SMB 客户端；Android 自带的 JCE 没有 MD4（NTLM 要用），显式带上 Bouncy Castle 并用它的 Provider
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
