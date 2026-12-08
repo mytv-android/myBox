@@ -111,7 +111,9 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.PlayerSettings
+import com.mytv.box.diag.AppLog
 import com.mytv.box.tvbox.sniff.Sniffer
+import com.mytv.box.ui.feedback.PlayerDebugOverlay
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.danmaku.DanmakuOverlay
@@ -207,6 +209,7 @@ private fun PlayerContent(
     LaunchedEffect(engine, media) {
         val m = media ?: return@LaunchedEffect
         lastMedia = m
+        AppLog.i("Player", "打开 ${m.url}")
         if (resumeAt >= 0) {
             engine.open(m.copy(startPositionMs = resumeAt))
             resumeAt = -1
@@ -322,6 +325,7 @@ private fun PlayerContent(
                     return
                 }
                 saveNow()
+                AppLog.e("Player", "播放出错（${error.errorCodeName}）：${lastMedia?.url.orEmpty()}", error)
                 vm.onError(playbackErrorMessage(error))
             }
 
@@ -575,6 +579,8 @@ private fun PlayerContent(
                     )
                 }
                 if (pb.buffering && media != null) LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
+                // 设置 › 问题反馈 › 播放器调试信息（设计稿 S23）
+                if (!pipMode) PlayerDebugOverlay(container, player, Modifier.align(Alignment.TopStart))
                 if (interactive && !isTv) {
                     GestureLayer(
                         locked = locked,
