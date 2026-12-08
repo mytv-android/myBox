@@ -1,5 +1,8 @@
 package com.mytv.box.ui.remote
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,16 +34,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.ui.theme.LocalIsTv
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -49,6 +55,21 @@ import java.util.Locale
 // ---------------------------------------------------------------------------------------------
 // 远程管理几个页面共用的小部件：设置行、开关行、「最近收到」条目、改名 / 输入对话框。
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * 整行宽的列表项的焦点样式：换底色加描边，不放大、不投影。
+ * （海报和按钮用的 tvFocus 会放大 8%，整行放大后左边被卡片裁掉，投影还会透过透明的行底色。）
+ */
+@Composable
+fun Modifier.rowFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
+    val tv = LocalIsTv.current
+    var focused by remember { mutableStateOf(false) }
+    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = if (tv) .12f else .08f)
+    val stroke = if (tv) Color.White else MaterialTheme.colorScheme.primary
+    return this
+        .onFocusChanged { focused = it.hasFocus }
+        .then(if (focused) Modifier.background(highlight, shape).border(BorderStroke(if (tv) 3.dp else 2.dp, stroke), shape) else Modifier)
+}
 
 /** 「21:42」；不是今天的加日期「11月10日 21:42」。 */
 fun shortTime(ms: Long, now: Long = System.currentTimeMillis()): String {
@@ -85,7 +106,7 @@ fun ReceivedRow(entry: ReceivedEntry, onClick: (() -> Unit)?) {
         },
         trailingContent = { Text(shortTime(entry.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.tvFocus(RoundedCornerShape(12.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier = if (onClick != null) Modifier.rowFocus().clickable(onClick = onClick) else Modifier,
     )
 }
 
@@ -98,7 +119,7 @@ fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boole
         supportingContent = subtitle?.let { { Text(it) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.tvFocus(RoundedCornerShape(12.dp)).clickable(enabled = enabled) { onChange(!checked) },
+        modifier = Modifier.rowFocus().clickable(enabled = enabled) { onChange(!checked) },
     )
 }
 
@@ -117,7 +138,7 @@ fun InfoRow(
         supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         trailingContent = trailing,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = (if (onClick != null) Modifier.tvFocus(RoundedCornerShape(12.dp)).clickable(onClick = onClick) else Modifier),
+        modifier = (if (onClick != null) Modifier.rowFocus().clickable(onClick = onClick) else Modifier),
     )
 }
 

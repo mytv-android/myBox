@@ -84,6 +84,8 @@ class CastManager(
     private val settings: RemoteSettings,
     /** 本机渲染器的 UDN（搜 DLNA 时排除自己）。 */
     private val selfUdn: () -> String,
+    /** 本机的设备 id（扫局域网时排除自己：多网卡时自己会以另一个 IP 出现）。 */
+    private val selfId: () -> String,
     /** 本机地址 → 局域网地址（null = 转不了）。 */
     private val lanUrl: (url: String, headers: Map<String, String>, forDlna: Boolean) -> String?,
     /** 当前点播配置地址（myBox 之间推整部片时带上）。 */
@@ -131,6 +133,7 @@ class CastManager(
                     when (e) {
                         is RemoteClient.ScanEvent.Progress -> update { it.copy(checked = e.checked, total = e.total) }
                         is RemoteClient.ScanEvent.Found -> {
+                            if (isSelf(e.device)) return@collect
                             update { s -> s.copy(boxes = (s.boxes.filterNot { it.address == e.device.address } + e.device).sortedByDescending { it.isMyBox }) }
                             if (known.any { it.address == e.device.address }) remember(e.device)
                         }
@@ -167,11 +170,16 @@ class CastManager(
         }
     }.getOrNull()
 
-    /** 手动输入 IP（「例如 192.168.1.8」，可以带端口）。连不上返回 null。 */
-    suspend fun connect(input: String): RemoteDevice? {
-        val device = client.connect(input) ?: return null
+    /** 扫到 / 连上的是不是本机。 */
+    fun isSelf(device: RemoteDevice): Boolean = device.info?.id?.takeIf { it.isNotBlank() }?.let { it == selfId() } == true
+
+    /** 手动输入 IP 连接：连上的设备，或者连不上 / 输的是本机时的提示。 */
+    suspend fun connect(input: String): Result<RemoteDevice> {
+        val device = client.connect(input)
+            ?: return Result.failure(IllegalStateException("连不上 $input：确认电视上的 myBox / TVBox 开着，并且和手机在同一个 Wi-Fi"))
+        if (isSelf(device)) return Result.failure(IllegalArgumentException("$input 是这台设备自己，输入电视的 IP"))
         remember(device)
-        return device
+        return Result.success(device)
     }
 
     suspend fun remember(device: RemoteDevice) {

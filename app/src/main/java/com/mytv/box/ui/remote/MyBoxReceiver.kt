@@ -199,7 +199,7 @@ class MyBoxReceiver(
     }
 
     /** 文件名或域名，「最近收到」里显示用。 */
-    fun displayName(change: ConfigChange): String = RemoteTargets.titleOf(change.url)
+    fun displayName(change: ConfigChange): String = RemoteTargets.configName(change.url)
 
     companion object {
         private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }

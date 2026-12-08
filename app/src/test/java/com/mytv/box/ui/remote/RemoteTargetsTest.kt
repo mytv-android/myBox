@@ -75,6 +75,9 @@ class RemoteTargetsTest {
         val r = RemoteTargets.forDlna(DidlItem(title = "", url = "http://10.0.0.2/v/show.mp4", headers = mapOf("User-Agent" to "x")))
         assertEquals("show", r.title)
         assertEquals(mapOf("User-Agent" to "x"), (r.target as UrlPlayerRoute).headers)
+        // 没带元数据时控制端把地址当标题
+        assertEquals("show", RemoteTargets.forDlna(DidlItem(title = "http://10.0.0.2/v/show.mp4", url = "http://10.0.0.2/v/show.mp4")).title)
+        assertEquals("纪录片", RemoteTargets.forDlna(DidlItem(title = " 纪录片 ", url = "http://10.0.0.2/v/show.mp4")).title)
     }
 
     private val info = PlaybackInfo(
@@ -117,6 +120,15 @@ class RemoteTargetsTest {
         val magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
         assertEquals(magnet, RemoteTargets.shareableSource(info.copy(sourceUrl = magnet)))
         assertNull(RemoteTargets.shareableSource(info.copy(sourceUrl = "https://a.example.com/a.mp4")))
+    }
+
+    @Test
+    fun `配置与直播源的显示名用文件名`() {
+        assertEquals("live", RemoteTargets.configName("http://10.0.2.2:8800/live.m3u"))
+        assertEquals("tv", RemoteTargets.configName("https://cfg.example.com/a/tv.json?t=1"))
+        assertEquals("饭太硬", RemoteTargets.configName("https://cfg.example.com/%E9%A5%AD%E5%A4%AA%E7%A1%AC.json"))
+        assertEquals("cfg.example.com", RemoteTargets.configName("https://www.cfg.example.com/"))
+        assertEquals("cfg.example.com", RemoteTargets.configName("https://cfg.example.com"))
     }
 
     @Test

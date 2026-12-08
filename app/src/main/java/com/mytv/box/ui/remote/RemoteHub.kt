@@ -10,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -30,7 +31,6 @@ import com.mytv.box.remote.control.ActionRoute
 import com.mytv.box.remote.control.DeviceInfo
 import com.mytv.box.remote.control.DeviceRoute
 import com.mytv.box.remote.control.LanGate
-import com.mytv.box.remote.control.LocalUrls
 import com.mytv.box.remote.control.PanelRoute
 import com.mytv.box.remote.control.PushUrl
 import com.mytv.box.remote.control.RemoteClient
@@ -104,6 +104,7 @@ class RemoteHub(
     val cast = CastManager(
         context, scope, client, DlnaController(okHttp), settings,
         selfUdn = { config.value.dlnaUdn },
+        selfId = { config.value.deviceId },
         lanUrl = ::lanUrl,
         configUrl = { (sources.state.value as? ConfigState.Ready)?.url },
     )
@@ -164,11 +165,17 @@ class RemoteHub(
     /** 「允许局域网设备管理」：设置还没读到时先拒绝局域网（本机不受影响）。 */
     val gate = LanGate { config.value.loaded && config.value.lanAccess }
 
-    /** 远程管理的文件根目录：外部存储根（管理网页默认打开其中的 Download）；不可用时用应用自己的外部目录。 */
+    /**
+     * 远程管理的文件根目录。能管理全部文件时（Android 11+ 授予了「所有文件访问权限」）用外部存储根；
+     * 否则用应用自己的外部目录：分区存储下共享目录只能读不能写，上传、新建、删除都会失败。
+     */
     val fileRoot: File
-        get() = Environment.getExternalStorageDirectory()?.takeIf { it.isDirectory && it.canRead() }
-            ?: context.getExternalFilesDir(null)
-            ?: context.filesDir
+        get() {
+            val shared = Environment.getExternalStorageDirectory()
+            val full = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
+            if (full && shared?.isDirectory == true) return shared
+            return context.getExternalFilesDir(null)?.also { it.mkdirs() } ?: context.filesDir
+        }
 
     fun start() {
         server.register(PanelRoute(gate))
@@ -213,8 +220,14 @@ class RemoteHub(
     private fun defaultName(): String {
         val system = runCatching { Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull()
             ?: runCatching { Settings.Secure.getString(context.contentResolver, "bluetooth_name") }.getOrNull()
-        return system?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL ?: if (isTv) "电视" else "手机"
+        // 有的系统（模拟器的伪语言、部分厂商）在设备名里带不可见的方向控制符，去掉
+        return system?.let(::visibleText)?.takeIf { it.isNotBlank() }
+            ?: android.os.Build.MODEL?.let(::visibleText)?.takeIf { it.isNotBlank() }
+            ?: if (isTv) "电视" else "手机"
     }
+
+    private fun visibleText(s: String): String =
+        s.filterNot { Character.getType(it) == Character.FORMAT.toInt() || it.isISOControl() }.trim()
 
     val platform: String
         get() = when {
@@ -267,7 +280,7 @@ class RemoteHub(
             }
             is Incoming.FileReceived -> incoming.use?.let {
                 apply(it)
-                log(ReceivedEntry(System.currentTimeMillis(), it.kind.logKind, incoming.from, incoming.name, "已生效", payload = it.url))
+                log(ReceivedEntry(receiver.nextId(), it.kind.logKind, incoming.from, RemoteTargets.configName(it.url), "已生效", payload = it.url))
             }
         }
     }
@@ -285,7 +298,11 @@ class RemoteHub(
     /** 「最近收到」里点一条：播放 / 搜索再来一次，配置再用一次。 */
     fun replay(entry: ReceivedEntry) {
         MyBoxReceiver.replay(entry, ::siteExists)?.let { nav.trySend(NavRequest.Open(it)); return }
-        MyBoxReceiver.replayConfig(entry) { LocalUrls.normalize("file://$it") }?.let { apply(it) }
+        // 收到的文件用 file:// 地址：点播配置和直播源都直接读本机文件，不依赖本地服务的端口
+        MyBoxReceiver.replayConfig(entry)?.let { change ->
+            apply(change)
+            log(ReceivedEntry(receiver.nextId(), change.kind.logKind, entry.from, RemoteTargets.configName(change.url), "已生效", payload = change.url))
+        }
     }
 
     fun apply(change: ConfigChange) {
@@ -301,7 +318,7 @@ class RemoteHub(
     }
 
     private fun onFileReceived(file: File, from: RemoteSender) {
-        val use = RemoteTargets.fileUse(file.name, LocalUrls.normalize("file://" + file.absolutePath))
+        val use = RemoteTargets.fileUse(file.name, "file://" + file.absolutePath)
         val id = receiver.nextId()
         log(ReceivedEntry(id, ReceivedKind.File, from.label, file.name, time = System.currentTimeMillis(), payload = file.absolutePath))
         if (use != null && isTv) host.show(Incoming.FileReceived(id, from.label, file.name, use))
@@ -310,7 +327,7 @@ class RemoteHub(
     private fun onDlnaCast(item: DidlItem, controller: String?) {
         val request = RemoteTargets.forDlna(item)
         val from = controller?.substringAfter("://")?.substringBefore('/')?.substringBefore(':')?.takeIf { it.isNotBlank() } ?: "DLNA 投屏"
-        log(ReceivedEntry(System.currentTimeMillis(), ReceivedKind.Dlna, from, request.title, "已开始播放", payload = PushUrl.format(item.url, item.headers)))
+        log(ReceivedEntry(receiver.nextId(), ReceivedKind.Dlna, from, request.title, "已开始播放", payload = PushUrl.format(item.url, item.headers)))
         host.navigate(request.target)
     }
 

@@ -109,8 +109,19 @@ fun PushPanel(container: AppContainer, device: RemoteDevice, onResult: (String) 
         sources = pushSources(container)
     }
 
-    fun send(block: suspend () -> com.mytv.box.remote.control.PushResult) {
-        scope.launch { onResult(block().message()) }
+    fun send(onOk: () -> Unit = {}, block: suspend () -> com.mytv.box.remote.control.PushResult) {
+        scope.launch {
+            val r = block()
+            if (r.ok) onOk()
+            onResult(r.message())
+        }
+    }
+
+    /** 发出去的搜索词：成功后清空输入框（发过的在「最近推送」里还能再点）。 */
+    fun sendWord() {
+        val w = word.trim()
+        if (w.isEmpty()) return
+        send(onOk = { if (word.trim() == w) word = "" }) { hub.cast.search(device, w) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -119,12 +130,12 @@ fun PushPanel(container: AppContainer, device: RemoteDevice, onResult: (String) 
             word, { word = it }, Modifier.fillMaxWidth(), placeholder = { Text("要搜的片名") }, singleLine = true,
             shape = RoundedCornerShape(28.dp),
             trailingIcon = {
-                IconButton({ if (word.isNotBlank()) send { hub.cast.search(device, word.trim()) } }, enabled = word.isNotBlank()) {
+                IconButton(::sendWord, enabled = word.isNotBlank()) {
                     Icon(Icons.AutoMirrored.Rounded.Send, "发送")
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (word.isNotBlank()) send { hub.cast.search(device, word.trim()) } }),
+            keyboardActions = KeyboardActions(onSend = { sendWord() }),
         )
         Text("比在电视上用遥控器打字快得多。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 

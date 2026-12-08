@@ -78,7 +78,6 @@ import com.mytv.box.remote.control.RemoteDevice
 import com.mytv.box.ui.cast.CastDiscovery
 import com.mytv.box.ui.components.BackButton
 import com.mytv.box.ui.player.formatTime
-import com.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.launch
 
 /**
@@ -122,13 +121,12 @@ fun NearbyTvsScreen(container: AppContainer, route: NearbyTvsRoute, open: (NavKe
         if (input.isBlank()) return
         connecting = input
         scope.launch {
-            val device = hub.cast.connect(input.trim())
+            val result = hub.cast.connect(input.trim())
             connecting = null
-            if (device == null) message("连不上 ${input.trim()}：确认电视上的 myBox / TVBox 开着，并且和手机在同一个 Wi-Fi")
-            else {
+            result.onSuccess { device ->
                 manual = ""
                 pick(device)
-            }
+            }.onFailure { message(it.message ?: "连不上 ${input.trim()}") }
         }
     }
 
@@ -254,7 +252,7 @@ private fun DeviceRow(
                 else trailing?.invoke() ?: Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.tvFocus(RoundedCornerShape(12.dp)).clickable(enabled = !busy, onClick = onClick),
+            modifier = Modifier.rowFocus().clickable(enabled = !busy, onClick = onClick),
         )
     }
 }

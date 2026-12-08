@@ -44,6 +44,15 @@ object RemoteTargets {
         return runCatching { URI(u).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: "推送的视频"
     }
 
+    /** 配置、直播源的显示名：文件名（去扩展名），没有文件名时用域名。和片名不同，`live.m3u` 就叫「live」。 */
+    fun configName(url: String): String {
+        val u = url.trim()
+        val path = u.substringBefore('?').substringBefore('#').trimEnd('/')
+        val last = decode(path.substringAfter("://", path).substringAfter('/', "").substringAfterLast('/'))
+        last.substringBeforeLast('.').takeIf { it.isNotBlank() && it.length <= 60 }?.let { return it }
+        return runCatching { URI(u).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: u.take(40)
+    }
+
     /** `push`：地址 + 请求头，打开直链播放页。 */
     fun forPush(url: String, headers: Map<String, String>): PlayRequest {
         val title = titleOf(url)
@@ -87,7 +96,8 @@ object RemoteTargets {
 
     /** 其它应用投屏过来（DLNA SetAVTransportURI）。 */
     fun forDlna(item: DidlItem): PlayRequest {
-        val title = item.title.takeIf { it.isNotBlank() } ?: titleOf(item.url)
+        // 没带元数据的控制端会把地址当标题
+        val title = item.title.trim().takeIf { it.isNotBlank() && !it.contains("://") } ?: titleOf(item.url)
         return PlayRequest(title, null, item.albumArt, UrlPlayerRoute(title = title, urls = listOf(item.url), headers = item.headers, pic = item.albumArt))
     }
 

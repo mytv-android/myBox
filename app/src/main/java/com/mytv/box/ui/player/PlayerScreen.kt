@@ -827,7 +827,7 @@ private fun PlayerContent(
                     externalPlayers = remember { ExternalPlayers.installed(context) }, onExternal = ::openExternal,
                 )
                 PlayerPanel.Cast -> CastPanelContent(
-                    container, bridgeInfo.value.takeIf { it.title.isNotBlank() },
+                    container, bridgeInfo,
                     onCasted = { message, next ->
                         panel = null
                         castToast(message)
@@ -922,11 +922,10 @@ private fun PlayerContent(
         }
 
         if (castSheet) {
-            val info = remember { bridgeInfo.value.takeIf { it.title.isNotBlank() } }
             ModalBottomSheet(onDismissRequest = { castSheet = false }) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                     CastPanelContent(
-                        container, info,
+                        container, bridgeInfo,
                         onCasted = { message, next ->
                             castSheet = false
                             castToast(message)

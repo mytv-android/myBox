@@ -58,7 +58,9 @@ import com.mytv.box.ui.player.ExternalPlayers
 import com.mytv.box.ui.player.formatTime
 import com.mytv.box.ui.remote.RemoteControlRoute
 import com.mytv.box.ui.remote.message
+import com.mytv.box.ui.remote.rowFocus
 import com.mytv.box.ui.vod.tvFocus
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -74,7 +76,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun CastPanelContent(
     container: AppContainer,
-    info: PlaybackInfo?,
+    /** 播放页每半秒刷新的状态：面板标题跟着走，点设备时取最新的进度投出去（面板可能开了很久）。 */
+    playback: StateFlow<PlaybackInfo>,
     /** 投出去了：[message] 给用户看，[next] 要打开的页面（myBox 的遥控页）。 */
     onCasted: (message: String, next: NavKey?) -> Unit,
     onExternal: (ExternalPlayer?) -> Unit,
@@ -82,6 +85,9 @@ fun CastPanelContent(
     val cast = container.remote.cast
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val live by playback.collectAsStateWithLifecycle()
+    val info = live.takeIf { it.title.isNotBlank() }
+    fun latest(): PlaybackInfo? = playback.value.takeIf { it.title.isNotBlank() }
     var round by remember { mutableIntStateOf(0) }
     val flow = remember(round) { cast.discover(boxes = true, dlna = true, timeoutMs = 12_000) }
     val state by flow.collectAsStateWithLifecycle(CastDiscovery())
@@ -93,7 +99,7 @@ fun CastPanelContent(
     val position = info?.positionMs?.takeIf { it > 0 && !info.live }?.let(::formatTime)
 
     fun castBox(d: RemoteDevice) {
-        val i = info ?: return
+        val i = latest() ?: return
         busy = d.address
         scope.launch {
             val r = cast.castToBox(d, i)
@@ -110,7 +116,7 @@ fun CastPanelContent(
     }
 
     fun castDlna(d: DlnaDevice) {
-        val i = info ?: return
+        val i = latest() ?: return
         busy = d.udn
         scope.launch {
             val error = cast.castToDlna(d, i)
@@ -131,13 +137,12 @@ fun CastPanelContent(
         if (input.isEmpty()) return
         busy = "manual"
         scope.launch {
-            val d = cast.connect(input)
+            val result = cast.connect(input)
             busy = null
-            if (d == null) errors = errors + ("manual" to "连不上 $input，确认电视上的 myBox / TVBox 开着")
-            else {
+            result.onSuccess { d ->
                 errors = errors - "manual"
                 castBox(d)
-            }
+            }.onFailure { errors = errors + ("manual" to (it.message ?: "连不上 $input")) }
         }
     }
 
@@ -254,7 +259,7 @@ private fun TargetRow(
 ) {
     val dim = LocalContentColor.current.copy(alpha = .7f)
     Row(
-        Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick)
+        Modifier.fillMaxWidth().rowFocus(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick)
             .background(LocalContentColor.current.copy(alpha = .06f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

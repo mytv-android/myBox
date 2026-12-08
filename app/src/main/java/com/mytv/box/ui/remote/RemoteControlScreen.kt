@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -160,7 +159,7 @@ fun RemoteControlScreen(container: AppContainer, route: RemoteControlRoute, open
             TopAppBar(
                 navigationIcon = { IconButton(back) { Icon(Icons.Rounded.KeyboardArrowDown, "收起") } },
                 title = {
-                    SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 240.dp)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.width(220.dp)) {
                         listOf("遥控", "推送").forEachIndexed { i, label ->
                             SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 2), label = { Text(label) })
                         }
@@ -340,25 +339,35 @@ private fun DPad(onKey: (RemoteKey) -> Unit, size: Dp) {
     }
 }
 
-/** 选集、换源、字幕、停止（停止是红色描边）。 */
+/** 选集、换源、字幕、停止（停止是红色描边）。窄屏上四个并排放不下「图标 + 文字」，图标放在文字上面。 */
 @Composable
 private fun QuickActions(onCommand: (String, Long?) -> Unit) {
+    val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton({ onCommand(RemoteCommands.EPISODES, null) }, Modifier.weight(1f)) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, Modifier.size(18.dp)); Text(" 选集")
+        FilledTonalButton({ onCommand(RemoteCommands.EPISODES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding) {
+            QuickLabel(Icons.AutoMirrored.Rounded.PlaylistPlay, "选集")
         }
-        FilledTonalButton({ onCommand(RemoteCommands.SOURCES, null) }, Modifier.weight(1f)) {
-            Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp)); Text(" 换源")
+        FilledTonalButton({ onCommand(RemoteCommands.SOURCES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding) {
+            QuickLabel(Icons.Rounded.SwapHoriz, "换源")
         }
-        FilledTonalButton({ onCommand(RemoteCommands.SUBTITLES, null) }, Modifier.weight(1f)) {
-            Icon(Icons.Rounded.Subtitles, null, Modifier.size(18.dp)); Text(" 字幕")
+        FilledTonalButton({ onCommand(RemoteCommands.SUBTITLES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding) {
+            QuickLabel(Icons.Rounded.Subtitles, "字幕")
         }
         OutlinedButton(
-            { onCommand(RemoteCommands.STOP, null) }, Modifier.weight(1f),
+            { onCommand(RemoteCommands.STOP, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error),
         ) {
-            Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp)); Text(" 停止")
+            QuickLabel(Icons.Rounded.Stop, "停止")
         }
+    }
+}
+
+@Composable
+private fun QuickLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Icon(icon, null, Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
     }
 }

@@ -54,6 +54,9 @@ class DlnaHost(
     @Volatile private var castSession: Long = -1
     @Volatile private var hasMedia = false
 
+    /** 回报状态与 Stop 之间互斥：Stop 之后不能再被每秒的回报写回「暂停」。 */
+    private val stateLock = Any()
+
     val isRunning: Boolean get() = renderer?.isRunning == true
 
     private val callback = object : RendererCallback {
@@ -74,10 +77,14 @@ class DlnaHost(
         }
 
         override fun onStop() {
-            if (isCastActive()) bridge.call { it.stop(); true }
-            expectedUrl = null
-            castSession = -1
-            renderer?.update(TransportState.STOPPED, 0, 0)
+            val active = isCastActive()
+            synchronized(stateLock) {
+                expectedUrl = null
+                castSession = -1
+                hasMedia = false
+                renderer?.update(TransportState.STOPPED, 0, 0)
+            }
+            if (active) bridge.call { it.stop(); true }
         }
 
         override fun onSeek(positionMs: Long) {
@@ -124,9 +131,13 @@ class DlnaHost(
                 castSession = s.id
                 while (true) {
                     val info = s.info.value
-                    renderer?.update(DlnaStates.of(info), info.positionMs, info.durationMs)
                     val (v, m) = keys.volumePercent()
-                    renderer?.updateVolume(v, m)
+                    synchronized(stateLock) {
+                        // 控制端发了 Stop、或者又投了新地址：这一次播放不再回报
+                        if (castSession != s.id) return@collectLatest
+                        renderer?.update(DlnaStates.of(info), info.positionMs, info.durationMs)
+                        renderer?.updateVolume(v, m)
+                    }
                     delay(1_000)
                 }
             }
