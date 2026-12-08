@@ -2,11 +2,14 @@ package com.mytv.box
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.mytv.box.diag.AppLog
+import com.mytv.box.diag.CrashReporter
 
 class MyBoxApplication : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
@@ -14,6 +17,16 @@ class MyBoxApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // 最先装：之后任何初始化崩了也能留下崩溃报告（设计稿 S23）
+        CrashReporter.install(this)
+        AppLog.sink = { level, tag, message ->
+            when (level) {
+                'E' -> Log.e(tag, message)
+                'W' -> Log.w(tag, message)
+                'I' -> Log.i(tag, message)
+                else -> Log.d(tag, message)
+            }
+        }
         container = AppContainer(this)
     }
 
