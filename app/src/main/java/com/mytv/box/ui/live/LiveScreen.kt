@@ -17,15 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Search
@@ -34,7 +33,6 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -118,7 +116,9 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
     fun fullscreen(channel: LiveChannel? = null) {
         val p = ui.playing
         val ch = channel ?: p?.channel ?: return
-        open(LivePlayerRoute(ui.liveIndex, ch.group.ifBlank { p?.group.orEmpty() }, ch.name))
+        // 小窗正在回看这个频道：全屏后接着回看同一个节目
+        val replay = p?.catchup?.programme?.startMs?.takeIf { p.channel.name == ch.name } ?: 0L
+        open(LivePlayerRoute(ui.liveIndex, ch.group.ifBlank { p?.group.orEmpty() }, ch.name, replay))
     }
 
     fun selectGroup(i: Int) {
@@ -193,7 +193,7 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
                     ChannelRow(
                         ch, if (showNumbers) numbers[ch.group + "|" + ch.name] else null, ui.live?.let { container.live.logo(it, ui.playlist, ch) },
                         nn?.now?.title, playing, vm.isFavourite(ch),
-                        onClick = { if (tv || (playing && ui.playing?.catchup == null)) fullscreen(ch) else vm.play(ch.group, ch) },
+                        onClick = { if (tv || (playing && ui.playing.catchup == null)) fullscreen(ch) else vm.play(ch.group, ch) },
                         onFocused = if (tv) ({ vm.loadProgrammes(ch, vm.today()) }) else null,
                     )
                 }
@@ -211,11 +211,7 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
                     Text(ch.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(if (days > 0) "可回看 $days 天" else "不可回看", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(epgDates(today, days)) { d ->
-                        FilterChip(d == ui.epgDate, { vm.loadProgrammes(ch, d) }, label = { Text(dateLabel(d, today)) })
-                    }
-                }
+                EpgDateRow(epgDates(today, days), today, ui.epgDate, { vm.loadProgrammes(ch, it) }, contentPadding = PaddingValues(horizontal = 8.dp))
                 ProgrammeList(vm, ui, ch, now, Modifier.weight(1f))
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("选一个频道看节目单", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -255,7 +251,7 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
                     )
                 }
                 if (p.catchup != null) TextButton(vm::backToLive) { Text("回到直播") }
-                IconButton({ showEpg = !showEpg; vm.loadProgrammes(p.channel, vm.today()) }) { Icon(Icons.Rounded.EventNote, "节目单") }
+                IconButton({ showEpg = !showEpg; vm.loadProgrammes(p.channel, vm.today()) }) { Icon(Icons.AutoMirrored.Rounded.EventNote, "节目单") }
                 IconButton({ vm.toggleFavourite(p.channel) }) {
                     Icon(if (vm.isFavourite(p.channel)) Icons.Rounded.Star else Icons.Rounded.StarBorder, "收藏", tint = if (vm.isFavourite(p.channel)) Color(0xFFFFC107) else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -322,7 +318,7 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
                     sourceChip()
                     Box(Modifier.weight(1f))
                     if (!tv) {
-                        IconButton({ open(EpgGuideRoute(ui.liveIndex)) }) { Icon(Icons.Rounded.EventNote, "节目单") }
+                        IconButton({ open(EpgGuideRoute(ui.liveIndex)) }) { Icon(Icons.AutoMirrored.Rounded.EventNote, "节目单") }
                         IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "搜索频道") }
                     }
                 }

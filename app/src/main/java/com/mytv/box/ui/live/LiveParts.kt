@@ -3,11 +3,14 @@ package com.mytv.box.ui.live
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,9 +33,13 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +62,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -178,16 +189,34 @@ private fun shortReason(error: PlaybackException): String = when (error.errorCod
 /** 台标：有图用图，没有用频道名前几个字。 */
 @Composable
 fun ChannelLogo(url: String?, name: String, modifier: Modifier = Modifier) {
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
+    val base = LocalContentColor.current
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(base.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
         Text(
-            name.replace(Regex("[-_ ]"), "").take(4), color = Color.White.copy(alpha = .8f), fontSize = 11.sp,
+            name.replace(Regex("[-_ ]"), "").take(4), color = base.copy(alpha = .8f), fontSize = 11.sp,
             fontWeight = FontWeight.Bold, maxLines = 1,
         )
         if (!url.isNullOrBlank()) AsyncImage(url, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
     }
 }
 
-/** 电视焦点三件套：放大 1.08、白色描边、反白（设计稿 tv.html）。 */
+/**
+ * 焦点反白的配色：深色底（播放器浮层、深色主题，判断依据是当前内容色够亮）用白底黑字；
+ * 浅色页面用 inverseSurface，免得白底落在浅色背景上看不出来。
+ */
+private class FocusColors(val base: Color, val focusBg: Color, val focusFg: Color, val border: Color)
+
+@Composable
+private fun focusColors(): FocusColors {
+    val base = LocalContentColor.current
+    return if (base.luminance() > 0.5f) {
+        FocusColors(base, Color.White, Color.Black, Color.White)
+    } else {
+        val scheme = MaterialTheme.colorScheme
+        FocusColors(base, scheme.inverseSurface, scheme.inverseOnSurface, scheme.primary)
+    }
+}
+
+/** 电视焦点三件套：放大 1.08、白色描边、反白（设计稿 tv.html）。未选中的行沿用外层内容色。 */
 @Composable
 fun FocusSurface(
     onClick: () -> Unit,
@@ -203,20 +232,21 @@ fun FocusSurface(
     val focusedCallback by rememberUpdatedState(onFocused)
     LaunchedEffect(focused) { if (focused) focusedCallback?.invoke() }
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "focus")
+    val colors = focusColors()
     val bg = when {
-        focused -> Color.White
+        focused -> colors.focusBg
         selected -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
     val fg = when {
-        focused -> Color.Black
+        focused -> colors.focusFg
         selected -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> Color.White
+        else -> colors.base
     }
     Surface(
         onClick = onClick,
         modifier = modifier.scale(scale).then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier),
+            .then(if (focused) Modifier.border(2.dp, colors.border, shape) else Modifier),
         shape = shape, color = bg, contentColor = fg, interactionSource = interaction,
     ) { content(fg) }
 }
@@ -274,6 +304,35 @@ fun epgDates(today: LocalDate, catchupDays: Int): List<LocalDate> {
     return (-past..1).map { today.plusDays(it.toLong()) }
 }
 
+/** 未选中的 Chip 文字跟外层内容色走：播放器深色浮层里是白字，浅色页面里是深色字。 */
+@Composable
+fun contentChipColors(): SelectableChipColors {
+    val base = LocalContentColor.current
+    return FilterChipDefaults.filterChipColors(labelColor = base.copy(alpha = .85f), iconColor = base.copy(alpha = .85f))
+}
+
+/** 节目单的日期 Chip 横排：「今天」排在靠后的位置，进来时和换日期后把选中的那天滚进视野。 */
+@Composable
+fun EpgDateRow(
+    dates: List<LocalDate>,
+    today: LocalDate,
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val index = dates.indexOf(selected).takeIf { it >= 0 } ?: dates.indexOf(today).coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (index - 1).coerceAtLeast(0))
+    LaunchedEffect(index, dates.size) {
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) state.animateScrollToItem((index - 1).coerceAtLeast(0))
+    }
+    LazyRow(modifier, state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(dates) { d -> FilterChip(d == selected, { onSelect(d) }, label = { Text(dateLabel(d, today)) }, colors = contentChipColors()) }
+    }
+}
+
 fun dateLabel(date: LocalDate, today: LocalDate): String = when (date) {
     today -> "今天"
     today.minusDays(1) -> "昨天"
@@ -283,7 +342,8 @@ fun dateLabel(date: LocalDate, today: LocalDate): String = when (date) {
 
 /**
  * 节目单列表：已结束且可回看的带回看图标（确认直接回看）；正在播的标「从头看」；未开播的可预约（只显示铃铛）。
- * [catchupPlaying] 是正在回看的节目（第三色）。
+ * [catchupPlaying] 是正在回看的节目（第三色）。[anchor] 的那一条（正在播或正在回看）出现时滚进视野，
+ * [focusOnAnchor] 时顺便拿焦点（电视上打开节目单，确认键直接落在当前节目上）。
  */
 @Composable
 fun ProgrammeRow(
@@ -295,26 +355,36 @@ fun ProgrammeRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
+    anchor: Boolean = false,
+    focusOnAnchor: Boolean = false,
 ) {
     val live = p.contains(now)
     val tv = LocalIsTv.current
+    val bring = remember { BringIntoViewRequester() }
+    val requester = focusRequester ?: remember { FocusRequester() }
+    LaunchedEffect(anchor, p.startMs, p.title) {
+        if (!anchor) return@LaunchedEffect
+        if (focusOnAnchor) runCatching { requester.requestFocus() }
+        bring.bringIntoView()
+    }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val colors = focusColors()
     val bg = when {
-        focused -> Color.White
+        focused -> colors.focusBg
         catchupPlaying -> MaterialTheme.colorScheme.tertiaryContainer
         live -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
     val fg = when {
-        focused -> Color.Black
+        focused -> colors.focusFg
         catchupPlaying -> MaterialTheme.colorScheme.onTertiaryContainer
         live -> MaterialTheme.colorScheme.onPrimaryContainer
-        p.isEnded(now) && !canCatchup -> Color.White.copy(alpha = .5f)
-        else -> Color.White
+        p.isEnded(now) && !canCatchup -> colors.base.copy(alpha = .5f)
+        else -> colors.base
     }
     Surface(
-        onClick = onClick, modifier = modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+        onClick = onClick, modifier = modifier.fillMaxWidth().bringIntoViewRequester(bring).focusRequester(requester),
         shape = RoundedCornerShape(10.dp), color = bg, contentColor = fg, interactionSource = interaction,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

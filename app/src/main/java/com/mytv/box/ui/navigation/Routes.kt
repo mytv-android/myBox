@@ -62,6 +62,8 @@ data class LivePlayerRoute(
     val liveIndex: Int,
     val group: String,
     val channel: String,
+    /** 非 0 时进页面后接着回看这个开始时间的节目（直播页小窗正在回看时点全屏）。 */
+    val catchupStartMs: Long = 0L,
 ) : NavKey
 
 @Serializable data object SourcesRoute : NavKey

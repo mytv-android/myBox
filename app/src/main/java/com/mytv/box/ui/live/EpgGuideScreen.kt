@@ -108,9 +108,7 @@ fun EpgGuideScreen(container: AppContainer, route: EpgGuideRoute, back: () -> Un
             IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
             Text("节目单", style = MaterialTheme.typography.titleLarge)
             Text("  ${ui.live?.name.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(Modifier.weight(1f).padding(start = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(epgDates(today, 7)) { d -> FilterChip(d == date, { date = d }, label = { Text(dateLabel(d, today)) }) }
-            }
+            EpgDateRow(epgDates(today, 7), today, date, { date = it }, Modifier.weight(1f).padding(start = 12.dp))
         }
         // 上半部：直播小窗 + 节目详情
         Row(Modifier.fillMaxWidth().height(220.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

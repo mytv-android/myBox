@@ -36,10 +36,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Pause
@@ -123,7 +123,7 @@ private enum class LiveOverlay { Channels, Epg, Settings }
  */
 @Composable
 fun LivePlayerScreen(container: AppContainer, route: LivePlayerRoute, back: () -> Unit, open: (NavKey) -> Unit) {
-    val vm: LiveViewModel = viewModel { LiveViewModel(container, LiveChannelKey("", route.group, route.channel), route.liveIndex) }
+    val vm: LiveViewModel = viewModel { LiveViewModel(container, LiveChannelKey("", route.group, route.channel), route.liveIndex, route.catchupStartMs) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val settingsFlow = remember { container.playerSettings.settings }
     val settings = settingsFlow.collectAsStateWithLifecycle(initialValue = null).value
@@ -300,12 +300,14 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
         }
         if (pip) return@BoxWithConstraints
 
-        // 右上角：频道号输入 / 时间与网速
+        val touchControls = controls && !tv && overlay == null
+
+        // 右上角：频道号输入 / 时间与网速（触摸控制栏出现时让开，免得压住右上角的按钮）
         Column(Modifier.align(Alignment.TopEnd).padding(if (tv) 40.dp else 16.dp).safeDrawingPadding(), horizontalAlignment = Alignment.End) {
             if (numberText.isNotEmpty()) {
                 Text(numberText, color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold)
             }
-            if (prefs.showTime || prefs.showNetSpeed) {
+            if ((prefs.showTime || prefs.showNetSpeed) && !touchControls) {
                 Row(
                     Modifier.background(Color.Black.copy(alpha = .4f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -320,7 +322,7 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
         }
 
         // 触摸控制层
-        AnimatedVisibility(controls && !tv && overlay == null, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(touchControls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .45f)).safeDrawingPadding().padding(horizontal = 4.dp),
@@ -329,8 +331,14 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                     IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text(playing?.channel?.name.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        val nn = playing?.channel?.name?.let { ui.nowNext[it] }
-                        nn?.now?.let { Text("${it.title}，${hmRange(it.startMs, it.endMs, zone)}", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+                        // 回看时显示正在回看的节目，直播时显示当前节目
+                        val replay = playing?.catchup?.programme
+                        val subtitle = if (replay != null) {
+                            "回看 ${replay.title}，${hmRange(replay.startMs, replay.endMs, zone)}"
+                        } else {
+                            playing?.channel?.name?.let { ui.nowNext[it] }?.now?.let { "${it.title}，${hmRange(it.startMs, it.endMs, zone)}" }
+                        }
+                        subtitle?.let { Text(it, color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall, maxLines = 1) }
                     }
                     IconButton({ vm.retry() }) { Icon(Icons.Rounded.Refresh, "刷新", tint = Color.White) }
                     if ((playing?.lineCount ?: 1) > 1) {
@@ -338,7 +346,7 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                             Text("线路 ${(playing?.line ?: 0) + 1} / ${playing?.lineCount}", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    IconButton({ overlay = LiveOverlay.Epg }) { Icon(Icons.Rounded.EventNote, "节目单", tint = Color.White) }
+                    IconButton({ overlay = LiveOverlay.Epg }) { Icon(Icons.AutoMirrored.Rounded.EventNote, "节目单", tint = Color.White) }
                     IconButton({ overlay = LiveOverlay.Channels }) { Icon(Icons.AutoMirrored.Rounded.List, "频道", tint = Color.White) }
                     IconButton({ overlay = LiveOverlay.Settings }) { Icon(Icons.Rounded.Settings, "直播设置", tint = Color.White) }
                 }
@@ -434,9 +442,12 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                     if (list.isEmpty()) Text(if (ui.epgLoading) "正在加载节目单…" else "暂无节目信息", color = Color.White.copy(alpha = .7f))
                     list.forEach { p ->
                         val can = vm.canCatchup(ch, p)
-                        ProgrammeRow(p, zone, now, can, playing.catchup?.programme?.startMs == p.startMs, onClick = {
-                            if (can && !p.isFuture(System.currentTimeMillis())) { vm.catchup(ch, playing.group, p); overlay = null }
-                        })
+                        val replaying = playing.catchup?.programme?.startMs == p.startMs
+                        ProgrammeRow(
+                            p, zone, now, can, replaying,
+                            onClick = { if (can && !p.isFuture(System.currentTimeMillis())) { vm.catchup(ch, playing.group, p); overlay = null } },
+                            anchor = replaying || playing.catchup == null && p.contains(now), focusOnAnchor = tv,
+                        )
                     }
                 }
             }
@@ -493,11 +504,7 @@ fun hmRange(start: Long, end: Long, zone: java.time.ZoneId) = "${hm(start, zone)
 @Composable
 private fun EpgDayChips(vm: LiveViewModel, ui: LiveUi, ch: LiveChannel) {
     val today = vm.today()
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(epgDates(today, vm.catchupDays(ch))) { d ->
-            FilterChip(d == ui.epgDate, { vm.loadProgrammes(ch, d) }, label = { Text(dateLabel(d, today)) })
-        }
-    }
+    EpgDateRow(epgDates(today, vm.catchupDays(ch)), today, ui.epgDate, { vm.loadProgrammes(ch, it) })
 }
 
 /**
@@ -553,7 +560,7 @@ private fun ChannelTable(
                         if (g.virtual && g.channels.isEmpty()) return@itemsIndexed
                         FilterChip(i == ui.groupIndex, { if (g.locked && g.name !in ui.unlocked) onLocked(i) else vm.selectGroup(i) }, label = {
                             Text(g.name + if (g.locked && g.name !in ui.unlocked) " 🔒" else "")
-                        })
+                        }, colors = contentChipColors())
                     }
                 }
                 channelColumn(Modifier.weight(1f))
@@ -592,9 +599,12 @@ private fun ChannelTable(
                             if (ui.programmes.isEmpty()) Text(if (ui.epgLoading) "正在加载节目单…" else "暂无节目信息", color = Color.White.copy(alpha = .6f))
                             ui.programmes.forEach { p ->
                                 val can = vm.canCatchup(ch, p)
-                                ProgrammeRow(p, zone, now, can, ui.playing?.catchup?.programme?.startMs == p.startMs, onClick = {
-                                    if (can && !p.isFuture(System.currentTimeMillis())) onCatchup(ch, p)
-                                })
+                                val replaying = ui.playing?.catchup?.programme?.startMs == p.startMs
+                                ProgrammeRow(
+                                    p, zone, now, can, replaying,
+                                    onClick = { if (can && !p.isFuture(System.currentTimeMillis())) onCatchup(ch, p) },
+                                    anchor = replaying || ui.playing?.catchup == null && p.contains(now),
+                                )
                             }
                         }
                     }

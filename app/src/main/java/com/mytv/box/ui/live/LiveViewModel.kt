@@ -92,6 +92,8 @@ class LiveViewModel(
     /** 指定的频道（全屏播放页）；null 时恢复上次看的频道。 */
     private val start: LiveChannelKey? = null,
     private val startLiveIndex: Int? = null,
+    /** 非 0 时进页面后回看 [start] 频道这个开始时间的节目（找不到节目就照常播直播）。 */
+    private val startCatchupMs: Long = 0L,
 ) : ViewModel() {
     private val repo: LiveRepository = c.live
     private val _ui = MutableStateFlow(LiveUi())
@@ -165,13 +167,22 @@ class LiveViewModel(
             val groups = buildGroups(playlist, item.live, fav, recents)
             _ui.update { it.copy(loading = false, playlist = playlist, groups = groups, unlocked = unlocked, favourites = fav.toSet()) }
             // 恢复频道：指定的 → 上次看的 → 第一个可进入的组的第一个
-            val target = if (!started) start ?: repo.lastChannel.first()?.takeIf { it.live == item.live.name } else null
+            val first = !started
+            val target = if (first) start ?: repo.lastChannel.first()?.takeIf { it.live == item.live.name } else null
             started = true
             val ref = target?.let { t -> findRef(t.group, t.channel) }
                 ?: groups.indices.firstOrNull { g -> !groups[g].virtual && _ui.value.isAccessible(g) && groups[g].channels.isNotEmpty() }?.let { ChannelRef(it, 0) }
             if (ref != null) {
+                // 接着回看：先把节目找出来，再和「播放」一起更新，免得先拉一下直播流
+                val channel = _ui.value.groups.getOrNull(ref.group)?.channels?.getOrNull(ref.channel)
+                val replay = if (first && start != null && startCatchupMs > 0 && channel != null && channel.name == start.channel) {
+                    repo.programmes(item.live, playlist, channel, EpgSchedule.dateOf(startCatchupMs, zone())).firstOrNull { it.startMs == startCatchupMs }
+                } else {
+                    null
+                }
                 _ui.update { it.copy(groupIndex = ref.group) }
                 play(ref)
+                if (replay != null && channel != null) catchup(channel, _ui.value.playing?.group ?: channel.group, replay)
             }
         }
     }
