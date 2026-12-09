@@ -135,7 +135,7 @@ class AppContainer(context: Context) {
         logger = { message, error -> Log.w("Torrent", message, error) },
         nativeLibrary = { components.libraryBlocking(RuntimeComponent.Torrent, "libtorrent4j.so") },
     )
-    val updates = UpdateController(appContext, UpdateRepository(appContext, okHttp), settings, appScope)
+    val updates = UpdateController(appContext, UpdateRepository(appContext, settings, okHttp), settings, appScope)
 
     /**
      * 本地 HTTP 服务（默认 9978）：爬虫 `/proxy`、远程管理、SMB 播放转发共用。各功能模块在

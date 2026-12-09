@@ -1,5 +1,6 @@
 package com.mytv.box
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.util.Log
@@ -29,6 +30,15 @@ class MyBoxApplication : Application(), SingletonImageLoader.Factory {
             }
         }
         container = AppContainer(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) = ForegroundActivity.set(activity)
+            override fun onActivityPaused(activity: Activity) = ForegroundActivity.clear(activity)
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
     }
 
     // 海报和直播台标都走同一个 OkHttp：共用连接池和 DNS 缓存

@@ -85,6 +85,8 @@ data class AppSettings(
     /** 开机直接进入直播（规范 `DEFAULT_LOAD_LIVE`）。 */
     val startInLive: Boolean = false,
     val updateChannel: UpdateChannel = UpdateChannel.Stable,
+    /** 检查更新与下载更新包走哪条 GitHub 线路，见 [GithubMirror]。 */
+    val githubMirror: GithubMirror = GithubMirror.Auto,
     val autoCheckUpdate: Boolean = true,
     /** 观看历史保留条数（规范 §5.8.0 `history_num`）。 */
     val historyLimit: Int = 100,
@@ -122,6 +124,7 @@ class SettingsRepository(private val context: Context) {
         val homeRec = intPreferencesKey("home_rec")
         val startInLive = booleanPreferencesKey("DEFAULT_LOAD_LIVE")
         val updateChannel = stringPreferencesKey("update_channel")
+        val githubMirror = stringPreferencesKey("github_mirror")
         val autoCheckUpdate = booleanPreferencesKey("auto_check_update")
         val historyLimit = intPreferencesKey("history_num")
         val internalLog = booleanPreferencesKey("internal_log_enabled")
@@ -155,6 +158,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHomeRec(rec: HomeRec) = edit { it[Keys.homeRec] = rec.code }
     suspend fun setStartInLive(enabled: Boolean) = edit { it[Keys.startInLive] = enabled }
     suspend fun setUpdateChannel(channel: UpdateChannel) = edit { it[Keys.updateChannel] = channel.name }
+    suspend fun setGithubMirror(mirror: GithubMirror) = edit { it[Keys.githubMirror] = mirror.name }
     suspend fun setAutoCheckUpdate(enabled: Boolean) = edit { it[Keys.autoCheckUpdate] = enabled }
     suspend fun setHistoryLimit(limit: Int) = edit { it[Keys.historyLimit] = limit.coerceIn(10, 1000) }
     suspend fun setInternalLog(enabled: Boolean) = edit { it[Keys.internalLog] = enabled }
@@ -193,7 +197,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun resetSourcesGroup() = edit { it.remove(Keys.homeRec) }
     suspend fun resetLiveGroup() = edit { it.remove(Keys.startInLive) }
     suspend fun resetDataGroup() = edit { it.remove(Keys.historyLimit) }
-    suspend fun resetAboutGroup() = edit { p -> listOf(Keys.updateChannel, Keys.autoCheckUpdate, Keys.internalLog, Keys.debugOpen).forEach { p.remove(it) } }
+    suspend fun resetAboutGroup() = edit { p -> listOf(Keys.updateChannel, Keys.githubMirror, Keys.autoCheckUpdate, Keys.internalLog, Keys.debugOpen).forEach { p.remove(it) } }
 
     // ---- 同步（S23）：设置逐键合并；跟设备有关的键（界面大小、布局模式、电视侧栏）不同步 ----
 
@@ -261,6 +265,7 @@ class SettingsRepository(private val context: Context) {
         homeRec = HomeRec.entries.firstOrNull { it.code == this[Keys.homeRec] } ?: HomeRec.Source,
         startInLive = this[Keys.startInLive] ?: false,
         updateChannel = enumOr(this[Keys.updateChannel], UpdateChannel.Stable),
+        githubMirror = GithubMirror.fromName(this[Keys.githubMirror]),
         autoCheckUpdate = this[Keys.autoCheckUpdate] ?: true,
         historyLimit = this[Keys.historyLimit] ?: 100,
         internalLog = this[Keys.internalLog] ?: true,

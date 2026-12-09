@@ -28,6 +28,7 @@ import com.mytv.box.data.ColorSource
 import com.mytv.box.data.DanmakuArea
 import com.mytv.box.data.DecoderMode
 import com.mytv.box.data.ExternalPlayer
+import com.mytv.box.data.GithubMirror
 import com.mytv.box.data.HomeRec
 import com.mytv.box.data.LayoutMode
 import com.mytv.box.data.PaletteChoice
@@ -672,6 +673,24 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 options = UpdateChannel.entries.map { ChoiceOption(it.label) },
                 selected = UpdateChannel.entries.indexOf(app.updateChannel), keywords = "稳定版 测试版 dev",
             ) { i -> vm.launch { settings.setUpdateChannel(UpdateChannel.entries[i]) } },
+        )
+        add(
+            ChoiceItem(
+                "about.mirror", "GitHub 镜像源", "直连超时时，检查更新与下载安装包改走镜像",
+                options = GithubMirror.entries.map { mirror ->
+                    ChoiceOption(
+                        mirror.label,
+                        when (mirror) {
+                            GithubMirror.Auto -> "并发测速所有线路，选最快可达者"
+                            GithubMirror.Direct -> "不走代理；api.github.com 被限流时检查更新会失败"
+                            GithubMirror.ProxyOrg, GithubMirror.ProxyCom -> "更新检查与下载都可用"
+                            else -> "只加速安装包下载，检查更新仍走其它线路"
+                        },
+                    )
+                },
+                selected = GithubMirror.entries.indexOf(app.githubMirror),
+                keywords = "github 镜像 加速 代理 ghproxy 线路",
+            ) { i -> vm.launch { settings.setGithubMirror(GithubMirror.entries[i]) } },
         )
         add(ToggleItem("about.autoCheck", "启动时自动检查", null, app.autoCheckUpdate, keywords = "自动更新") { v -> vm.launch { settings.setAutoCheckUpdate(v) } })
         add(SettingSection("about.feedback", "问题反馈"))

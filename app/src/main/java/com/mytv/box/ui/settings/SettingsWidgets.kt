@@ -373,6 +373,7 @@ fun UpdatePanel(state: UpdateUiState, onCheck: () -> Unit, onDownload: () -> Uni
         }
         is UpdateUiState.ReadyToInstall -> {
             Text("已下载并校验通过")
+            if (state.message.isNotBlank()) Text(state.message, style = MaterialTheme.typography.bodySmall)
             Button(onClick = onInstall, modifier = focus) { Text("安装") }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Text(
@@ -384,7 +385,12 @@ fun UpdatePanel(state: UpdateUiState, onCheck: () -> Unit, onDownload: () -> Uni
         is UpdateUiState.Failed -> {
             Text(state.message, color = MaterialTheme.colorScheme.error)
             OutlinedButton(
-                onClick = if (state.retry != null) onDownload else onCheck, modifier = focus,
+                onClick = when (state.retry) {
+                    is UpdateUiState.ReadyToInstall -> onInstall
+                    is UpdateUiState.Available -> onDownload
+                    else -> onCheck
+                },
+                modifier = focus,
                 colors = ButtonDefaults.outlinedButtonColors(),
             ) { Text("重试") }
         }

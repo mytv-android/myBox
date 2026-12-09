@@ -4,8 +4,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- 应用内更新：下载完成、校验 SHA-256 后交给系统安装器（设计稿 S22） -->
+    <!-- 应用内更新：下载完成、校验 SHA-256 后交给系统安装器（设计稿 S22）。
+         UPDATE_PACKAGES_WITHOUT_USER_ACTION 只是请求，系统仍可能要求确认。 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- 媒体库（设计稿 S15 / S16）：局域网发现 Emby / Jellyfin、SMB 设备（UDP 广播与组播、mDNS），
          「手机存储」列出本机视频 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -163,6 +165,19 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- PackageInstaller 把状态写回显式 PendingIntent；系统投递不需要 exported。 -->
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
+        <!-- 自更新替换进程后清掉已经装过的安装包。 -->
+        <receiver
+            android:name=".update.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- 「继续观看」桌面小组件（设计稿 S23） -->
         <receiver
