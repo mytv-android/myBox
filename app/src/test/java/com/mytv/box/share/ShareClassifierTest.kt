@@ -57,6 +57,17 @@ class ShareClassifierTest {
         assertEquals(ShareAction.Play, ShareClassifier.actions(hls.kind).first())
     }
 
+    @Test fun `服务器给 audio x-mpegurl 的频道列表仍是频道列表`() {
+        val head = "#EXTM3U x-tvg-url=\"http://a/epg.xml\"\n#EXTINF:-1 group-title=\"央视\",CCTV1\nhttp://a/1.m3u8\n#EXTINF:-1,CCTV2\nhttp://a/2.m3u8\n"
+        assertEquals(ShareKind.LiveList, ShareClassifier.classify(head, "audio/x-mpegurl; charset=utf-8", "http://a.com/live.m3u").kind)
+        // 有些直播源用 .m3u8 结尾，内容决定
+        assertEquals(ShareKind.LiveList, ShareClassifier.classify(head, "application/vnd.apple.mpegurl", "http://a.com/tv.m3u8").kind)
+        // 分享进来的 .m3u 文件：只看类型猜不出，要读内容
+        assertEquals(null, ShareClassifier.guess("live.m3u", "audio/x-mpegurl"))
+        assertEquals(ShareKind.Playable, ShareClassifier.guess("index.m3u8", "application/vnd.apple.mpegurl"))
+        assertEquals(ShareKind.Playable, ShareClassifier.guess("song.mp3", "audio/mpeg"))
+    }
+
     @Test fun `txt 频道列表`() {
         val v = ShareClassifier.classify("央视,#genre#\nCCTV1,http://a/1\nCCTV2,http://a/2\n", "text/plain", "https://a.com/tv.txt")
         assertEquals(ShareKind.LiveList, v.kind)

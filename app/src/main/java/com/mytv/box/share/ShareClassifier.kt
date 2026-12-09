@@ -44,7 +44,9 @@ object ShareClassifier {
         val ext = extension(nameOrUrl)
         return when {
             lower.startsWith("magnet:") || lower.startsWith("thunder://") || lower.startsWith("ed2k://") -> ShareKind.Playable
-            m.startsWith("video/") || m.startsWith("audio/") || m.contains("mpegurl") && ext == "m3u8" -> ShareKind.Playable
+            // audio/x-mpegurl 是 .m3u 的标准类型：频道列表和 HLS 都用它，只看类型分不出来，要看内容
+            m.contains("mpegurl") -> if (ext == "m3u8") ShareKind.Playable else null
+            m.startsWith("video/") || m.startsWith("audio/") -> ShareKind.Playable
             m == "application/x-bittorrent" -> ShareKind.Playable
             ext in SUBTITLE_EXT || m.startsWith("text/x-ssa") || m == "application/x-subrip" || m == "text/vtt" -> ShareKind.Subtitle
             ext in VIDEO_EXT -> ShareKind.Playable
@@ -63,8 +65,9 @@ object ShareClassifier {
             if (g == ShareKind.Subtitle) return ShareVerdict(g, "字幕文件")
             if (g == ShareKind.Playable && !text.startsWith("#EXTM3U")) return ShareVerdict(g, playableSummary(nameOrUrl, type))
         }
-        if (type.startsWith("video/") || type.startsWith("audio/")) return ShareVerdict(ShareKind.Playable, playableSummary(nameOrUrl, type))
-        if (text.startsWith("#EXTM3U") || text.startsWith("#EXTINF")) {
+        val m3u = text.startsWith("#EXTM3U") || text.startsWith("#EXTINF")
+        if (!m3u && (type.startsWith("video/") || type.startsWith("audio/"))) return ShareVerdict(ShareKind.Playable, playableSummary(nameOrUrl, type))
+        if (m3u) {
             return if (text.contains("#EXT-X-")) {
                 ShareVerdict(ShareKind.Playable, "HLS 视频（m3u8）")
             } else {
