@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -102,7 +103,13 @@ private fun NavRow(icon: ImageVector, title: String, subtitle: String? = null, b
 fun MineScreen(container: AppContainer, open: (NavKey) -> Unit) {
     val update by container.updates.state.collectAsStateWithLifecycle()
     val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall
-    Scaffold(topBar = { TopAppBar(title = { Text("我的") }) }) { padding ->
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("我的") },
+            // 设计稿 S14：身份区右上角直接进设置
+            actions = { IconButton(onClick = { open(SettingsRoute()) }) { Icon(Icons.Rounded.Settings, "设置") } },
+        )
+    }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { com.mytv.box.ui.records.VodMineSection(container, open) }
             item { com.mytv.box.ui.remote.RemoteMineSection(container, open) }

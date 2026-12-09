@@ -135,9 +135,11 @@ import com.mytv.box.ui.vod.DetailSkeleton
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.Tone
+import com.mytv.box.ui.vod.VodCard
 import com.mytv.box.ui.vod.WidthClass
 import com.mytv.box.ui.vod.formatClock
 import com.mytv.box.ui.vod.latencyText
+import com.mytv.box.ui.vod.remarksLabel
 import com.mytv.box.ui.vod.scoreOf
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.ui.vod.vodPosterSharedElement
@@ -192,6 +194,7 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
         },
         refresh = { vm.load(refresh = true) },
         person = { open(SearchQueryRoute(it)) },
+        openItem = { item -> open(DetailRoute(route.siteKey, item.vodId, item.vodName, item.vodPic)) },
         back = back,
     )
 
@@ -292,6 +295,7 @@ private class DetailActions(
     val share: () -> Unit,
     val refresh: () -> Unit,
     val person: (String) -> Unit,
+    val openItem: (com.mytv.box.tvbox.VodItem) -> Unit,
     val back: () -> Unit,
 )
 
@@ -333,6 +337,7 @@ private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, c
                     item { Description(d, ui) }
                     item { People(d, a.person) }
                     item { Alternatives(ui, a.change) }
+                    if (ui.recommend.isNotEmpty()) item { RecommendShelf(ui.recommendTitle, ui.recommend, a.openItem) }
                 }
                 Spacer(Modifier.width(24.dp))
                 Surface(
@@ -367,6 +372,7 @@ private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, c
             item { Description(d, ui) }
             item { People(d, a.person) }
             item { Alternatives(ui, a.change) }
+            if (ui.recommend.isNotEmpty()) item { RecommendShelf(ui.recommendTitle, ui.recommend, a.openItem) }
         }
         // 吸顶顶栏：下滑越过播放按钮后换成磨砂，保留片名与「继续」
         if (stuck) {
@@ -479,7 +485,8 @@ private fun Identity(d: VodDetail, ui: DetailUiState, collect: VodCollect?, appe
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 scoreOf(d.vodRemarks)?.let { Text(it, color = Color(0xFFE5A100), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall) }
-                d.vodRemarks?.takeIf(String::isNotBlank)?.let {
+                // 评分已单独显示，角标只留「更新至 N 集 / HD」这类文字（设计稿 S08）
+                remarksLabel(d.vodRemarks)?.let {
                     Surface(color = c.secondaryContainer, shape = RoundedCornerShape(6.dp)) {
                         Text(it.take(16), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                     }
@@ -848,9 +855,26 @@ private fun Alternatives(ui: DetailUiState, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("另有 ${ui.alternatives} 个站点有这部", style = MaterialTheme.typography.titleSmall)
-                if (f != null) Text("${f.site.name}最快，${latencyText(f.latencyMs, false)}", style = MaterialTheme.typography.bodySmall)
+                if (f != null) Text(
+                    "${f.site.name}最快，${latencyText(f.latencyMs, false)}" +
+                        if (f.episodes > 0) "，同为 ${f.episodes} 集" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             Icon(Icons.Rounded.ChevronRight, null)
+        }
+    }
+}
+
+/** 同类推荐（设计稿 S08）：本站同分类的在播内容，横向海报架。 */
+@Composable
+private fun RecommendShelf(title: String, items: List<com.mytv.box.tvbox.VodItem>, onItem: (com.mytv.box.tvbox.VodItem) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+            items(items, key = { it.vodId }) { item ->
+                VodCard(item, onClick = { onItem(item) }, modifier = Modifier.width(112.dp))
+            }
         }
     }
 }

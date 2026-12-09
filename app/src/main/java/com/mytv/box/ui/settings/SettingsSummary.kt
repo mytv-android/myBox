@@ -60,7 +60,7 @@ object SettingsSummary {
     }
 
     fun playback(s: SettingsSnapshot): String = listOf(
-        "Exo",
+        s.player.kernel.takeIf { it.available }?.label ?: "Media3",
         if (s.player.decoder == DecoderMode.Hardware) "硬解码" else "软解码",
         if (s.player.render == RenderMode.Texture) "TextureView" else "SurfaceView",
     ).joinToString("，")

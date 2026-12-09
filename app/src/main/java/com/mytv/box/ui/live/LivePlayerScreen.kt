@@ -565,6 +565,11 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
         }
         AnimatedVisibility(overlay == LiveOverlay.Settings, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
             SidePanel("直播设置", ui.live?.name.orEmpty(), onClose = { overlay = null }) {
+                // 设计稿 S12：直播内核单独可选（live_play_type）
+                SectionTitle("内核")
+                ChoiceChips(LiveKernel.entries.toList(), prefs.kernel, { it.label }, { k ->
+                    scope.launch { container.playerSettings.setLive { it.copy(kernel = k) } }
+                })
                 playing?.let { p ->
                     SwitchRow("收藏这个频道", p.channel.name, vm.isFavourite(p.channel)) { vm.toggleFavourite(p.channel) }
                     if (p.lineCount > 1) {
@@ -726,6 +731,16 @@ private fun ChannelTable(
         runCatching { currentFocus.requestFocus() }
     }
     var focused by remember { mutableStateOf(ui.playing?.channel) }
+    val context = LocalContext.current
+    var reminderTick by remember { mutableStateOf(0) }
+    // 设计稿 S12：电视频道表里未开播的节目也能预约提醒
+    fun toggleReminder(channel: LiveChannel, p: com.mytv.box.tvbox.live.EpgProgramme) {
+        val set = LiveReminders.isSet(context, channel.name, p.startMs)
+        if (set) LiveReminders.cancel(context, channel.name, p.startMs)
+        else LiveReminders.schedule(context, channel.name, p.title, p.startMs)
+        Toast.makeText(context, if (set) "已取消提醒" else "已预约「${p.title}」", Toast.LENGTH_SHORT).show()
+        reminderTick++
+    }
 
     val channelColumn: @Composable (Modifier) -> Unit = { m ->
         LazyColumn(m, state = listState, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -790,10 +805,13 @@ private fun ChannelTable(
                             ui.programmes.forEach { p ->
                                 val can = vm.canCatchup(ch, p)
                                 val replaying = ui.playing?.catchup?.programme?.startMs == p.startMs
+                                val set = remember(ch.name, p.startMs, reminderTick) { LiveReminders.isSet(context, ch.name, p.startMs) }
                                 ProgrammeRow(
                                     p, zone, now, can, replaying,
                                     onClick = { if (can && !p.isFuture(System.currentTimeMillis())) onCatchup(ch, p) },
                                     anchor = replaying || ui.playing?.catchup == null && p.contains(now),
+                                    reminderSet = set,
+                                    onRemind = if (p.isFuture(now)) ({ toggleReminder(ch, p) }) else null,
                                 )
                             }
                         }

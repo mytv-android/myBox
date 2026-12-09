@@ -336,6 +336,9 @@ fun ColumnScope.LinesContent(
 
 val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f)
 
+/** 长按快进的可选倍率（设计稿 S10）。 */
+val LONG_PRESS_SPEEDS = listOf(1.5f, 2f, 3f, 4f)
+
 @Composable
 fun ColumnScope.QualityContent(
     qualities: List<Quality>,
@@ -344,6 +347,7 @@ fun ColumnScope.QualityContent(
     speed: Float,
     onSpeed: (Float) -> Unit,
     longPressSpeed: Float,
+    onLongPressSpeed: (Float) -> Unit,
     aspect: AspectMode,
     onAspect: (AspectMode) -> Unit,
     showSpeed: Boolean = true,
@@ -353,13 +357,16 @@ fun ColumnScope.QualityContent(
         ChoiceChips(qualities.indices.toList(), qualityIndex, { qualities[it].name }, onQuality)
     }
     if (showSpeed) {
-        SectionTitle("倍速") {
+        SectionTitle("倍速")
+        ChoiceChips(SPEEDS, SPEEDS.minByOrNull { kotlin.math.abs(it - speed) }, { formatSpeed(it).removeSuffix("×") }, onSpeed)
+        // 设计稿 S10「长按倍速」：长按快进的倍率本身也可选
+        SectionTitle("长按倍速") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.TouchApp, null, Modifier.size(14.dp), tint = OnVideoDim)
-                Text("长按 ${formatSpeed(longPressSpeed)}", style = MaterialTheme.typography.labelMedium, color = OnVideoDim)
+                Text("长按画面时暂时加速", style = MaterialTheme.typography.labelMedium, color = OnVideoDim)
             }
         }
-        ChoiceChips(SPEEDS, SPEEDS.minByOrNull { kotlin.math.abs(it - speed) }, { formatSpeed(it).removeSuffix("×") }, onSpeed)
+        ChoiceChips(LONG_PRESS_SPEEDS, LONG_PRESS_SPEEDS.minByOrNull { kotlin.math.abs(it - longPressSpeed) }, { formatSpeed(it) }, onLongPressSpeed)
     }
     SectionTitle("画面比例")
     ChoiceChips(AspectMode.entries, aspect, { it.label }, onAspect)

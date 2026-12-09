@@ -119,6 +119,7 @@ import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.DecoderMode
+import com.mytv.box.data.db.VodRecord
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.PlayerSettings
@@ -932,6 +933,7 @@ private fun PlayerContent(
                 PlayerPanel.Quality -> QualityContent(
                     qualities = ui.qualities, qualityIndex = ui.qualityIndex, onQuality = { vm.selectQuality(it) },
                     speed = speed, onSpeed = { speed = it }, longPressSpeed = settings.longPressSpeed,
+                    onLongPressSpeed = { v -> scope.launch { container.playerSettings.setLongPressSpeed(v) } },
                     aspect = settings.aspect, onAspect = { a -> scope.launch { container.playerSettings.setAspect(a) } },
                 )
                 PlayerPanel.Subtitle -> SubtitleContent(
@@ -1090,7 +1092,14 @@ private fun PlayerContent(
             val d = vm.currentDetail()
             ChangeSourceSheet(
                 container, name = ui.title, year = TitleMatcher.yearOf(d?.vodYear),
-                siteKey = changeRoute.siteKey, vodId = changeRoute.vodId, current = d, record = null,
+                siteKey = changeRoute.siteKey, vodId = changeRoute.vodId, current = d,
+                // 设计稿 S09：从播放器打开时推荐项要写出「从第 X 集 18:42 接着播」
+                record = VodRecord(
+                    sourceKey = changeRoute.siteKey, vodId = changeRoute.vodId, updateTime = System.currentTimeMillis(),
+                    siteName = ui.siteName, vodName = ui.title, vodPic = ui.pic,
+                    flag = ui.lineFlag, episodeIndex = ui.episodeIndex, episodeName = ui.episodeName,
+                    positionMs = player.currentPosition, durationMs = player.duration.takeIf { it > 0 } ?: 0,
+                ),
                 onPlay = { cand ->
                     changeSource = false
                     val ep = ui.episodeIndex

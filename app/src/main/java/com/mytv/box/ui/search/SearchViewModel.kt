@@ -193,11 +193,10 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         searchJob?.cancel()
         viewModelScope.launch { c.searchHistory.add(k) }
         searchJob = viewModelScope.launch {
-            val fast = c.vodPrefs.fastSearch.first()
             val dir = c.sites.value
+            // 设计稿 S07：快速搜索只用于打字时的联想；回车 / 搜索全部是完整搜索，问搜索范围内的全部站点
             val targets = when {
                 onlySite != null -> dir.entries.filter { it.key == onlySite && it.supported }
-                fast -> dir.searchable.filter { it.quickSearch }
                 else -> dir.searchable
             }.map { it.site }
             _ui.update {
@@ -206,7 +205,7 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
                     running = targets.isNotEmpty(), startedAt = System.currentTimeMillis(), suggest = emptyList(), suggesting = false, siteTab = null,
                 )
             }
-            runSearch(k, targets, fast)
+            runSearch(k, targets, quick = false)
         }
     }
 

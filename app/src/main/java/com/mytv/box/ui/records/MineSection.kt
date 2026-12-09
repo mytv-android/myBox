@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -58,6 +60,7 @@ import com.mytv.box.ui.home.ContinueCard
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.DownloadsRoute
 import com.mytv.box.ui.navigation.FavoritesRoute
+import com.mytv.box.ui.navigation.FeedbackRoute
 import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SourcesRoute
@@ -118,7 +121,10 @@ fun VodMineSection(container: AppContainer, open: (NavKey) -> Unit) {
             EntryRow(Icons.Rounded.Bookmarks, "收藏", "${collects.size} 部") { open(FavoritesRoute()) }
             EntryRow(Icons.Rounded.NotificationsActive, "追更", if (updates > 0) "$updates 部有更新" else "$follows 部", badge = updates > 0) { open(FavoritesRoute(followOnly = true)) }
             EntryRow(Icons.Rounded.Download, "下载", if (running.isNotEmpty()) "${running.size} 个进行中" else "${tasks.size} 集") { open(DownloadsRoute) }
+            // 设计稿 S14：源中心与帮助反馈也在「我的」的入口列表里
+            EntryRow(Icons.Rounded.Dns, "源中心", "${keys.size} 个站点，配置与直播源") { open(SourcesRoute) }
             EntryRow(Icons.Rounded.Storage, "本机数据", "保留条数、备份与恢复") { open(LocalDataRoute) }
+            EntryRow(Icons.Rounded.BugReport, "帮助与反馈", "崩溃报告、运行日志与诊断") { open(FeedbackRoute) }
         }
     }
 

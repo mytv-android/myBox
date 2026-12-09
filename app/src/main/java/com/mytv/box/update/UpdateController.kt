@@ -123,9 +123,10 @@ class UpdateController(
         }
     }
 
-    /** 暂不更新：只在这次打开期间不再提醒，下次启动还会提示。 */
+    /** 暂不更新：只在这次打开期间不再提醒（连同浮动更新条一起收起），下次启动还会提示。 */
     fun dismissStartup() {
         _startup.value = null
+        if (_state.value is UpdateUiState.Available) _state.value = UpdateUiState.Idle
     }
 
     fun check() {

@@ -141,6 +141,7 @@ import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LibraryRoute
+import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SourcesRoute
@@ -280,6 +281,9 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
             container, onDismiss = { panel = false; panelSpeed = false },
             onSite = { vm.selectSite(it) }, onManage = { open(SourcesRoute) }, onAdd = { open(AddSourceRoute()) },
             speedTestOnOpen = panelSpeed,
+            // 设计稿 S04：同一个面板的「直播」页签；选中直播源后直接进直播页
+            onLive = { index -> container.live.rememberLiveIndex(index); open(LiveRoute) },
+            onScan = { open(QrScanRoute) },
         )
     }
     if (push) PushDialog { push = false }

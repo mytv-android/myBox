@@ -119,6 +119,8 @@ class LiveViewModel(
     private val startCatchupMs: Long = 0L,
 ) : ViewModel() {
     private val repo: LiveRepository = c.live
+    /** 切源面板「直播」页签刚选中的源；用一次即清掉，之后回到「上次看的源」。 */
+    private val pendingLiveIndex: Int? = startLiveIndex ?: c.live.takePendingLiveIndex()
     private val _ui = MutableStateFlow(LiveUi())
     val ui: StateFlow<LiveUi> = _ui.asStateFlow()
     private var loadJob: Job? = null
@@ -139,7 +141,7 @@ class LiveViewModel(
                     _ui.update { LiveUi(lives = items, favourites = it.favourites) }
                     if (items.isNotEmpty()) {
                         val remembered = start?.live ?: repo.lastChannel.first()?.live
-                        val pick = startLiveIndex?.takeIf { i -> items.any { it.index == i } }
+                        val pick = pendingLiveIndex?.takeIf { i -> items.any { it.index == i } }
                             ?: items.firstOrNull { it.live.name == remembered }?.index ?: items.first().index
                         selectLive(pick)
                     }

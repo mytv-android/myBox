@@ -68,8 +68,10 @@ import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.sniff.Sniffer
 import com.mytv.box.ui.components.LoadingBox
 import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.navigation.SourcesRoute
+import com.mytv.box.ui.vod.SourceSwitchPanel
 import com.mytv.box.ui.player.EngineOptions
 import com.mytv.box.ui.player.KeyHints
 import com.mytv.box.ui.player.KeepScreenOn
@@ -121,6 +123,7 @@ private fun LiveContent(
     onAddLive: () -> Unit,
 ) {
     val tv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
     // 小窗也用直播内核（S12 live_play_type），与全屏页保持一致
     val prefs = settings.live
     val kernel = when (prefs.kernel) {
@@ -284,8 +287,10 @@ private fun LiveContent(
                 }
             }
             p.catchup?.let { cu ->
+                // 回看进度 = 节目开始 + 播放位置，暂停 / 拖动后仍准确（设计稿 S13）
+                val behind = (now - (cu.programme.startMs + player.currentPosition)).coerceAtLeast(0)
                 Text(
-                    "回看中 ${formatBehind(System.currentTimeMillis() - cu.programme.startMs)}", Modifier.padding(horizontal = 16.dp),
+                    "回看中 ${formatBehind(behind)}", Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary,
                 )
             }
@@ -369,13 +374,17 @@ private fun LiveContent(
     }
 
     if (sourceSheet) {
-        LiveSourceSheet(
-            ui,
-            onSelect = { index -> sourceSheet = false; vm.selectLive(index) },
+        // 设计稿 S04：点播 / 直播是同一个换源面板的两个页签
+        SourceSwitchPanel(
+            container,
             onDismiss = { sourceSheet = false },
+            onSite = { key -> scope.launch { container.sources.setActiveSite(key) } },
             onManage = { sourceSheet = false; open(SourcesRoute) },
-            onAdd = { sourceSheet = false; onAddLive() },
-            onSwitchVod = { sourceSheet = false; open(SourcesRoute) },
+            onAdd = { sourceSheet = false; open(AddSourceRoute()) },
+            startLive = true,
+            onLive = { index -> sourceSheet = false; vm.selectLive(index) },
+            onAddLive = { sourceSheet = false; onAddLive() },
+            currentLive = ui.liveIndex,
         )
     }
 }

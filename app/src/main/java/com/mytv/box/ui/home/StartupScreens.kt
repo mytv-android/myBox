@@ -45,6 +45,8 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -53,12 +55,15 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -412,6 +417,7 @@ fun ConfigErrorScreen(
 @Composable
 private fun KeyDialog(name: String, initial: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var key by remember { mutableStateOf(initial) }
+    var visible by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Key, null) },
@@ -419,16 +425,24 @@ private fun KeyDialog(name: String, initial: String, onDismiss: () -> Unit, onSu
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "「$name」的内容不是明文，地址里也没有带密钥。输入配置作者提供的密钥后再试一次。",
+                    if (initial.isNotBlank()) "「$name」的密钥没能解开配置，核对一下再试。" else "「$name」的内容不是明文，地址里也没有带密钥。输入配置作者提供的密钥后再试一次。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedTextField(
                     value = key, onValueChange = { key = it.trim() },
                     label = { Text("密钥") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    "保存到地址里，下次不再询问。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { visible = !visible }) {
+                            Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "隐藏密钥" else "显示密钥")
+                        }
+                    },
+                    isError = initial.isNotBlank(),
+                    supportingText = if (initial.isNotBlank()) {
+                        { Text("上次用的密钥解不开，可能不对。") }
+                    } else {
+                        { Text("保存到地址里，下次不再询问。") }
+                    },
                 )
             }
         },

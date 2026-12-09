@@ -9,6 +9,7 @@ import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.Episode
 import com.mytv.box.tvbox.PlayLine
 import com.mytv.box.tvbox.VodDetail
+import com.mytv.box.tvbox.VodItem
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.vod.SourceCandidate
 import com.mytv.box.vod.TitleMatcher
@@ -70,6 +71,9 @@ data class DetailUiState(
     val fastest: SourceCandidate? = null,
     /** 豆瓣简介：按片名 / 年份 / 类型匹配成功才有；对不上时保持 null，只显示站点简介。 */
     val doubanIntro: String? = null,
+    /** 同类推荐（设计稿 S08）：同站点同分类的在播内容，取不到时为空。 */
+    val recommend: List<VodItem> = emptyList(),
+    val recommendTitle: String = "同类推荐",
 )
 
 /** 详情（设计稿 S08）：详情放在内存仓库（VodRepository 有缓存），路由只带站点 key 与 vod_id。 */
@@ -127,6 +131,37 @@ class DetailViewModel(private val c: AppContainer, val route: DetailRoute) : Vie
             c.follow.markSeen(route.siteKey, route.vodId, FollowCheck.episodeCount(detail))
             findAlternatives(detail)
             loadDouban(detail)
+            loadRecommend(detail)
+        }
+    }
+
+    /** 同类推荐（设计稿 S08）：优先取同分类第一页，分类对不上时退回站点首页。 */
+    private fun loadRecommend(detail: VodDetail) {
+        viewModelScope.launch {
+            val src = c.vod.source(route.siteKey) ?: return@launch
+            val home = runCatching {
+                withTimeoutOrNull(10_000) { withContext(Dispatchers.IO) { src.home() } }
+            }.getOrNull() ?: return@launch
+            val typeName = detail.typeName?.takeIf { it.isNotBlank() }
+            val cls = typeName?.let { t ->
+                home.classes.firstOrNull { it.typeName == t } ?: home.classes.firstOrNull { t.contains(it.typeName) || it.typeName.contains(t) }
+            }
+            val page = cls?.let { runCatching { withTimeoutOrNull(10_000) { withContext(Dispatchers.IO) { src.category(it.typeId, 1) } } }.getOrNull() }
+            val items = (page?.items ?: home.items)
+                .filter { it.vodId != detail.vodId && !it.isFolder }
+                .distinctBy { it.vodId }
+                .take(18)
+            if (items.isEmpty()) return@launch
+            if (_ui.value.detail?.vodId != detail.vodId) return@launch
+            _ui.update {
+                it.copy(
+                    recommend = items,
+                    recommendTitle = listOfNotNull(
+                        _ui.value.siteName.takeIf(String::isNotBlank),
+                        (cls?.typeName ?: typeName)?.takeIf(String::isNotBlank),
+                    ).joinToString(" · ").ifBlank { "同类推荐" } + " 推荐",
+                )
+            }
         }
     }
 

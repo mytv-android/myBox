@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -463,12 +464,19 @@ private fun ResultsBody(
         if (done && ui.hits.isEmpty()) {
             val keyword = ui.keyword.orEmpty()
             // 设计稿 S20 的下一步：最接近的结果 → 其它搜索去处 → 只重试超时的站点
-            val closest = (history + ui.hot).distinct()
-                .firstOrNull { it != keyword && it.isNotBlank() && (it.contains(keyword, true) || keyword.contains(it, true)) }
+            val candidates = (history + ui.hot).distinct()
+                .filter { it != keyword && it.isNotBlank() && (it.contains(keyword, true) || keyword.contains(it, true)) }
+                .take(3)
+            val closest = candidates.firstOrNull()
+            val desc = buildString {
+                append("换个关键词或少写几个字；也可以检查搜索范围（$scopeCount 个站点）")
+                if (fast) append("，或关掉快速模式再搜一次")
+                if (ui.timeouts.isNotEmpty()) append("。${ui.timeouts.size} 个站点超时没有返回")
+                append("。")
+            }
             Box(Modifier.weight(1f)) {
                 EmptyState(
-                    Icons.Rounded.SearchOff, "没找到「${ui.keyword}」",
-                    "换个关键词或少写几个字；也可以检查搜索范围（$scopeCount 个站点）" + if (fast) "，或关掉快速模式再搜一次。" else "。",
+                    Icons.Rounded.SearchOff, "没找到「${ui.keyword}」", desc,
                     shape = MaterialShapes.Sunny,
                     primary = when {
                         closest != null -> "试试「$closest」" to { vm.search(closest) }
@@ -481,6 +489,24 @@ private fun ResultsBody(
                         else -> null
                     },
                     extra = {
+                        if (candidates.isNotEmpty()) {
+                            Text("你是不是要找", style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                            candidates.forEach { word ->
+                                Surface(
+                                    onClick = { vm.search(word) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = c.surfaceContainerHigh,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                ) {
+                                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(word, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                         TextButton(onClick = { open(DiscoverRoute(keyword)) }) {
                             Icon(Icons.Rounded.TravelExplore, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))

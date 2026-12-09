@@ -207,6 +207,15 @@ fun EpgGuideScreen(container: AppContainer, route: EpgGuideRoute, back: () -> Un
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    // 设计稿 S13：当前时间的竖线在刻度上带时间标签
+                    if (date == today) {
+                        val t = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalTime()
+                        Text(
+                            "现在 %02d:%02d".format(t.hour, t.minute),
+                            Modifier.offset(x = (PerMinute * ((now - dayStart) / 60_000f) - 30.dp).coerceAtLeast(0.dp)).padding(top = 4.dp),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }

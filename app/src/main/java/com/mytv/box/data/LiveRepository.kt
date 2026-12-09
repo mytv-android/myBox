@@ -48,6 +48,15 @@ class LiveRepository(private val context: Context, private val http: MediaHttp) 
     /** 用户在设置里指定的节目单地址（`epg_url`）；空 = 跟随直播源。由 AppContainer 从播放器设置同步过来。 */
     @Volatile var epgOverride: String = ""
 
+    /** 切源面板「直播」页签选中的直播源下标；直播页打开时优先用它，取一次就清掉（设计稿 S04）。 */
+    @Volatile private var pendingLiveIndex: Int? = null
+
+    fun rememberLiveIndex(index: Int) {
+        pendingLiveIndex = index
+    }
+
+    fun takePendingLiveIndex(): Int? = pendingLiveIndex.also { pendingLiveIndex = null }
+
     private fun epgFor(live: Live): String? = epgOverride.takeIf { it.isNotBlank() } ?: live.epg ?: http.config?.epg
 
     private object Keys {

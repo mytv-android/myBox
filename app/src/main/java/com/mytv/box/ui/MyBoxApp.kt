@@ -338,6 +338,8 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
             onSite = { scope.launch { container.sources.setActiveSite(it) } },
             onManage = { tvSourcePanel = false; nav.open(SourcesRoute) },
             onAdd = { tvSourcePanel = false; nav.open(AddSourceRoute()) },
+            // 设计稿 S04：电视同理，直播页签选中后直接切到直播页
+            onLive = { index -> container.live.rememberLiveIndex(index); nav.switchTo(LiveRoute) },
         )
     }
 }

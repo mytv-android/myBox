@@ -34,11 +34,14 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mytv.box.AppContainer
+import com.mytv.box.data.AutoChangeMode
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.ui.theme.LocalIsTv
@@ -71,6 +75,7 @@ import com.mytv.box.vod.ChangeSourceState
 import com.mytv.box.vod.SiteKind
 import com.mytv.box.vod.SourceCandidate
 import com.mytv.box.vod.TitleMatcher
+import kotlinx.coroutines.launch
 
 /**
  * 同名换源面板（设计稿 S09）：边搜边出，按最快 / 集数最多 / 画质最高排序；当前站点排最上面并弱化；
@@ -97,8 +102,16 @@ fun ChangeSourceSheet(
     }
     val tv = LocalIsTv.current
     val wide = widthClass() == WidthClass.Expanded
+    val settings by container.playerSettings.settings.collectAsStateWithLifecycle(null)
+    val scope = rememberCoroutineScope()
+    val autoChange = settings?.autoChangeMode != AutoChangeMode.Off
     val content: @Composable () -> Unit = {
-        ChangeSourceContent(state, name, year, record, current, onPlay, onDetail, onRefresh = { refreshKey++ })
+        ChangeSourceContent(
+            state, name, year, record, current, onPlay, onDetail,
+            autoChange = autoChange,
+            onAutoChange = { on -> scope.launch { container.playerSettings.setAutoChangeMode(if (on) AutoChangeMode.Auto else AutoChangeMode.Off) } },
+            onRefresh = { refreshKey++ },
+        )
     }
     if (tv || wide) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -122,6 +135,8 @@ private fun ChangeSourceContent(
     current: VodDetail?,
     onPlay: (SourceCandidate) -> Unit,
     onDetail: (SourceCandidate) -> Unit,
+    autoChange: Boolean,
+    onAutoChange: (Boolean) -> Unit,
     onRefresh: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
@@ -231,6 +246,23 @@ private fun ChangeSourceContent(
                         Icon(Icons.Rounded.ChevronRight, null)
                     }
                 }
+            }
+        }
+        // 设计稿 S09：面板里直接开关「播放失败时自动换源」
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).tvFocus(RoundedCornerShape(12.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("播放失败时自动换源", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (autoChange) "线路坏掉或连续卡顿时自动换到别的源" else "关闭时只在播放页提示，不自动切换",
+                        style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = autoChange, onCheckedChange = onAutoChange)
             }
         }
         if (tv) item {
