@@ -49,6 +49,27 @@ class SpiderResultParserTest {
     }
 
     @Test
+    fun home_typePidFoldsChildrenIntoCategoryFilter() {
+        val json = """
+            {"class":[
+               {"type_id":"1","type_name":"电影"},
+               {"type_id":"2","type_name":"剧集"},
+               {"type_id":"6","type_pid":1,"type_name":"动作片"},
+               {"type_id":"7","type_pid":"1","type_name":"喜剧片"}],
+             "filters":{"1":[{"key":"area","name":"地区","init":"","value":[{"n":"全部","v":""},{"n":"大陆","v":"大陆"}]}]},
+             "list":[]}
+        """.trimIndent()
+        val h = SpiderResultParser.home(json, null)
+        assertEquals(listOf("1", "2"), h.classes.map { it.typeId })
+        val groups = h.filters.getValue("1")
+        assertEquals("t", groups.first().key)
+        assertEquals("分类", groups.first().name)
+        assertEquals(listOf("全部" to "1", "动作片" to "6", "喜剧片" to "7"), groups.first().values.map { it.name to it.value })
+        // 站点原有的筛选组接在「分类」后面
+        assertEquals("area", groups[1].key)
+    }
+
+    @Test
     fun home_invalidJsonIsEmpty() {
         val h = SpiderResultParser.home("<html>502</html>", null)
         assertTrue(h.classes.isEmpty() && h.items.isEmpty())

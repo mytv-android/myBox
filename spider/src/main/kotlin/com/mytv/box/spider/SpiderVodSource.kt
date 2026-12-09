@@ -4,6 +4,7 @@ import com.github.catvod.crawler.Spider
 import com.mytv.box.tvbox.PlayTarget
 import com.mytv.box.tvbox.Site
 import com.mytv.box.tvbox.SourceEnv
+import com.mytv.box.tvbox.SUB_TYPE_FILTER_KEY
 import com.mytv.box.tvbox.TvBoxException
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.VodHome
@@ -60,7 +61,10 @@ class SpiderVodSource internal constructor(
 
     override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage = call("分类") { s ->
         val pg = page.coerceAtLeast(1)
-        SpiderResultParser.page(s.categoryContent(typeId, pg.toString(), true, HashMap(filters)), pg)
+        // 「分类」组的值是二级分类的 type_id：换作 tid，不混进 extend
+        val requestType = filters[SUB_TYPE_FILTER_KEY]?.trim()?.takeIf(String::isNotEmpty) ?: typeId
+        val extend = HashMap(filters).apply { remove(SUB_TYPE_FILTER_KEY) }
+        SpiderResultParser.page(s.categoryContent(requestType, pg.toString(), true, extend), pg)
     }
 
     override suspend fun detail(vodId: String): VodDetail? = call("详情") { s ->

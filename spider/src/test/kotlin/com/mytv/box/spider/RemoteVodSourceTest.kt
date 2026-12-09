@@ -66,6 +66,15 @@ class RemoteVodSourceTest {
     }
 
     @Test
+    fun category_subTypeFilterBecomesTidAndLeavesExtend() = runTest {
+        route = { json("""{"list":[]}""") }
+        RemoteVodSource(site(), client).category("1", 1, mapOf("t" to "6", "area" to "大陆"))
+        val r = requests.single()
+        assertEquals("6", r.param("t"))
+        assertEquals("""{"area":"大陆"}""", r.param("ext")!!.decodeBase64()!!.utf8())
+    }
+
+    @Test
     fun category_sendsBase64UrlFiltersAndPage() = runTest {
         route = { json("""{"page":2,"pagecount":9,"list":[{"vod_id":"1","vod_name":"x"}]}""") }
         val page = RemoteVodSource(site(), client).category("dy", 2, mapOf("area" to "大陆", "year" to "2024"))

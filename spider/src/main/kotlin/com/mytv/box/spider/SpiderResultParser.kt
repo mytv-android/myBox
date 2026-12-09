@@ -14,6 +14,7 @@ import com.mytv.box.tvbox.PlayTarget
 import com.mytv.box.tvbox.PlayUrlParser
 import com.mytv.box.tvbox.Quality
 import com.mytv.box.tvbox.SkipSegment
+import com.mytv.box.tvbox.SUB_TYPE_FILTER_KEY
 import com.mytv.box.tvbox.Subtitle
 import com.mytv.box.tvbox.VodClass
 import com.mytv.box.tvbox.VodDetail
@@ -41,12 +42,13 @@ object SpiderResultParser {
      */
     fun home(home: String?, homeVideo: String?, categories: List<String> = emptyList()): VodHome {
         val root = obj(home)
-        val classes = array(root?.get("class")).mapNotNull { (it as? JsonObject)?.let(::toClass) }
-        val filters = LinkedHashMap<String, List<VodFilter>>()
+        val parsed = array(root?.get("class")).mapNotNull { (it as? JsonObject)?.let(::toClass) }
+        val rawFilters = LinkedHashMap<String, List<VodFilter>>()
         (root?.get("filters") as? JsonObject)?.entrySet()?.forEach { (typeId, value) ->
             val groups = array(value).mapNotNull { (it as? JsonObject)?.let(::toFilter) }
-            if (groups.isNotEmpty()) filters[typeId] = groups
+            if (groups.isNotEmpty()) rawFilters[typeId] = groups
         }
+        val (classes, filters) = foldSubTypes(parsed, rawFilters)
         val videoItems = items(obj(homeVideo)?.get("list"))
         val items = videoItems.ifEmpty { items(root?.get("list")) }
         return VodHome(classes = filterClasses(classes, categories), items = items, filters = filters)
@@ -177,7 +179,46 @@ object SpiderResultParser {
 
     private fun toClass(o: JsonObject): VodClass? {
         val id = str(o, "type_id") ?: return null
-        return VodClass(typeId = id, typeName = str(o, "type_name") ?: id, folder = str(o, "type_flag") == "1")
+        val parent = (str(o, "type_pid") ?: str(o, "typePid"))?.takeIf { it != "0" }
+        return VodClass(
+            typeId = id, typeName = str(o, "type_name") ?: id,
+            folder = str(o, "type_flag") == "1", parentId = parent,
+        )
+    }
+
+    /**
+     * `type_pid` 给出的二级分类折进「分类」筛选组：一级分类留作 Tab，二级分类成为对应 Tab 下的选项，
+     * 原有筛选组接在它后面。没有二级分类时行为不变。
+     */
+    private fun foldSubTypes(
+        classes: List<VodClass>,
+        filters: Map<String, List<VodFilter>>,
+    ): Pair<List<VodClass>, Map<String, List<VodFilter>>> {
+        val ids = classes.mapTo(HashSet()) { it.typeId }
+        val byParent = classes.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val roots = classes.filter { it.parentId == null || it.parentId !in ids }
+        if (roots.isEmpty()) return classes to filters
+        val merged = LinkedHashMap(filters)
+        roots.forEach { root ->
+            val children = ArrayList<VodClass>()
+            val seen = HashSet<String>()
+            fun collect(parent: String) {
+                byParent[parent].orEmpty().forEach { child ->
+                    if (seen.add(child.typeId)) {
+                        children += child
+                        collect(child.typeId)
+                    }
+                }
+            }
+            collect(root.typeId)
+            if (children.isNotEmpty()) {
+                val values = listOf(VodFilterValue("全部", root.typeId)) +
+                    children.map { VodFilterValue(it.typeName, it.typeId) }
+                val group = VodFilter(key = SUB_TYPE_FILTER_KEY, name = "分类", init = root.typeId, values = values)
+                merged[root.typeId] = listOf(group) + filters[root.typeId].orEmpty()
+            }
+        }
+        return roots to merged
     }
 
     private fun toFilter(o: JsonObject): VodFilter? {

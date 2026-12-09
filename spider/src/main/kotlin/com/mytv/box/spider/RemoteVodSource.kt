@@ -3,6 +3,7 @@ package com.mytv.box.spider
 import com.google.gson.Gson
 import com.mytv.box.tvbox.PlayTarget
 import com.mytv.box.tvbox.Site
+import com.mytv.box.tvbox.SUB_TYPE_FILTER_KEY
 import com.mytv.box.tvbox.TvBoxException
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.VodHome
@@ -42,10 +43,13 @@ class RemoteVodSource(override val site: Site, client: OkHttpClient) : VodSource
 
     override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage {
         val pg = page.coerceAtLeast(1)
+        // 「分类」组的值是二级分类的 type_id：换作 tid，不混进 extend
+        val requestType = filters[SUB_TYPE_FILTER_KEY]?.trim()?.takeIf(String::isNotEmpty) ?: typeId
+        val extend = filters.filterKeys { it != SUB_TYPE_FILTER_KEY }
         val params = linkedMapOf(
-            "ext" to GSON.toJson(filters).encodeUtf8().base64Url(), // = Android Base64.URL_SAFE | NO_WRAP（保留 = 填充）
+            "ext" to GSON.toJson(extend).encodeUtf8().base64Url(), // = Android Base64.URL_SAFE | NO_WRAP（保留 = 填充）
             "ac" to "detail",
-            "t" to typeId,
+            "t" to requestType,
             "pg" to pg.toString(),
         )
         return SpiderResultParser.page(call(params), pg)

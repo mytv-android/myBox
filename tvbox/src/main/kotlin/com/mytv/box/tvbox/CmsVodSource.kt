@@ -7,9 +7,6 @@ import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-/** 「分类」筛选组的键：值是要请求的子分类 `type_id`，采集站用 `t` 参数接收。 */
-private const val SUB_TYPE_KEY = "t"
-
 /**
  * type 0 (XML maccms) and type 1 (JSON maccms).
  *
@@ -44,9 +41,9 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
     override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage {
         val pg = page.coerceAtLeast(1)
         // 「分类」组的值是子分类的 type_id，优先用它作为 t 参数
-        val requestType = filters[SUB_TYPE_KEY]?.trim()?.takeIf(String::isNotEmpty) ?: typeId
+        val requestType = filters[SUB_TYPE_FILTER_KEY]?.trim()?.takeIf(String::isNotEmpty) ?: typeId
         // 苹果 CMS 没有标准筛选参数；筛选键原样作为查询参数透传（部分站点支持 year / area / class）
-        val params = filters.filterKeys { it != SUB_TYPE_KEY }.filterValues(String::isNotBlank) +
+        val params = filters.filterKeys { it != SUB_TYPE_FILTER_KEY }.filterValues(String::isNotBlank) +
             mapOf("t" to requestType, "pg" to pg.toString())
         val result = if (site.type == 0) {
             request(params + ("ac" to "videolist"))
@@ -129,7 +126,7 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
             if (children.isNotEmpty()) {
                 val values = listOf(VodFilterValue("全部", root.typeId)) +
                     children.map { VodFilterValue(it.typeName, it.typeId) }
-                filters[root.typeId] = listOf(VodFilter(key = SUB_TYPE_KEY, name = "分类", init = root.typeId, values = values))
+                filters[root.typeId] = listOf(VodFilter(key = SUB_TYPE_FILTER_KEY, name = "分类", init = root.typeId, values = values))
             }
         }
         return filterCategories(roots) to filters

@@ -173,6 +173,9 @@ data class VodClass(
     val parentId: String? = null,
 )
 
+/** 「分类」筛选组的键：值是要请求的子分类 `type_id`；采集站用它作 `t`，爬虫/远程源用它作 tid。 */
+const val SUB_TYPE_FILTER_KEY = "t"
+
 /** 筛选项的一个取值：`n` 显示名、`v` 回传值（规范 §4.3.5 Filter/Value）。 */
 data class VodFilterValue(val name: String, val value: String)
 
