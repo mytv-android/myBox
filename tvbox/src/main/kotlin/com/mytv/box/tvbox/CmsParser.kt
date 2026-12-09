@@ -27,7 +27,10 @@ internal data class CmsVod(
     /** 条目自带的 `parse`/`jx` 提示（部分 CMS 变体会给）；null = 没给。 */
     val parse: Int? = null,
 ) {
-    fun toItem() = VodItem(vodId = id, vodName = name, vodPic = pic, vodRemarks = remarks)
+    fun toItem() = VodItem(
+        vodId = id, vodName = name, vodPic = pic, vodRemarks = remarks,
+        vodYear = year, typeName = typeName, vodArea = area, vodContent = content,
+    )
 
     fun toDetail() = VodDetail(
         vodId = id, vodName = name, vodPic = pic, typeName = typeName, vodYear = year, vodArea = area,

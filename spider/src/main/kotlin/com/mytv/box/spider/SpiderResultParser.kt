@@ -174,6 +174,9 @@ object SpiderResultParser {
             vodTag = str(o, "vod_tag"),
             action = str(o, "action"),
             style = style,
+            typeName = str(o, "vod_class") ?: str(o, "type_name"),
+            vodArea = str(o, "vod_area"),
+            vodContent = str(o, "vod_content") ?: str(o, "vod_blurb"),
         )
     }
 

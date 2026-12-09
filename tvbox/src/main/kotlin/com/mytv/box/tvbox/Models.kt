@@ -196,6 +196,11 @@ data class VodItem(
     /** 卡片点击透传给 [VodSource.action]（爬虫自定义动作）。 */
     val action: String? = null,
     val style: VodStyle? = null,
+    /** 类型（`type_name` / `vod_class`，如「悬疑 剧情」）；列表接口给了才有，Hero meta 用（设计稿 S03）。 */
+    val typeName: String? = null,
+    val vodArea: String? = null,
+    /** 简介（`vod_content` / `vod_blurb`）；列表接口给了才有，Hero 最多展示两行。 */
+    val vodContent: String? = null,
 ) {
     val isFolder: Boolean get() = vodTag == "folder"
 }

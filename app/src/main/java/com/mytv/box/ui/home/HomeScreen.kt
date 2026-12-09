@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -46,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -60,13 +62,14 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -74,7 +77,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -91,12 +93,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -105,16 +110,21 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
+import com.mytv.box.data.ColorSource
 import com.mytv.box.data.ConfigState
+import com.mytv.box.data.HomeRec
 import com.mytv.box.data.db.VodCollect
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.Site
@@ -129,8 +139,11 @@ import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.remote.NearbyTvsRoute
+import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.frosted
+import com.mytv.box.ui.theme.frostedTopProgressive
 import com.mytv.box.ui.vod.CardStyle
 import com.mytv.box.ui.vod.CategoryPane
 import com.mytv.box.ui.vod.Crumb
@@ -149,12 +162,15 @@ import com.mytv.box.ui.vod.WidthClass
 import com.mytv.box.ui.vod.changedFilterCount
 import com.mytv.box.ui.vod.filterDefaults
 import com.mytv.box.ui.vod.gridCellsFor
+import com.mytv.box.ui.vod.remarksLabel
+import com.mytv.box.ui.vod.scoreOf
 import com.mytv.box.ui.vod.styleOf
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.ui.vod.widthClass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -321,56 +337,63 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
                 }
             }
         }
-        // 顶栏：源胶囊 + 搜索 + 分类；推荐页顶部压在 Hero 上，滚动后换成磨砂
+        // 顶栏：源胶囊 + 投屏/头像 + 玻璃分类 chips；推荐页顶部压在 Hero 上（渐进模糊），滚动后换成磨砂
+        val onImage = showHero && !scrolled && ui.homeItems.isNotEmpty()
         Column(
             Modifier.fillMaxWidth()
-                .then(if (!showHero || scrolled) Modifier.frosted(haze) else Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
+                .then(
+                    when {
+                        !showHero || scrolled -> Modifier.frosted(haze)
+                        onImage -> Modifier.frostedTopProgressive(haze)
+                        else -> Modifier.background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = .7f), Color.Transparent)))
+                    },
+                )
                 .onSizeChanged { topHeight = it.height },
         ) {
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
             OfflineBanner(ui.offline)
-            val onImage = showHero && !scrolled && ui.homeItems.isNotEmpty()
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SourceCapsule(ui, onImage, onClick = { openPanel(false) }, onLongClick = { openPanel(true) }, onSwipe = vm::cycleSite, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { open(SearchRoute) }) {
-                    Icon(Icons.Rounded.Search, "搜索", tint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface)
+                if (showHero) {
+                    // 设计稿 S03：顶栏右侧是投屏；搜索和「我的」在底部导航（v0.5 的「发现」入口随 S24 上线）
+                    val iconTint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface
+                    IconButton(onClick = { open(NearbyTvsRoute()) }) {
+                        Icon(Icons.Rounded.Cast, "投屏到电视", tint = iconTint)
+                    }
+                } else {
+                    IconButton(onClick = { open(SearchRoute) }) {
+                        Icon(Icons.Rounded.Search, "搜索", tint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
             if (ui.classes.isNotEmpty()) {
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = ui.tab, edgePadding = 12.dp, containerColor = Color.Transparent,
-                    contentColor = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface, divider = {},
+                val chipState = rememberLazyListState()
+                LaunchedEffect(ui.tab, ui.classes.size) { chipState.animateScrollToItem(ui.tab.coerceIn(0, ui.classes.size)) }
+                LazyRow(
+                    state = chipState,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
                 ) {
-                    Tab(selected = ui.tab == 0, onClick = { vm.selectTab(0) }, text = { Text("推荐") })
-                    ui.classes.forEachIndexed { i, cls ->
+                    item(key = "#rec") { HomeChip(onImage = onImage, selected = ui.tab == 0, onClick = { vm.selectTab(0) }) { Text("推荐") } }
+                    itemsIndexed(ui.classes, key = { _, c -> c.typeId }) { i, cls ->
                         val active = ui.tab == i + 1
                         val groups = ui.filters[cls.typeId].orEmpty()
                         val st = ui.category(cls.typeId)
                         val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
                         val canFilter = groups.isNotEmpty()
-                        Tab(
-                            selected = active,
+                        HomeChip(
+                            onImage = onImage, selected = active,
                             // 已选中的分类再点一次展开 / 收起筛选（设计稿 S06「点入口或当前分类标签均可展开」）
                             onClick = { if (active && canFilter) filtersOpen = !filtersOpen else vm.selectTab(i + 1) },
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (cls.folder) Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp).padding(end = 2.dp))
-                                    Text(cls.typeName)
-                                    if (canFilter && (active || changed > 0)) {
-                                        Spacer(Modifier.width(2.dp))
-                                        Icon(Icons.Rounded.Tune, null, Modifier.size(14.dp))
-                                    }
-                                    if (changed > 0) {
-                                        Spacer(Modifier.width(3.dp))
-                                        FilterCountBadge(changed)
-                                    }
-                                    if (active && canFilter) {
-                                        Icon(if (filtersOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(16.dp))
-                                    }
-                                }
-                            },
-                        )
+                        ) {
+                            if (cls.folder) Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp))
+                            Text(cls.typeName)
+                            if (canFilter && (active || changed > 0)) Icon(Icons.Rounded.Tune, null, Modifier.size(14.dp))
+                            if (changed > 0) FilterCountBadge(changed)
+                            if (active && canFilter) Icon(if (filtersOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(16.dp))
+                        }
                     }
                 }
             } else {
@@ -418,6 +441,20 @@ private fun SourceCapsule(ui: HomeUiState, onImage: Boolean, onClick: () -> Unit
                 Text(ui.site?.name ?: "选择站点", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(18.dp))
+            // 最近 3 个站点的位置圆点（设计稿 S03 sp-swipe）
+            if (ui.recentSites.size > 1) {
+                Spacer(Modifier.width(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val current = ui.recentSites.indexOfFirst { it.key == ui.site?.key }
+                    ui.recentSites.forEachIndexed { i, _ ->
+                        val on = i == current
+                        Box(
+                            Modifier.height(4.dp).width(if (on) 12.dp else 4.dp).clip(RoundedCornerShape(2.dp))
+                                .background(if (on) MaterialTheme.colorScheme.primary else if (onImage) Color.White.copy(alpha = .45f) else MaterialTheme.colorScheme.outline),
+                        )
+                    }
+                }
+            }
         }
     }
     // 滑动中提示前后站点
@@ -431,6 +468,34 @@ private fun SourceCapsule(ui: HomeUiState, onImage: Boolean, onClick: () -> Unit
 
 @Composable
 private fun LocalContentColorAlpha(): Color = androidx.compose.material3.LocalContentColor.current.copy(alpha = .75f)
+
+/** 分类 chip（设计稿 S03）：32dp 高、圆角 8；Hero 上是玻璃质感，选中纯白底黑字，非 Hero 用描边 / secondaryContainer。 */
+@Composable
+private fun HomeChip(onImage: Boolean, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Surface(
+        onClick = onClick, shape = shape,
+        color = when {
+            selected && onImage -> Color.White
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            onImage -> Color.White.copy(alpha = .12f)
+            else -> Color.Transparent
+        },
+        contentColor = when {
+            selected && onImage -> Color(0xFF111111)
+            selected -> MaterialTheme.colorScheme.onSecondaryContainer
+            onImage -> Color.White
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = if (!selected && !onImage) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+    ) {
+        Row(Modifier.height(32.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)) {
+                content()
+            }
+        }
+    }
+}
 
 private fun Modifier.pointerInputSwipe(threshold: Float, onDrag: (Float) -> Unit, onSwipe: (Boolean) -> Unit): Modifier =
     this.pointerInput(Unit) {
@@ -518,11 +583,34 @@ private fun RecommendFeed(
             }
         }
         if (restItems.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "#recHeader") {
-                SectionHeader(ui.recHeader(), null, null)
+            // 「更多」：站点推荐进分类浏览全部；观看历史进记录页；豆瓣热榜没有下一级，不给入口
+            val more: (() -> Unit)? = when {
+                ui.recSource == HomeRec.History -> ({ open(HistoryRoute) })
+                ui.recSource == HomeRec.Source && ui.classes.isNotEmpty() -> ({ vm.selectTab(1) })
+                else -> null
             }
-            itemsIndexed(restItems, key = { i, it -> "rec#${it.vodId}#$i" }) { _, item ->
-                VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style, modifier = Modifier.padding(horizontal = 0.dp))
+            item(span = { GridItemSpan(maxLineSpan) }, key = "#recHeader") {
+                SectionHeader(ui.recHeader(), if (more != null) "更多" else null, more)
+            }
+            if (style.isList) {
+                itemsIndexed(restItems, key = { i, it -> "rec#${it.vodId}#$i" }) { _, item ->
+                    VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style, modifier = Modifier.padding(horizontal = gridHorizontal))
+                }
+            } else {
+                // 设计稿 S03：站点推荐是横排卡片行（shelf），卡片形状由 style 决定
+                item(span = { GridItemSpan(maxLineSpan) }, key = "#recShelf") {
+                    val cardWidth = when {
+                        style.ratio >= 1.2f -> 200.dp
+                        style.isOval -> 96.dp
+                        width == WidthClass.Compact -> 112.dp
+                        else -> 132.dp
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = gridHorizontal)) {
+                        itemsIndexed(restItems, key = { i, it -> "rec#${it.vodId}#$i" }) { _, item ->
+                            VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style, modifier = Modifier.width(cardWidth))
+                        }
+                    }
+                }
             }
         } else if (!ui.homeLoading && ui.homeError == null && ui.homeLoaded && hero.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "#noRec") {
@@ -554,33 +642,55 @@ private fun SectionHeader(title: String, action: String?, onAction: (() -> Unit)
     }
 }
 
-/** 继续观看卡片：16:9 图 + 进度条 + 「第 N 集 剩 X 分」。 */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * 继续观看卡片（设计稿 S03）。手机：16:9 图 + 图下波浪进度条 + 「片名 第 N 集 / 剩 X 分」；
+ * 电视：图内底部进度条，非焦点 85% 不透明，焦点时图下显示「片名 第 N 集」。
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContinueCard(r: VodRecord, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, focusRequester: FocusRequester? = null, onFocus: (() -> Unit)? = null) {
+    val tv = LocalIsTv.current
+    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
+    val ep = r.episodeName.takeIf(String::isNotBlank) ?: "第 ${r.episodeIndex + 1} 集"
     Column(modifier) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .then(if (onFocus != null) Modifier.onFocusChanged { if (it.hasFocus) onFocus() } else Modifier)
+                .onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus?.invoke() }
                 .tvFocus(shape).clip(shape)
+                .then(if (tv) Modifier.alpha(if (focused) 1f else .85f) else Modifier)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             if (!r.vodPic.isNullOrBlank()) AsyncImage(r.vodPic, r.vodName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f)))))
-            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(36.dp).background(Color.Black.copy(alpha = .35f), CircleShape).padding(4.dp))
-            Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-                Text(r.vodName, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(recordLine(r), color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            if (tv && r.durationMs > 0) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                        .fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .3f)),
+                ) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(r.progressFraction).background(MaterialTheme.colorScheme.primary))
+                }
             }
+        }
+        if (!tv) {
             if (r.durationMs > 0) {
-                LinearProgressIndicator(
-                    progress = { r.progressFraction }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = .25f), drawStopIndicator = {},
+                LinearWavyProgressIndicator(
+                    progress = { r.progressFraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(10.dp),
+                    color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.secondaryContainer,
                 )
             }
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${r.vodName} $ep", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val remain = recordLine(r).removePrefix(ep).trim()
+                if (remain.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(remain, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        } else if (focused) {
+            Text("${r.vodName} $ep", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -596,7 +706,7 @@ fun recordLine(r: VodRecord): String {
 }
 
 /**
- * Hero（设计稿 S03）：homeVideoContent 前 5 条，6 秒自动轮换，手指按住暂停。
+ * Hero（设计稿 S03）：homeVideoContent 前 5 条，6 秒自动轮换，手指按住暂停，主题色随轮换切换。
  * 分体按钮：有记录时「继续 第 N 集」，箭头展开「从头播放、选集」；没有记录时「播放」。
  */
 @Composable
@@ -619,9 +729,16 @@ private fun HeroPager(
             if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
         }
     }
+    // 封面即主题（设计稿 S03「主题色随轮换切换」）：用当前页海报算主题种子色
+    val context = LocalContext.current
+    LaunchedEffect(pager.settledPage, items) {
+        val pic = items.getOrNull(pager.settledPage)?.vodPic ?: return@LaunchedEffect
+        if (container.settings.settings.first().colorSource != ColorSource.Cover) return@LaunchedEffect
+        CoverColor.load(context, pic)?.let { container.settings.setCoverSeed(it) }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val height = when (width) {
-            WidthClass.Compact -> (maxWidth * 1.15f).coerceIn(380.dp, 560.dp)
+            WidthClass.Compact -> (maxWidth * 1.36f).coerceIn(420.dp, 560.dp)
             else -> 380.dp
         }
         Box(Modifier.fillMaxWidth().height(height)) {
@@ -631,29 +748,40 @@ private fun HeroPager(
                     detectTapGestures(onPress = { paused = true; tryAwaitRelease(); paused = false })
                 },
             ) { page ->
-                HeroPage(container, items[page], site, history.firstOrNull { it.sourceKey == site.key && it.vodId == items[page].vodId }, width, topDp, open, special(items[page]))
-            }
-            if (items.size > 1) {
-                Row(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(items.size) { i ->
-                        val active = i == pager.currentPage
-                        Box(Modifier.height(6.dp).width(if (active) 18.dp else 6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (active) .95f else .45f)))
-                    }
-                }
+                HeroPage(
+                    container, items[page], site, history.firstOrNull { it.sourceKey == site.key && it.vodId == items[page].vodId },
+                    width, topDp, open, special(items[page]), dotIndex = pager.currentPage, dotCount = items.size,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record: VodRecord?, width: WidthClass, topDp: androidx.compose.ui.unit.Dp, open: (NavKey) -> Unit, special: NavKey?) {
+private fun HeroPage(
+    container: AppContainer,
+    item: VodItem,
+    site: Site,
+    record: VodRecord?,
+    width: WidthClass,
+    topDp: androidx.compose.ui.unit.Dp,
+    open: (NavKey) -> Unit,
+    special: NavKey?,
+    dotIndex: Int,
+    dotCount: Int,
+) {
     val surface = MaterialTheme.colorScheme.surface
+    val compact = width == WidthClass.Compact
+    // 手机上整屏是海报：文字用白色系（设计稿 hero-body）；平板上左文右图，用表面色文字
+    val onPoster = compact && !item.vodPic.isNullOrBlank()
+    val textColor = if (onPoster) Color.White else MaterialTheme.colorScheme.onSurface
+    val subColor = if (onPoster) Color.White.copy(alpha = .85f) else MaterialTheme.colorScheme.onSurfaceVariant
     val collect by remember(site.key, item.vodId) { container.favorites.observe(site.key, item.vodId) }.collectAsState(null)
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (!item.vodPic.isNullOrBlank()) {
-            if (width == WidthClass.Compact) {
+            if (compact) {
                 AsyncImage(item.vodPic, item.vodName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 // 平板：海报靠右，左侧留给文字
@@ -666,13 +794,56 @@ private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record:
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to surface)))
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
-                .then(if (width == WidthClass.Compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 460.dp)),
+            Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 22.dp)
+                .then(if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 460.dp)),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(item.vodName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val meta = listOfNotNull(item.vodRemarks?.takeIf(String::isNotBlank), item.vodYear?.takeIf(String::isNotBlank)).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
+            // 轮播指示点（设计稿 hero-dots：在标题上方）
+            if (dotCount > 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(dotCount) { i ->
+                        val active = i == dotIndex
+                        Box(Modifier.height(6.dp).width(if (active) 18.dp else 6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = if (active) .95f else .4f)))
+                    }
+                }
+            }
+            Text(
+                item.vodName, maxLines = 2, overflow = TextOverflow.Ellipsis, color = textColor,
+                style = if (compact) MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 40.sp, lineHeight = 44.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black,
+                    shadow = Shadow(color = Color.Black.copy(alpha = .35f), offset = Offset(0f, 2f), blurRadius = 24f),
+                ) else MaterialTheme.typography.headlineMedium,
+                fontWeight = if (compact) null else FontWeight.Bold,
+            )
+            // meta：备注角标 / 年份 / 类型 / 评分（设计稿 hero-meta；评分从 remarks 解析， tertiary 加粗）
+            val score = scoreOf(item.vodRemarks)
+            val badge = remarksLabel(item.vodRemarks)
+            val year = item.vodYear?.takeIf(String::isNotBlank)
+            val type = item.typeName?.takeIf(String::isNotBlank)
+            if (badge != null || year != null || type != null || score != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (badge != null) {
+                        Surface(shape = RoundedCornerShape(50), color = Color.Transparent, border = BorderStroke(1.dp, subColor)) {
+                            Text(badge, color = subColor, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                        }
+                    }
+                    val parts = listOfNotNull(year, type)
+                    parts.forEachIndexed { i, part ->
+                        if (i > 0 || badge != null) Text("/", color = subColor, style = MaterialTheme.typography.labelMedium)
+                        Text(part, color = subColor, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    if (score != null) {
+                        if (parts.isNotEmpty() || badge != null) Text("/", color = subColor, style = MaterialTheme.typography.labelMedium)
+                        Text(score, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            // 简介（设计稿 hero-desc，列表接口给了 vod_content 才有）
+            val desc = item.vodContent?.takeIf(String::isNotBlank)
+            if (desc != null) {
+                Text(desc, color = if (onPoster) Color.White.copy(alpha = .78f) else subColor, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(2.dp))
             // 豆瓣热播：没有站点 id，按片名搜；观看历史：接着播
             if (special != null) {
                 Button(onClick = { open(special) }) {
@@ -686,7 +857,7 @@ private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record:
                 Box {
                     SplitButtonLayout(
                         leadingButton = {
-                            SplitButtonDefaults.LeadingButton(onClick = {
+                            SplitButtonDefaults.LeadingButton(modifier = Modifier.height(56.dp), onClick = {
                                 if (record != null) resume(open, record)
                                 else open(VodPlayerRoute(site.key, item.vodId, item.vodName, item.vodPic, flag = "", episodeIndex = 0))
                             }) {
@@ -696,7 +867,7 @@ private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record:
                             }
                         },
                         trailingButton = {
-                            SplitButtonDefaults.TrailingButton(checked = menu, onCheckedChange = { menu = it }) {
+                            SplitButtonDefaults.TrailingButton(modifier = Modifier.height(56.dp), checked = menu, onCheckedChange = { menu = it }) {
                                 Icon(Icons.Rounded.ExpandMore, "更多播放方式", Modifier.size(SplitButtonDefaults.TrailingIconSize))
                             }
                         },
@@ -711,13 +882,27 @@ private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record:
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton(onClick = {
+                // 收藏 / 详情：手机上是 48dp 玻璃圆钮（设计稿 icon-btn glass），平板用 tonal
+                val favorite: () -> Unit = {
                     scope.launch {
                         if (collect != null) container.favorites.remove(site.key, item.vodId)
                         else container.favorites.add(VodCollect(sourceKey = site.key, vodId = item.vodId, updateTime = 0, name = item.vodName, pic = item.vodPic, siteName = site.name, remarks = item.vodRemarks))
                     }
-                }) { Icon(if (collect != null) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd, if (collect != null) "取消收藏" else "收藏") }
-                FilledTonalIconButton(onClick = { open(DetailRoute(site.key, item.vodId, item.vodName, item.vodPic)) }) { Icon(Icons.Rounded.Info, "详情") }
+                }
+                val favIcon: @Composable () -> Unit = {
+                    Icon(if (collect != null) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd, if (collect != null) "取消收藏" else "收藏", tint = if (compact) Color.White else Color.Unspecified)
+                }
+                if (compact) {
+                    IconButton(onClick = favorite, modifier = Modifier.size(48.dp).background(Color.Black.copy(alpha = .28f), CircleShape)) { favIcon() }
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(onClick = { open(DetailRoute(site.key, item.vodId, item.vodName, item.vodPic)) }, modifier = Modifier.size(48.dp).background(Color.Black.copy(alpha = .28f), CircleShape)) {
+                        Icon(Icons.Rounded.Info, "详情", tint = Color.White)
+                    }
+                } else {
+                    FilledTonalIconButton(onClick = favorite) { favIcon() }
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalIconButton(onClick = { open(DetailRoute(site.key, item.vodId, item.vodName, item.vodPic)) }) { Icon(Icons.Rounded.Info, "详情") }
+                }
             }
         }
     }
@@ -738,31 +923,21 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
     LaunchedEffect(focused) { delay(300); backdrop = focused }
     val firstFocus = remember { FocusRequester() }
     val continueList = remember(ui.history, ui.ready, ui.hidden) { ui.history.continueWatching(vm::hasSite, ui.hidden) }
-    val shown = (backdrop ?: ui.homeItems.firstOrNull()?.let { TvFocus(it.vodName, it.vodPic, listOfNotNull(it.vodRemarks, it.vodYear).joinToString(" · "), null) })
+    val shown = (backdrop ?: ui.homeItems.firstOrNull()?.let { TvFocus(it.vodName, it.vodPic, listOfNotNull(it.vodRemarks, it.vodYear).joinToString(" · "), null, it.vodContent) })
         ?.let { if (it.pic.isNullOrBlank() && ui.wallpaper != null) it.copy(pic = ui.wallpaper) else it }
         ?: ui.wallpaper?.let { TvFocus("", it, "", null) }
     val surface = MaterialTheme.colorScheme.surface
 
     Box(Modifier.fillMaxSize().background(surface)) {
         if (ui.tab == 0 && shown?.pic != null) {
-            AsyncImage(shown.pic, null, contentScale = ContentScale.Crop, modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.68f).fillMaxHeight(0.72f))
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to surface, 0.38f to surface.copy(alpha = .92f), 0.7f to surface.copy(alpha = .2f), 1f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.72f to surface)))
+            // 设计稿 S03 电视：背景大图铺满全屏，左下两层渐变压暗，内容区不压控件
+            AsyncImage(shown.pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to surface.copy(alpha = .92f), 0.45f to surface.copy(alpha = .4f), 0.75f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 0.6f to surface.copy(alpha = .8f), 1f to surface)))
         }
         Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 48.dp, top = 27.dp)) {
+            // 顶部一行分类 + 时钟（设计稿 S03 电视）；当前源在侧栏最上面，搜索也在侧栏
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val shape = RoundedCornerShape(50)
-                Surface(onClick = { openPanel(false) }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.tvFocus(shape)) {
-                    Row(Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SiteAvatar(site.name, site.key, 36.dp, health = ui.siteEntry?.let { if (it.latencyMs != null) true else if (it.failed) false else null }, image = ui.ready?.config?.logo)
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(site.name, style = MaterialTheme.typography.titleSmall)
-                            Text(listOfNotNull(ui.subscription?.name, ui.lineName).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                Spacer(Modifier.width(16.dp))
                 LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { TvTab("推荐", ui.tab == 0) { vm.selectTab(0) } }
                     itemsIndexed(ui.classes) { i, cls ->
@@ -776,23 +951,18 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                             if (active && canFilter) filtersOpen = !filtersOpen else vm.selectTab(i + 1)
                         }
                     }
-                    item {
-                        val s = RoundedCornerShape(50)
-                        Surface(onClick = { open(SearchRoute) }, shape = s, color = Color.Transparent, modifier = Modifier.tvFocus(s)) {
-                            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Search, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("搜索")
-                            }
-                        }
-                    }
                 }
                 Clock()
             }
             OfflineBanner(ui.offline)
             if (ui.tab == 0) {
-                Column(Modifier.padding(top = 24.dp).height(170.dp).widthIn(max = 560.dp)) {
+                Column(Modifier.padding(top = 24.dp).height(190.dp).widthIn(max = 560.dp)) {
                     if (shown != null) {
                         Text(shown.title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (shown.meta.isNotBlank()) Text(shown.meta, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!shown.desc.isNullOrBlank()) {
+                            Text(shown.desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        }
                         shown.extra?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
                     }
                 }
@@ -828,7 +998,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                                             Box(
                                                 Modifier.width(w)
                                                     .then(if (ri == 0 && i == 0 && continueList.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier)
-                                                    .onFocusChanged { if (it.hasFocus) focused = TvFocus(item.vodName, item.vodPic, listOfNotNull(item.vodRemarks, item.vodYear).joinToString(" · "), null) },
+                                                    .onFocusChanged { if (it.hasFocus) focused = TvFocus(item.vodName, item.vodPic, listOfNotNull(item.vodRemarks, item.vodYear).joinToString(" · "), null, item.vodContent) },
                                             ) {
                                                 VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style)
                                             }
@@ -872,7 +1042,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
     }
 }
 
-private data class TvFocus(val title: String, val pic: String?, val meta: String, val extra: String?)
+private data class TvFocus(val title: String, val pic: String?, val meta: String, val extra: String?, val desc: String? = null)
 
 @Composable
 private fun TvTab(text: String, selected: Boolean, badge: Int = 0, hasFilters: Boolean = false, expanded: Boolean = false, onClick: () -> Unit) {

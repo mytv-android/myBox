@@ -255,6 +255,9 @@ private val SCORE = Regex("(?<![\\d.])(\\d\\.\\d)(?:分)?(?![\\d.])")
 /** 角标里的评分（采集站常把评分带在 remarks 里）。 */
 fun scoreOf(remarks: String?): String? = remarks?.let { SCORE.find(it)?.groupValues?.get(1) }?.takeIf { (it.toFloatOrNull() ?: 0f) in 1f..10f }
 
+/** remarks 去掉评分后的文字（「更新至 12 集」之类），评分单独展示时用。 */
+fun remarksLabel(remarks: String?): String? = remarks?.replace(SCORE, "")?.replace("分", "")?.trim()?.takeIf(String::isNotEmpty)
+
 @Composable
 fun Poster(item: VodItem, modifier: Modifier, showRemarks: Boolean = true, oval: Boolean = false) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -285,7 +288,7 @@ fun Poster(item: VodItem, modifier: Modifier, showRemarks: Boolean = true, oval:
                     Text(score, color = Color(0xFFFFC857), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
             }
-            val label = remarks?.replace(SCORE, "")?.replace("分", "")?.trim()?.takeIf(String::isNotEmpty)
+            val label = remarksLabel(remarks)
             if (label != null) {
                 Box(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth()

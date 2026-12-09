@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -79,6 +83,8 @@ import com.mytv.box.ui.home.vodEntries
 import com.mytv.box.ui.library.libraryEntries
 import com.mytv.box.ui.live.liveEntries
 import com.mytv.box.ui.mine.mineEntries
+import com.mytv.box.data.ConfigState
+import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
@@ -88,6 +94,7 @@ import com.mytv.box.ui.navigation.MineRoute
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
+import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.playerEntries
@@ -102,10 +109,13 @@ import com.mytv.box.ui.sync.syncEntries
 import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalReduceMotion
+import com.mytv.box.ui.vod.SiteAvatar
+import com.mytv.box.ui.vod.SourceSwitchPanel
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.update.UpdateUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private data class TopLevel(val destination: TvNavDestination, val key: NavKey, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -203,6 +213,10 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         wasPlaying = playing
     }
 
+    // 电视侧栏最上面的「当前源」：点头像呼出与首页相同的切源面板（设计稿 S03 标注 10）
+    var tvSourcePanel by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     NavigationSuiteScaffold(
         layoutType = layoutType,
         navigationSuiteItems = {
@@ -222,10 +236,9 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 )
             }
         },
-    ) {
-        Row(Modifier.fillMaxSize()) {
+    ) {        Row(Modifier.fillMaxSize()) {
             if (showTvNavigation) {
-                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo)
+                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo, container, onSource = { tvSourcePanel = true })
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
@@ -265,16 +278,32 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
             }
         }
     }
+
+    if (tvSourcePanel) {
+        SourceSwitchPanel(
+            container, onDismiss = { tvSourcePanel = false },
+            onSite = { scope.launch { container.sources.setActiveSite(it) } },
+            onManage = { tvSourcePanel = false; nav.open(SourcesRoute) },
+            onAdd = { tvSourcePanel = false; nav.open(AddSourceRoute()) },
+        )
+    }
 }
 
-/** 电视一级页面的 64dp 图标栏；入口名称保留在无障碍语义里，不再占用横向空间。 */
+/** 电视一级页面的 64dp 图标栏；最上面是当前源（曲奇形头像 + 测速点），入口名称保留在无障碍语义里。 */
 @Composable
 private fun TvNavigationRail(
     items: List<TvNavItem>,
     currentTop: NavKey,
     hasUpdate: Boolean,
     onClick: (NavKey) -> Unit,
+    container: AppContainer,
+    onSource: () -> Unit,
 ) {
+    val sourcesState by container.sources.state.collectAsStateWithLifecycle()
+    val activeSiteKey by container.sources.activeSiteKey.collectAsStateWithLifecycle(null)
+    val siteDir by container.sites.collectAsStateWithLifecycle()
+    val ready = sourcesState as? ConfigState.Ready
+    val site = ready?.let { container.sources.pickSite(it.config, activeSiteKey) }
     Column(
         Modifier.width(64.dp).fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
@@ -282,6 +311,23 @@ private fun TvNavigationRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (site != null) {
+            val entry = siteDir.entries.firstOrNull { it.key == site.key }
+            val sourceShape = RoundedCornerShape(16.dp)
+            Surface(
+                onClick = onSource, shape = sourceShape, color = Color.Transparent,
+                modifier = Modifier.size(48.dp).tvFocus(sourceShape, 1.04f)
+                    .semantics(mergeDescendants = true) { contentDescription = "当前站点 ${site.name}，打开切源面板" },
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    SiteAvatar(
+                        site.name, site.key, 36.dp, image = ready.config.logo,
+                        health = entry?.let { if (it.latencyMs != null) true else if (it.failed) false else null },
+                    )
+                }
+            }
+            HorizontalDivider(Modifier.width(32.dp).padding(bottom = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
         items.filterNot { it.hidden }.forEach { navItem ->
             val t = TOP_LEVEL.first { it.destination == navItem.destination }
             val selected = t.key == currentTop
