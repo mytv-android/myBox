@@ -22,5 +22,5 @@
     <string name="shortcut_live_short">直播</string>
     <string name="shortcut_live_long">看直播</string>
     <string name="shortcut_push_short">扫码推送</string>
-    <string name="shortcut_push_long">扫码推送到这台设备</string>
+    <string name="shortcut_push_long">扫电视上的码，把源推过去</string>
 </resources>
