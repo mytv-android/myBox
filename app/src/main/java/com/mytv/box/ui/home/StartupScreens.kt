@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
@@ -422,6 +423,7 @@ private data class AddWay(val icon: ImageVector, val shape: RoundedPolygon, val 
 @Composable
 fun WelcomeScreen(
     onInput: () -> Unit,
+    onScan: () -> Unit,
     onPush: () -> Unit,
     onLibrary: () -> Unit,
     onRestore: () -> Unit,
@@ -434,6 +436,7 @@ fun WelcomeScreen(
     }
     val ways = listOf(
         AddWay(Icons.Rounded.Link, MaterialShapes.Cookie9Sided, "输入配置地址", "TVBox 格式，支持多仓与加密配置", onInput),
+        AddWay(Icons.Rounded.QrCodeScanner, MaterialShapes.Cookie9Sided, "扫码", "扫配置二维码，或扫电视上的推送码", onScan),
         AddWay(Icons.Rounded.Devices, MaterialShapes.Cookie9Sided, "从电脑推送", "同一 Wi-Fi 下用浏览器粘贴地址", onPush),
         AddWay(Icons.Rounded.Dns, MaterialShapes.Clover4Leaf, "连接 Emby / Jellyfin", "自动发现局域网里的服务器", onLibrary),
         AddWay(Icons.Rounded.Cloud, MaterialShapes.Arch, "添加 NAS 或网盘", "SMB 共享、WebDAV、AList，直接播放", onLibrary),

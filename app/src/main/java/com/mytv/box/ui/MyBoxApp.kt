@@ -47,6 +47,7 @@ import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.player.playerEntries
 import com.mytv.box.ui.remote.RemoteOverlay
 import com.mytv.box.ui.remote.remoteEntries
+import com.mytv.box.ui.scan.scanEntries
 import com.mytv.box.update.UpdateUiState
 
 private data class TopLevel(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -111,6 +112,7 @@ fun MyBoxApp(container: AppContainer) {
                     libraryEntries(container, nav)
                     mineEntries(container, nav)
                     remoteEntries(container, nav)
+                    scanEntries(container, nav)
                 },
             )
             // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）

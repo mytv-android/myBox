@@ -29,6 +29,10 @@
     <!-- 同一个包同时跑在手机、平板与电视上：都不强制 -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- 手机「扫码」用相机；电视、盒子没有相机也要能装 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <!-- 外部播放器（规范 §5.8.3）：Android 11 起要声明才能查到这些包和能播视频的应用 -->
     <queries>

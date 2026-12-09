@@ -117,6 +117,7 @@ import com.mytv.box.tvbox.Site
 import com.mytv.box.tvbox.VodClass
 import com.mytv.box.tvbox.VodItem
 import com.mytv.box.ui.navigation.AddSourceRoute
+import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LibraryRoute
@@ -179,7 +180,7 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
                 onEditKey = { open(AddSourceRoute(cfg.url.substringBefore(";pk;") + ";pk;")) },
             )
             ui.subscriptions.isEmpty() -> WelcomeScreen(
-                onInput = { open(AddSourceRoute()) }, onPush = { push = true }, onLibrary = { open(LibraryRoute) },
+                onInput = { open(AddSourceRoute()) }, onScan = { open(QrScanRoute) }, onPush = { push = true }, onLibrary = { open(LibraryRoute) },
                 onRestore = { open(LocalDataRoute) }, history = apiHistory,
                 onAdd = { url -> scope.launch { container.sources.addSubscription("", url) } },
             )

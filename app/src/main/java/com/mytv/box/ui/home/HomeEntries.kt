@@ -12,6 +12,7 @@ import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.Navigator
+import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SourcesRoute
@@ -36,7 +37,7 @@ fun EntryProviderScope<NavKey>.vodEntries(container: AppContainer, nav: Navigato
     entry<SearchQueryRoute> { SearchScreen(container, nav::open, initialKeyword = it.keyword, back = nav::back) }
     entry<DetailRoute> { DetailScreen(container, it, nav::open, nav::back) }
     entry<SourcesRoute> { SourcesScreen(container, nav::open, nav::back) }
-    entry<AddSourceRoute> { AddSourceScreen(container, it.url, nav::back) }
+    entry<AddSourceRoute> { AddSourceScreen(container, it.url, nav::back, onScan = { nav.open(QrScanRoute) }) }
     entry<FolderRoute> { FolderScreen(container, it, nav::open, nav::back) }
     entry<ConfigDetailRoute> { ConfigDetailScreen(container, it, nav::open, nav::back) }
     entry<RawConfigRoute> { RawConfigScreen(container, it, nav::back) }

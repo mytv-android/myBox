@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Extension
@@ -89,10 +90,11 @@ import java.security.MessageDigest
 /**
  * 添加仓库（设计稿 S02）：边输入边识别、停止输入 800 ms 后预检；最近用过的地址一点即回填；
  * 也可以从本机文件导入（SAF，复制进应用私有目录后用 file:// 加载）。
+ * [onScan] 非空时（手机）地址栏右侧多一个「扫码」：扫配置二维码，扫到后回到这一页并填好地址。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Unit) {
+fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Unit, onScan: (() -> Unit)? = null) {
     val tv = LocalIsTv.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -176,9 +178,12 @@ fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Un
                         keyboardActions = KeyboardActions(onDone = { submit() }),
                         trailingIcon = {
                             if (url.isNotEmpty()) IconButton(onClick = { url = "" }) { Icon(Icons.Rounded.Close, "清空") }
-                            else IconButton(onClick = {
-                                clipboard.getText()?.text?.let { t -> url = ConfigUrls.extract(t) ?: t.trim() }
-                            }) { Icon(Icons.Rounded.ContentPaste, "粘贴") }
+                            else Row {
+                                IconButton(onClick = {
+                                    clipboard.getText()?.text?.let { t -> url = ConfigUrls.extract(t) ?: t.trim() }
+                                }) { Icon(Icons.Rounded.ContentPaste, "粘贴") }
+                                if (onScan != null) IconButton(onClick = onScan) { Icon(Icons.Rounded.QrCodeScanner, "扫码") }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
