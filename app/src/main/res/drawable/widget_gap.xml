@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 两部片子之间的间距（LinearLayout 的 divider） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <size
+        android:width="10dp"
+        android:height="10dp" />
+</shape>

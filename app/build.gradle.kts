@@ -176,6 +176,8 @@ dependencies {
     // WorkManager：媒体库定期刮削、点播下载队列与追更检查；电视推送二维码（ZXing core）
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.zxing.core)
+    // 系统入口（S23）：电视主屏的「继续观看」行（Watch Next）
+    implementation(libs.androidx.tvprovider)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

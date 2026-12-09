@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「继续观看」小组件与快捷方式图标的颜色。Android 11 及以下用品牌种子色（#9C2C2C、默认配色风格）算出的配色，
+     由 WidgetColorsTest 校验与 seedColorScheme 一致；Android 12 起小组件换成系统动态色（values-v31 / values-night-v31）。 -->
+<resources>
+    <!-- surfaceContainer -->
+    <color name="widget_background">#FFFEE9E7</color>
+    <!-- surfaceContainerHighest：缩略图还没加载出来时的底色 -->
+    <color name="widget_placeholder">#FFF6DDDB</color>
+    <color name="widget_on_surface">#FF3E2F2E</color>
+    <color name="widget_on_surface_variant">#FF6D5B59</color>
+    <color name="widget_primary">#FF8C4D4A</color>
+    <color name="widget_on_primary">#FFFFF7F6</color>
+    <!-- 快捷方式图标：浅色配色的 primaryContainer 底、onPrimaryContainer 图形（桌面会缓存图标，不随深浅色变） -->
+    <color name="shortcut_icon_background">#FFFDACA7</color>
+    <color name="shortcut_icon_foreground">#FF622C29</color>
+</resources>

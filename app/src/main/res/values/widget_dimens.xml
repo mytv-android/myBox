@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 小组件外框与缩略图的圆角；Android 12 起跟系统一致（values-v31） -->
+    <dimen name="widget_radius">24dp</dimen>
+    <dimen name="widget_inner_radius">12dp</dimen>
+</resources>

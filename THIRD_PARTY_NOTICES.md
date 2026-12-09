@@ -37,6 +37,9 @@ SMB 的 srvsvc 共享列举（`Srvsvc.kt` 按 MS-SRVS 规范实现）。
 - 横幅上的 “myBox” 字样是用 [Google Sans Flex](https://github.com/googlefonts/googlesans-flex)
   （Copyright 2025 The Google Sans Flex Project Authors，SIL Open Font License 1.1）排版后转成的矢量轮廓。
   **APK 里不包含任何字体文件**，只有转好的路径数据。
+- 桌面小组件与长按图标快捷方式里的矢量图形（`res/drawable/ic_widget_*.xml`、`ic_shortcut_*.xml`、`widget_continue_preview_image.xml`
+  里的 play_arrow、refresh、search、live_tv、qr_code_scanner、history）取自 [Material Icons](https://github.com/google/material-design-icons)
+  （Copyright Google LLC，Apache License 2.0，与下表的 `material-icons-extended` 同源）。
 
 ## Apache License 2.0
 
@@ -56,6 +59,7 @@ SMB 的 srvsvc 共享列举（`Srvsvc.kt` 按 MS-SRVS 规范实现）。
 | AndroidX Window | `androidx.window:window`, `window-core` | 1.5.1 | <https://developer.android.com/jetpack/androidx/releases/window> | The Android Open Source Project |
 | AndroidX Room | `androidx.room:room-common`, `room-runtime`, `room-ktx` | 2.8.5 | <https://developer.android.com/jetpack/androidx/releases/room> | The Android Open Source Project |
 | AndroidX SQLite | `androidx.sqlite:sqlite`, `sqlite-framework` | 2.6.2 | <https://developer.android.com/jetpack/androidx/releases/sqlite> | The Android Open Source Project |
+| AndroidX TV Provider | `androidx.tvprovider:tvprovider` | 1.1.0 | <https://developer.android.com/jetpack/androidx/releases/tvprovider> | The Android Open Source Project |
 | AndroidX WorkManager | `androidx.work:work-runtime`, `work-runtime-ktx` | 2.12.0 | <https://developer.android.com/jetpack/androidx/releases/work> | The Android Open Source Project |
 | AndroidX（其他传递依赖） | `androidx.annotation:annotation` 1.11.0, `annotation-experimental` 1.5.1; `androidx.appcompat:appcompat-resources` 1.7.1; `androidx.arch.core:core-common` / `core-runtime` 2.2.0; `androidx.autofill:autofill` 1.0.0; `androidx.collection:collection` / `collection-ktx` 1.7.0; `androidx.concurrent:concurrent-futures` / `concurrent-futures-ktx` 1.2.0; `androidx.core:core-viewtree` 1.0.0; `androidx.customview:customview` / `customview-poolingcontainer` 1.0.0; `androidx.emoji2:emoji2` 1.7.0; `androidx.exifinterface:exifinterface` 1.4.2; `androidx.graphics:graphics-path` / `graphics-shapes` 1.1.0; `androidx.interpolator:interpolator` 1.0.0; `androidx.media:media` 1.7.0; `androidx.navigationevent:navigationevent` / `navigationevent-compose` 1.2.0; `androidx.recyclerview:recyclerview` 1.3.0; `androidx.savedstate:savedstate` / `savedstate-ktx` / `savedstate-compose` 1.6.0-alpha07; `androidx.startup:startup-runtime` 1.2.0; `androidx.tracing:tracing` / `tracing-ktx` 2.0.5; `androidx.vectordrawable:vectordrawable` / `vectordrawable-animated` 1.1.0; `androidx.versionedparcelable:versionedparcelable` 1.1.1 | 见坐标 | <https://developer.android.com/jetpack/androidx> | The Android Open Source Project |
 | Coil | `io.coil-kt.coil3:coil`, `coil-core`, `coil-compose`, `coil-compose-core`, `coil-network-core`, `coil-network-okhttp` | 3.7.0 | <https://github.com/coil-kt/coil> | Coil Contributors |

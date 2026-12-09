@@ -167,6 +167,17 @@
       "copyright": "The Android Open Source Project"
     },
     {
+      "name": "AndroidX TV Provider",
+      "artifacts": [
+        "androidx.tvprovider:tvprovider"
+      ],
+      "version": "1.1.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/tvprovider",
+      "copyright": "The Android Open Source Project"
+    },
+    {
       "name": "AndroidX Window",
       "artifacts": [
         "androidx.window:window",

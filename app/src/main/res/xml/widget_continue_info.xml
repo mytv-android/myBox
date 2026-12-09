@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「继续观看」小组件（设计稿 S23）：默认 4×2 格，可横竖调整；不定时更新（updatePeriodMillis=0），
+     由应用在观看历史变化（最快 15 分钟一次）、暂停与退出播放时主动刷新 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_continue_description"
+    android:initialLayout="@layout/widget_continue"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="100dp"
+    android:previewImage="@drawable/widget_continue_preview_image"
+    android:previewLayout="@layout/widget_continue_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

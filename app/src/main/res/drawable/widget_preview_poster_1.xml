@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 添加小组件时预览里的示意缩略图（夜景色调） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:endColor="#FF1B1F4A"
+        android:startColor="#FFB0306A" />
+    <corners android:radius="@dimen/widget_inner_radius" />
+</shape>
