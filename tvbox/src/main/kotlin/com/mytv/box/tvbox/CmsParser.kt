@@ -40,6 +40,8 @@ internal data class CmsResult(
     val list: List<CmsVod> = emptyList(),
     val page: Int? = null,
     val pageCount: Int? = null,
+    /** 首页顶层 `filters`：typeId → 筛选组；采集站不给时为空（XML 响应没有 filters）。 */
+    val filters: Map<String, List<VodFilter>> = emptyMap(),
     /** 响应顶层的 `parse`/`jx` 提示。 */
     val parse: Int? = null,
 )
@@ -86,10 +88,34 @@ internal object CmsParser {
         return CmsResult(
             classes = classes,
             list = list,
+            filters = parseFilters(data, root),
             page = data.int("page") ?: root.int("page"),
             pageCount = data.int("pagecount", "pageCount", "page_count") ?: root.int("pagecount", "pageCount"),
             parse = parseHint(root),
         )
+    }
+
+    /**
+     * 首页顶层 `filters`：typeId → 筛选组数组，每组 `{key, name, init?, value: [{n, v}]}`。
+     * 苹果 CMS 的 cate/year/area 就长这样；`data` 包了一层时同样认。
+     * XML 响应没有 filters，走 CmsResult 的默认值空 Map。
+     */
+    private fun parseFilters(data: JsonObject, root: JsonObject): Map<String, List<VodFilter>> {
+        val raw = ((data["filters"] ?: root["filters"]) as? JsonObject) ?: return emptyMap()
+        val out = LinkedHashMap<String, List<VodFilter>>()
+        for ((typeId, element) in raw) {
+            val groups = (element as? JsonArray).orEmpty().mapNotNull { item ->
+                val o = item as? JsonObject ?: return@mapNotNull null
+                val key = o.str("key") ?: return@mapNotNull null
+                val values = (o["value"] as? JsonArray).orEmpty().mapNotNull { v ->
+                    val vo = v as? JsonObject ?: return@mapNotNull null
+                    VodFilterValue(name = vo.str("n").orEmpty(), value = vo.str("v").orEmpty())
+                }
+                VodFilter(key = key, name = o.str("name") ?: key, init = o.str("init"), values = values)
+            }
+            if (groups.isNotEmpty()) out[typeId] = groups
+        }
+        return out
     }
 
     private fun jsonVod(obj: JsonObject, apiUrl: String): CmsVod? {

@@ -73,7 +73,7 @@ object SpiderResultParser {
         return VodDetail(
             vodId = str(vod, "vod_id") ?: vodId,
             vodName = str(vod, "vod_name").orEmpty(),
-            vodPic = str(vod, "vod_pic"),
+            vodPic = str(vod, "vod_pic")?.let { proxyUrl(it) },
             typeName = str(vod, "type_name"),
             vodYear = str(vod, "vod_year"),
             vodArea = str(vod, "vod_area"),
@@ -168,7 +168,7 @@ object SpiderResultParser {
         return VodItem(
             vodId = id,
             vodName = str(o, "vod_name").orEmpty(),
-            vodPic = str(o, "vod_pic"),
+            vodPic = str(o, "vod_pic")?.let { proxyUrl(it) },
             vodRemarks = str(o, "vod_remarks"),
             vodYear = str(o, "vod_year"),
             vodTag = str(o, "vod_tag"),

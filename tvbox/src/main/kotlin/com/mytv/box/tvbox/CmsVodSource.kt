@@ -35,7 +35,17 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
             toTabsAndFilters(result.classes)
         }
         val (classes, filters) = tabs
-        return VodHome(classes = classes, items = withPictures(result.list).map(CmsVod::toItem), filters = filters)
+        // 采集站首页自带的 filters（cate/year/area 等）：接在子分类「分类」组后面；filterable=0 时不显示
+        val mergedFilters = if (site.filterable == 0) {
+            filters
+        } else {
+            LinkedHashMap(filters).apply {
+                result.filters.forEach { (typeId, groups) ->
+                    if (groups.isNotEmpty()) put(typeId, get(typeId).orEmpty() + groups)
+                }
+            }
+        }
+        return VodHome(classes = classes, items = withPictures(result.list).map(CmsVod::toItem), filters = mergedFilters)
     }
 
     override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage {

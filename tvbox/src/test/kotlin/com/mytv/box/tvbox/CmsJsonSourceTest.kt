@@ -121,10 +121,53 @@ class CmsJsonSourceTest {
     }
 
     @Test
+    fun home_mergesCmsFiltersAfterSubtypeFilter() = runTest {
+        val json = """
+            {"code":1,"list":[{"vod_id":11,"vod_name":"甲","vod_pic":"https://img/11.jpg"}],
+             "class":[
+               {"type_id":1,"type_name":"电影"},
+               {"type_id":2,"type_name":"剧集"},
+               {"type_id":6,"type_pid":1,"type_name":"动作片"}],
+             "filters":{
+               "1":[
+                 {"key":"cate","name":"分类","value":[{"n":"全部","v":""},{"n":"热门","v":"热门"}]},
+                 {"key":"year","name":"年份","init":"2025","value":[{"n":"2025","v":"2025"}]}
+               ],
+               "2":[{"key":"area","name":"地区","value":[{"n":"全部","v":""},{"n":"大陆","v":"大陆"}]}]
+             }}
+        """.trimIndent()
+        RoutedServer { jsonResponse(json) }.use { server ->
+            val home = CmsVodSource(site(server.url("/api.php/provide/vod/")), testClient()).home()
+            assertEquals(listOf("电影", "剧集"), home.classes.map { it.typeName })
+            assertEquals(listOf("t", "cate", "year"), home.filters.getValue("1").map { it.key })
+            assertEquals(listOf("动作片" to "6"), home.filters.getValue("1").first().values.drop(1).map { it.name to it.value })
+            assertEquals("2025", home.filters.getValue("1")[2].init)
+            assertEquals(listOf("area"), home.filters.getValue("2").map { it.key })
+        }
+    }
+
+    @Test
+    fun home_acceptsCmsFiltersInsideDataWrapper() = runTest {
+        val json = """
+            {"code":1,"data":{
+               "class":[{"type_id":1,"type_name":"电影"}],
+               "list":[{"vod_id":11,"vod_name":"甲","vod_pic":"https://img/11.jpg"}],
+               "filters":{"1":[{"key":"area","name":"地区","value":[{"n":"大陆","v":"大陆"}]}]}
+             }}
+        """.trimIndent()
+        RoutedServer { jsonResponse(json) }.use { server ->
+            val home = CmsVodSource(site(server.url("/api.php/provide/vod/")), testClient()).home()
+            assertEquals(listOf("area"), home.filters.getValue("1").map { it.key })
+            assertEquals("大陆", home.filters.getValue("1").single().values.single().value)
+        }
+    }
+
+    @Test
     fun home_filterableZeroKeepsChildTypesAsTabs() = runTest {
         val subTypesJson = """
             {"code":1,"list":[{"vod_id":11,"vod_name":"甲","vod_pic":"https://img/11.jpg"}],
-             "class":[{"type_id":1,"type_name":"电影"},{"type_id":6,"type_pid":1,"type_name":"动作片"}]}
+             "class":[{"type_id":1,"type_name":"电影"},{"type_id":6,"type_pid":1,"type_name":"动作片"}],
+             "filters":{"1":[{"key":"year","name":"年份","value":[{"n":"2025","v":"2025"}]}]}}
         """.trimIndent()
         RoutedServer { jsonResponse(subTypesJson) }.use { server ->
             val home = CmsVodSource(site(server.url("/api.php/provide/vod/"), "filterable" to 0), testClient()).home()

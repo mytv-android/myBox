@@ -125,6 +125,22 @@ class SpiderResultParserTest {
         assertNull(SpiderResultParser.detail("""{"list":[]}""", "1"))
     }
 
+    @Test
+    fun posters_convertProxyUrlsForItemsAndDetails() {
+        val json = """
+            {"list":[{"vod_id":"1","vod_name":"代理海报","vod_pic":"proxy://do=image&url=https://img/1.jpg&cache=86400"}]}
+        """.trimIndent()
+        val expected = "${LocalEndpoint.proxyUrl()}?do=image&url=https://img/1.jpg&cache=86400"
+        assertEquals(expected, SpiderResultParser.home(json, null).items.single().vodPic)
+        assertEquals(expected, SpiderResultParser.page(json, 1).items.single().vodPic)
+        assertEquals(expected, SpiderResultParser.search(json).single().vodPic)
+        assertEquals(expected, SpiderResultParser.detail(json, "1")!!.vodPic)
+
+        val direct = """{"list":[{"vod_id":"2","vod_name":"直链海报","vod_pic":"https://img/2.jpg"}]}"""
+        assertEquals("https://img/2.jpg", SpiderResultParser.home(direct, null).items.single().vodPic)
+        assertEquals("https://img/2.jpg", SpiderResultParser.detail(direct, "2")!!.vodPic)
+    }
+
     // ---- §5.1 / §5.2 playerContent ----
 
     @Test
