@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.mytv.box.data.LivePrefs
 import com.mytv.box.data.RenderMode
 import com.mytv.box.tvbox.SniffPage
@@ -191,16 +192,27 @@ private fun shortReason(error: PlaybackException): String = when (error.errorCod
     else -> playbackErrorMessage(error).substringBefore("，")
 }
 
-/** 台标：有图用图，没有用频道名前几个字。 */
+/**
+ * 台标：加载中或加载失败时显示频道名前几个字。
+ * 台标大多是透明 PNG（常见为白字），浅色页面用深色底板，图片出来后再收起占位文字，免得两层叠在一起。
+ */
 @Composable
 fun ChannelLogo(url: String?, name: String, modifier: Modifier = Modifier) {
-    val base = LocalContentColor.current
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(base.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
-        Text(
-            name.replace(Regex("[-_ ]"), "").take(4), color = base.copy(alpha = .8f), fontSize = 11.sp,
-            fontWeight = FontWeight.Bold, maxLines = 1,
-        )
-        if (!url.isNullOrBlank()) AsyncImage(url, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+    val scheme = MaterialTheme.colorScheme
+    val light = scheme.surface.luminance() > 0.5f
+    val tile = if (light) scheme.inverseSurface else scheme.surfaceContainerLowest
+    val placeholder = if (light) scheme.inverseOnSurface else scheme.onSurface
+    var state by remember(url) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(tile), contentAlignment = Alignment.Center) {
+        if (url.isNullOrBlank() || state !is AsyncImagePainter.State.Success) {
+            Text(
+                name.replace(Regex("[-_ ]"), "").take(4), color = placeholder.copy(alpha = .8f), fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+        }
+        if (!url.isNullOrBlank()) {
+            AsyncImage(url, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit, onState = { state = it })
+        }
     }
 }
 
