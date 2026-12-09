@@ -103,6 +103,7 @@ import com.mytv.box.ui.player.SidePanel
 import com.mytv.box.ui.player.StepperRow
 import com.mytv.box.ui.player.SwitchRow
 import com.mytv.box.ui.player.TrackRow
+import com.mytv.box.ui.player.TrackSwitchers
 import com.mytv.box.ui.player.formatBehind
 import com.mytv.box.ui.player.formatTime
 import com.mytv.box.ui.player.rememberPipMode
@@ -463,6 +464,7 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                         }
                     }
                 }
+                TrackSwitchers(pb.tracks, pb.trackSelection, player, showEmptySubtitle = false)
                 SectionTitle("画面比例")
                 ChoiceChips(AspectMode.entries, prefs.aspect, { it.label }, { a -> scope.launch { container.playerSettings.setLive { it.copy(aspect = a) } } })
                 StepperRow(

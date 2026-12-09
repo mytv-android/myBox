@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import com.mytv.box.ui.theme.LocalIsTv
@@ -107,6 +108,8 @@ class PlaybackState(val player: Player) {
     var videoSize: VideoSize by mutableStateOf(VideoSize.UNKNOWN)
         internal set
     var tracks: Tracks by mutableStateOf(Tracks.EMPTY)
+        internal set
+    var trackSelection by mutableStateOf(player.trackSelectionParameters)
         internal set
     var isLive by mutableStateOf(false)
         internal set
@@ -141,6 +144,7 @@ fun rememberPlaybackState(player: Player): PlaybackState {
                 s.speed = p.playbackParameters.speed
                 s.videoSize = p.videoSize
                 s.tracks = p.currentTracks
+                s.trackSelection = p.trackSelectionParameters
                 s.refresh()
             }
         }

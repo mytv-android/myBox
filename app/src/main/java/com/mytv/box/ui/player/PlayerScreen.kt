@@ -44,7 +44,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.FastForward
@@ -808,7 +807,7 @@ private fun PlayerContent(
                     aspect = settings.aspect, onAspect = { a -> scope.launch { container.playerSettings.setAspect(a) } },
                 )
                 PlayerPanel.Subtitle -> SubtitleContent(
-                    tracks = pb.tracks, player = player, onLocalFile = ::openLocalSubtitle,
+                    tracks = pb.tracks, selection = pb.trackSelection, player = player, onLocalFile = ::openLocalSubtitle,
                     sizePercent = settings.subtitleSize, onSize = { v -> scope.launch { container.playerSettings.setSubtitleSize(v) } },
                     delayMs = settings.subtitleDelayMs, onDelay = { v -> scope.launch { container.playerSettings.setSubtitleDelay(v) } },
                 )
@@ -847,7 +846,7 @@ private fun PlayerContent(
                 PlayerPanel.Episodes -> "选集"
                 PlayerPanel.Lines -> "线路与解析"
                 PlayerPanel.Quality -> "画质、倍速与画面"
-                PlayerPanel.Subtitle -> "字幕与音轨"
+                PlayerPanel.Subtitle -> "字幕、音轨与画面"
                 PlayerPanel.Danmaku -> "弹幕"
                 PlayerPanel.More -> "更多"
                 PlayerPanel.Cast -> "投屏"
@@ -858,8 +857,8 @@ private fun PlayerContent(
             if (ui.isVod) add(Triple("选集", Icons.AutoMirrored.Rounded.PlaylistPlay, { panel = PlayerPanel.Episodes }))
             if (hasLines) add(Triple("线路", Icons.Rounded.Route, { panel = PlayerPanel.Lines }))
             if (isTv && ui.qualities.size > 1) add(Triple("画质", Icons.Rounded.Hd, { panel = PlayerPanel.Quality }))
-            add(Triple(if (isTv) "字幕" else "字幕", Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
-            if (isTv) add(Triple("音轨", Icons.Rounded.Audiotrack, { panel = PlayerPanel.Subtitle }))
+            val multiTracks = pb.tracks.trackCount(C.TRACK_TYPE_AUDIO) > 1 || pb.tracks.trackCount(C.TRACK_TYPE_VIDEO) > 1
+            add(Triple(if (multiTracks) "轨道" else "字幕", Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
             add(Triple("弹幕", Icons.Rounded.Textsms, { panel = PlayerPanel.Danmaku }))
             add(Triple(formatSpeed(speed), if (isTv) Icons.Rounded.Speed else null, { panel = PlayerPanel.Quality }))
             if (isTv && route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { open(SearchQueryRoute(ui.title)) }))
@@ -1188,7 +1187,8 @@ private fun PortraitPlayer(
     val tabs = buildList {
         if (ui.isVod) add(PlayerPanel.Episodes to "选集")
         add(PlayerPanel.Lines to "线路")
-        add(PlayerPanel.Subtitle to "字幕")
+        val multiTracks = pb.tracks.trackCount(C.TRACK_TYPE_AUDIO) > 1 || pb.tracks.trackCount(C.TRACK_TYPE_VIDEO) > 1
+        add(PlayerPanel.Subtitle to if (multiTracks) "轨道" else "字幕")
         add(PlayerPanel.Danmaku to "弹幕")
         add(PlayerPanel.Quality to formatSpeed(speed))
     }

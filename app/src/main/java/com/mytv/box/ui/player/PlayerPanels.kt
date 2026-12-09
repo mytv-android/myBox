@@ -63,6 +63,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import com.mytv.box.data.AspectMode
 import com.mytv.box.data.DanmakuArea
@@ -79,9 +80,10 @@ import com.mytv.box.tvbox.Quality
 import com.mytv.box.tvbox.danmaku.DanmakuMatch
 import com.mytv.box.ui.theme.LocalIsTv
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------------------------------------
-// 右侧面板（设计稿 S10）：选集、线路与解析、画质倍速画面、字幕与音轨、弹幕、更多。
+// 右侧面板（设计稿 S10）：选集、线路与解析、画质倍速画面、字幕音轨与画面轨、弹幕、更多。
 // 压暗的 thick 材质，画面在后面继续播放；电视上同一套内容改成焦点操作。竖屏播放页把同样的内容放在画面下方。
 // ---------------------------------------------------------------------------------------------
 
@@ -381,6 +383,12 @@ private fun languageName(lang: String?): String? {
 private fun codecName(f: Format): String? {
     val mime = f.sampleMimeType ?: return null
     return when (mime) {
+        MimeTypes.VIDEO_H264 -> "H.264"
+        MimeTypes.VIDEO_H265 -> "H.265"
+        MimeTypes.VIDEO_AV1 -> "AV1"
+        MimeTypes.VIDEO_VP9 -> "VP9"
+        MimeTypes.VIDEO_MP4V -> "MPEG-4"
+        MimeTypes.VIDEO_DOLBY_VISION -> "杜比视界"
         MimeTypes.AUDIO_AAC -> "AAC"
         MimeTypes.AUDIO_AC3 -> "AC3"
         MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3"
@@ -401,9 +409,28 @@ private fun channelsName(c: Int) = when (c) {
     1 -> "单声道"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> if (c > 0) "$c 声道" else null
 }
 
+/** 视频轨的清晰度标签（按短边判断，竖屏视频也对）。 */
+private fun resolutionName(f: Format): String? {
+    val h = minOf(f.width, f.height)
+    if (h <= 0) return null
+    return when {
+        h >= 2000 -> "4K"
+        h >= 1000 -> "1080P"
+        h >= 700 -> "720P"
+        else -> "${h}P"
+    }
+}
+
+private fun hdrName(f: Format): String? = when {
+    f.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> "杜比视界"
+    f.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
+    f.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
+    else -> null
+}
+
 private val BITMAP_SUBTITLES = setOf(MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS)
 
-/** 文字字幕轨（位图字幕跳过，规范 §5.8.3）与音轨。 */
+/** 视频轨、音轨与文字字幕轨的选项（位图字幕跳过，规范 §5.8.3）。 */
 fun trackOptions(tracks: Tracks, type: Int): List<TrackOption> = buildList {
     for (group in tracks.groups) {
         if (group.type != type || !group.isSupported) continue
@@ -412,15 +439,32 @@ fun trackOptions(tracks: Tracks, type: Int): List<TrackOption> = buildList {
             val f = group.getTrackFormat(i)
             if (type == C.TRACK_TYPE_TEXT && f.sampleMimeType in BITMAP_SUBTITLES) continue
             val lang = languageName(f.language)
-            val label = f.label?.takeIf(String::isNotBlank) ?: lang ?: if (type == C.TRACK_TYPE_AUDIO) "音轨 ${size + 1}" else "字幕 ${size + 1}"
+            val resolution = if (type == C.TRACK_TYPE_VIDEO) resolutionName(f) else null
+            val label = f.label?.takeIf(String::isNotBlank) ?: resolution ?: lang ?: when (type) {
+                C.TRACK_TYPE_VIDEO -> "画面 ${size + 1}"
+                C.TRACK_TYPE_AUDIO -> "音轨 ${size + 1}"
+                else -> "字幕 ${size + 1}"
+            }
             val external = f.id?.contains(":") == true || f.label != null && f.containerMimeType == null
-            val detail = listOfNotNull(
-                lang?.takeIf { it != label },
-                codecName(f),
-                if (type == C.TRACK_TYPE_AUDIO) channelsName(f.channelCount) else null,
-                if (type == C.TRACK_TYPE_TEXT && (f.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0) "默认" else null,
-                if (type == C.TRACK_TYPE_TEXT && !external) "内嵌" else null,
-            ).joinToString(" ")
+            val detail = when (type) {
+                C.TRACK_TYPE_VIDEO -> listOfNotNull(
+                    resolution?.takeIf { it != label },
+                    codecName(f),
+                    hdrName(f),
+                    f.frameRate.takeIf { it > 0 }?.let { "${it.roundToInt()} fps" },
+                )
+                C.TRACK_TYPE_AUDIO -> listOfNotNull(
+                    lang?.takeIf { it != label },
+                    codecName(f),
+                    channelsName(f.channelCount),
+                )
+                else -> listOfNotNull(
+                    lang?.takeIf { it != label },
+                    codecName(f),
+                    if ((f.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0) "默认" else null,
+                    if (!external) "内嵌" else null,
+                )
+            }.joinToString(" ")
             add(TrackOption(group, i, label, detail, group.isTrackSelected(i)))
         }
     }
@@ -434,15 +478,75 @@ fun selectTrack(player: Player, option: TrackOption) {
         .build()
 }
 
+/** 清掉手动指定，交回给「自动」（自适应 / 语言偏好）。 */
+fun selectAutomatic(player: Player, type: Int) {
+    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+        .setTrackTypeDisabled(type, false)
+        .clearOverridesOfType(type)
+        .build()
+}
+
 fun disableText(player: Player) {
     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
 }
 
+/** 这类轨道是否被手动指定过（否则就是「自动」）。 */
+private fun overridden(tracks: Tracks, selection: TrackSelectionParameters, type: Int): Boolean =
+    tracks.groups.any { it.type == type && selection.overrides.containsKey(it.mediaTrackGroup) }
+
+/** 可切换的轨道数；用于决定要不要显示切换入口。 */
+fun Tracks.trackCount(type: Int): Int = groups.sumOf { g ->
+    if (g.type != type || !g.isSupported) 0 else (0 until g.length).count { i ->
+        g.isTrackSupported(i) && (type != C.TRACK_TYPE_TEXT || g.getTrackFormat(i).sampleMimeType !in BITMAP_SUBTITLES)
+    }
+}
+
 val SUBTITLE_SIZES = listOf(75, 100, 125, 150, 200)
+
+/**
+ * 视频轨、音轨与字幕轨的切换列表：同一类有多条时才出现（自动 + 逐条），
+ * [subtitleAction] 放在字幕列表后面（VOD 的「本地文件」）。
+ */
+@Composable
+fun ColumnScope.TrackSwitchers(
+    tracks: Tracks,
+    selection: TrackSelectionParameters,
+    player: Player,
+    showEmptySubtitle: Boolean = true,
+    subtitleAction: (@Composable () -> Unit)? = null,
+) {
+    val video = trackOptions(tracks, C.TRACK_TYPE_VIDEO)
+    if (video.size > 1) {
+        SectionTitle("视频轨")
+        val auto = !overridden(tracks, selection, C.TRACK_TYPE_VIDEO)
+        TrackRow("自动", "跟随网络自动选择清晰度", auto) { selectAutomatic(player, C.TRACK_TYPE_VIDEO) }
+        video.forEach { t -> TrackRow(t.label, t.detail, !auto && t.selected) { selectTrack(player, t) } }
+    }
+    val audio = trackOptions(tracks, C.TRACK_TYPE_AUDIO)
+    if (audio.size > 1) {
+        SectionTitle("音轨")
+        val auto = !overridden(tracks, selection, C.TRACK_TYPE_AUDIO)
+        TrackRow("自动", "按语言偏好自动选择", auto) { selectAutomatic(player, C.TRACK_TYPE_AUDIO) }
+        audio.forEach { t -> TrackRow(t.label, t.detail, !auto && t.selected) { selectTrack(player, t) } }
+    }
+    val text = trackOptions(tracks, C.TRACK_TYPE_TEXT)
+    if (text.isNotEmpty() || showEmptySubtitle) {
+        SectionTitle("字幕")
+        val textDisabled = selection.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+        if (text.isEmpty()) {
+            Text("没有可选的文字字幕", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+        } else {
+            TrackRow("关闭字幕", "", textDisabled) { disableText(player) }
+            text.forEach { t -> TrackRow(t.label, t.detail, t.selected && !textDisabled) { selectTrack(player, t) } }
+        }
+    }
+    subtitleAction?.let { action -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { action() } }
+}
 
 @Composable
 fun ColumnScope.SubtitleContent(
     tracks: Tracks,
+    selection: TrackSelectionParameters,
     player: Player,
     onLocalFile: () -> Unit,
     sizePercent: Int,
@@ -450,26 +554,16 @@ fun ColumnScope.SubtitleContent(
     delayMs: Long,
     onDelay: (Long) -> Unit,
 ) {
-    val text = trackOptions(tracks, C.TRACK_TYPE_TEXT)
-    val textDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-    SectionTitle("字幕")
-    if (text.isEmpty()) Text("这个视频没有可选的文字字幕", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
-    text.forEach { t -> TrackRow(t.label, t.detail, t.selected && !textDisabled) { selectTrack(player, t) } }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButtonIcon("本地文件", Icons.Rounded.FolderOpen, onLocalFile)
-        TextButtonIcon("关闭字幕", Icons.Rounded.Close) { disableText(player) }
-    }
+    TrackSwitchers(
+        tracks, selection, player,
+        subtitleAction = { TextButtonIcon("本地文件", Icons.Rounded.FolderOpen, onLocalFile) },
+    )
     SectionTitle("字号")
     ChoiceChips(SUBTITLE_SIZES, SUBTITLE_SIZES.minByOrNull { kotlin.math.abs(it - sizePercent) }, { "$it%" }, onSize)
     StepperRow(
         "时间偏移", String.format(Locale.ROOT, "%+.1f 秒", delayMs / 1000f),
         onMinus = { onDelay(delayMs - 500) }, onPlus = { onDelay(delayMs + 500) }, detail = "字幕比声音早时往后调",
     )
-    val audio = trackOptions(tracks, C.TRACK_TYPE_AUDIO)
-    if (audio.size > 1) {
-        SectionTitle("音轨")
-        audio.forEach { t -> TrackRow(t.label, t.detail, t.selected) { selectTrack(player, t) } }
-    }
 }
 
 @Composable
