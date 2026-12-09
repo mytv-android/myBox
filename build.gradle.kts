@@ -9,28 +9,6 @@ plugins {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 签名：CI 从 secrets 还原 signing.properties 与 keystore.jks；本地没有时退回 debug 签名，保证能直接构建。
-// 运行组件（components/*）不看签名（app 只校验清单里的 SHA-256），一律 debug 签名。
-// ---------------------------------------------------------------------------------------------
-val keystoreProperties = Properties().apply {
-    val file = file("signing.properties")
-    if (file.isFile && file.length() > 0) file.inputStream().use { load(it) }
-}
-val releaseKeystore = file(System.getenv("KEYSTORE") ?: keystoreProperties.getProperty("storeFile") ?: "keystore.jks")
-val releaseStorePassword: String? = System.getenv("KEYSTORE_PASSWORD") ?: keystoreProperties.getProperty("storePassword")
-extra["releaseSigning"] =
-    if (releaseKeystore.isFile && releaseKeystore.length() > 0 && releaseStorePassword != null) {
-        mapOf(
-            "storeFile" to releaseKeystore.absolutePath,
-            "storePassword" to releaseStorePassword,
-            "keyAlias" to (System.getenv("KEY_ALIAS") ?: keystoreProperties.getProperty("keyAlias").orEmpty()),
-            "keyPassword" to (System.getenv("KEY_PASSWORD") ?: keystoreProperties.getProperty("keyPassword").orEmpty()),
-        )
-    } else {
-        emptyMap()
-    }
-
-// ---------------------------------------------------------------------------------------------
 // 运行组件（Python 运行时 / BT 引擎 / JS 引擎）：不随 APK 安装，按 ABI 单独打包，发布在 GitHub Releases 的
 // components 标签下，app 用到时再下载（app/.../component/ComponentManager.kt，工具 tools/components.py）。
 //

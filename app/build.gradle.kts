@@ -1,5 +1,7 @@
 import com.android.build.api.variant.FilterConfiguration
 import com.android.build.api.variant.VariantOutputConfiguration
+import java.io.FileInputStream
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -8,10 +10,19 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// 签名：根 build.gradle.kts 从 signing.properties / 环境变量读出（CI 从 secrets 还原）；没有时退回 debug 签名
-@Suppress("UNCHECKED_CAST")
-val releaseSigning = rootProject.extra["releaseSigning"] as Map<String, String>
-val hasReleaseKeystore = releaseSigning.isNotEmpty()
+val keystorePropertiesFile = rootProject.file("signing.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
+val localKeystore = rootProject.file("keystore.jks")
+val userKeystore = project.file(
+    System.getenv("KEYSTORE") ?: keystoreProperties.getProperty("storeFile")
+        ?: "keystore.jks"
+)
+val hasReleaseKeystore = userKeystore.exists() || localKeystore.exists()
+
 @Suppress("UNCHECKED_CAST")
 val runtimeComponents = rootProject.extra["runtimeComponents"] as Map<String, Map<String, String>>
 val updateRepo = (project.findProperty("updateRepo") as String?) ?: "mytv-android/myBox"
@@ -63,13 +74,12 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseKeystore) {
-            create("release") {
-                storeFile = file(releaseSigning.getValue("storeFile"))
-                storePassword = releaseSigning.getValue("storePassword")
-                keyAlias = releaseSigning.getValue("keyAlias")
-                keyPassword = releaseSigning.getValue("keyPassword")
-            }
+        create("release") {
+            storeFile = if (userKeystore.exists()) userKeystore else localKeystore
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+                ?: keystoreProperties.getProperty("storePassword")
+            keyAlias = System.getenv("KEY_ALIAS") ?: keystoreProperties.getProperty("keyAlias")
+            keyPassword = System.getenv("KEY_PASSWORD") ?: keystoreProperties.getProperty("keyPassword")
         }
     }
 
@@ -78,7 +88,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (hasReleaseKeystore) "release" else "debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

@@ -66,21 +66,14 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
-      # 签名文件只放在 secrets 里。没有配置 secrets（比如 fork）时退回 debug 签名，发布说明里会写明
-      - name: Restore signing files
-        id: signing
-        env:
-          SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
-          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+      - name: Add signing properties
         run: |
-          if [ -n "$SIGNING_PROPERTIES" ] && [ -n "$SIGN_KEY" ]; then
-            echo "$SIGNING_PROPERTIES" | base64 -d > signing.properties
-            echo "$SIGN_KEY" | base64 -d > keystore.jks
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::没有配置 SIGNING_PROPERTIES / SIGN_KEY，本次发布使用 debug 签名"
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo ${{ secrets.SIGNING_PROPERTIES }} > encoded_signing_properties
+          base64 -d -i encoded_signing_properties > signing.properties
+      - name: Add jks file
+        run: |
+          echo ${{ secrets.SIGN_KEY }} > ./encoded_key
+          base64 -d -i encoded_key > keystore.jks
       - name: Build release
         env:
           VERSION_CODE: ${{ github.run_number }}
@@ -123,8 +116,6 @@ jobs:
           gh release upload components dist-components/components.json --clobber
       - name: Prepare release assets
         id: apk
-        env:
-          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           out=app/build/outputs/apk/release
           metadata="$out/output-metadata.json"
@@ -177,10 +168,6 @@ jobs:
             echo "Android 7.0+ 四个单 ABI 安装包（同一个包名 \`${pkg}\`，手机、平板、电视通用）：多数手机选 \`arm64-v8a\`，32 位系统的电视盒子选 \`armeabi-v7a\`，模拟器选 \`x86_64\` / \`x86\`。versionCode ${code}。"
             echo
             echo "Python 运行时、BT 引擎、JS 引擎不在安装包里：第一次用到时自动下载（设置 › 数据 › 运行组件），只下本机 ABI 的那一份。"
-            if [ "$SIGNED" != "true" ]; then
-              echo
-              echo "> 注意：本次构建没有正式签名（使用 debug 签名），不能覆盖安装正式签名的版本。"
-            fi
             echo
             echo "## 更新内容"
             echo
