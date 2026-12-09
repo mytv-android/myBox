@@ -6,6 +6,8 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.LiveChannelKey
 import com.mytv.box.data.LiveRepository
+import com.mytv.box.diag.AppLog
+import com.mytv.box.diag.Redactor
 import com.mytv.box.tvbox.Live
 import com.mytv.box.tvbox.live.CatchupUrlBuilder
 import com.mytv.box.tvbox.live.EpgNowNext
@@ -41,6 +43,23 @@ data class GroupItem(
 
 /** 正在回看的节目：[url] 是生成的回看地址。 */
 data class CatchupState(val programme: EpgProgramme, val url: String)
+
+/** 直播地址在日志里的样子：只留协议和主机（`http://1.2.3.4`），不带路径、账号和参数。 */
+internal fun liveUrlLabel(url: String): String {
+    val scheme = url.substringBefore("://", "").lowercase()
+    val host = Redactor.hostOf(url)
+    return if (scheme.isEmpty() || host == null) "（地址未识别）" else "$scheme://$host"
+}
+
+/** Media3 没有对应数据源的协议：这些线路注定播不了，失败原因直接说清楚（多半是运营商组播地址）。 */
+internal fun unsupportedSchemeReason(url: String): String? {
+    val scheme = url.substringBefore("://", "").lowercase()
+    return when (scheme) {
+        "udp", "rtp" -> "组播地址 $scheme:// 当前播放器不支持"
+        "rtmp", "rtmps", "mms", "mmsh", "srt", "proxy" -> "协议 $scheme:// 当前播放器不支持"
+        else -> null
+    }
+}
 
 /** 正在播放的频道。[line] 是第几条线路；[message] 是换线提示（「线路 1 连接超时，已自动切换」）。 */
 data class PlayingChannel(
@@ -156,14 +175,17 @@ class LiveViewModel(
         val item = _ui.value.lives.firstOrNull { it.index == index } ?: return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            AppLog.i("Live", "加载直播源：${item.live.name.ifBlank { "#${item.index}" }} · ${item.live.url.takeIf { it.isNotBlank() }?.let(::liveUrlLabel) ?: "内置 / 爬虫"}")
             _ui.update { it.copy(liveIndex = index, loading = true, error = null, playlist = null, groups = emptyList(), nowNext = emptyMap(), programmes = emptyList()) }
             nowNextLoading.clear()
             val playlist = try {
                 repo.load(item.live)
             } catch (e: Exception) {
+                AppLog.e("Live", "直播列表加载失败：${item.live.name} · ${e.message ?: e.javaClass.simpleName}")
                 _ui.update { it.copy(loading = false, error = e.message ?: "直播列表加载失败") }
                 return@launch
             }
+            AppLog.i("Live", "直播源加载完成：${item.live.name}，${playlist.channels.size} 个频道 / ${playlist.groups.size} 个分组")
             val fav = repo.favourites.first()
             val recents = repo.recents.first()
             val passwords = repo.passwords.first()
@@ -238,6 +260,13 @@ class LiveViewModel(
 
     fun play(group: String, channel: LiveChannel) {
         val live = _ui.value.live ?: return
+        AppLog.i(
+            "Live",
+            "换台：${live.name} / $group / ${channel.name}，${channel.sources.size} 条线路 · " +
+                channel.sources.joinToString("；") { s ->
+                    (s.name.ifBlank { "线路" }) + " " + liveUrlLabel(s.url) + (if (s.parse) "（网页）" else "")
+                },
+        )
         _ui.update { it.copy(playing = PlayingChannel(group, channel)) }
         loadNowNext(channel)
         if (_ui.value.epgChannel == null || _ui.value.epgChannel?.name != channel.name) loadProgrammes(channel, today())
@@ -272,33 +301,42 @@ class LiveViewModel(
         val p = _ui.value.playing ?: return
         if (p.lineCount <= 1) return
         val next = Math.floorMod(p.line + delta, p.lineCount)
+        AppLog.i("Live", "换线路：${p.channel.name} ${p.line + 1} → ${next + 1}/${p.lineCount} · ${p.channel.sources.getOrNull(next)?.let { liveUrlLabel(it.url) }.orEmpty()}")
         _ui.update { it.copy(playing = p.copy(line = next, message = null, failed = false, catchup = null, sniffed = null, attempt = p.attempt + 1)) }
     }
 
     fun chooseLine(index: Int) {
         val p = _ui.value.playing ?: return
-        _ui.update { it.copy(playing = p.copy(line = index.coerceIn(0, p.lineCount - 1), message = null, failed = false, catchup = null, sniffed = null, attempt = p.attempt + 1)) }
+        val target = index.coerceIn(0, p.lineCount - 1)
+        AppLog.i("Live", "选线路：${p.channel.name} ${target + 1}/${p.lineCount} · ${p.channel.sources.getOrNull(target)?.let { liveUrlLabel(it.url) }.orEmpty()}")
+        _ui.update { it.copy(playing = p.copy(line = target, message = null, failed = false, catchup = null, sniffed = null, attempt = p.attempt + 1)) }
     }
 
     /** 当前线路连不上（出错或 [timeout] 内没出画面）：换下一条；都试过了就停在最后一条并提示。 */
     fun onLineFailed(reason: String, triedLines: Int) {
         val p = _ui.value.playing ?: return
         if (p.catchup != null) {
+            AppLog.e("Live", "回看失败：${p.channel.name} · $reason")
             _ui.update { it.copy(playing = p.copy(failed = true, message = "回看地址打不开：$reason")) }
             return
         }
+        // 组播 / 播放器不支持的协议：播放器报的是底层异常，换成人话
+        val why = (p.sniffed?.first ?: p.source?.url)?.let(::unsupportedSchemeReason) ?: reason
+        AppLog.w("Live", "线路失败：${p.channel.name} 线路 ${p.line + 1}/${p.lineCount} · $why${if (why != reason) "（播放器：$reason）" else ""}（已试 $triedLines 条）")
         if (triedLines < p.lineCount) {
             val next = (p.line + 1) % p.lineCount
             _ui.update {
-                it.copy(playing = p.copy(line = next, message = "线路 ${p.line + 1} $reason，已自动切换", failed = false, sniffed = null, attempt = p.attempt + 1))
+                it.copy(playing = p.copy(line = next, message = "线路 ${p.line + 1} $why，已自动切换", failed = false, sniffed = null, attempt = p.attempt + 1))
             }
         } else {
-            _ui.update { it.copy(playing = p.copy(failed = true, message = "这个频道暂时无法播放")) }
+            AppLog.e("Live", "直播失败：${p.channel.name} 的 ${p.lineCount} 条线路都没能播放 · 最后原因：$why")
+            _ui.update { it.copy(playing = p.copy(failed = true, message = "这个频道暂时无法播放（$why）")) }
         }
     }
 
     fun retry() {
         val p = _ui.value.playing ?: return
+        AppLog.i("Live", "重试：${p.channel.name} 线路 ${p.line + 1}/${p.lineCount}")
         _ui.update { it.copy(playing = p.copy(failed = false, message = null, sniffed = null, attempt = p.attempt + 1)) }
     }
 

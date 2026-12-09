@@ -70,6 +70,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,14 +80,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.mytv.box.data.LivePrefs
 import com.mytv.box.data.RenderMode
+import com.mytv.box.diag.AppLog
 import com.mytv.box.tvbox.SniffPage
 import com.mytv.box.tvbox.live.EpgProgramme
 import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.sniff.Sniffer
+import com.mytv.box.ui.feedback.copyToClipboard
 import com.mytv.box.ui.player.PlayerEngine
 import com.mytv.box.ui.player.PlayerSurface
 import com.mytv.box.ui.player.WebSniffer
@@ -122,9 +126,11 @@ fun LiveVideo(
 ) {
     val player = engine.player
     val playing = ui.playing
+    val context = LocalContext.current
     var tried by remember(playing?.channel?.name, playing?.catchup) { mutableIntStateOf(1) }
     var ready by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
+    var openedAt by remember { mutableLongStateOf(0L) }
     val currentPlaying by rememberUpdatedState(playing)
     val media = playing?.let(vm::mediaOf)
 
@@ -132,16 +138,25 @@ fun LiveVideo(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) ready = true
+                if (state == Player.STATE_READY) {
+                    if (!ready && openedAt > 0) {
+                        val p = currentPlaying
+                        AppLog.i("Live", "出画面：${p?.channel?.name.orEmpty()} 线路 ${(p?.line ?: 0) + 1}/${p?.lineCount ?: 1}，用时 ${System.currentTimeMillis() - openedAt} ms")
+                    }
+                    ready = true
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    AppLog.i("Live", "直播落后于窗口，重新准备：${currentPlaying?.channel?.name.orEmpty()}")
                     player.seekToDefaultPosition()
                     player.prepare()
                     return
                 }
-                if (currentPlaying == null) return
+                val p = currentPlaying ?: return
+                val url = p.catchup?.url ?: p.sniffed?.first ?: p.source?.url.orEmpty()
+                AppLog.e("Live", "播放出错：${p.channel.name} 线路 ${p.line + 1}/${p.lineCount} · ${liveUrlLabel(url)} · ${describeError(error)}")
                 tried += 1
                 vm.onLineFailed(shortReason(error), tried - 1)
             }
@@ -151,14 +166,24 @@ fun LiveVideo(
     }
     LaunchedEffect(engine, media, playing?.attempt) {
         ready = false
+        openedAt = 0
         if (media == null) {
             player.stop()
             return@LaunchedEffect
         }
+        val p = playing
+        val timeout = prefs.connectTimeoutSec.coerceIn(3, 60)
+        AppLog.i(
+            "Live",
+            "打开直播：${p?.channel?.name.orEmpty()} 线路 ${(p?.line ?: 0) + 1}/${p?.lineCount ?: 1} · " +
+                "${liveUrlLabel(media.url)} · ${media.format ?: "未知格式"}${if (media.live) "" else " · 回看"} · 超时 ${timeout}s",
+        )
+        openedAt = System.currentTimeMillis()
         engine.open(media)
         // 连接超时：一段时间没出画面就换线（回看不自动换）
-        delay(prefs.connectTimeoutSec.coerceIn(3, 60) * 1000L)
+        delay(timeout * 1000L)
         if (!ready && media.live) {
+            AppLog.w("Live", "连接超时：${p?.channel?.name.orEmpty()} 线路 ${(p?.line ?: 0) + 1}/${p?.lineCount ?: 1} · ${timeout}s 内没出画面")
             tried += 1
             vm.onLineFailed("连接超时", tried - 1)
         }
@@ -178,7 +203,12 @@ fun LiveVideo(
         if (playing?.failed == true) {
             Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(playing.message ?: "这个频道暂时无法播放", color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                TextButton({ tried = 1; vm.retry() }) { Text("重新连接", color = MaterialTheme.colorScheme.inversePrimary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({ tried = 1; vm.retry() }) { Text("重新连接", color = MaterialTheme.colorScheme.inversePrimary) }
+                    TextButton({ copyToClipboard(context, "myBox 直播诊断", liveDiagnostics(vm, playing), "已复制诊断信息") }) {
+                        Text("复制诊断", color = Color.White)
+                    }
+                }
             }
         } else if (buffering || (media != null && !ready)) {
             LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
@@ -188,8 +218,35 @@ fun LiveVideo(
 
 private fun shortReason(error: PlaybackException): String = when (error.errorCode) {
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "连接失败"
-    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "被服务器拒绝"
+    // 带上 HTTP 状态码（「服务器拒绝了请求（HTTP 404）」），用户和日志里都能直接看出是源拒绝
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> playbackErrorMessage(error)
     else -> playbackErrorMessage(error).substringBefore("，")
+}
+
+/** 日志里的报错全貌：错误码、HTTP 状态码、底层异常。 */
+private fun describeError(error: PlaybackException): String = buildString {
+    append(error.errorCodeName)
+    (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode?.let { append(" HTTP $it") }
+    val cause = error.cause
+    if (cause != null) {
+        append(" · ").append(cause.javaClass.simpleName).append(": ").append(cause.message?.take(200))
+    } else {
+        error.message?.let { append(" · ").append(it.take(200)) }
+    }
+}
+
+/** 失败画面上「复制诊断」的内容：频道、各线路的协议与主机、失败原因和运行日志。 */
+private fun liveDiagnostics(vm: LiveViewModel, p: PlayingChannel): String = buildString {
+    appendLine("myBox 直播诊断")
+    appendLine("直播源：${vm.ui.value.live?.name.orEmpty()}")
+    appendLine("频道：${p.channel.name} · 分组 ${p.group} · 线路 ${p.line + 1}/${p.lineCount}")
+    p.channel.sources.forEachIndexed { i, s ->
+        appendLine("线路 ${i + 1}：${liveUrlLabel(s.url)}${if (s.parse) "（网页）" else ""}${s.format?.let { " · $it" } ?: ""}")
+    }
+    appendLine("提示：${p.message.orEmpty()}")
+    appendLine()
+    appendLine("运行日志（最近 ${AppLog.size} 条）：")
+    append(AppLog.exportText())
 }
 
 /**

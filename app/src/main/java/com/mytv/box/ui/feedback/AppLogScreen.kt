@@ -1,8 +1,9 @@
 package com.mytv.box.ui.feedback
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SubtitlesOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -32,7 +34,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -47,8 +48,13 @@ import com.mytv.box.ui.components.BackButton
 import com.mytv.box.ui.components.MessageBox
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.tvFocus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 运行日志全文（问题反馈页里「查看运行日志」）。只在 ui/feedback 里用，所以路由放在这里。 */
 @Serializable data object AppLogRoute : NavKey
@@ -92,7 +98,7 @@ fun AppLogScreen(container: AppContainer, back: () -> Unit) {
                 "共 ${lines.size} 条，最多留 ${AppLog.MAX_ENTRIES} 条。凭据已换成 <redacted>，网址参数换成 …；崩溃时会一起写进报告。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = { refresh++ },
                     modifier = Modifier.focusRequester(first).tvFocus(RoundedCornerShape(50)),
@@ -102,6 +108,21 @@ fun AppLogScreen(container: AppContainer, back: () -> Unit) {
                     enabled = lines.isNotEmpty(),
                     modifier = Modifier.tvFocus(RoundedCornerShape(50)),
                 ) { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("复制") }
+                FilledTonalButton(
+                    onClick = {
+                        val text = AppLog.exportText()
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+                        scope.launch {
+                            val ok = runCatching {
+                                val uri = withContext(Dispatchers.IO) { writeShareFile(context, "myBox-log-$stamp.txt", text.toByteArray(Charsets.UTF_8)) }
+                                shareFile(context, uri, "text/plain", "myBox 运行日志")
+                            }.getOrDefault(false)
+                            if (!ok) Toast.makeText(context, "没有可以分享的应用，可以先用「复制」", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = lines.isNotEmpty(),
+                    modifier = Modifier.tvFocus(RoundedCornerShape(50)),
+                ) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("分享") }
                 OutlinedButton(
                     onClick = { AppLog.clear(); refresh++ },
                     enabled = lines.isNotEmpty(),
