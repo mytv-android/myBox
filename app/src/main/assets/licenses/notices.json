@@ -32,6 +32,25 @@
       "copyright": "The Android Open Source Project"
     },
     {
+      "name": "AndroidX CameraX",
+      "artifacts": [
+        "androidx.camera:camera-core",
+        "androidx.camera:camera-camera2",
+        "androidx.camera:camera-camera2-pipe",
+        "androidx.camera:camera-common",
+        "androidx.camera:camera-lifecycle",
+        "androidx.camera:camera-video",
+        "androidx.camera:camera-view",
+        "androidx.camera.featurecombinationquery:featurecombinationquery",
+        "androidx.camera.viewfinder:viewfinder-core"
+      ],
+      "version": "1.7.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/camera",
+      "copyright": "The Android Open Source Project"
+    },
+    {
       "name": "AndroidX Core",
       "artifacts": [
         "androidx.core:core",
@@ -110,7 +129,8 @@
         "androidx.media3:media3-extractor",
         "androidx.media3:media3-ui",
         "androidx.media3:media3-exoplayer-rtsp",
-        "androidx.media3:media3-session"
+        "androidx.media3:media3-session",
+        "androidx.media3:media3-muxer"
       ],
       "version": "1.11.1",
       "license": "Apache-2.0",
@@ -167,6 +187,17 @@
       "copyright": "The Android Open Source Project"
     },
     {
+      "name": "AndroidX TV Provider",
+      "artifacts": [
+        "androidx.tvprovider:tvprovider"
+      ],
+      "version": "1.1.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://developer.android.com/jetpack/androidx/releases/tvprovider",
+      "copyright": "The Android Open Source Project"
+    },
+    {
       "name": "AndroidX Window",
       "artifacts": [
         "androidx.window:window",
@@ -176,17 +207,6 @@
       "license": "Apache-2.0",
       "licenseFile": "Apache-2.0.txt",
       "url": "https://developer.android.com/jetpack/androidx/releases/window",
-      "copyright": "The Android Open Source Project"
-    },
-    {
-      "name": "AndroidX TV Provider",
-      "artifacts": [
-        "androidx.tvprovider:tvprovider"
-      ],
-      "version": "1.1.0",
-      "license": "Apache-2.0",
-      "licenseFile": "Apache-2.0.txt",
-      "url": "https://developer.android.com/jetpack/androidx/releases/tvprovider",
       "copyright": "The Android Open Source Project"
     },
     {
@@ -234,7 +254,16 @@
         "androidx.vectordrawable:vectordrawable-animated:1.1.0",
         "androidx.versionedparcelable:versionedparcelable:1.1.1",
         "androidx.concurrent:concurrent-futures-ktx",
-        "androidx.media:media"
+        "androidx.media:media",
+        "androidx.appcompat:appcompat",
+        "androidx.core:core-backported-fixes",
+        "androidx.cursoradapter:cursoradapter",
+        "androidx.drawerlayout:drawerlayout",
+        "androidx.emoji2:emoji2-views-helper",
+        "androidx.fragment:fragment",
+        "androidx.loader:loader",
+        "androidx.resourceinspection:resourceinspection-annotation",
+        "androidx.viewpager:viewpager"
       ],
       "version": "多个版本（见坐标）",
       "license": "Apache-2.0",
@@ -252,6 +281,17 @@
       "licenseFile": "Apache-2.0.txt",
       "url": "https://github.com/hierynomus/asn-one",
       "copyright": "Copyright 2016 Jeroen van Erp"
+    },
+    {
+      "name": "AutoValue Annotations",
+      "artifacts": [
+        "com.google.auto.value:auto-value-annotations"
+      ],
+      "version": "1.6.3",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/auto",
+      "copyright": "Copyright 2013 Google LLC"
     },
     {
       "name": "Boost Math（Kotlin 标准库中的派生代码）",
@@ -294,6 +334,17 @@
       "licenseFile": "MIT-Chaquopy.txt",
       "url": "https://github.com/chaquo/chaquopy",
       "copyright": "Copyright (c) 2017-2025 Chaquo Ltd and contributors"
+    },
+    {
+      "name": "Checker Framework 注解",
+      "artifacts": [
+        "org.checkerframework:checker-qual"
+      ],
+      "version": "3.43.0",
+      "license": "MIT",
+      "licenseFile": "MIT-CheckerQual.txt",
+      "url": "https://checkerframework.org/",
+      "copyright": "Copyright 2004-present by the Checker Framework developers"
     },
     {
       "name": "Coil",
@@ -394,6 +445,17 @@
       "copyright": "见许可证文本"
     },
     {
+      "name": "Dagger",
+      "artifacts": [
+        "com.google.dagger:dagger"
+      ],
+      "version": "2.59",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/dagger",
+      "copyright": "Copyright 2012 The Dagger Authors"
+    },
+    {
       "name": "Desugar JDK Libs",
       "artifacts": [
         "com.android.tools:desugar_jdk_libs_nio"
@@ -474,6 +536,29 @@
       "copyright": "Copyright 2024 Chris Banes"
     },
     {
+      "name": "J2ObjC Annotations",
+      "artifacts": [
+        "com.google.j2objc:j2objc-annotations"
+      ],
+      "version": "3.0.0",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/google/j2objc",
+      "copyright": "Copyright 2012 Google Inc."
+    },
+    {
+      "name": "Jakarta Dependency Injection / JSR-330",
+      "artifacts": [
+        "jakarta.inject:jakarta.inject-api",
+        "javax.inject:javax.inject"
+      ],
+      "version": "2.0.1 / 1",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/jakartaee/inject",
+      "copyright": "The JSR-330 Expert Group; Eclipse Foundation"
+    },
+    {
       "name": "JetBrains Java Annotations",
       "artifacts": [
         "org.jetbrains:annotations"
@@ -533,6 +618,17 @@
       "licenseFile": "Apache-2.0.txt",
       "url": "https://jspecify.dev/",
       "copyright": "Copyright 2018-2020 The JSpecify Authors"
+    },
+    {
+      "name": "JSR-305 注解",
+      "artifacts": [
+        "com.google.code.findbugs:jsr305"
+      ],
+      "version": "3.0.2",
+      "license": "Apache-2.0",
+      "licenseFile": "Apache-2.0.txt",
+      "url": "https://github.com/findbugsproject/findbugs",
+      "copyright": "FindBugs project"
     },
     {
       "name": "Kotlin Standard Library",

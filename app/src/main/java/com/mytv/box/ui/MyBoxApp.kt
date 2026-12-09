@@ -76,11 +76,13 @@ import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.playerEntries
 import com.mytv.box.ui.remote.RemoteOverlay
 import com.mytv.box.ui.remote.remoteEntries
+import com.mytv.box.ui.scan.scanEntries
 import com.mytv.box.ui.settings.UnavailableScreen
 import com.mytv.box.ui.settings.settingsEntries
 import com.mytv.box.ui.share.ShareSheet
 import com.mytv.box.ui.sync.syncEntries
 import com.mytv.box.ui.theme.CoverColor
+import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.update.UpdateUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -141,11 +143,12 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     // 外部进来的事（设计稿 S23）：深链接直接跳转；文字当搜索；链接和文件弹「收到一个链接」
     val incoming by container.inbox.pending.collectAsStateWithLifecycle()
     var sharing by remember { mutableStateOf<Incoming?>(null) }
+    val isTv = LocalIsTv.current
     LaunchedEffect(incoming) {
         val item = incoming ?: return@LaunchedEffect
         container.inbox.consume(item)
         when (item) {
-            is Incoming.DeepLink -> when (val target = DeepLinks.parse(item.uri.toString())) {
+            is Incoming.DeepLink -> when (val target = DeepLinks.parse(item.uri.toString(), tv = isTv)) {
                 is DeepLinkTarget.SwitchTo -> nav.switchTo(target.key)
                 is DeepLinkTarget.Stack -> {
                     backStack.clear()
@@ -226,6 +229,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                     settingsEntries(container, nav)
                     feedbackEntries(container, nav)
                     syncEntries(container, nav)
+                    scanEntries(container, nav)
                 },
             )
             // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）

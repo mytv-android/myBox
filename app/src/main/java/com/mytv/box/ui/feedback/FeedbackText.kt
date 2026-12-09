@@ -51,6 +51,7 @@ import com.mytv.box.ui.remote.NearbyTvsRoute
 import com.mytv.box.ui.remote.ReceivedLogRoute
 import com.mytv.box.ui.remote.RemoteControlRoute
 import com.mytv.box.ui.remote.RemoteManageRoute
+import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.ui.vod.ConfigDetailRoute
 import com.mytv.box.ui.vod.FolderRoute
 import com.mytv.box.ui.vod.RawConfigRoute
@@ -117,6 +118,7 @@ fun crashActivityLabel(key: NavKey): String = when (key) {
     is NearbyTvsRoute -> "在找附近的电视"
     is RemoteControlRoute -> "在遥控电视" + (key.name?.let { q(it) } ?: "")
     CastControlRoute -> "在控制投屏"
+    QrScanRoute -> "在扫码"
     EmbyAddServerRoute, is EmbyLoginRoute -> "在添加 Emby / Jellyfin 服务器"
     is EmbyLibraryRoute -> "在浏览 Emby / Jellyfin${q(key.title)}"
     is EmbyItemRoute -> "在看${q(key.title)}的详情"

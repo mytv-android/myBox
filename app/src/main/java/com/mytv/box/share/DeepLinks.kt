@@ -11,6 +11,7 @@ import com.mytv.box.ui.navigation.SettingsRoute
 import com.mytv.box.ui.navigation.SyncRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.remote.RemoteManageRoute
+import com.mytv.box.ui.scan.QrScanRoute
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -19,7 +20,8 @@ import java.net.URLEncoder
  * myBox 自己的深链接（桌面小组件、长按图标、电视主屏「继续观看」，设计稿 S23）：
  * - `mybox://play?site=&id=&name=&pic=&flag=&ep=` 直接从记录的位置接着播；返回键回到详情页（不经过首页和详情页进入）。
  * - `mybox://detail?site=&id=&name=&pic=`、`mybox://history`、`mybox://search[?q=]`、`mybox://live`、
- *   `mybox://push`（扫码推送 = 远程管理）、`mybox://settings[?group=&item=]`、`mybox://sync`、`mybox://feedback`。
+ *   `mybox://push`（扫码推送：手机上扫电视的推送码或配置二维码；电视上没有摄像头，打开远程管理）、
+ *   `mybox://remote`（远程管理）、`mybox://settings[?group=&item=]`、`mybox://sync`、`mybox://feedback`。
  */
 sealed interface DeepLinkTarget {
     /** 切换到一级页面（直播、搜索）。 */
@@ -32,7 +34,8 @@ sealed interface DeepLinkTarget {
 object DeepLinks {
     const val SCHEME = "mybox"
 
-    fun parse(link: String): DeepLinkTarget? {
+    /** [tv] 为 true 时按电视处理（`mybox://push` 打开远程管理而不是扫码）。 */
+    fun parse(link: String, tv: Boolean = false): DeepLinkTarget? {
         val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
         if (!uri.scheme.equals(SCHEME, ignoreCase = true)) return null
         // mybox://play?… 的 host 是动作；也接受 mybox:play?… / mybox:///play
@@ -63,7 +66,8 @@ object DeepLinks {
             "search" -> q["q"]?.takeIf { it.isNotBlank() }?.let { DeepLinkTarget.Stack(listOf(SearchQueryRoute(it))) }
                 ?: DeepLinkTarget.SwitchTo(SearchRoute)
             "live" -> DeepLinkTarget.SwitchTo(LiveRoute)
-            "push", "remote" -> DeepLinkTarget.Stack(listOf(RemoteManageRoute))
+            "push" -> DeepLinkTarget.Stack(listOf(if (tv) RemoteManageRoute else QrScanRoute))
+            "remote" -> DeepLinkTarget.Stack(listOf(RemoteManageRoute))
             "settings" -> DeepLinkTarget.Stack(listOf(SettingsRoute(q["group"], q["item"])))
             "sync" -> DeepLinkTarget.Stack(listOf(SyncRoute))
             "feedback" -> DeepLinkTarget.Stack(listOf(FeedbackRoute))

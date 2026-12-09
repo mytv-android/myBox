@@ -7,6 +7,8 @@ import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SettingsRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.remote.RemoteManageRoute
+import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.vod.DoubanHot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -127,6 +129,10 @@ class DeepLinksTest {
         assertEquals(DeepLinkTarget.Stack(listOf(SearchQueryRoute("繁花"))), DeepLinks.parse("mybox://search?q=%E7%B9%81%E8%8A%B1"))
         assertEquals(DeepLinkTarget.SwitchTo(LiveRoute), DeepLinks.parse("MYBOX://live"))
         assertEquals(DeepLinkTarget.Stack(listOf(SettingsRoute("network", "network.doh"))), DeepLinks.parse("mybox://settings?group=network&item=network.doh"))
+        // 扫码推送：手机上扫码，电视上是远程管理
+        assertEquals(DeepLinkTarget.Stack(listOf(QrScanRoute)), DeepLinks.parse("mybox://push"))
+        assertEquals(DeepLinkTarget.Stack(listOf(RemoteManageRoute)), DeepLinks.parse("mybox://push", tv = true))
+        assertEquals(DeepLinkTarget.Stack(listOf(RemoteManageRoute)), DeepLinks.parse("mybox://remote"))
         assertNull(DeepLinks.parse("https://a.com/play"))
         assertNull(DeepLinks.parse("mybox://unknown"))
         assertNull(DeepLinks.parse("mybox://play?site=a"))
