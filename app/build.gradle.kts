@@ -132,7 +132,7 @@ dependencies {
     implementation(project(":spider-py"))
     // 磁力 / BT（libtorrent 原生库，每个 ABI 约 +6 MB 压缩后）
     implementation(project(":torrent"))
-    // 远程推送协议（分享进来的链接「交给电视」，设计稿 S23 / S19）
+    // 投屏与远程管理协议层：DLNA 控制端与渲染端、/action 推送、文件管理、管理网页（设计稿 S17 / S19）
     implementation(project(":remote"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

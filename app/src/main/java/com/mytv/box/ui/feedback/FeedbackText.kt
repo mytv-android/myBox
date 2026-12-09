@@ -25,7 +25,6 @@ import com.mytv.box.ui.live.EpgGuideRoute
 import com.mytv.box.ui.navigation.AboutRoute
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.AppearanceRoute
-import com.mytv.box.ui.navigation.CastSettingsRoute
 import com.mytv.box.ui.navigation.CrashReportRoute
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.DownloadsRoute
@@ -40,7 +39,6 @@ import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.MineRoute
-import com.mytv.box.ui.navigation.RemoteManageRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SettingsRoute
@@ -48,6 +46,11 @@ import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.navigation.SyncRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.remote.CastControlRoute
+import com.mytv.box.ui.remote.NearbyTvsRoute
+import com.mytv.box.ui.remote.ReceivedLogRoute
+import com.mytv.box.ui.remote.RemoteControlRoute
+import com.mytv.box.ui.remote.RemoteManageRoute
 import com.mytv.box.ui.vod.ConfigDetailRoute
 import com.mytv.box.ui.vod.FolderRoute
 import com.mytv.box.ui.vod.RawConfigRoute
@@ -110,7 +113,10 @@ fun crashActivityLabel(key: NavKey): String = when (key) {
     AppLogRoute -> "在看运行日志"
     SyncRoute -> "在同步设置"
     RemoteManageRoute -> "在远程管理"
-    CastSettingsRoute -> "在投屏接收设置"
+    ReceivedLogRoute -> "在看最近收到的推送"
+    is NearbyTvsRoute -> "在找附近的电视"
+    is RemoteControlRoute -> "在遥控电视" + (key.name?.let { q(it) } ?: "")
+    CastControlRoute -> "在控制投屏"
     EmbyAddServerRoute, is EmbyLoginRoute -> "在添加 Emby / Jellyfin 服务器"
     is EmbyLibraryRoute -> "在浏览 Emby / Jellyfin${q(key.title)}"
     is EmbyItemRoute -> "在看${q(key.title)}的详情"

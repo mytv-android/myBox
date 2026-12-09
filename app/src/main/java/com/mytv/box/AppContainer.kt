@@ -8,6 +8,7 @@ import com.mytv.box.data.AppNetwork
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
 import com.mytv.box.data.HistoryRepository
+import com.mytv.box.data.LiveApiRepository
 import com.mytv.box.data.LiveRepository
 import com.mytv.box.data.MediaExtras
 import com.mytv.box.data.MediaHttp
@@ -22,34 +23,20 @@ import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
 import com.mytv.box.diag.AppLog
-import com.mytv.box.share.ShareInbox
-import com.mytv.box.share.SharedSubtitle
-import kotlinx.coroutines.flow.MutableSharedFlow
 import com.mytv.box.library.MediaLibrary
 import com.mytv.box.media.smb.SmbStreamRoute
 import com.mytv.box.media.stream.HttpRelayRoute
 import com.mytv.box.server.LocalHttpServer
+import com.mytv.box.share.ShareInbox
+import com.mytv.box.share.SharedSubtitle
 import com.mytv.box.spider.SpiderVodSourceProvider
 import com.mytv.box.spider.py.ChaquopyEngine
 import com.mytv.box.sync.SyncRepository
 import com.mytv.box.torrent.TorrentEngine
 import com.mytv.box.torrent.TorrentStreamRoute
+import com.mytv.box.ui.remote.RemoteHub
 import com.mytv.box.update.UpdateController
 import com.mytv.box.update.UpdateRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
-import okhttp3.Cache
-import okhttp3.OkHttpClient
-import java.io.File
-import java.util.concurrent.TimeUnit
 import com.mytv.box.vod.AutoChange
 import com.mytv.box.vod.ChangeSourceRepository
 import com.mytv.box.vod.NetworkMonitor
@@ -61,9 +48,24 @@ import com.mytv.box.vod.db.VodExtrasDatabase
 import com.mytv.box.vod.download.DownloadRepository
 import com.mytv.box.vod.download.DownloadRoute
 import com.mytv.box.vod.follow.FollowRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** 手写的依赖容器：应用规模还小，不引入 DI 框架。所有单例都挂在 [MyBoxApplication] 上。 */
 class AppContainer(context: Context) {
@@ -103,6 +105,9 @@ class AppContainer(context: Context) {
 
     /** 用户自己加的直播源（设置、分享进来的频道列表），排在配置的 `lives[]` 后面。 */
     val userLives = UserLiveSources(appContext)
+
+    /** 单独设置的直播地址（手机推送、管理网页「设为直播源」）：设了就替换配置里的直播源。 */
+    val liveApi = LiveApiRepository(appContext, okHttp)
     val playerSettings = PlayerSettingsRepository(appContext)
     val parseStats = ParseStats(appContext)
     val playResolver = PlayResolver(vod, mediaHttp, parseStats)
@@ -240,5 +245,17 @@ class AppContainer(context: Context) {
 
     init {
         server.register(sync.setupRoute)
+    }
+
+    // ---- 投屏与远程管理（设计稿 S17 / S19）----
+
+    /**
+     * 管理网页、`/action` 推送、`/device`、文件管理、DLNA 渲染端、遥控按键与当前播放器登记处（[RemoteHub.bridge]），
+     * 以及发送端的投屏与推送（[RemoteHub.cast]）。
+     */
+    val remote = RemoteHub(appContext, appScope, okHttp, server, sources, liveApi, playerSettings, media.localStream, httpRelay)
+
+    init {
+        remote.start()
     }
 }

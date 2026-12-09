@@ -100,9 +100,3 @@ data class LivePlayerRoute(
 
 /** 同步：账号、设备列表、同步哪些、自动同步、冲突。 */
 @Serializable data object SyncRoute : NavKey
-
-/** 远程管理（另一个功能登记页面，这里只声明）：设置里的入口跳过来，没登记时显示「还不可用」页而不是崩溃。 */
-@Serializable data object RemoteManageRoute : NavKey
-
-/** 投屏接收设置（另一个功能登记页面，这里只声明）。 */
-@Serializable data object CastSettingsRoute : NavKey

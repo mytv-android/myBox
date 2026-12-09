@@ -14,12 +14,12 @@ import com.mytv.box.data.Subscription
 import com.mytv.box.data.UserLive
 import com.mytv.box.diag.AppLog
 import com.mytv.box.tvbox.TvBoxConfig
+import com.mytv.box.ui.remote.RemoteConfig
 import com.mytv.box.update.UpdateUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -44,6 +44,10 @@ data class SettingsUiState(
     val storage: List<StorageEntry> = emptyList(),
     /** 同步状态一句话（设置 › 数据 › 同步 的当前值）；null = 没开同步。 */
     val syncSummary: String? = null,
+    /** 手机推送 / 管理网页「设为直播源」的直播地址（`live_api_url`）：设了就替换配置里的直播源。 */
+    val liveApiUrl: String? = null,
+    /** 远程管理里的接收设置（DLNA 投屏接收、本机名称、局域网访问），设置页只显示、点进远程管理再改。 */
+    val remote: RemoteConfig = RemoteConfig(),
 ) {
     val readyConfig: TvBoxConfig? get() = (config as? ConfigState.Ready)?.config
 
@@ -100,10 +104,17 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
 
     private data class Extras(val lives: List<UserLive>, val stats: Map<String, ParseStat>, val grid: Boolean, val fast: Boolean, val searchSites: Int)
 
-    val state: StateFlow<SettingsUiState> = combine(base, extras, container.updates.state, storage, container.sync.summary) { b, e, update, st, sync ->
+    private val devices = combine(container.sync.summary, container.liveApi.url, container.remote.config) { sync, liveApi, remote ->
+        Devices(sync, liveApi, remote)
+    }
+
+    private data class Devices(val sync: String?, val liveApi: String?, val remote: RemoteConfig)
+
+    val state: StateFlow<SettingsUiState> = combine(base, extras, container.updates.state, storage, devices) { b, e, update, st, d ->
         b.copy(
             userLives = e.lives, parseStats = e.stats, searchGrid = e.grid, fastSearch = e.fast,
-            searchSites = e.searchSites, update = update, storage = st, syncSummary = sync,
+            searchSites = e.searchSites, update = update, storage = st,
+            syncSummary = d.sync, liveApiUrl = d.liveApi, remote = d.remote,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 

@@ -59,6 +59,7 @@ import com.mytv.box.BuildConfig
 import com.mytv.box.data.AppSettings
 import com.mytv.box.data.ColorSource
 import com.mytv.box.data.DanmakuArea
+import com.mytv.box.data.LiveApiRepository
 import com.mytv.box.data.PaletteChoice
 import com.mytv.box.data.PlayerSettings
 import com.mytv.box.tvbox.danmaku.DanmakuSettings
@@ -265,11 +266,18 @@ fun LiveSourcesCard(ui: SettingsUiState, env: SettingsEnv) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            if (configLives.isEmpty() && ui.userLives.isEmpty()) {
+            val pushed = ui.liveApiUrl
+            if (configLives.isEmpty() && ui.userLives.isEmpty() && pushed == null) {
                 Text("还没有直播源。可以填一个 m3u / txt 频道列表地址。", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
+            // 推送来的直播地址（live_api_url）替换配置里的直播源：配置里的照常列出但标明没在用
+            if (pushed != null) {
+                SourceLine(LiveApiRepository.nameOf(pushed), "推送来的直播地址 · 替换了配置里的直播源 · " + hostOf(pushed)) {
+                    env.vm.launch { liveApi.clear() }
+                }
+            }
             configLives.forEach { live ->
-                SourceLine(live.name.ifBlank { "直播" }, "来自配置 · " + hostOf(live.url), null)
+                SourceLine(live.name.ifBlank { "直播" }, (if (pushed != null) "来自配置（没在用） · " else "来自配置 · ") + hostOf(live.url), null)
             }
             ui.userLives.forEach { live ->
                 SourceLine(live.name, "自己添加 · " + hostOf(live.url)) {

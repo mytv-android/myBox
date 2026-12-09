@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -178,6 +179,8 @@ fun PlayerTopBar(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     clock: String? = null,
+    /** 投屏（设计稿 S17）；电视上在功能行里，不在这里。 */
+    onCast: (() -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!LocalIsTv.current) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
@@ -190,6 +193,7 @@ fun PlayerTopBar(
         }
         badges.forEach { Badge(it) }
         if (!LocalIsTv.current) {
+            onCast?.let { IconButton(it) { Icon(Icons.Rounded.Cast, "投屏", tint = OnVideo) } }
             onPip?.let { IconButton(it) { Icon(Icons.Rounded.PictureInPictureAlt, "画中画", tint = OnVideo) } }
             IconButton(onMore) { Icon(Icons.Rounded.MoreVert, "更多", tint = OnVideo) }
         }

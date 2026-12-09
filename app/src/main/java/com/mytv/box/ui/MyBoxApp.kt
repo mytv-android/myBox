@@ -1,21 +1,13 @@
 package com.mytv.box.ui
 
-import com.mytv.box.ui.sync.syncEntries
-import com.mytv.box.diag.CrashContext
-import com.mytv.box.ui.feedback.CrashPrompt
-import com.mytv.box.ui.feedback.crashActivityLabel
-import com.mytv.box.ui.feedback.feedbackEntries
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.navigation3.scene.Scene
-import androidx.navigation3.ui.defaultPopTransitionSpec
-import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
-import androidx.navigation3.ui.defaultTransitionSpec
-import com.mytv.box.ui.theme.LocalReduceMotion
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
@@ -36,52 +28,63 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
-import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ColorSource
-import com.mytv.box.ui.navigation.CastSettingsRoute
-import com.mytv.box.ui.navigation.DetailRoute
-import com.mytv.box.ui.navigation.RemoteManageRoute
-import com.mytv.box.ui.navigation.UrlPlayerRoute
-import com.mytv.box.ui.navigation.VodPlayerRoute
-import com.mytv.box.ui.settings.UnavailableScreen
-import com.mytv.box.ui.settings.settingsEntries
-import com.mytv.box.ui.theme.CoverColor
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import com.mytv.box.diag.CrashContext
 import com.mytv.box.share.DeepLinkTarget
 import com.mytv.box.share.DeepLinks
 import com.mytv.box.share.Incoming
-import com.mytv.box.ui.navigation.LivePlayerRoute
-import com.mytv.box.ui.navigation.SearchQueryRoute
-import com.mytv.box.ui.share.ShareSheet
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import com.mytv.box.ui.feedback.CrashPrompt
+import com.mytv.box.ui.feedback.crashActivityLabel
+import com.mytv.box.ui.feedback.feedbackEntries
 import com.mytv.box.ui.home.vodEntries
 import com.mytv.box.ui.library.libraryEntries
 import com.mytv.box.ui.live.liveEntries
 import com.mytv.box.ui.mine.mineEntries
+import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
+import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.MineRoute
 import com.mytv.box.ui.navigation.Navigator
+import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
+import com.mytv.box.ui.navigation.UrlPlayerRoute
+import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.playerEntries
+import com.mytv.box.ui.remote.RemoteOverlay
+import com.mytv.box.ui.remote.remoteEntries
+import com.mytv.box.ui.settings.UnavailableScreen
+import com.mytv.box.ui.settings.settingsEntries
+import com.mytv.box.ui.share.ShareSheet
+import com.mytv.box.ui.sync.syncEntries
+import com.mytv.box.ui.theme.CoverColor
+import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.update.UpdateUiState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private data class TopLevel(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -99,12 +102,6 @@ private fun coverPicOf(key: NavKey?): String? = when (key) {
     is VodPlayerRoute -> key.vodPic
     is UrlPlayerRoute -> key.pic
     else -> null
-}
-
-private fun unavailableTitle(key: NavKey): String = when (key) {
-    RemoteManageRoute -> "远程管理"
-    CastSettingsRoute -> "投屏接收"
-    else -> "这个页面"
 }
 
 @Composable
@@ -201,33 +198,38 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
             }
         },
     ) {
-        // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
-        val reduceMotion = LocalReduceMotion.current
-        val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
-        NavDisplay(
-            backStack = backStack,
-            onBack = nav::back,
-            transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
-            popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
-            predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-            // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
-            entryProvider = entryProvider(
-                // 别的功能还没登记的页面（远程管理、投屏接收）：给一个说明页，不让跳转崩溃
-                fallback = { key -> NavEntry(key) { UnavailableScreen(unavailableTitle(key), nav::back) } },
-            ) {
-                vodEntries(container, nav)
-                liveEntries(container, nav)
-                playerEntries(container, nav)
-                libraryEntries(container, nav)
-                mineEntries(container, nav)
-                settingsEntries(container, nav)
-                feedbackEntries(container, nav)
-                syncEntries(container, nav)
-            },
-        )
+        Box(Modifier.fillMaxSize()) {
+            // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
+            val reduceMotion = LocalReduceMotion.current
+            val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
+            NavDisplay(
+                backStack = backStack,
+                onBack = nav::back,
+                transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
+                popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
+                predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
+                entryProvider = entryProvider(
+                    // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
+                    fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
+                ) {
+                    vodEntries(container, nav)
+                    liveEntries(container, nav)
+                    playerEntries(container, nav)
+                    libraryEntries(container, nav)
+                    mineEntries(container, nav)
+                    remoteEntries(container, nav)
+                    settingsEntries(container, nav)
+                    feedbackEntries(container, nav)
+                    syncEntries(container, nav)
+                },
+            )
+            // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
+            RemoteOverlay(container, nav)
+        }
     }
 }

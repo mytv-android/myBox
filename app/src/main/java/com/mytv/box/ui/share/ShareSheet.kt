@@ -1,7 +1,5 @@
 package com.mytv.box.ui.share
 
-import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +24,6 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +39,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,20 +54,17 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.diag.AppLog
-import com.mytv.box.remote.control.RemoteClient
-import com.mytv.box.remote.control.RemoteDevice
 import com.mytv.box.share.Incoming
 import com.mytv.box.share.ShareAction
 import com.mytv.box.share.ShareInspector
 import com.mytv.box.share.ShareKind
 import com.mytv.box.share.SharedSubtitle
-import com.mytv.box.tvbox.LocalEndpoint
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
+import com.mytv.box.ui.remote.NearbyTvsRoute
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.tvFocus
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 private sealed interface SheetState {
@@ -100,7 +92,6 @@ fun ShareSheet(
     val inspector = remember { ShareInspector(context.applicationContext, container.okHttp) }
     var state by remember(item) { mutableStateOf<SheetState>(SheetState.Inspecting) }
     var busy by remember { mutableStateOf<String?>(null) }
-    var pickTv by remember { mutableStateOf(false) }
 
     LaunchedEffect(item) {
         state = runCatching { SheetState.Ready(inspector.inspect(item)) }
@@ -137,7 +128,8 @@ fun ShareSheet(
                 }.onSuccess { busy = null; toast("字幕已加到正在播放的视频"); dismiss() }
                     .onFailure { busy = null; toast("读不了字幕：${it.message}") }
             }
-            ShareAction.SendToTv -> pickTv = true
+            // 交给电视：远程管理的「附近的电视」扫描并推过去，电视上同样问一遍要做什么（S19）
+            ShareAction.SendToTv -> { dismiss(); open(NearbyTvsRoute(pushUrl = ins.address)) }
             ShareAction.Search -> dismiss()
         }
     }
@@ -155,10 +147,6 @@ fun ShareSheet(
         ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) { content() }
         }
-    }
-    val ready = state as? SheetState.Ready
-    if (pickTv && ready != null) {
-        TvPicker(container, ready.inspection, onDone = { ok -> pickTv = false; if (ok) dismiss() })
     }
 }
 
@@ -208,7 +196,9 @@ private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playe
                     Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
                 }
-                ins.actions.forEachIndexed { i, action ->
+                // 电视上收到的链接不再「交给电视」（附近的电视是手机上的功能）
+                val tv = LocalIsTv.current
+                ins.actions.filter { !tv || it != ShareAction.SendToTv }.forEachIndexed { i, action ->
                     val (icon, title, desc) = describe(action, ins, playerOpen)
                     val enabled = busy == null && (action != ShareAction.LoadSubtitle || playerOpen)
                     ListItem(
@@ -250,74 +240,3 @@ private fun describe(action: ShareAction, ins: ShareInspector.Inspection, player
     ShareAction.SendToTv -> ActionText(Icons.Rounded.Cast, "交给电视", "电视上同样问一遍要做什么")
     ShareAction.Search -> ActionText(Icons.Rounded.Search, "搜索", "")
 }
-
-/** 交给电视：扫描同一个 Wi-Fi 下的 myBox / TVBox，选一台推过去（S19 的推送）。 */
-@Composable
-private fun TvPicker(container: AppContainer, ins: ShareInspector.Inspection, onDone: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val devices = remember { mutableStateListOf<RemoteDevice>() }
-    var progress by remember { mutableStateOf(0f) }
-    var sending by remember { mutableStateOf<String?>(null) }
-    val client = remember {
-        val id = runCatching { Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) }.getOrNull() ?: "mybox"
-        RemoteClient(container.okHttp, selfName = { Build.MODEL ?: "手机" }, selfId = { id })
-    }
-    LaunchedEffect(Unit) {
-        val ip = LocalEndpoint.lanHost
-        if (ip.isNullOrBlank()) { progress = 1f; return@LaunchedEffect }
-        client.scan(ip).catch { progress = 1f }.collect { e ->
-            when (e) {
-                is RemoteClient.ScanEvent.Found -> devices += e.device
-                is RemoteClient.ScanEvent.Progress -> progress = if (e.total > 0) e.checked.toFloat() / e.total else 1f
-            }
-        }
-        progress = 1f
-    }
-    AlertDialog(
-        onDismissRequest = { onDone(false) },
-        title = { Text("交给哪台电视？") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.widthIn(min = 280.dp)) {
-                if (progress < 1f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                if (devices.isEmpty()) {
-                    Text(
-                        if (progress < 1f) "正在找同一个 Wi-Fi 下的电视…" else "没找到。电视上打开 myBox（或其它 TVBox），和手机连同一个 Wi-Fi。",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                devices.forEach { d ->
-                    ListItem(
-                        leadingContent = { Icon(Icons.Rounded.Tv, null) },
-                        headlineContent = { Text(d.displayName) },
-                        supportingContent = { Text(d.address + if (d.isMyBox) " · myBox" else "") },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable(enabled = sending == null) {
-                            sending = d.displayName
-                            scope.launch {
-                                val result = runCatching {
-                                    when (ShareKindOf(ins)) {
-                                        ShareKind.VodConfig -> client.api(d, ins.address)
-                                        ShareKind.LiveList -> client.liveApi(d, ins.address)
-                                        else -> client.push(d, ins.address)
-                                    }
-                                }.getOrNull()
-                                sending = null
-                                if (result?.ok == true) {
-                                    Toast.makeText(context, "已交给「${d.displayName}」", Toast.LENGTH_SHORT).show()
-                                    onDone(true)
-                                } else {
-                                    Toast.makeText(context, "发送失败", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                    )
-                }
-                sending?.let { Text("正在发给「$it」…", style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onDone(false) }) { Text("取消") } },
-    )
-}
-
-private fun ShareKindOf(ins: ShareInspector.Inspection): ShareKind = ins.verdict.kind

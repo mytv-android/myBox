@@ -5,12 +5,12 @@ import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.FeedbackRoute
 import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LiveRoute
-import com.mytv.box.ui.navigation.RemoteManageRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SettingsRoute
 import com.mytv.box.ui.navigation.SyncRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.remote.RemoteManageRoute
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder

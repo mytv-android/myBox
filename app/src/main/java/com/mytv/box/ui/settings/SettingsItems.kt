@@ -1,24 +1,24 @@
 package com.mytv.box.ui.settings
 
-import androidx.compose.material.icons.automirrored.rounded.Article
-import com.mytv.box.diag.AppLog
-import com.mytv.box.ui.feedback.AppLogRoute
-import androidx.compose.material.icons.rounded.Share
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.Share
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.data.AppNetwork
 import com.mytv.box.data.AspectMode
@@ -34,18 +34,21 @@ import com.mytv.box.data.RenderMode
 import com.mytv.box.data.ThemeMode
 import com.mytv.box.data.UiScale
 import com.mytv.box.data.UpdateChannel
+import com.mytv.box.diag.AppLog
 import com.mytv.box.tvbox.Doh
 import com.mytv.box.tvbox.net.TvBoxNetwork
+import com.mytv.box.ui.feedback.AppLogRoute
 import com.mytv.box.ui.library.LibrarySettingsRoute
 import com.mytv.box.ui.mine.SOURCE_URL
-import com.mytv.box.ui.navigation.CastSettingsRoute
 import com.mytv.box.ui.navigation.DownloadsRoute
 import com.mytv.box.ui.navigation.FeedbackRoute
 import com.mytv.box.ui.navigation.LicensesRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
-import com.mytv.box.ui.navigation.RemoteManageRoute
 import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.navigation.SyncRoute
+import com.mytv.box.ui.remote.NearbyTvsRoute
+import com.mytv.box.ui.remote.ReceivedLogRoute
+import com.mytv.box.ui.remote.RemoteManageRoute
 import com.mytv.box.ui.theme.systemColorAvailable
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -160,22 +163,39 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
             add(
                 CustomItem(
                     "sources.lives", "直播地址",
-                    "配置里的直播源加上自己添加的；自己加的在没有点播配置时也能看",
-                    value = "${snap.liveNames.size} 个", keywords = "live_api_url 直播源 m3u txt 频道列表",
+                    "配置里的直播源加上自己添加的；推送来的直播地址会替换配置里的；自己加的在没有点播配置时也能看",
+                    value = if (ui.liveApiUrl != null) "用推送的地址" else "${snap.liveNames.size} 个", keywords = "live_api_url 直播源 m3u txt 频道列表",
                 ) { LiveSourcesCard(ui, env) },
             )
             add(SettingSection("sources.devices", "其他设备"))
+            val remote = ui.remote
             add(
                 ActionItem(
                     "sources.remote", "远程管理", "手机或电脑扫码后推送配置、直播源、弹幕源和链接",
-                    icon = Icons.Rounded.SettingsRemote, keywords = "推送 扫码 9978 局域网",
+                    value = if (!remote.loaded) null else if (remote.lanAccess) "局域网可访问" else "已关闭局域网访问",
+                    icon = Icons.Rounded.SettingsRemote, keywords = "推送 扫码 9978 局域网 本机名称",
                 ) { env.open(RemoteManageRoute) },
             )
             add(
                 ActionItem(
-                    "sources.cast", "投屏接收", "让别的设备把视频投到这台设备上",
-                    icon = Icons.Rounded.Cast, keywords = "DLNA 投屏 接收",
-                ) { env.open(CastSettingsRoute) },
+                    "sources.cast", "投屏接收", "让别的设备用 DLNA 把视频投到这台设备上；开关和本机名称在远程管理里",
+                    value = if (!remote.loaded) null else if (remote.dlnaRenderer) "已开启 · ${remote.deviceName}" else "已关闭",
+                    icon = Icons.Rounded.Cast, keywords = "DLNA 投屏 接收 渲染器",
+                ) { env.open(RemoteManageRoute) },
+            )
+            if (!env.tv) {
+                add(
+                    ActionItem(
+                        "sources.nearby", "附近的电视", "遥控电视，推送片子、配置和搜索词",
+                        icon = Icons.Rounded.Devices, keywords = "遥控 推送 电视 局域网",
+                    ) { env.open(NearbyTvsRoute()) },
+                )
+            }
+            add(
+                ActionItem(
+                    "sources.received", "最近收到", "别的设备推送过来的配置、直播源和链接",
+                    icon = Icons.Rounded.Inbox, keywords = "推送 记录 收到",
+                ) { env.open(ReceivedLogRoute) },
             )
         }
     }
