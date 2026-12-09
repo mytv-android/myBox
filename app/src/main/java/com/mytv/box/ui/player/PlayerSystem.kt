@@ -64,6 +64,15 @@ fun rememberPlayerEngine(container: AppContainer, options: EngineOptions): Playe
     return engine
 }
 
+/** FSPlayer 内核；libfsplayer.so 是运行组件，第一次起播时由 [FsPlayerEngine] 下载。 */
+@Composable
+fun rememberFsPlayerEngine(container: AppContainer, options: EngineOptions): FsPlayerEngine {
+    val context = LocalContext.current.applicationContext
+    val engine = remember(options) { FsPlayerEngine(context, container.components, container.mediaHttp.client(), options.decoder) }
+    DisposableEffect(engine) { onDispose { engine.release() } }
+    return engine
+}
+
 /** 隐藏状态栏和导航栏，从边缘滑动可临时呼出；[enabled] 为 false 或离开时恢复。 */
 @Composable
 fun ImmersiveMode(enabled: Boolean = true) {
@@ -203,7 +212,7 @@ private fun pipAction(context: Context, code: Int, icon: Int, title: String): Re
  * 画中画窗口上的快退 / 播放暂停 / 快进按钮直接控制 [player]。
  */
 @Composable
-fun PipController(player: Player, enabled: Boolean, aspect: () -> Float, stepMs: Long) {
+fun PipController(player: KernelPlayer, enabled: Boolean, aspect: () -> Float, stepMs: Long) {
     val context = LocalContext.current
     val activity = context.findActivity() ?: return
     if (!context.supportsPip()) return
@@ -224,7 +233,7 @@ fun PipController(player: Player, enabled: Boolean, aspect: () -> Float, stepMs:
             }
         }
         ContextCompat.registerReceiver(activity, receiver, IntentFilter(PIP_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
-        val listener = object : Player.Listener {
+        val listener = object : KernelListener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (activity.isInPictureInPictureMode) {
                     runCatching { activity.setPictureInPictureParams(pipParams(activity, currentAspect(), isPlaying)) }
@@ -240,13 +249,20 @@ fun PipController(player: Player, enabled: Boolean, aspect: () -> Float, stepMs:
     }
 }
 
+/** 直播页直接用 Media3 Player；包一层复用同一套画中画控制。 */
+@Composable
+fun PipController(player: Player, enabled: Boolean, aspect: () -> Float, stepMs: Long) =
+    PipController(remember(player) { Media3KernelPlayer(null, player) }, enabled, aspect, stepMs)
+
 /** 系统媒体会话：通知栏 / 锁屏 / 画中画 / 蓝牙耳机按键都能控制播放，显示片名和封面（设计稿 S10）。 */
 @OptIn(UnstableApi::class)
 @Composable
-fun MediaSessionEffect(player: Player) {
+fun MediaSessionEffect(player: Player?) {
     val context = LocalContext.current
     DisposableEffect(player) {
-        val session = runCatching { MediaSession.Builder(context, player).setId("mybox-" + UUID.randomUUID()).build() }.getOrNull()
+        val session = player?.let { p ->
+            runCatching { MediaSession.Builder(context, p).setId("mybox-" + UUID.randomUUID()).build() }.getOrNull()
+        }
         onDispose { session?.release() }
     }
 }

@@ -90,7 +90,7 @@ import kotlinx.coroutines.delay
 
 /** 播放器状态的 Compose 镜像：监听器即时更新状态，位置每 250 ms 刷一次。 */
 @Stable
-class PlaybackState(val player: Player) {
+class PlaybackState(val player: KernelPlayer) {
     var isPlaying by mutableStateOf(player.isPlaying)
         internal set
     var playWhenReady by mutableStateOf(player.playWhenReady)
@@ -109,7 +109,7 @@ class PlaybackState(val player: Player) {
         internal set
     var tracks: Tracks by mutableStateOf(Tracks.EMPTY)
         internal set
-    var trackSelection by mutableStateOf(player.trackSelectionParameters)
+    var trackSelection by mutableStateOf(player.trackSelection)
         internal set
     var isLive by mutableStateOf(false)
         internal set
@@ -125,28 +125,27 @@ class PlaybackState(val player: Player) {
         }
 
     fun refresh() {
+        isPlaying = player.isPlaying
+        playWhenReady = player.playWhenReady
+        state = player.playbackState
+        speed = player.speed
+        videoSize = player.videoSize
+        tracks = player.tracks
+        trackSelection = player.trackSelection
         position = player.currentPosition.coerceAtLeast(0)
         duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
         buffered = player.bufferedPosition.coerceAtLeast(0)
-        isLive = player.isCurrentMediaItemLive
+        isLive = player.isLive
     }
 }
 
 @Composable
-fun rememberPlaybackState(player: Player): PlaybackState {
+fun rememberPlaybackState(player: KernelPlayer): PlaybackState {
     val s = remember(player) { PlaybackState(player) }
     DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onEvents(p: Player, events: Player.Events) {
-                s.isPlaying = p.isPlaying
-                s.playWhenReady = p.playWhenReady
-                s.state = p.playbackState
-                s.speed = p.playbackParameters.speed
-                s.videoSize = p.videoSize
-                s.tracks = p.currentTracks
-                s.trackSelection = p.trackSelectionParameters
-                s.refresh()
-            }
+        val listener = object : KernelListener {
+            override fun onPlaybackStateChanged(state: Int) = s.refresh()
+            override fun onIsPlayingChanged(isPlaying: Boolean) = s.refresh()
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -159,6 +158,11 @@ fun rememberPlaybackState(player: Player): PlaybackState {
     }
     return s
 }
+
+/** 直播页还直接拿 Media3 Player；包一层复用同一套状态镜像。 */
+@Composable
+fun rememberPlaybackState(player: Player): PlaybackState =
+    rememberPlaybackState(remember(player) { Media3KernelPlayer(null, player) })
 
 private val Scrim = Color.Black.copy(alpha = .55f)
 val OnVideo = Color.White

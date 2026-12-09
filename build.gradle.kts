@@ -34,6 +34,11 @@ val runtimeComponents: Map<String, Map<String, String>> = listOf(
         "compat" to libs.versions.quickjs.get(),
         "version" to "QuickJS wrapper ${libs.versions.quickjs.get()}",
     ),
+    mapOf(
+        "id" to "fsplayer",
+        "compat" to componentProperties.getProperty("fsplayer.compat"),
+        "version" to componentProperties.getProperty("fsplayer.version"),
+    ),
 ).associate { info ->
     val id = info.getValue("id")
     id to info + ("revision" to componentProperties.getProperty("$id.revision"))

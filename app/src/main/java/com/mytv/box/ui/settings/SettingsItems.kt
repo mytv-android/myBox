@@ -31,6 +31,7 @@ import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.HomeRec
 import com.mytv.box.data.LayoutMode
 import com.mytv.box.data.PaletteChoice
+import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.ProxyMode
 import com.mytv.box.data.RenderMode
 import com.mytv.box.data.ThemeMode
@@ -216,7 +217,15 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 value = "Exo", keywords = "play_type 播放内核 IJK 系统播放器",
             ),
         )
-        add(InfoItem("playback.liveKernel", "直播播放器", "直播和点播用同一个内核", value = "跟随点播", keywords = "live_play_type"))
+        add(InfoItem("playback.liveKernel", "直播播放器", "直播固定用 Media3；点播可在播放器「更多 › 播放内核」里切换", value = "Media3", keywords = "live_play_type"))
+        add(
+            ChoiceItem(
+                "playback.kernel", "点播内核", "播放中也能在「更多」里临时切换；FSPlayer 第一次使用时会在线下载内核组件",
+                options = PlaybackKernel.entries.map { ChoiceOption(it.label) },
+                selected = PlaybackKernel.entries.indexOf(player.kernel),
+                keywords = "内核 FSPlayer ijkplayer ExoPlayer Media3 软硬解",
+            ) { i -> vm.launch { playerSettings.setKernel(PlaybackKernel.entries[i]) } },
+        )
         add(
             ChoiceItem(
                 "playback.decoder", "解码", "下一次起播时生效。花屏、绿屏或卡顿时换一种试试",
@@ -356,7 +365,7 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
     private fun live(): List<SettingNode> = buildList {
         val l = player.live
         add(ToggleItem("live.boot", "开机直接进入直播", "打开 myBox 时直接进直播页", app.startInLive, keywords = "DEFAULT_LOAD_LIVE 启动") { v -> vm.launch { settings.setStartInLive(v) } })
-        add(InfoItem("live.player", "直播播放器", "直播和点播用同一个内核", value = "跟随点播", keywords = "live_play_type"))
+        add(InfoItem("live.player", "直播播放器", "直播固定用 Media3；点播可在播放器「更多 › 播放内核」里切换", value = "Media3", keywords = "live_play_type"))
         val timeouts = listOf(5, 10, 15, 20, 30)
         add(
             ChoiceItem(

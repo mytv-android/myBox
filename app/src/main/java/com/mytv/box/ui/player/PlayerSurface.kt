@@ -1,8 +1,13 @@
 package com.mytv.box.ui.player
 
 import android.graphics.Color as AndroidColor
+import android.graphics.SurfaceTexture
 import android.graphics.Typeface
 import android.view.LayoutInflater
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,29 +38,29 @@ import androidx.media3.ui.SubtitleView
 import com.mytv.box.R
 import com.mytv.box.data.AspectMode
 import com.mytv.box.data.RenderMode
+import kotlinx.coroutines.delay
 
 /**
  * 播放画面：Media3 的 PlayerView 只当画布用（不要它的控制栏），画面比例六种（设计稿 S10）、字幕字号即时生效。
  * [render] 变了要换 SurfaceView / TextureView，只能重建视图（规范 §5.8.0 play_render）。
+ * FSPlayer 内核自己渲染画面（Vulkan / GLES3），这里只把 Surface 交给它。
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerSurface(
-    player: Player,
+    player: KernelPlayer,
+    fs: FsPlayerEngine?,
     aspect: AspectMode,
     render: RenderMode,
     subtitleScale: Float,
     modifier: Modifier = Modifier,
 ) {
-    var videoSize by remember { mutableStateOf(player.videoSize) }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onVideoSizeChanged(size: VideoSize) {
-                videoSize = size
-            }
+    var videoSize by remember(player) { mutableStateOf(player.videoSize) }
+    LaunchedEffect(player) {
+        while (true) {
+            videoSize = player.videoSize
+            delay(250)
         }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
     }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
@@ -76,43 +82,116 @@ fun PlayerSurface(
             }
             else -> Modifier.fillMaxSize()
         }
-        val resize = when (aspect) {
-            AspectMode.Default -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-            AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-        }
         Box(frame) {
-            key(render) {
-                AndroidView(
-                    factory = { ctx ->
-                        val layout = if (render == RenderMode.Texture) R.layout.mybox_player_texture else R.layout.mybox_player_surface
-                        (LayoutInflater.from(ctx).inflate(layout, null, false) as PlayerView).apply {
-                            this.player = player
-                            setKeepContentOnPlayerReset(true)
-                            subtitleView?.apply {
-                                setApplyEmbeddedStyles(true)
-                                setApplyEmbeddedFontSizes(false)
-                                setStyle(
-                                    CaptionStyleCompat(
-                                        AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
-                                        CaptionStyleCompat.EDGE_TYPE_OUTLINE, AndroidColor.BLACK, Typeface.DEFAULT_BOLD,
-                                    ),
-                                )
-                                setBottomPaddingFraction(0.06f)
-                            }
-                        }
-                    },
-                    update = { view ->
-                        if (view.player !== player) view.player = player
-                        view.resizeMode = resize
-                        view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
-                    },
-                    onRelease = { it.player = null },
-                    modifier = Modifier.fillMaxSize(),
-                )
+            key(render, fs) {
+                val exo = player.exoPlayer
+                if (fs == null && exo != null) {
+                    Media3Surface(exo, render, aspect, subtitleScale)
+                } else if (fs != null) {
+                    LaunchedEffect(fs, aspect) { fs.setAspectMode(aspect) }
+                    FsSurface(fs, render)
+                }
             }
         }
     }
+}
+
+/** 直播页还直接拿 Media3 Player。 */
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerSurface(
+    player: Player,
+    aspect: AspectMode,
+    render: RenderMode,
+    subtitleScale: Float,
+    modifier: Modifier = Modifier,
+) = PlayerSurface(remember(player) { Media3KernelPlayer(null, player) }, null, aspect, render, subtitleScale, modifier)
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun Media3Surface(player: Player, render: RenderMode, aspect: AspectMode, subtitleScale: Float) {
+    val resize = when (aspect) {
+        AspectMode.Default -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    }
+    AndroidView(
+        factory = { ctx ->
+            val layout = if (render == RenderMode.Texture) R.layout.mybox_player_texture else R.layout.mybox_player_surface
+            (LayoutInflater.from(ctx).inflate(layout, null, false) as PlayerView).apply {
+                this.player = player
+                setKeepContentOnPlayerReset(true)
+                subtitleView?.apply {
+                    setApplyEmbeddedStyles(true)
+                    setApplyEmbeddedFontSizes(false)
+                    setStyle(
+                        CaptionStyleCompat(
+                            AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_OUTLINE, AndroidColor.BLACK, Typeface.DEFAULT_BOLD,
+                        ),
+                    )
+                    setBottomPaddingFraction(0.06f)
+                }
+            }
+        },
+        update = { view ->
+            if (view.player !== player) view.player = player
+            view.resizeMode = resize
+            view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
+        },
+        onRelease = { it.player = null },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+/** FSPlayer 直接把画面画到 Surface 上；比例由内核的 scaling mode 处理。 */
+@Composable
+private fun FsSurface(fs: FsPlayerEngine, render: RenderMode) {
+    var textureSurface by remember { mutableStateOf<Surface?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            textureSurface?.release()
+            textureSurface = null
+            fs.setSurface(null)
+        }
+    }
+    AndroidView(
+        factory = { ctx ->
+            if (render == RenderMode.Texture) {
+                TextureView(ctx).apply {
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                            val surface = Surface(texture)
+                            textureSurface = surface
+                            fs.setSurface(surface)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+
+                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                            fs.setSurface(null)
+                            textureSurface?.release()
+                            textureSurface = null
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                    }
+                }
+            } else {
+                SurfaceView(ctx).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) = fs.setDisplay(holder)
+
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                        override fun surfaceDestroyed(holder: SurfaceHolder) = fs.setDisplay(null)
+                    })
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 /** 竖屏播放页顶部的固定 16:9 画面区域高度（随宽度）。 */

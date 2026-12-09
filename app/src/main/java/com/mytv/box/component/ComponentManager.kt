@@ -223,12 +223,16 @@ class ComponentManager(
         val urls = listOf(url) + m.mirrors.filter { it.isNotBlank() }.map { it + url }
         var last: Exception? = null
         for (candidate in urls) {
-            if (c in cancelled) throw ComponentException("已取消")
-            try {
-                downloadFrom(c, candidate, file, target)
-                return
-            } catch (e: IOException) {
-                last = e
+            // 大文件（播放内核几十 MB）在移动网络、模拟器 NAT 上偶尔会断在半路，重试一次再放弃
+            repeat(2) { attempt ->
+                if (c in cancelled) throw ComponentException("已取消")
+                try {
+                    downloadFrom(c, candidate, file, target)
+                    return
+                } catch (e: IOException) {
+                    last = e
+                    if (attempt == 1) return@repeat
+                }
             }
         }
         throw ComponentException("下载失败：${last?.message ?: "没有可用地址"}", last)

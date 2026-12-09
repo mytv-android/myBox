@@ -123,7 +123,7 @@ class AppContainer(context: Context) {
     /** 需要 Digest 认证的 WebDAV 文件经本地服务转发（`/relay/<令牌>/<文件名>`）。 */
     val httpRelay = HttpRelayRoute()
 
-    /** 运行组件（Python 运行时、BT 引擎、JS 引擎）：不在安装包里，第一次用到时从 GitHub Releases 下载。 */
+    /** 运行组件（Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核）：不在安装包里，第一次用到时从 GitHub Releases 下载。 */
     val components = ComponentManager(appContext, okHttp, appScope)
 
     /** type 3（jar / JS / drpy2 / Python）爬虫与 type 4 接口；构造时只初始化运行时，爬虫按站点懒加载。 */

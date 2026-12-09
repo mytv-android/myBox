@@ -34,6 +34,9 @@ enum class RenderMode(val code: Int, val label: String) { Texture(0, "Texture"),
 /** 解码偏好（`play_decode`）：Media3 没有 IJK 的两组参数，这里换成「优先硬件 / 优先软件 MediaCodec」。 */
 enum class DecoderMode(val label: String) { Hardware("硬解"), Software("软解") }
 
+/** 点播播放内核（`play_kernel`）：Media3 ExoPlayer 或 FSPlayer（原生库走运行组件在线下发）。 */
+enum class PlaybackKernel(val label: String) { Exo("Media3"), FsPlayer("FSPlayer") }
+
 /** 弹幕显示区域（`danmu_area`，myBox 新增）：按 [DanmakuPrefs.maxLine] 行数 / 上半屏 / 满屏。 */
 enum class DanmakuArea(val label: String) { Lines("3 行"), Half("半屏"), Full("满屏") }
 
@@ -89,6 +92,7 @@ data class PlayerSettings(
     val timeStepSec: Int = 10,
     val aspect: AspectMode = AspectMode.Default,
     val render: RenderMode = RenderMode.Surface,
+    val kernel: PlaybackKernel = PlaybackKernel.Exo,
     val decoder: DecoderMode = DecoderMode.Hardware,
     /** 音频直通（`player_audio_passthrough`）：关闭时强制解码成 PCM。 */
     val audioPassthrough: Boolean = false,
@@ -128,6 +132,7 @@ class PlayerSettingsRepository(private val context: Context) {
         val timeStep = intPreferencesKey("play_time_step")
         val scale = intPreferencesKey("play_scale")
         val render = intPreferencesKey("play_render")
+        val kernel = intPreferencesKey("play_kernel")
         val decode = intPreferencesKey("play_decode")
         val passthrough = booleanPreferencesKey("player_audio_passthrough")
         val autoNext = booleanPreferencesKey("play_auto_next")
@@ -170,6 +175,7 @@ class PlayerSettingsRepository(private val context: Context) {
     suspend fun setTimeStep(seconds: Int) = edit { it.copy(timeStepSec = seconds.coerceIn(5, 120)) }
     suspend fun setAspect(mode: AspectMode) = edit { it.copy(aspect = mode) }
     suspend fun setRender(mode: RenderMode) = edit { it.copy(render = mode) }
+    suspend fun setKernel(kernel: PlaybackKernel) = edit { it.copy(kernel = kernel) }
     suspend fun setDecoder(mode: DecoderMode) = edit { it.copy(decoder = mode) }
     suspend fun setAudioPassthrough(enabled: Boolean) = edit { it.copy(audioPassthrough = enabled) }
     suspend fun setAutoNext(enabled: Boolean) = edit { it.copy(autoNext = enabled) }
@@ -191,7 +197,7 @@ class PlayerSettingsRepository(private val context: Context) {
         val def = PlayerSettings()
         d.copy(
             speed = def.speed, longPressSpeed = def.longPressSpeed, timeStepSec = def.timeStepSec, aspect = def.aspect,
-            render = def.render, decoder = def.decoder, audioPassthrough = def.audioPassthrough, autoNext = def.autoNext,
+            render = def.render, kernel = def.kernel, decoder = def.decoder, audioPassthrough = def.audioPassthrough, autoNext = def.autoNext,
             autoSkip = def.autoSkip, autoRotate = def.autoRotate, pip = def.pip, externalPlayer = def.externalPlayer,
             autoChangeSource = def.autoChangeSource,
         )
@@ -293,6 +299,7 @@ class PlayerSettingsRepository(private val context: Context) {
         this[Keys.timeStep] = s.timeStepSec
         this[Keys.scale] = s.aspect.ordinal
         this[Keys.render] = s.render.code
+        this[Keys.kernel] = s.kernel.ordinal
         this[Keys.decode] = s.decoder.ordinal
         this[Keys.passthrough] = s.audioPassthrough
         this[Keys.autoNext] = s.autoNext
@@ -327,6 +334,7 @@ class PlayerSettingsRepository(private val context: Context) {
         timeStepSec = this[Keys.timeStep] ?: 10,
         aspect = AspectMode.entries.getOrElse(this[Keys.scale] ?: 0) { AspectMode.Default },
         render = RenderMode.entries.firstOrNull { it.code == this[Keys.render] } ?: RenderMode.Surface,
+        kernel = PlaybackKernel.entries.getOrElse(this[Keys.kernel] ?: 0) { PlaybackKernel.Exo },
         decoder = DecoderMode.entries.getOrElse(this[Keys.decode] ?: 0) { DecoderMode.Hardware },
         audioPassthrough = this[Keys.passthrough] ?: false,
         autoNext = this[Keys.autoNext] ?: true,

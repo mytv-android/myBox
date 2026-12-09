@@ -176,6 +176,8 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer.rtsp)
     // FFmpeg 音频解码扩展（官方 media3 decoder_ffmpeg 源码 + 预编译 libffmpegJNI.so）
     implementation(project(":player-ffmpeg"))
+    // FSPlayer 播放内核的 Java 绑定（AAR 里只有类，不含 libfsplayer.so；原生库走运行组件在线下发）
+    implementation(files("libs/fsplayer-1.1.3.aar"))
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)

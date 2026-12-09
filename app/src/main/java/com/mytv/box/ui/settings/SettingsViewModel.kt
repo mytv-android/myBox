@@ -50,7 +50,7 @@ data class SettingsUiState(
     val liveApiUrl: String? = null,
     /** 远程管理里的接收设置（DLNA 投屏接收、本机名称、局域网访问），设置页只显示、点进远程管理再改。 */
     val remote: RemoteConfig = RemoteConfig(),
-    /** 运行组件（Python 运行时、BT 引擎、JS 引擎）的安装与下载状态。 */
+    /** 运行组件（Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核）的安装与下载状态。 */
     val components: List<ComponentStatus> = emptyList(),
 ) {
     val readyConfig: TvBoxConfig? get() = (config as? ConfigState.Ready)?.config

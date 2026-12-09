@@ -144,6 +144,9 @@ class PlayerEngine(
     val subtitleDelay = SubtitleDelay()
     val traffic = TrafficMeter()
 
+    /** 给界面用的内核视图（切换 FSPlayer 时换掉的就是它）。 */
+    val kernel: KernelPlayer by lazy { Media3KernelPlayer(this, player) }
+
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setRenderersFactory(
             MyBoxRenderersFactory(context, subtitleDelay, options.audioPassthrough)

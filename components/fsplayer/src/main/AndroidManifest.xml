@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 运行组件只提供 libfsplayer.so，没有代码与界面；app 下载后解压 .so 再 System.load -->
+    <application android:label="FSPlayer 播放组件" />
+</manifest>

@@ -9,7 +9,7 @@ import java.io.File
 import java.io.IOException
 
 // ---------------------------------------------------------------------------------------------
-// 运行组件：Python 运行时、BT 引擎、JS 引擎不随安装包分发，按 ABI 单独打包发布在 GitHub Releases 的
+// 运行组件：Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核不随安装包分发，按 ABI 单独打包发布在 GitHub Releases 的
 // components 标签下（CI：.github/workflows/build.yml 的 components 任务，工具 tools/components.py），
 // app 第一次用到时下载、校验后加载。
 // ---------------------------------------------------------------------------------------------
@@ -19,6 +19,7 @@ enum class RuntimeComponent(val key: String, val title: String, val usage: Strin
     Python("python", "Python 运行时", "打开 .py 站点（Python 爬虫）时用", BuildConfig.COMPONENT_COMPAT_PYTHON),
     Torrent("torrent", "BT 引擎", "播放磁力、种子、迅雷链接时用", BuildConfig.COMPONENT_COMPAT_TORRENT),
     QuickJs("quickjs", "JS 引擎", "打开 JS / drpy 站点和部分 jar 站点时用", BuildConfig.COMPONENT_COMPAT_QUICKJS),
+    FsPlayer("fsplayer", "FSPlayer 播放内核", "在播放器「更多 › 播放内核」里选 FSPlayer 时用", BuildConfig.COMPONENT_COMPAT_FSPLAYER),
     ;
 
     companion object {

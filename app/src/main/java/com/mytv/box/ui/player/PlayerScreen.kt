@@ -110,6 +110,7 @@ import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.ExternalPlayer
+import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.PlayerSettings
 import com.mytv.box.diag.AppLog
 import com.mytv.box.playback.PlaybackControl
@@ -202,32 +203,49 @@ private fun PlayerContent(
     val config = (container.sources.state.collectAsStateWithLifecycle().value as? ConfigState.Ready)?.config
     val sniffer = remember(config) { Sniffer.from(config) }
 
-    // 「更多」里的内核选项只影响这一部片（设计稿 S10）
+    // 「更多」里的内核、解码选项只影响这一部片（设计稿 S10）
+    var kernel by rememberSaveable { mutableStateOf(settings.kernel) }
     var decoder by rememberSaveable { mutableStateOf(settings.decoder) }
     var render by rememberSaveable { mutableStateOf(settings.render) }
     var speed by rememberSaveable { mutableFloatStateOf(settings.speed) }
     var resumeAt by remember { mutableLongStateOf(-1L) }
-    val engine = rememberPlayerEngine(container, EngineOptions(decoder, settings.audioPassthrough))
-    val player = engine.player
+    var playAfterOpen by remember { mutableStateOf(true) }
+    val exoEngine = rememberPlayerEngine(container, EngineOptions(decoder, settings.audioPassthrough))
+    val fsEngine = rememberFsPlayerEngine(container, EngineOptions(decoder, settings.audioPassthrough))
+    val player: KernelPlayer = if (kernel == PlaybackKernel.FsPlayer) fsEngine else exoEngine.kernel
     val pb = rememberPlaybackState(player)
-    engine.subtitleDelay.delayMs = settings.subtitleDelayMs
+    LaunchedEffect(player, settings.subtitleDelayMs) { player.setSubtitleDelayMs(settings.subtitleDelayMs) }
+
+    // 播放中切内核：记住当前位置，停掉旧内核，新内核从这一秒接着播
+    fun switchKernel(target: PlaybackKernel) {
+        if (target == kernel) return
+        val position = player.currentPosition
+        playAfterOpen = player.isPlaying
+        player.pause()
+        player.stop()
+        resumeAt = position.coerceAtLeast(0)
+        kernel = target
+        scope.launch { container.playerSettings.setKernel(target) }
+    }
 
     val media = (ui.phase as? PlayerPhase.Ready)?.media
     var lastMedia by remember { mutableStateOf<PlayableMedia?>(null) }
-    LaunchedEffect(engine, media) {
+    LaunchedEffect(player, media) {
         val m = media ?: return@LaunchedEffect
         lastMedia = m
-        AppLog.i("Player", "打开 ${m.url}")
+        AppLog.i("Player", "打开 ${m.url}（${kernel.label}）")
         if (resumeAt >= 0) {
-            engine.open(m.copy(startPositionMs = resumeAt))
+            player.open(m.copy(startPositionMs = resumeAt))
             resumeAt = -1
         } else {
-            engine.open(m, keepPosition = m.startPositionMs < 0)
+            player.open(m, keepPosition = m.startPositionMs < 0)
         }
+        if (!playAfterOpen) player.pause()
+        playAfterOpen = true
     }
     LaunchedEffect(media == null) { if (media == null) player.stop() }
     var longPressing by remember { mutableStateOf(false) }
-    LaunchedEffect(engine, speed, longPressing) { player.setPlaybackSpeed(if (longPressing) settings.longPressSpeed else speed) }
+    LaunchedEffect(player, speed, longPressing) { player.setPlaybackSpeed(if (longPressing) settings.longPressSpeed else speed) }
 
     // ------------------------------------------------------------------ 控制层状态
     var controls by remember { mutableStateOf(true) }
@@ -437,16 +455,16 @@ private fun PlayerContent(
     val currentUi by rememberUpdatedState(ui)
     val currentSleep by rememberUpdatedState(sleep)
     DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+        val listener = object : KernelListener {
+            override fun onError(message: String, behindLiveWindow: Boolean) {
+                if (behindLiveWindow) {
                     player.seekToDefaultPosition()
                     player.prepare()
                     return
                 }
                 saveNow()
-                AppLog.e("Player", "播放出错（${error.errorCodeName}）：${lastMedia?.url.orEmpty()}", error)
-                vm.onError(playbackErrorMessage(error))
+                AppLog.e("Player", "播放出错：${lastMedia?.url.orEmpty()} $message")
+                vm.onError(message)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -539,7 +557,7 @@ private fun PlayerContent(
         OrientationLock(if (!phone) null else if (fullscreen) (if (videoPortrait) null else true) else false)
         ImmersiveMode(!portraitLayout)
         KeepScreenOn(pb.isPlaying || pb.buffering)
-        MediaSessionEffect(player)
+        MediaSessionEffect(player.exoPlayer)
         PipController(player, settings.pip && media != null, { pb.aspect }, stepMs)
 
         // 返回：每次只关最上面一层（面板 › 锁 › 控制层 › 全屏 › 页面）
@@ -690,7 +708,7 @@ private fun PlayerContent(
         val density = LocalDensity.current
         val video: @Composable (Modifier, Boolean) -> Unit = { modifier, interactive ->
             Box(modifier.background(Color.Black)) {
-                PlayerSurface(player, settings.aspect, render, subtitleScale)
+                PlayerSurface(player, if (kernel == PlaybackKernel.FsPlayer) fsEngine else null, settings.aspect, render, subtitleScale)
                 // 画中画、解析中和出错时不画弹幕（出错时画面停在最后一帧，弹幕也会定在那里）
                 if (!pipMode && ui.phase is PlayerPhase.Ready) {
                     DanmakuOverlay(
@@ -700,7 +718,7 @@ private fun PlayerContent(
                 }
                 if (pb.buffering && media != null) LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
                 // 设置 › 问题反馈 › 播放器调试信息（设计稿 S23）
-                if (!pipMode) PlayerDebugOverlay(container, player, Modifier.align(Alignment.TopStart))
+                if (!pipMode) player.exoPlayer?.let { PlayerDebugOverlay(container, it, Modifier.align(Alignment.TopStart)) }
                 if (interactive && !isTv) {
                     GestureLayer(
                         locked = locked,
@@ -751,7 +769,7 @@ private fun PlayerContent(
         }
 
         val badges = buildList {
-            val fmt = engine.player.videoFormat
+            val fmt = player.videoFormat
             if (fmt != null) {
                 when {
                     fmt.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> add("杜比视界")
@@ -817,6 +835,7 @@ private fun PlayerContent(
                     onSearch = vm::searchDanmaku, onChoose = vm::chooseDanmaku,
                 )
                 PlayerPanel.More -> MoreContent(
+                    kernel = kernel, onKernel = ::switchKernel,
                     decoder = decoder, onDecoder = { if (it != decoder) { resumeAt = player.currentPosition; decoder = it } },
                     render = render, onRender = { render = it },
                     timeStepSec = settings.timeStepSec, onTimeStep = { v -> scope.launch { container.playerSettings.setTimeStep(v) } },

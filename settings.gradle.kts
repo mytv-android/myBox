@@ -33,5 +33,7 @@ include(":torrent")
 include(":components:python")
 include(":components:torrent")
 include(":components:quickjs")
+// FSPlayer 播放内核的原生库（libfsplayer.so，按 ABI 打包；Java 绑定随 app）
+include(":components:fsplayer")
 // FFmpeg 音频解码扩展：官方 media3 的 decoder_ffmpeg 源码，原生库按 ABI 预编译随包打入
 include(":player-ffmpeg")

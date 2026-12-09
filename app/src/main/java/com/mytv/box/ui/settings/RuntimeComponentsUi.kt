@@ -71,7 +71,7 @@ fun ComponentDialog(component: RuntimeComponent, ui: SettingsUiState, env: Setti
         append(component.usage).append("。")
         when {
             s.busy -> append("正在下载，").append(componentValue(s)).append("。")
-            installed == null -> append("Python、BT、JS 引擎都不在安装包里，第一次用到时自动下载，也可以现在下载。")
+            installed == null -> append("Python、BT、JS 引擎和播放内核都不在安装包里，第一次用到时自动下载，也可以现在下载。")
             else -> {
                 append("已安装 ").append(installed.version.ifBlank { installed.compat }).append("（r").append(installed.revision).append("，")
                 append(installed.abi).append("，").append(SettingsItems.formatSize(installed.size)).append("）。")

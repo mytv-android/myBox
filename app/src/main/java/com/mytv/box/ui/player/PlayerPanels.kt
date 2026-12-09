@@ -62,7 +62,6 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import com.mytv.box.data.AspectMode
@@ -71,6 +70,7 @@ import com.mytv.box.data.DanmakuPrefs
 import com.mytv.box.data.DecoderMode
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.ParseStat
+import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.RenderMode
 import com.mytv.box.tvbox.Episode
 import com.mytv.box.tvbox.Parse
@@ -470,25 +470,12 @@ fun trackOptions(tracks: Tracks, type: Int): List<TrackOption> = buildList {
     }
 }
 
-fun selectTrack(player: Player, option: TrackOption) {
-    val type = option.group.type
-    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-        .setTrackTypeDisabled(type, false)
-        .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
-        .build()
-}
+fun selectTrack(player: KernelPlayer, option: TrackOption) = player.selectTrack(option)
 
 /** 清掉手动指定，交回给「自动」（自适应 / 语言偏好）。 */
-fun selectAutomatic(player: Player, type: Int) {
-    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-        .setTrackTypeDisabled(type, false)
-        .clearOverridesOfType(type)
-        .build()
-}
+fun selectAutomatic(player: KernelPlayer, type: Int) = player.selectAutomatic(type)
 
-fun disableText(player: Player) {
-    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-}
+fun disableText(player: KernelPlayer) = player.disableText()
 
 /** 这类轨道是否被手动指定过（否则就是「自动」）。 */
 private fun overridden(tracks: Tracks, selection: TrackSelectionParameters, type: Int): Boolean =
@@ -511,7 +498,7 @@ val SUBTITLE_SIZES = listOf(75, 100, 125, 150, 200)
 fun ColumnScope.TrackSwitchers(
     tracks: Tracks,
     selection: TrackSelectionParameters,
-    player: Player,
+    player: KernelPlayer,
     showEmptySubtitle: Boolean = true,
     subtitleAction: (@Composable () -> Unit)? = null,
 ) {
@@ -543,11 +530,23 @@ fun ColumnScope.TrackSwitchers(
     subtitleAction?.let { action -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { action() } }
 }
 
+/** 直播页直接用 Media3 Player；包一层复用同一套轨道列表。 */
+@Composable
+fun ColumnScope.TrackSwitchers(
+    tracks: Tracks,
+    selection: TrackSelectionParameters,
+    player: Player,
+    showEmptySubtitle: Boolean = true,
+    subtitleAction: (@Composable () -> Unit)? = null,
+) = TrackSwitchers(
+    tracks, selection, remember(player) { Media3KernelPlayer(null, player) }, showEmptySubtitle, subtitleAction,
+)
+
 @Composable
 fun ColumnScope.SubtitleContent(
     tracks: Tracks,
     selection: TrackSelectionParameters,
-    player: Player,
+    player: KernelPlayer,
     onLocalFile: () -> Unit,
     sizePercent: Int,
     onSize: (Int) -> Unit,
@@ -648,6 +647,8 @@ val SLEEP_OPTIONS = listOf<Int?>(null, 0, 30, 60, 90)
 
 @Composable
 fun ColumnScope.MoreContent(
+    kernel: PlaybackKernel,
+    onKernel: (PlaybackKernel) -> Unit,
     decoder: DecoderMode,
     onDecoder: (DecoderMode) -> Unit,
     render: RenderMode,
@@ -662,8 +663,11 @@ fun ColumnScope.MoreContent(
     onExternal: (ExternalPlayer?) -> Unit,
 ) {
     SectionTitle("播放内核")
-    ChoiceChips(listOf("Exo"), "Exo", { it }, {})
-    Text("myBox 只内置 Media3 ExoPlayer；解码和渲染只影响这一部片，在设置里改全局默认。", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+    ChoiceChips(PlaybackKernel.entries, kernel, { it.label }, onKernel)
+    Text(
+        "切换后从当前位置继续播放。FSPlayer 是 ijkplayer 的继任者（FFmpeg 8），第一次用会在线下载内核组件；解码和渲染只影响这一部片。",
+        style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
+    )
     SectionTitle("解码")
     ChoiceChips(DecoderMode.entries, decoder, { it.label }, onDecoder)
     SectionTitle("渲染")
