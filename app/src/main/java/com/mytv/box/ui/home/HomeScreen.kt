@@ -749,7 +749,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to surface, 0.38f to surface.copy(alpha = .92f), 0.7f to surface.copy(alpha = .2f), 1f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.72f to surface)))
         }
-        Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 27.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 48.dp, top = 27.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val shape = RoundedCornerShape(50)
                 Surface(onClick = { openPanel(false) }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.tvFocus(shape)) {
