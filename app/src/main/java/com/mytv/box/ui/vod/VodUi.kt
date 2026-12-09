@@ -56,6 +56,7 @@ import com.mytv.box.tvbox.VodItem
 import com.mytv.box.tvbox.VodStyle
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.vod.SiteKind
+import java.text.BreakIterator
 import kotlin.math.abs
 
 /** 窗口宽度档位（设计稿 adaptive.html）：紧凑 < 600 dp，中等 600–839，展开 ≥ 840。 */
@@ -111,7 +112,7 @@ fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = n
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                name.trim().firstOrNull()?.toString() ?: "?",
+                avatarInitial(name),
                 color = fg, fontWeight = FontWeight.Bold,
                 fontSize = (size.value * 0.42f).sp,
             )
@@ -124,6 +125,15 @@ fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = n
             )
         }
     }
+}
+
+/** 首字按字素簇取：以 emoji 开头的名字（🐮、👨‍👩‍👧）不会被拆成半个代理项渲染成「?」。 */
+private fun avatarInitial(name: String): String {
+    val text = name.trim()
+    if (text.isEmpty()) return "?"
+    val it = BreakIterator.getCharacterInstance()
+    it.setText(text)
+    return text.substring(it.first(), it.next())
 }
 
 @Composable
