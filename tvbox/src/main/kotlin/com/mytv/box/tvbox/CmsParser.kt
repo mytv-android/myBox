@@ -77,7 +77,7 @@ internal object CmsParser {
             val obj = element as? JsonObject ?: return@mapNotNull null
             val id = obj.str("type_id", "id", "tid") ?: return@mapNotNull null
             val name = obj.str("type_name", "name") ?: return@mapNotNull null
-            VodClass(id, name)
+            VodClass(id, name, parentId = obj.str("type_pid", "typePid", "pid")?.takeIf { it != "0" })
         }
         val list = (data["list"] as? JsonArray).orEmpty().mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
@@ -123,7 +123,13 @@ internal object CmsParser {
         val classes = root.descendants("ty").mapNotNull { ty ->
             val id = ty.getAttribute("id").trim()
             val name = ty.textContent?.trim().orEmpty()
-            if (id.isEmpty() || name.isEmpty()) null else VodClass(id, name)
+            if (id.isEmpty() || name.isEmpty()) {
+                null
+            } else {
+                val parent = listOf(ty.getAttribute("pid"), ty.getAttribute("type_pid"))
+                    .map(String::trim).firstOrNull { it.isNotEmpty() && it != "0" }
+                VodClass(id, name, parentId = parent)
+            }
         }
         val videos = (listEl ?: root).descendants("video")
         return CmsResult(

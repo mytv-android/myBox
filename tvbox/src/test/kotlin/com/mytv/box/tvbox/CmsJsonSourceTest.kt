@@ -47,6 +47,7 @@ class CmsJsonSourceTest {
                 "playUrl" -> s.copy(playUrl = v as String)
                 "header" -> s.copy(header = v as JsonObject)
                 "timeout" -> s.copy(timeout = v as Int)
+                "filterable" -> s.copy(filterable = v as Int)
                 else -> error("unknown $k")
             }
         }
@@ -83,6 +84,69 @@ class CmsJsonSourceTest {
         RoutedServer { req -> if (req.url.queryParameter("ac") == null) jsonResponse(homeJson) else jsonResponse(picsJson) }.use { server ->
             val home = CmsVodSource(site(server.url("/api.php/provide/vod/")), testClient()).home()
             assertEquals(listOf("电影", "剧集", "综艺"), home.classes.map { it.typeName })
+        }
+    }
+
+    @Test
+    fun home_foldsChildTypesIntoCategoryFilter() = runTest {
+        val subTypesJson = """
+            {"code":1,"page":1,"pagecount":1,"list":[{"vod_id":11,"vod_name":"甲","vod_pic":"https://img/11.jpg"}],
+             "class":[
+               {"type_id":1,"type_pid":0,"type_name":"电影"},
+               {"type_id":2,"type_pid":"0","type_name":"剧集"},
+               {"type_id":6,"type_pid":1,"type_name":"动作片"},
+               {"type_id":7,"type_pid":1,"type_name":"喜剧片"},
+               {"type_id":8,"type_pid":"6","type_name":"港产动作"}
+             ]}
+        """.trimIndent()
+        RoutedServer { jsonResponse(subTypesJson) }.use { server ->
+            val home = CmsVodSource(site(server.url("/api.php/provide/vod/")), testClient()).home()
+            assertEquals(listOf("电影", "剧集"), home.classes.map { it.typeName })
+            assertEquals(
+                listOf(
+                    VodFilter(
+                        key = "t", name = "分类", init = "1",
+                        values = listOf(
+                            VodFilterValue("全部", "1"),
+                            VodFilterValue("动作片", "6"),
+                            VodFilterValue("港产动作", "8"),
+                            VodFilterValue("喜剧片", "7"),
+                        ),
+                    ),
+                ),
+                home.filters["1"],
+            )
+            assertNull(home.filters["2"])
+        }
+    }
+
+    @Test
+    fun home_filterableZeroKeepsChildTypesAsTabs() = runTest {
+        val subTypesJson = """
+            {"code":1,"list":[{"vod_id":11,"vod_name":"甲","vod_pic":"https://img/11.jpg"}],
+             "class":[{"type_id":1,"type_name":"电影"},{"type_id":6,"type_pid":1,"type_name":"动作片"}]}
+        """.trimIndent()
+        RoutedServer { jsonResponse(subTypesJson) }.use { server ->
+            val home = CmsVodSource(site(server.url("/api.php/provide/vod/"), "filterable" to 0), testClient()).home()
+            assertEquals(listOf("电影", "动作片"), home.classes.map { it.typeName })
+            assertTrue(home.filters.isEmpty())
+        }
+    }
+
+    @Test
+    fun category_subTypeFilterOverridesT() = runTest {
+        RoutedServer { req ->
+            when {
+                req.url.queryParameter("ac") == "detail" && req.url.queryParameter("t") == "6" ->
+                    jsonResponse("""{"page":1,"pagecount":1,"list":[{"vod_id":21,"vod_name":"动作片条目"}]}""")
+                req.url.queryParameter("ac") == "detail" -> jsonResponse("""{"page":1,"pagecount":1,"list":[]}""")
+                else -> notFound()
+            }
+        }.use { server ->
+            val page = CmsVodSource(site(server.url("/api.php/provide/vod/")), testClient())
+                .category("1", 1, mapOf("t" to "6"))
+            assertEquals(listOf("动作片条目"), page.items.map { it.vodName })
+            assertEquals(listOf("6"), server.requests.single().url.queryParameterValues("t"))
         }
     }
 

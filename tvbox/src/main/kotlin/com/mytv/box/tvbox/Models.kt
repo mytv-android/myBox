@@ -162,8 +162,16 @@ class TvBoxException(message: String, cause: Throwable? = null) : Exception(mess
 // 点播模型
 // ---------------------------------------------------------------------------------------------
 
-/** 分类。[folder] = `type_flag == "1"`：文件夹型分类（网盘/AList），点击进入下一级目录。 */
-data class VodClass(val typeId: String, val typeName: String, val folder: Boolean = false)
+/**
+ * 分类。[folder] = `type_flag == "1"`：文件夹型分类（网盘/AList），点击进入下一级目录。
+ * [parentId] = 采集站的 `type_pid`：非空且指向列表里的另一条分类时，它是那条分类的二级分类。
+ */
+data class VodClass(
+    val typeId: String,
+    val typeName: String,
+    val folder: Boolean = false,
+    val parentId: String? = null,
+)
 
 /** 筛选项的一个取值：`n` 显示名、`v` 回传值（规范 §4.3.5 Filter/Value）。 */
 data class VodFilterValue(val name: String, val value: String)

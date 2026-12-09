@@ -70,6 +70,23 @@ class CmsXmlSourceTest {
     }
 
     @Test
+    fun home_xmlPidFoldsChildTypesIntoCategoryFilter() = runTest {
+        val pidXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <rss><list page="1" pagecount="1"><video><id>1</id><name>甲</name><pic>http://p/1.jpg</pic></video></list>
+            <class><ty id="1">电影</ty><ty id="6" pid="1">动作片</ty></class></rss>
+        """.trimIndent()
+        RoutedServer { xmlResponse(pidXml) }.use { server ->
+            val home = CmsVodSource(site(server.url("/api.php/provide/vod/at/xml/")), testClient()).home()
+            assertEquals(listOf("电影"), home.classes.map { it.typeName })
+            assertEquals(
+                listOf(VodFilterValue("全部", "1"), VodFilterValue("动作片", "6")),
+                home.filters["1"]?.single()?.values,
+            )
+        }
+    }
+
+    @Test
     fun detail_goldenVector_linesFromDdFlag() = runTest {
         RoutedServer { req ->
             if (req.url.queryParameter("ac") == "videolist" && req.url.queryParameter("ids") == "12345") xmlResponse(detailXml) else notFound()

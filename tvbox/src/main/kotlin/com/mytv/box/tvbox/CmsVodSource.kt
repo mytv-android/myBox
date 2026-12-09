@@ -7,6 +7,9 @@ import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
+/** 「分类」筛选组的键：值是要请求的子分类 `type_id`，采集站用 `t` 参数接收。 */
+private const val SUB_TYPE_KEY = "t"
+
 /**
  * type 0 (XML maccms) and type 1 (JSON maccms).
  *
@@ -28,13 +31,23 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
 
     override suspend fun home(): VodHome {
         val result = request(emptyMap())
-        return VodHome(classes = filterCategories(result.classes), items = withPictures(result.list).map(CmsVod::toItem))
+        // `filterable = 0` 的站点不显示筛选（规范 §3.3）：宁可把二级分类平铺成 Tab，也不让它们没入口
+        val tabs: Pair<List<VodClass>, Map<String, List<VodFilter>>> = if (site.filterable == 0) {
+            filterCategories(result.classes) to emptyMap()
+        } else {
+            toTabsAndFilters(result.classes)
+        }
+        val (classes, filters) = tabs
+        return VodHome(classes = classes, items = withPictures(result.list).map(CmsVod::toItem), filters = filters)
     }
 
     override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage {
         val pg = page.coerceAtLeast(1)
+        // 「分类」组的值是子分类的 type_id，优先用它作为 t 参数
+        val requestType = filters[SUB_TYPE_KEY]?.trim()?.takeIf(String::isNotEmpty) ?: typeId
         // 苹果 CMS 没有标准筛选参数；筛选键原样作为查询参数透传（部分站点支持 year / area / class）
-        val params = filters.filterValues(String::isNotBlank) + mapOf("t" to typeId, "pg" to pg.toString())
+        val params = filters.filterKeys { it != SUB_TYPE_KEY }.filterValues(String::isNotBlank) +
+            mapOf("t" to requestType, "pg" to pg.toString())
         val result = if (site.type == 0) {
             request(params + ("ac" to "videolist"))
         } else {
@@ -90,6 +103,37 @@ class CmsVodSource(override val site: Site, private val client: OkHttpClient) : 
     }
 
     // ------------------------------------------------------------------------------------------
+
+    /**
+     * `type_pid` 给出的二级分类折进「分类」筛选组（设计稿 S06 的第一组）：一级分类留作 Tab，
+     * 二级分类成为对应 Tab 下的选项，选中后用它作 `t` 参数请求。没有二级分类时行为不变。
+     */
+    private fun toTabsAndFilters(classes: List<VodClass>): Pair<List<VodClass>, Map<String, List<VodFilter>>> {
+        val ids = classes.mapTo(HashSet()) { it.typeId }
+        val byParent = classes.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val roots = classes.filter { it.parentId == null || it.parentId !in ids }
+        if (roots.isEmpty()) return filterCategories(classes) to emptyMap()
+        val filters = LinkedHashMap<String, List<VodFilter>>()
+        roots.forEach { root ->
+            val children = ArrayList<VodClass>()
+            val seen = HashSet<String>()
+            fun collect(parent: String) {
+                byParent[parent].orEmpty().forEach { child ->
+                    if (seen.add(child.typeId)) {
+                        children += child
+                        collect(child.typeId)
+                    }
+                }
+            }
+            collect(root.typeId)
+            if (children.isNotEmpty()) {
+                val values = listOf(VodFilterValue("全部", root.typeId)) +
+                    children.map { VodFilterValue(it.typeName, it.typeId) }
+                filters[root.typeId] = listOf(VodFilter(key = SUB_TYPE_KEY, name = "分类", init = root.typeId, values = values))
+            }
+        }
+        return filterCategories(roots) to filters
+    }
 
     /** `site.categories` 非空时按它的顺序过滤分类；一个都对不上时保留全部（比空白页友好）。 */
     private fun filterCategories(classes: List<VodClass>): List<VodClass> {
