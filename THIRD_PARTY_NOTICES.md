@@ -135,7 +135,7 @@ Copyright 2017 JetBrains s.r.o and respective authors and developers
 | 组件 | 位置 | 版本 | 上游 | 版权 |
 | --- | --- | --- | --- | --- |
 | FFmpeg（音频解码扩展的原生库） | `player-ffmpeg/src/main/jniLibs/<abi>/libffmpegJNI.so`（静态链接 `libavcodec`/`libavutil`/`libswresample`） | 9.0.3（未启用 GPL 组件） | <https://ffmpeg.org/> | Copyright (c) 2000-2026 the FFmpeg developers |
-| FSPlayer（ijkplayer 的继任者，在线下发的 `fsplayer` 运行组件） | 组件 APK 里的 `lib/<abi>/libfsplayer.so`（静态链接 FFmpeg） | 1.1.3-asr12 | <https://github.com/debugly/fsplayer> | Copyright (c) 2016 Bilibili; 2020-2026 debugly |
+| FSPlayer（ijkplayer 的继任者，在线下发的 `fsplayer` 运行组件） | 组件 APK 里的 `lib/<abi>/libfsplayer.so`（静态链接 FFmpeg） | 1.1.5-asr1 | <https://github.com/debugly/fsplayer> | Copyright (c) 2016 Bilibili; 2020-2026 debugly |
 
 FFmpeg 的源码、构建脚本与 NDK/ABI/decoder 参数见 [`player-ffmpeg/README.md`](player-ffmpeg/README.md)，
 按 LGPL-2.1 第 6 条可据此重新编译并替换 `libffmpegJNI.so`。`player-ffmpeg` 里的 Java 代码取自官方
