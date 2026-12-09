@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -133,6 +135,7 @@ import com.mytv.box.ui.vod.CardStyle
 import com.mytv.box.ui.vod.CategoryPane
 import com.mytv.box.ui.vod.Crumb
 import com.mytv.box.ui.vod.EmptyState
+import com.mytv.box.ui.vod.FilterCountBadge
 import com.mytv.box.ui.vod.FolderRoute
 import com.mytv.box.ui.vod.HomeSkeleton
 import com.mytv.box.ui.vod.InlineError
@@ -143,6 +146,8 @@ import com.mytv.box.ui.vod.SourceSwitchPanel
 import com.mytv.box.ui.vod.Tone
 import com.mytv.box.ui.vod.VodCard
 import com.mytv.box.ui.vod.WidthClass
+import com.mytv.box.ui.vod.changedFilterCount
+import com.mytv.box.ui.vod.filterDefaults
 import com.mytv.box.ui.vod.gridCellsFor
 import com.mytv.box.ui.vod.styleOf
 import com.mytv.box.ui.vod.tvFocus
@@ -280,6 +285,8 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
     val gridStates = remember(site.key) { HashMap<String, LazyGridState>() }
     val scrolled by remember { derivedStateOf { feedState.firstVisibleItemIndex > 0 || feedState.firstVisibleItemScrollOffset > 200 } }
     val showHero = ui.tab == 0
+    // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06）
+    var filtersOpen by rememberSaveable { mutableStateOf(true) }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
@@ -304,6 +311,8 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
                                 gridState = state,
                                 forceList = if (cls.folder) true else null,
                                 onOtherSites = { openPanel(false) },
+                                filtersExpanded = filtersOpen,
+                                onFiltersToggle = { filtersOpen = !filtersOpen },
                             )
                         }
                     }
@@ -327,18 +336,37 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
                 }
             }
             if (ui.classes.isNotEmpty()) {
+                val filterable = ui.siteEntry?.filterable ?: (site.filterable != 0)
                 PrimaryScrollableTabRow(
                     selectedTabIndex = ui.tab, edgePadding = 12.dp, containerColor = Color.Transparent,
                     contentColor = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface, divider = {},
                 ) {
                     Tab(selected = ui.tab == 0, onClick = { vm.selectTab(0) }, text = { Text("推荐") })
                     ui.classes.forEachIndexed { i, cls ->
+                        val active = ui.tab == i + 1
+                        val groups = ui.filters[cls.typeId].orEmpty()
+                        val st = ui.category(cls.typeId)
+                        val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
+                        val canFilter = filterable && groups.isNotEmpty()
                         Tab(
-                            selected = ui.tab == i + 1, onClick = { vm.selectTab(i + 1) },
+                            selected = active,
+                            // 已选中的分类再点一次展开 / 收起筛选（设计稿 S06「点入口或当前分类标签均可展开」）
+                            onClick = { if (active && canFilter) filtersOpen = !filtersOpen else vm.selectTab(i + 1) },
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (cls.folder) Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp).padding(end = 2.dp))
                                     Text(cls.typeName)
+                                    if (canFilter && (active || changed > 0)) {
+                                        Spacer(Modifier.width(2.dp))
+                                        Icon(Icons.Rounded.Tune, null, Modifier.size(14.dp))
+                                    }
+                                    if (changed > 0) {
+                                        Spacer(Modifier.width(3.dp))
+                                        FilterCountBadge(changed)
+                                    }
+                                    if (active && canFilter) {
+                                        Icon(if (filtersOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(16.dp))
+                                    }
                                 }
                             },
                         )
@@ -704,6 +732,9 @@ private fun HeroPage(container: AppContainer, item: VodItem, site: Site, record:
 private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, site: Site, open: (NavKey) -> Unit, openPanel: (Boolean) -> Unit) {
     var focused by remember(site.key) { mutableStateOf<TvFocus?>(null) }
     var backdrop by remember(site.key) { mutableStateOf<TvFocus?>(null) }
+    // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06 电视）
+    var filtersOpen by rememberSaveable { mutableStateOf(true) }
+    val filterable = ui.siteEntry?.filterable ?: (site.filterable != 0)
     LaunchedEffect(focused) { delay(300); backdrop = focused }
     val firstFocus = remember { FocusRequester() }
     val continueList = remember(ui.history, ui.ready, ui.hidden) { ui.history.continueWatching(vm::hasSite, ui.hidden) }
@@ -734,7 +765,17 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                 Spacer(Modifier.width(16.dp))
                 LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { TvTab("推荐", ui.tab == 0) { vm.selectTab(0) } }
-                    itemsIndexed(ui.classes) { i, cls -> TvTab(cls.typeName, ui.tab == i + 1) { vm.selectTab(i + 1) } }
+                    itemsIndexed(ui.classes) { i, cls ->
+                        val active = ui.tab == i + 1
+                        val groups = ui.filters[cls.typeId].orEmpty()
+                        val st = ui.category(cls.typeId)
+                        val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
+                        val canFilter = filterable && groups.isNotEmpty()
+                        TvTab(cls.typeName, active, badge = changed, hasFilters = canFilter, expanded = filtersOpen) {
+                            // 已选中的分类再按一次 OK 展开 / 收起筛选（设计稿 S06 电视）
+                            if (active && canFilter) filtersOpen = !filtersOpen else vm.selectTab(i + 1)
+                        }
+                    }
                     item {
                         val s = RoundedCornerShape(50)
                         Surface(onClick = { open(SearchRoute) }, shape = s, color = Color.Transparent, modifier = Modifier.tvFocus(s)) {
@@ -812,7 +853,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                     CategoryPane(
                         state = ui.category(cls.typeId),
                         groups = ui.filters[cls.typeId].orEmpty(),
-                        filterable = ui.siteEntry?.filterable ?: (site.filterable != 0),
+                        filterable = filterable,
                         onFilter = { k, v -> vm.setFilter(cls.typeId, k, v) },
                         onReset = { vm.resetFilters(cls.typeId) },
                         onLoadMore = { vm.loadMore(cls.typeId) },
@@ -821,6 +862,8 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                         contentPadding = PaddingValues(top = 12.dp, bottom = 27.dp),
                         forceList = if (cls.folder) true else null,
                         onOtherSites = { openPanel(false) },
+                        filtersExpanded = filtersOpen,
+                        onFiltersToggle = { filtersOpen = !filtersOpen },
                     )
                 }
             }
@@ -831,7 +874,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
 private data class TvFocus(val title: String, val pic: String?, val meta: String, val extra: String?)
 
 @Composable
-private fun TvTab(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun TvTab(text: String, selected: Boolean, badge: Int = 0, hasFilters: Boolean = false, expanded: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
     Surface(
@@ -852,7 +895,17 @@ private fun TvTab(text: String, selected: Boolean, onClick: () -> Unit) {
             if (it.hasFocus && !selected) onClick()
         },
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            if (hasFilters) {
+                Spacer(Modifier.width(4.dp))
+                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+            }
+            if (badge > 0) {
+                Spacer(Modifier.width(4.dp))
+                FilterCountBadge(badge)
+            }
+        }
     }
 }
 

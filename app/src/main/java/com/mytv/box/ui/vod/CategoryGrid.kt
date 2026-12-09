@@ -1,6 +1,8 @@
 package com.mytv.box.ui.vod
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,30 +30,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -62,14 +57,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mytv.box.tvbox.VodFilter
 import com.mytv.box.tvbox.VodItem
 import com.mytv.box.ui.home.CategoryState
+import com.mytv.box.ui.home.KeyHint
 import com.mytv.box.ui.home.isSort
 import com.mytv.box.ui.theme.LocalIsTv
+import kotlinx.coroutines.delay
 
 /** 网格的列宽：按卡片形态和比例决定每行几列（设计稿 S06「ratio 直接决定比例和每行列数」）。 */
 @Composable
@@ -89,8 +89,9 @@ fun gridCellsFor(style: CardStyle, list: Boolean = style.isList): GridCells {
 fun styleOf(items: List<VodItem>): CardStyle = CardStyle.of(items.firstOrNull { it.style != null }?.style)
 
 /**
- * 分类页（设计稿 S06）：已选筛选 Chip + 排序 + 筛选面板 + 自适应网格 + 预取分页。
- * 平板与折叠屏展开时筛选改为左侧常驻栏；电视上每组一个下拉 Chip。
+ * 分类页（设计稿 S06）：常驻筛选入口 + 自适应网格 + 预取分页。
+ * 手机在分类下常驻「分类筛选」摘要入口，展开后选项直接在页面内出现；
+ * 电视是常驻可聚焦的摘要行 + 内联三组选项；平板与折叠屏展开时改为左侧常驻栏。
  */
 @Composable
 fun CategoryPane(
@@ -108,13 +109,21 @@ fun CategoryPane(
     gridState: LazyGridState = rememberLazyGridState(),
     onOtherSites: (() -> Unit)? = null,
     header: (LazyGridScope.() -> Unit)? = null,
+    filtersExpanded: Boolean? = null,
+    onFiltersToggle: (() -> Unit)? = null,
 ) {
     val tv = LocalIsTv.current
     val wide = widthClass() == WidthClass.Expanded
     val showFilters = filterable && groups.isNotEmpty()
-    var sheet by rememberSaveable { mutableStateOf(false) }
+    var localExpanded by rememberSaveable { mutableStateOf(true) }
+    val expanded = filtersExpanded ?: localExpanded
+    val toggleFilters: () -> Unit = onFiltersToggle ?: { localExpanded = !localExpanded }
     val selected = state.filters
-    val defaults = remember(groups) { groups.associate { g -> g.key to (g.init?.takeIf { i -> g.values.any { it.value == i } } ?: g.values.firstOrNull()?.value.orEmpty()) } }
+    val defaults = remember(groups) { filterDefaults(groups) }
+    // 排序组放到面板最后一组（设计稿 S06）
+    val ordered = remember(groups) { groups.filterNot { it.isSort } + groups.filter { it.isSort } }
+    // 电视：返回键先收起面板，再次返回才离开页面（设计稿 S06 电视）
+    BackHandler(enabled = tv && showFilters && expanded, onBack = toggleFilters)
 
     Row(modifier.fillMaxSize()) {
         if (showFilters && wide && !tv) {
@@ -124,12 +133,11 @@ fun CategoryPane(
                         Text("筛选", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = onReset) { Text("重置") }
                     }
-                    FilterGroups(groups, selected, defaults, onFilter, wrap = true)
+                    FilterGroups(groups, selected, defaults, onFilter)
                 }
             }
         }
         Column(Modifier.weight(1f)) {
-            val sortGroup = groups.firstOrNull { it.isSort }
             val style = styleOf(state.items)
             val list = forceList ?: style.isList
             val cells = gridCellsFor(style, list)
@@ -165,9 +173,11 @@ fun CategoryPane(
                     if (showFilters && (!wide || tv)) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "#filters") {
                             if (tv) {
-                                TvFilterRow(groups, selected, onFilter)
+                                TvFilterBar(ordered, selected, defaults, expanded, state, onToggle = toggleFilters, onFilter = onFilter, onReset = onReset)
+                            } else if (expanded) {
+                                InlineFilterPanel(ordered, selected, defaults, onFilter, onReset, onClose = toggleFilters, refreshing = state.loading)
                             } else {
-                                SelectedFilterRow(groups, selected, defaults, sortGroup, onFilter, onOpen = { sheet = true })
+                                FilterEntry(filterSummary(ordered, selected, defaults), changedFilterCount(ordered, selected, defaults), onOpen = toggleFilters)
                             }
                         }
                     }
@@ -206,10 +216,6 @@ fun CategoryPane(
             }
         }
     }
-
-    if (sheet && showFilters) {
-        FilterSheet(groups, selected, defaults, onFilter, onReset, onDismiss = { sheet = false }, refreshing = state.loading)
-    }
 }
 
 /** 列表末尾：加载中、翻页失败、已到最后一页。 */
@@ -233,148 +239,226 @@ fun PagingFooter(state: CategoryState, onLoadMore: () -> Unit) {
     }
 }
 
-/** 已选筛选（只显示偏离默认值的项）+ 排序 + 打开筛选面板。 */
+/** 每组默认选中的值：`init` 有效时用它，否则第一项（设计稿 S06「默认值」）。 */
+fun filterDefaults(groups: List<VodFilter>): Map<String, String> =
+    groups.mapNotNull { g ->
+        val v = g.init?.takeIf { i -> g.values.any { it.value == i } } ?: g.values.firstOrNull()?.value
+        v?.let { g.key to it }
+    }.toMap()
+
+/** 摘要行：各筛选组当前值的名字，如「动作冒险 · 2025 · 中国大陆」；排序组不参与。 */
+fun filterSummary(groups: List<VodFilter>, selected: Map<String, String>, defaults: Map<String, String>): String =
+    groups.filterNot { it.isSort }.mapNotNull { g ->
+        val v = selected[g.key] ?: defaults[g.key]
+        g.values.firstOrNull { it.value == v }?.name?.takeIf(String::isNotBlank) ?: v?.takeIf(String::isNotBlank)
+    }.joinToString(" · ")
+
+/** 偏离默认值的筛选组数（排序不算）：分类标签角标与入口共用。 */
+fun changedFilterCount(groups: List<VodFilter>, selected: Map<String, String>, defaults: Map<String, String>): Int =
+    groups.count { !it.isSort && selected[it.key] != null && selected[it.key] != defaults[it.key] }
+
+/** 非默认筛选数量的小角标。 */
 @Composable
-private fun SelectedFilterRow(
+fun FilterCountBadge(count: Int, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary, modifier = modifier) {
+        Text(
+            "$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/** 手机：常驻的筛选入口（设计稿 S06「筛选入口常驻」），收起时也显示当前条件。 */
+@Composable
+private fun FilterEntry(summary: String, changed: Int, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(17.dp)
+    Surface(
+        onClick = onOpen, shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().tvFocus(shape).padding(bottom = 4.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Tune, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("分类筛选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    summary.ifEmpty { "展开查看分类、年份、地区" },
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (changed > 0) { FilterCountBadge(changed); Spacer(Modifier.width(6.dp)) }
+            Text("展开", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** 手机：在分类下直接展开的筛选面板（设计稿 S06「页面内直接展开」）。 */
+@Composable
+private fun InlineFilterPanel(
     groups: List<VodFilter>,
     selected: Map<String, String>,
     defaults: Map<String, String>,
-    sortGroup: VodFilter?,
     onFilter: (String, String) -> Unit,
-    onOpen: () -> Unit,
+    onReset: () -> Unit,
+    onClose: () -> Unit,
+    refreshing: Boolean,
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        val changed = groups.filter { !it.isSort && selected[it.key] != null && selected[it.key] != defaults[it.key] }
-        items(changed, key = { it.key }) { g ->
-            val v = g.values.firstOrNull { it.value == selected[g.key] }
-            InputChip(
-                selected = true,
-                onClick = { onFilter(g.key, defaults[g.key].orEmpty()) },
-                label = { Text(v?.name ?: selected[g.key].orEmpty()) },
-                trailingIcon = { Icon(Icons.Rounded.Close, "撤掉", Modifier.size(16.dp)) },
-            )
-        }
-        if (sortGroup != null) item(key = "#sort") {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                val current = sortGroup.values.firstOrNull { it.value == (selected[sortGroup.key] ?: defaults[sortGroup.key]) }
-                AssistChip(
-                    onClick = { open = true },
-                    label = { Text(current?.name ?: sortGroup.name) },
-                    leadingIcon = { Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp)) },
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Column {
+            Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("分类筛选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onReset) { Text("重置") }
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "收起筛选", Modifier.size(20.dp)) }
+            }
+            groups.forEach { g ->
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(38.dp), maxLines = 1)
+                    FilterChipRow(g, selected[g.key] ?: defaults[g.key], onFilter, tv = false, modifier = Modifier.weight(1f))
+                }
+            }
+            Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val changed = changedFilterCount(groups, selected, defaults)
+                val summary = filterSummary(groups, selected, defaults)
+                Text(
+                    if (refreshing) "正在按新条件刷新…" else if (changed == 0) "点选即生效" else "已按「$summary」刷新",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                DropdownMenu(open, onDismissRequest = { open = false }) {
-                    sortGroup.values.forEach { v ->
-                        DropdownMenuItem(text = { Text(v.name) }, onClick = { open = false; onFilter(sortGroup.key, v.value) })
-                    }
+                Spacer(Modifier.width(8.dp))
+                Surface(onClick = onClose, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
+                    Text("完成", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                 }
             }
         }
-        item(key = "#tune") {
-            AssistChip(
-                onClick = onOpen,
-                label = { Text(if (changed.isEmpty()) "筛选" else "筛选 · ${changed.size}") },
-                leadingIcon = { Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)) },
+    }
+}
+
+/** 一组筛选的选项：单选、横向滚动不折行；电视上每个选项可聚焦。 */
+@Composable
+private fun FilterChipRow(
+    g: VodFilter,
+    current: String?,
+    onFilter: (String, String) -> Unit,
+    tv: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp)) {
+        items(g.values, key = { it.value + "#" + it.name }) { v ->
+            val sel = v.value == current
+            FilterChip(
+                selected = sel,
+                onClick = { onFilter(g.key, v.value) },
+                label = { Text(v.name, maxLines = 1) },
+                leadingIcon = if (sel) {
+                    { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                } else null,
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = if (tv) Modifier.tvFocus(RoundedCornerShape(8.dp), scale = 1.04f) else Modifier,
             )
         }
     }
 }
 
-/** 筛选组：每组单选、横向滑动不折行（[wrap] 时竖排，用于平板左侧常驻栏）。 */
+/** 电视：常驻可聚焦的筛选摘要行 + 页面内展开的三组选项（设计稿 S06 电视）。 */
+@Composable
+private fun TvFilterBar(
+    groups: List<VodFilter>,
+    selected: Map<String, String>,
+    defaults: Map<String, String>,
+    expanded: Boolean,
+    state: CategoryState,
+    onToggle: () -> Unit,
+    onFilter: (String, String) -> Unit,
+    onReset: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    val shape = RoundedCornerShape(14.dp)
+    LaunchedEffect(expanded) {
+        if (!expanded) {
+            delay(60)
+            // 面板收起后焦点回到摘要行（设计稿 S06 电视）
+            try { focus.requestFocus() } catch (_: IllegalStateException) {}
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Surface(
+            onClick = onToggle, shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).tvFocus(shape),
+        ) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(32.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                Spacer(Modifier.width(10.dp))
+                Text("分类筛选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    filterSummary(groups, selected, defaults).ifEmpty { "按分类、年份、地区筛选" },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                KeyHint("OK", if (expanded) "收起" else "展开")
+            }
+        }
+        if (expanded) {
+            Surface(
+                shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            ) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    groups.forEach { g ->
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(g.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(48.dp), maxLines = 1)
+                            FilterChipRow(g, selected[g.key] ?: defaults[g.key], onFilter, tv = true, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        KeyHint("OK", "选择并刷新")
+                        Spacer(Modifier.width(10.dp))
+                        KeyHint("下", "进入海报")
+                        Spacer(Modifier.width(10.dp))
+                        KeyHint("返回", "收起")
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onReset) { Text("重置") }
+                        val info = when {
+                            state.loading -> "正在按新条件刷新…"
+                            state.loaded && !state.hasMore -> "${state.items.size} 部"
+                            state.loaded -> "第 ${state.page} / ${state.pageCount} 页"
+                            else -> ""
+                        }
+                        if (info.isNotEmpty()) Text(info, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 筛选组：每组单选、竖排折行（平板左侧常驻栏）。 */
 @Composable
 private fun FilterGroups(
     groups: List<VodFilter>,
     selected: Map<String, String>,
     defaults: Map<String, String>,
     onFilter: (String, String) -> Unit,
-    wrap: Boolean = false,
 ) {
     groups.forEach { g ->
         Text(g.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
         val current = selected[g.key] ?: defaults[g.key]
-        if (wrap) {
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                g.values.forEach { v ->
-                    FilterChip(selected = v.value == current, onClick = { onFilter(g.key, v.value) }, label = { Text(v.name) })
-                }
-            }
-        } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                items(g.values, key = { it.value + "#" + it.name }) { v ->
-                    FilterChip(
-                        selected = v.value == current, onClick = { onFilter(g.key, v.value) }, label = { Text(v.name) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterSheet(
-    groups: List<VodFilter>,
-    selected: Map<String, String>,
-    defaults: Map<String, String>,
-    onFilter: (String, String) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-    refreshing: Boolean,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("筛选", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = onReset) { Text("重置") }
-        }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            FilterGroups(groups, selected, defaults, onFilter)
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                val summary = groups.mapNotNull { g ->
-                    val v = selected[g.key]
-                    if (v == null || v == defaults[g.key]) null else g.values.firstOrNull { it.value == v }?.name
-                }.joinToString(" ")
-                Text(
-                    if (refreshing) "正在按新条件刷新…" else if (summary.isEmpty()) "点选即生效" else "背后的网格已按「$summary」刷新",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
-                )
-                Button(onClick = onDismiss) { Text("完成") }
-            }
-        }
-    }
-}
-
-/** 电视筛选行：每组一个下拉 Chip，确认展开选项列表（设计稿 S06 电视）。 */
-@Composable
-private fun TvFilterRow(groups: List<VodFilter>, selected: Map<String, String>, onFilter: (String, String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-        items(groups, key = { it.key }) { g ->
-            var open by remember { mutableStateOf(false) }
-            val current = g.values.firstOrNull { it.value == selected[g.key] } ?: g.values.firstOrNull { it.value == g.init } ?: g.values.firstOrNull()
-            Box {
-                Surface(
-                    onClick = { open = true },
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.tvFocus(RoundedCornerShape(50)),
-                ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${g.name}：", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(current?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Icon(Icons.Rounded.ArrowDropDown, null)
-                    }
-                }
-                DropdownMenu(open, onDismissRequest = { open = false }) {
-                    g.values.forEach { v ->
-                        DropdownMenuItem(text = { Text(v.name) }, onClick = { open = false; onFilter(g.key, v.value) })
-                    }
-                }
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            g.values.forEach { v ->
+                FilterChip(selected = v.value == current, onClick = { onFilter(g.key, v.value) }, label = { Text(v.name) })
             }
         }
     }
