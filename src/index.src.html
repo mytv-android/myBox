@@ -13,13 +13,14 @@
 <link rel="stylesheet" href="assets/css/extra-b.css">
 <link rel="stylesheet" href="assets/css/extra-c.css">
 <link rel="stylesheet" href="assets/css/extra-d.css">
+<link rel="stylesheet" href="assets/css/extra-e.css">
 </head>
 <body>
 
 <nav class="toc" aria-label="目录">
   <a class="brand" href="#top">
     <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
-    <span><b>myBox</b><small>UI 设计稿 v0.4 征求意见</small></span>
+    <span><b>myBox</b><small>UI 设计稿 v0.5 征求意见</small></span>
   </a>
   <button class="icon-btn toc-close" data-toc-toggle aria-label="关闭目录"><i class="ms">close</i></button>
   <h6>开场</h6>
@@ -57,6 +58,7 @@
   <a class="ti" href="#s21"><span class="code">S21</span>刮削</a>
   <a class="ti" href="#s22"><span class="code">S22</span>应用内更新</a>
   <a class="ti" href="#s23"><span class="code">S23</span>反馈、同步与系统入口</a>
+  <a class="ti" href="#s24"><span class="code">S24</span>发现</a>
   <h6>收尾</h6>
   <a class="ti" href="#tv"><span class="code">5</span>电视交互规范</a>
   <a class="ti" href="#appendix"><span class="code">6</span>附录与待讨论问题</a>
@@ -78,7 +80,7 @@
           <h1>myBox</h1>
         </div>
         <p class="lede">一个兼容 <strong>TVBox 配置协议</strong>的影视聚合播放器，同时接入 <strong>Emby / Jellyfin</strong>、SMB 共享与 WebDAV 网盘。这份设计稿画出了它在<strong>手机、平板、电视、折叠屏和双屏设备</strong>上的每一个界面。</p>
-        <p class="stamp">征求意见稿 v0.4，2026 年 12 月 8 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
+        <p class="stamp">征求意见稿 v0.5，2026 年 12 月 9 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
         <div class="ctas">
           <a class="dbtn" href="#s03"><i class="ms">play_arrow</i>从首页开始看</a>
           <a class="dbtn tonal" href="https://github.com/mytv-android/myBox/issues/new?title=%5B%E6%95%B4%E4%BD%93%5D%20&body=%E8%AE%BE%E5%A4%87%EF%BC%9A%0A%E7%95%8C%E9%9D%A2%E7%BC%96%E5%8F%B7%EF%BC%9A%0A%E6%84%8F%E8%A7%81%EF%BC%9A%0A" target="_blank" rel="noopener"><i class="ms">rate_review</i>提意见</a>
@@ -108,6 +110,7 @@
               <span class="tn-src"><span class="tn-src-av"><span class="tn-src-ic" data-shape="cookie4">光</span><i class="tn-src-dot"></i></span></span><i class="tn-div"></i>
               <span class="tn-item"><i class="ms">search</i></span>
               <span class="tn-item on"><i class="ms fill">home</i></span>
+              <span class="tn-item"><i class="ms">explore</i></span>
               <span class="tn-item"><i class="ms">live_tv</i></span>
               <span class="tn-item"><i class="ms">video_library</i></span>
               <span class="tn-item"><i class="ms">history</i></span>
@@ -154,7 +157,7 @@
       <h4 class="sub">信息架构</h4>
       <p class="prose">一级入口五个，电视与平板把它们放进侧导航，手机放在底部导航栏。「媒体库」把 Emby、Jellyfin、SMB、WebDAV、AList 和本地文件收在一起；它们在切源面板里与 TVBox 站点并列，统称为「源」。</p>
       <div class="ia" style="margin-top:20px">
-        <div class="col"><h6><i class="ms fill">home</i>首页</h6><a href="#s03"><code>S03</code>首页推荐</a><a href="#s04"><code>S04</code>切源面板</a><a href="#s06"><code>S06</code>分类与筛选</a><a href="#s08"><code>S08</code>详情</a><a href="#s09"><code>S09</code>同名换源</a><a href="#s10"><code>S10</code>播放器</a><a href="#s11"><code>S11</code>解析与嗅探</a></div>
+        <div class="col"><h6><i class="ms fill">home</i>首页</h6><a href="#s03"><code>S03</code>首页推荐</a><a href="#s24"><code>S24</code>发现</a><a href="#s04"><code>S04</code>切源面板</a><a href="#s06"><code>S06</code>分类与筛选</a><a href="#s08"><code>S08</code>详情</a><a href="#s09"><code>S09</code>同名换源</a><a href="#s10"><code>S10</code>播放器</a><a href="#s11"><code>S11</code>解析与嗅探</a></div>
         <div class="col"><h6><i class="ms fill">live_tv</i>直播</h6><a href="#s12"><code>S12</code>直播播放与频道列表</a><a href="#s13"><code>S13</code>节目单与回看</a><a href="#s04"><code>S04</code>直播源切换</a></div>
         <div class="col"><h6><i class="ms fill">search</i>搜索</h6><a href="#s07"><code>S07</code>聚合搜索</a><a href="#s19"><code>S19</code>手机推送搜索词</a></div>
         <div class="col"><h6><i class="ms fill">video_library</i>媒体库</h6><a href="#s15"><code>S15</code>Emby / Jellyfin</a><a href="#s16"><code>S16</code>SMB、WebDAV、AList 与本地</a><a href="#s21"><code>S21</code>刮削成影视库</a><a href="#s17"><code>S17</code>投屏与推送</a></div>
@@ -441,6 +444,7 @@
       <!-- @include sections/s21.html -->
       <!-- @include sections/s22.html -->
       <!-- @include sections/s23.html -->
+      <!-- @include sections/s24.html -->
     </div>
   </section>
 
@@ -452,7 +456,7 @@
 
   <footer class="end">
     <div class="wrap">
-      <div>myBox UI 设计稿 v0.4。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
+      <div>myBox UI 设计稿 v0.5。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
       <div><a href="https://github.com/mytv-android/myBox" target="_blank" rel="noopener">github.com/mytv-android/myBox</a></div>
     </div>
   </footer>

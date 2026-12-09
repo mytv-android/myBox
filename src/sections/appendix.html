@@ -9,6 +9,7 @@
         <tr><td><code>spider</code> / 站点级 <code>jar</code> 与 <code>;md5;</code></td><td>§3.2、§4.3.2</td><td><a href="#s01">S01</a> 加载步骤，<a href="#s05">S05</a> 爬虫包状态</td></tr>
         <tr><td><code>sites[]</code>：<code>key / name / type / api / searchable / filterable / quickSearch / changeable / indexs / timeout</code></td><td>§3.3、§3.4</td><td><a href="#s04">S04</a> 切源，<a href="#s05">S05</a> 站点表，<a href="#s07">S07</a> 参与搜索，<a href="#s09">S09</a> 同名换源</td></tr>
         <tr><td><code>homeContent</code> / <code>homeVideoContent</code></td><td>§4.3.5</td><td><a href="#s03">S03</a> 首页</td></tr>
+        <tr><td>发现目录、内容区排序、播出日历</td><td>规范外，myBox 自有；找片源复用 §4.3.4 的 <code>searchContent</code></td><td><a href="#s24">S24</a> 发现，<a href="#s07">S07</a> 聚合搜索</td></tr>
         <tr><td><code>categoryContent</code>、<code>filters</code>、<code>vod_tag = folder</code>、<code>style</code></td><td>§4.3.5</td><td><a href="#s06">S06</a> 分类与筛选</td></tr>
         <tr><td><code>detailContent</code>：<code>vod_play_from</code>（<code>$$$</code>）、<code>vod_play_url</code>（<code>#</code> 与 <code>$</code>）</td><td>§4.3.5、§9.3</td><td><a href="#s08">S08</a> 详情</td></tr>
         <tr><td><code>searchContent</code>、<code>quickSearch</code></td><td>§4.3.4、§4.3.5</td><td><a href="#s07">S07</a> 搜索，<a href="#s09">S09</a> 换源</td></tr>
@@ -101,11 +102,13 @@
         <tr><td>Q16</td><td>要不要像 mdcz 那样提供「整理文件」，把视频移动、重命名或硬链接到规范的目录结构？</td><td>不提供。NAS 上的文件常常还被别的软件管理，在 SMB、WebDAV 上移动大文件又慢又容易出错；myBox 只在视频旁边写 NFO 和图片，文件本身不动（<a href="#s21">S21</a>）。</td></tr>
         <tr><td>Q17</td><td>豆瓣没有公开接口，刮削时要不要默认打开豆瓣数据源？</td><td>默认打开，中文简介和评分主要靠它；限速每 3 秒一次，被限流就冷却，取不到就空着。用户可以在刮削设置里关掉。</td></tr>
         <tr><td>Q18</td><td>同步要不要做 myBox 自己的服务器，换来「登录即同步」？</td><td>不做。数据放在用户自己的 WebDAV、GitHub Gist 或 Gitee 里，myBox 不保存任何人的观看记录；电视用扫码在手机上填写账号（<a href="#s23">S23</a>）。</td></tr>
+        <tr><td>Q19</td><td>发现页要不要取代底部导航里的「搜索」，成为手机的一级入口？</td><td>暂不取代。手机从首页顶栏进入发现，底部仍是五项；宽屏与电视有侧栏空间，把发现列在首页之后。目录搜索和已有源的聚合搜索保持两个明确入口（<a href="#s24">S24</a>）。</td></tr>
       </table></div>
       <div class="callout"><i class="ms">rate_review</i><div><b>如何提意见。</b>每个界面标题旁都有「对这一屏提意见」，会在 GitHub 上新建一条带界面编号的 Issue。也可以直接在 Issue 里写「Q3 同意」这样的简短回复。</div></div>
 
       <h4 class="sub">版本记录</h4>
       <ul class="dots">
+        <li><b>v0.5，2026-12-09</b>：新增 <a href="#s24">S24 发现</a>，参考映匣的独立目录、热榜、追更日历、题材入口与布局编辑，重绘为 myBox 的手机和电视界面；<a href="#s03">S03</a> 增加发现入口，附录增加 Q19。</li>
         <li><b>v0.4，2026-12-08</b>：新增三个界面和一节设计系统。
           <ul>
             <li><a href="#s21">S21</a> 刮削：把 NAS、网盘和本地的视频整理成影视库，参考 mdcz 的多源聚合、逐字段来源、待确认队列和 NFO 写回；<a href="#s16">S16</a> 增加入口。</li>

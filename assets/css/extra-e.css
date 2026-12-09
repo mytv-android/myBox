@@ -1,0 +1,53 @@
+/* v0.5：S24 发现 —— 独立目录、播出日历与可编辑内容架 */
+
+.app .discover-topbar { color: #fff; }
+.app .discover-heading { margin-left: 2px; color: #fff; font: 600 22px/28px var(--font-sans); }
+.app .discover-hero-copy { position: absolute; z-index: 5; left: 20px; right: 20px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.app .discover-kicker { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 4px 10px; border-radius: 9px; background: rgba(255,255,255,.14); color: #fff; font: 500 11px/16px var(--font-sans); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.app .discover-hero-copy .hero-actions { margin-top: 2px; }
+.app .discover-hero-copy .hero-dots { margin-top: 2px; }
+.app .discover-body { position: absolute; left: 0; right: 0; top: 490px; bottom: 0; overflow: hidden; }
+
+.app .discover-air-row { display: flex; gap: 10px; overflow: hidden; padding: 0 16px; }
+.app .discover-air-card { width: 100px; flex: none; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.app .discover-air-card .poster { width: 100px; border-radius: 14px; }
+.app .discover-air-card .c-title { margin-top: 2px; font: 500 13px/18px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .discover-air-card .c-sub { color: var(--md-on-surface-variant); font: 400 11px/15px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.app .discover-genre-row { display: flex; gap: 10px; overflow: hidden; padding: 0 16px; }
+.app .discover-genre-card { width: 176px; height: 86px; flex: none; display: flex; align-items: center; gap: 9px; padding: 10px 12px 10px 8px; border-radius: 20px; background: var(--md-surface-container); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--md-outline-variant) 55%,transparent); }
+.app .discover-fan { position: relative; width: 70px; height: 64px; flex: none; }
+.app .discover-fan .poster { filter: brightness(.82) saturate(1.05); position: absolute; left: 15px; top: 2px; width: 40px; height: 60px; border-radius: 7px; box-shadow: 0 4px 10px rgba(0,0,0,.4); transform-origin: 50% 100%; }
+.app .discover-fan .poster:nth-child(1) { transform: translateX(-10px) rotate(-10deg); }
+.app .discover-fan .poster:nth-child(2) { transform: translateX(10px) rotate(10deg); }
+.app .discover-fan .poster:nth-child(3) { transform: translateY(-2px); }
+.app .discover-genre-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.app .discover-genre-copy b { color: var(--md-on-surface); font: 600 14px/20px var(--font-sans); white-space: nowrap; }
+.app .discover-genre-copy span { color: var(--md-on-surface-variant); font: 400 11px/16px var(--font-sans); }
+
+.app .discover-tv-row-head { height: 30px; margin: 0 40px 12px 0; display: flex; align-items: center; justify-content: space-between; }
+.app .discover-tv-row-head b { font: 600 18px/24px var(--font-sans); }
+.app .discover-tv-row-head span { display: inline-flex; align-items: center; color: var(--md-primary); font: 500 13px/20px var(--font-sans); }
+.app .discover-tv-row-head .ms { font-size: 18px; }
+.app .discover-tv-shelf { display: flex; align-items: flex-start; gap: 18px; overflow: visible; padding: 3px; }
+.app .discover-tv-air-card { width: 178px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.app .discover-tv-air-card .poster { width: 178px; border-radius: 14px; }
+.app .discover-tv-air-card > b { margin-top: 4px; font: 500 13px/18px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .discover-tv-air-card > span { color: var(--md-on-surface-variant); font: 400 11px/15px var(--font-sans); }
+.app .discover-tv-next { margin-top: 18px; color: var(--md-on-surface-variant); font: 600 17px/22px var(--font-sans); }
+
+.app .discover-editor { height: 624px; padding-bottom: 26px; }
+.app .discover-editor-head { min-height: 70px; padding: 0 16px 10px 24px; display: flex; align-items: center; gap: 12px; flex: none; }
+.app .discover-edit-list { margin: 0 12px; overflow: hidden; border-radius: 24px; background: var(--md-surface-container); }
+.app .discover-edit-row { position: relative; min-height: 68px; padding: 7px 14px 7px 10px; display: flex; align-items: center; gap: 10px; }
+.app .discover-edit-row + .discover-edit-row::before { content: ""; position: absolute; left: 56px; right: 14px; top: 0; height: 1px; background: color-mix(in srgb,var(--md-outline-variant) 60%,transparent); }
+.app .discover-edit-row > .ms { width: 22px; font-size: 20px; }
+.app .discover-edit-icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-primary); }
+.app .discover-edit-icon .ms { font-size: 20px; }
+.app .discover-edit-row .li-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.app .discover-edit-row .li-h { font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .discover-edit-row .li-s { font-size: 11px; line-height: 16px; }
+.app .discover-edit-row .switch { transform: scale(.86); transform-origin: right center; }
+.app .discover-edit-row.fixed .switch { opacity: .7; }
+.app .discover-edit-row.off { opacity: .52; }
+.app .discover-editor-actions { margin-top: auto; padding: 14px 20px 0; display: flex; align-items: center; gap: 12px; }

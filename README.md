@@ -9,7 +9,7 @@
 
 本仓库目前包含：
 
-- **Android 应用**：Kotlin + Jetpack Compose，Material 3 Expressive、MaterialKolor 取色、Navigation 3 预测性返回、Media3 播放。按设计稿 S01–S23 实现：
+- **Android 应用**：Kotlin + Jetpack Compose，Material 3 Expressive、MaterialKolor 取色、Navigation 3 预测性返回、Media3 播放。按设计稿 S01–S24 实现：
   - **点播**：TVBox 配置（多仓、base64、图片内嵌）、type 0 / 1 苹果 CMS 与 jar / JS / Python 爬虫站点、筛选、聚合搜索、同名换源、
     解析与网页嗅探、观看记录、收藏、追更、离线缓存，以及磁力 / 种子 / 迅雷链接边下边播；
   - **直播**：M3U / TXT 频道表、XMLTV 节目单、回看与时移；
@@ -17,9 +17,9 @@
   - **播放器**：倍速、画面比例、字幕与音轨、弹幕、外部播放器、画中画、桌面折叠悬停模式；
   - **投屏与远程**：DLNA 投屏与接收、手机遥控、局域网推送与传文件；
   - **其它**：设置、备份恢复与同步、反馈与崩溃报告、桌面小部件与快捷方式、应用内更新。
-- **UI 设计稿（征求意见稿 v0.4）**：<https://mytv-android.github.io/myBox/>
+- **UI 设计稿（征求意见稿 v0.5）**：<https://mytv-android.github.io/myBox/>
   覆盖手机、平板、电视、折叠屏与双屏设备，基于 Material 3 Expressive、Haze 模糊材质与封面动态取色；
-  v0.4 增加刮削、应用内更新、反馈与同步，以及预测性返回。
+  v0.5 增加参考映匣的「发现」页：独立目录、热榜、追更日历、题材入口与可编辑内容架。
 - **《TVBox 协议与实现规范》**：[`TVBox协议与实现规范.md`](TVBox协议与实现规范.md)，设计稿中的每个界面元素都能在这里找到对应字段。
 
 ## 下载
@@ -67,7 +67,7 @@ tools/components.py   运行组件的发布工具：算出要构建的组件、�
 .github/workflows/    CI：单元测试 → 构建签名 → 发布 Releases 与 update.json
 index.html            设计稿构建产物（GitHub Pages 直接发布）
 src/index.src.html    设计稿主模板
-src/sections/         各章节与界面（S01–S23，back.html 为 2.7 预测性返回）
+src/sections/         各章节与界面（S01–S24，back.html 为 2.7 预测性返回）
 assets/               设计稿的样式、脚本、自托管字体子集
 tools/build.py        拼装 index.html，--fonts 时重新生成字体子集
 docs/images/          README 用的横幅、图标与 TCL 卡片预览
