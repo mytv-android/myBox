@@ -37,7 +37,9 @@ dependencies {
     api(libs.okhttp)
     api(libs.gson)
     api(libs.jsoup)
-    implementation(libs.quickjs.android)
+    // QuickJS 的 Java 绑定；原生库 libquickjs-android-wrapper.so 是运行组件（components/quickjs），按需下载，
+    // QuickJSLoader 由本模块提供（src/main/java/com/whl/quickjs/android）
+    implementation(libs.quickjs.java)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

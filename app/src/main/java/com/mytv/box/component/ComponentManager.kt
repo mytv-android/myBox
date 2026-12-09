@@ -1,0 +1,346 @@
+package com.mytv.box.component
+
+import android.content.Context
+import com.mytv.box.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * 运行组件的下载、校验、安装与删除。
+ *
+ * 目录：`files/components/`
+ * - `installed.json`：已安装的版本；`manifest.json`：最近一次拿到的清单；
+ * - `<id>/<compat>-r<revision>-<abi>/component.apk`（只读，Python 组件从这里加载 dex 与 assets）与 `lib/` 下的 .so；
+ * - `python/data/`：Python 运行时解压出来的标准库、pip 包（删除组件时一起删）。
+ *
+ * 阻塞方法（`*Blocking`）给爬虫、BT 引擎在 IO 线程里按需调用；界面用挂起方法。同一个组件同时只有一个下载。
+ */
+class ComponentManager(
+    context: Context,
+    okHttp: OkHttpClient,
+    private val scope: CoroutineScope,
+    /** 组件与清单所在的目录地址（默认 GitHub Releases 的 components 标签；测试时指向本地服务）。 */
+    componentsUrl: String = BuildConfig.COMPONENTS_URL,
+    /** 本进程运行的 ABI：组件按它下载。 */
+    val abi: String = DeviceAbi.current(context),
+) {
+
+    private val app = context.applicationContext
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val root = File(app.filesDir, "components")
+    private val installedFile = File(root, "installed.json")
+    private val manifestFile = File(root, "manifest.json")
+    private val baseUrl = componentsUrl.let { if (it.endsWith("/")) it else "$it/" }
+
+    /** 下载不进 HTTP 缓存（几十 MB），读超时放宽。 */
+    private val http = okHttp.newBuilder().cache(null).readTimeout(60, TimeUnit.SECONDS).build()
+
+    private val locks = RuntimeComponent.entries.associateWith { ReentrantLock() }
+    private val calls = ConcurrentHashMap<RuntimeComponent, Call>()
+    private val cancelled: MutableSet<RuntimeComponent> = ConcurrentHashMap.newKeySet()
+
+    private val installed = MutableStateFlow(readInstalled())
+    private val manifest = MutableStateFlow(readCachedManifest())
+    private val tasks = MutableStateFlow<Map<RuntimeComponent, ComponentTask>>(emptyMap())
+    private val loaded = MutableStateFlow<Set<RuntimeComponent>>(emptySet())
+
+    /** 正在下载 / 校验 / 失败的组件（全局进度条用）。 */
+    val activity: StateFlow<Map<RuntimeComponent, ComponentTask>> = tasks
+
+    val status: StateFlow<List<ComponentStatus>> =
+        combine(installed, manifest, tasks, loaded) { inst, m, t, l -> snapshot(inst, m, t, l) }
+            .stateIn(scope, SharingStarted.Eagerly, snapshot(installed.value, manifest.value, tasks.value, loaded.value))
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            runCatching { housekeeping() }
+            // 一天内拿过清单就不再拿；设置页打开时会再刷新
+            if (System.currentTimeMillis() - manifestFile.lastModified() > TimeUnit.HOURS.toMillis(24)) runCatching { refreshBlocking() }
+        }
+    }
+
+    private fun snapshot(
+        inst: Map<String, InstalledComponent>,
+        m: ComponentsManifest?,
+        t: Map<RuntimeComponent, ComponentTask>,
+        l: Set<RuntimeComponent>,
+    ): List<ComponentStatus> = RuntimeComponent.entries.map { c ->
+        ComponentStatus(c, inst[c.key]?.takeIf { it.compat == c.compat && it.abi == abi }, m?.latest(c, abi), c in l, t[c])
+    }
+
+    // ---- 查询 ---------------------------------------------------------------------------------
+
+    /** 已安装且文件完整的组件；没有时返回 null。 */
+    fun current(c: RuntimeComponent): InstalledFiles? {
+        val record = installed.value[c.key]?.takeIf { it.compat == c.compat && it.abi == abi } ?: return null
+        return InstalledFiles(record, File(root, "${c.key}/${record.dir}")).takeIf { it.isComplete }
+    }
+
+    /** Python 运行时的数据目录（解压的标准库、pip 包、SharedPreferences 之外的文件）。 */
+    fun dataDir(c: RuntimeComponent): File = File(root, "${c.key}/data").apply { mkdirs() }
+
+    fun isLoaded(c: RuntimeComponent): Boolean = c in loaded.value
+
+    /** 加载了组件（dex / 原生库进了进程）之后调用：之后不能删除，更新要重启生效。 */
+    fun markLoaded(c: RuntimeComponent) = loaded.update { it + c }
+
+    // ---- 按需加载（阻塞，IO 线程） ---------------------------------------------------------------
+
+    /** 确保组件已安装（没装就下载），返回安装位置。 */
+    fun ensureBlocking(c: RuntimeComponent): InstalledFiles = current(c) ?: installBlocking(c, update = false)
+
+    /** 确保组件已安装并返回其中的原生库，同时记为已加载（调用方随后 System.load）。 */
+    fun libraryBlocking(c: RuntimeComponent, name: String): File {
+        val files = ensureBlocking(c)
+        val lib = File(files.libDir, name)
+        if (!lib.isFile) throw ComponentException("${c.title} 组件里没有 $name")
+        markLoaded(c)
+        return lib
+    }
+
+    /** 拉取最新清单（失败抛出），成功后缓存。 */
+    fun refreshBlocking(): ComponentsManifest {
+        val text = fetchText("components.json")
+        val m = json.decodeFromString(ComponentsManifest.serializer(), text)
+        if (m.schema.isNotEmpty() && m.schema != ComponentsManifest.SCHEMA) throw ComponentException("组件清单格式不对（${m.schema}）")
+        root.mkdirs()
+        writeAtomic(manifestFile, text)
+        manifest.value = m
+        return m
+    }
+
+    /**
+     * 下载并安装 [c]。[update] = false 时已经装好就直接返回；= true 时装清单里更新的 revision
+     * （正在使用的组件新版本下次启动生效）。
+     */
+    fun installBlocking(c: RuntimeComponent, update: Boolean): InstalledFiles {
+        val lock = locks.getValue(c)
+        lock.withLock {
+            if (!update) current(c)?.let { return it }
+            cancelled.remove(c)
+            setTask(c, ComponentTask.Downloading(0, 0))
+            try {
+                val m = runCatching { refreshBlocking() }.getOrElse { e ->
+                    manifest.value ?: throw ComponentException("拿不到组件清单：${e.message ?: e.javaClass.simpleName}", e)
+                }
+                val release = m.latest(c, abi)
+                    ?: throw ComponentException("发布页里还没有本机（$abi）能用的 ${c.title}（${c.compat}）")
+                if (update) current(c)?.takeIf { it.record.revision >= release.revision }?.let { clearTask(c); return it }
+                val file = release.files.getValue(abi)
+                val dirName = "${release.compat}-r${release.revision}-$abi"
+                val componentDir = File(root, c.key)
+                val staging = File(componentDir, ".staging").apply { forceDelete(); mkdirs() }
+                val apk = File(staging, "component.apk")
+                download(c, m, file, apk)
+                setTask(c, ComponentTask.Verifying)
+                ComponentVerifier.checkSha256(apk, file.sha256)
+                ComponentVerifier.extractLibraries(apk, abi, File(staging, "lib"))
+                apk.setReadOnly() // Android 14 起动态加载的 dex 必须只读
+                val target = File(componentDir, dirName)
+                target.forceDelete()
+                if (!staging.renameTo(target)) throw ComponentException("无法写入 ${target.path}")
+                val record = InstalledComponent(
+                    id = c.key, compat = release.compat, revision = release.revision, version = release.version,
+                    abi = abi, dir = dirName, size = file.size, installedAt = System.currentTimeMillis(),
+                )
+                saveInstalled(c, record)
+                if (c !in loaded.value) removeStale(c)
+                clearTask(c)
+                return InstalledFiles(record, target)
+            } catch (e: Throwable) {
+                if (c in cancelled) {
+                    clearTask(c)
+                    throw ComponentException("已取消下载 ${c.title}", e)
+                }
+                val message = e.message ?: e.javaClass.simpleName
+                setTask(c, ComponentTask.Failed(message))
+                throw e as? ComponentException ?: ComponentException("${c.title} 安装失败：$message", e)
+            }
+        }
+    }
+
+    // ---- 界面操作 ----------------------------------------------------------------------------
+
+    suspend fun refresh(): Result<ComponentsManifest> = withContext(Dispatchers.IO) { runCatching { refreshBlocking() } }
+
+    /** 清单超过 [maxAgeMs] 没取过就取一次（失败忽略，沿用缓存）。 */
+    suspend fun refreshIfStale(maxAgeMs: Long = TimeUnit.MINUTES.toMillis(10)) {
+        withContext(Dispatchers.IO) {
+            if (manifest.value == null || System.currentTimeMillis() - manifestFile.lastModified() > maxAgeMs) runCatching { refreshBlocking() }
+        }
+    }
+
+    /** 下载（未安装）或更新（已安装且有新 revision）。 */
+    fun install(c: RuntimeComponent) {
+        scope.launch(Dispatchers.IO) { runCatching { installBlocking(c, update = true) } }
+    }
+
+    fun cancel(c: RuntimeComponent) {
+        cancelled += c
+        calls[c]?.cancel()
+    }
+
+    /** 关掉失败提示。 */
+    fun dismiss(c: RuntimeComponent) {
+        if (tasks.value[c] is ComponentTask.Failed) clearTask(c)
+    }
+
+    /** 删除组件（含解压出来的数据）。本进程已加载的不能删，返回 false。 */
+    suspend fun delete(c: RuntimeComponent): Boolean = withContext(Dispatchers.IO) {
+        locks.getValue(c).withLock {
+            if (c in loaded.value) return@withLock false
+            File(root, c.key).forceDelete()
+            if (c == RuntimeComponent.Python) app.deleteSharedPreferences("component_python_chaquopy")
+            saveInstalled(c, null)
+            true
+        }
+    }
+
+    // ---- 内部 --------------------------------------------------------------------------------
+
+    private fun download(c: RuntimeComponent, m: ComponentsManifest, file: ComponentFile, target: File) {
+        val url = baseUrl + file.name
+        val urls = listOf(url) + m.mirrors.filter { it.isNotBlank() }.map { it + url }
+        var last: Exception? = null
+        for (candidate in urls) {
+            if (c in cancelled) throw ComponentException("已取消")
+            try {
+                downloadFrom(c, candidate, file, target)
+                return
+            } catch (e: IOException) {
+                last = e
+            }
+        }
+        throw ComponentException("下载失败：${last?.message ?: "没有可用地址"}", last)
+    }
+
+    private fun downloadFrom(c: RuntimeComponent, url: String, file: ComponentFile, target: File) {
+        val call = http.newCall(Request.Builder().url(url).build())
+        calls[c] = call
+        try {
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+                val total = resp.body.contentLength().takeIf { it > 0 } ?: file.size
+                var read = 0L
+                var reported = 0L
+                resp.body.byteStream().use { input ->
+                    target.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            read += n
+                            if (read - reported >= 256 * 1024) {
+                                reported = read
+                                setTask(c, ComponentTask.Downloading(read, total))
+                            }
+                        }
+                    }
+                }
+                if (file.size > 0 && read != file.size) throw IOException("下载不完整（$read / ${file.size}）")
+            }
+        } finally {
+            calls.remove(c)
+        }
+    }
+
+    private fun fetchText(name: String): String {
+        val url = baseUrl + name
+        val mirrors = manifest.value?.mirrors.orEmpty().filter { it.isNotBlank() }
+        var last: Exception? = null
+        for (candidate in listOf(url) + mirrors.map { it + url }) {
+            try {
+                http.newCall(Request.Builder().url(candidate).header("Cache-Control", "no-cache").build()).execute().use { resp ->
+                    if (resp.code == 404) throw IOException("还没有发布运行组件")
+                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+                    return resp.body.string()
+                }
+            } catch (e: IOException) {
+                last = e
+            }
+        }
+        throw ComponentException(last?.message ?: "拿不到组件清单", last)
+    }
+
+    private fun setTask(c: RuntimeComponent, task: ComponentTask) = tasks.update { it + (c to task) }
+
+    private fun clearTask(c: RuntimeComponent) = tasks.update { it - c }
+
+    @Synchronized
+    private fun saveInstalled(c: RuntimeComponent, record: InstalledComponent?) {
+        val next = installed.value.toMutableMap().apply { if (record == null) remove(c.key) else put(c.key, record) }
+        root.mkdirs()
+        writeAtomic(installedFile, json.encodeToString(INSTALLED, next))
+        installed.value = next
+    }
+
+    private fun readInstalled(): Map<String, InstalledComponent> =
+        runCatching { json.decodeFromString(INSTALLED, installedFile.readText()) }.getOrDefault(emptyMap())
+
+    private fun readCachedManifest(): ComponentsManifest? =
+        runCatching { json.decodeFromString(ComponentsManifest.serializer(), manifestFile.readText()) }.getOrNull()
+
+    /** 删掉旧 revision、半截的下载；`data/` 保留。 */
+    private fun removeStale(c: RuntimeComponent) {
+        val keep = installed.value[c.key]?.dir
+        File(root, c.key).listFiles()?.forEach { f ->
+            if (f.name != keep && f.name != "data") f.forceDelete()
+        }
+    }
+
+    /** 启动时清理：旧 revision、不再兼容的版本、内置 Python 时代留下的解压目录。 */
+    private fun housekeeping() {
+        RuntimeComponent.entries.forEach { c ->
+            locks.getValue(c).withLock {
+                val record = installed.value[c.key]
+                if (record != null && (record.compat != c.compat || record.abi != abi || current(c) == null)) {
+                    // 兼容键变了（app 升级）或文件不全：记录作废，用到时重新下载
+                    saveInstalled(c, null)
+                }
+                if (c !in loaded.value) removeStale(c)
+            }
+        }
+        File(app.filesDir, "chaquopy").deleteRecursively()
+        File(app.cacheDir, "chaquopy").deleteRecursively()
+        app.deleteSharedPreferences("chaquopy")
+    }
+
+    /** 组件文件都是只读的（Android 14 起动态加载要求）；有的文件系统删只读文件会失败，先恢复可写。 */
+    private fun File.forceDelete() {
+        walkBottomUp().forEach { it.setWritable(true); it.delete() }
+    }
+
+    private fun writeAtomic(file: File, text: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            tmp.renameTo(file)
+        }
+    }
+
+    private companion object {
+        val INSTALLED = MapSerializer(String.serializer(), InstalledComponent.serializer())
+    }
+}

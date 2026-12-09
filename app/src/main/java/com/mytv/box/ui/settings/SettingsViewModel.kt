@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
 import com.mytv.box.AppContainer
 import com.mytv.box.BuildConfig
+import com.mytv.box.component.ComponentStatus
+import com.mytv.box.component.RuntimeComponent
 import com.mytv.box.data.AppSettings
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.ParseStat
@@ -16,6 +18,7 @@ import com.mytv.box.diag.AppLog
 import com.mytv.box.tvbox.TvBoxConfig
 import com.mytv.box.ui.remote.RemoteConfig
 import com.mytv.box.update.UpdateUiState
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,7 +27,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** 缓存与存储的一项（设计稿 S18「数据」）。[size] 为 null 表示还在算。 */
 data class StorageEntry(val id: String, val title: String, val description: String, val size: Long?, val clearable: Boolean = true)
@@ -48,6 +50,8 @@ data class SettingsUiState(
     val liveApiUrl: String? = null,
     /** 远程管理里的接收设置（DLNA 投屏接收、本机名称、局域网访问），设置页只显示、点进远程管理再改。 */
     val remote: RemoteConfig = RemoteConfig(),
+    /** 运行组件（Python 运行时、BT 引擎、JS 引擎）的安装与下载状态。 */
+    val components: List<ComponentStatus> = emptyList(),
 ) {
     val readyConfig: TvBoxConfig? get() = (config as? ConfigState.Ready)?.config
 
@@ -104,19 +108,32 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
 
     private data class Extras(val lives: List<UserLive>, val stats: Map<String, ParseStat>, val grid: Boolean, val fast: Boolean, val searchSites: Int)
 
-    private val devices = combine(container.sync.summary, container.liveApi.url, container.remote.config) { sync, liveApi, remote ->
-        Devices(sync, liveApi, remote)
+    private val devices = combine(
+        container.sync.summary,
+        container.liveApi.url,
+        container.remote.config,
+        container.components.status,
+    ) { sync, liveApi, remote, components ->
+        Devices(sync, liveApi, remote, components)
     }
 
-    private data class Devices(val sync: String?, val liveApi: String?, val remote: RemoteConfig)
+    private data class Devices(val sync: String?, val liveApi: String?, val remote: RemoteConfig, val components: List<ComponentStatus>)
 
     val state: StateFlow<SettingsUiState> = combine(base, extras, container.updates.state, storage, devices) { b, e, update, st, d ->
         b.copy(
             userLives = e.lives, parseStats = e.stats, searchGrid = e.grid, fastSearch = e.fast,
             searchSites = e.searchSites, update = update, storage = st,
-            syncSummary = d.sync, liveApiUrl = d.liveApi, remote = d.remote,
+            syncSummary = d.sync, liveApiUrl = d.liveApi, remote = d.remote, components = d.components,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    init {
+        // 运行组件的清单：打开设置时取一次（十分钟内取过就不取），好显示「有更新」和下载大小
+        viewModelScope.launch { container.components.refreshIfStale() }
+    }
+
+    /** 删除运行组件；本进程已经加载的删不掉（对话框里也不给删）。 */
+    fun deleteComponent(component: RuntimeComponent) = launch { components.delete(component) }
 
     /** 设置项里的动作：都在 ViewModel 作用域里跑，离开页面也会做完。 */
     fun launch(block: suspend AppContainer.() -> Unit) {

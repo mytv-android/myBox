@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +78,7 @@ import com.mytv.box.ui.player.playerEntries
 import com.mytv.box.ui.remote.RemoteOverlay
 import com.mytv.box.ui.remote.remoteEntries
 import com.mytv.box.ui.scan.scanEntries
+import com.mytv.box.ui.settings.ComponentDownloadBanner
 import com.mytv.box.ui.settings.UnavailableScreen
 import com.mytv.box.ui.settings.settingsEntries
 import com.mytv.box.ui.share.ShareSheet
@@ -234,6 +236,8 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
             )
             // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
             RemoteOverlay(container, nav)
+            // 运行组件（Python / BT / JS 引擎）按需下载时的进度
+            ComponentDownloadBanner(container.components, Modifier.align(Alignment.TopCenter))
         }
     }
 }

@@ -90,7 +90,7 @@ class TorrentTest {
             engineDir, OkHttpClient(),
             TorrentSettings(enableDht = false, enableLsd = false, listenInterfaces = "127.0.0.1:0", extraTrackers = emptyList(), pieceTimeoutMs = 30_000),
         )
-        assumeTrue("libtorrent 原生库不可用", engine.isSupported)
+        assumeTrue("libtorrent 原生库不可用", runCatching { Class.forName("org.libtorrent4j.swig.libtorrent_jni") }.isSuccess)
 
         // 准备内容：一个视频、一个同名字幕、一个说明文件
         val content = tmp.newFolder("seed", "冰河纪事")

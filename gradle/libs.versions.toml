@@ -31,7 +31,7 @@ junit = "4.13.2"
 # 本地数据库：历史、收藏、播放进度、搜索记录（Room 2.8 + KSP2）
 room = "2.8.5"
 ksp = "2.3.15"
-# ---- :spider / :spider-py（type 3 jar / JS / drpy2 / Python 爬虫与 type 4 接口）----
+# ---- :spider / :components:*（type 3 jar / JS / drpy2 / Python 爬虫与 type 4 接口；运行组件）----
 # gson、jsoup：公开爬虫 jar 编译时依赖宿主提供（compileOnly），必须随宿主打包且不混淆。
 # quickjs：TVBoxOS-M3 同款 QuickJS 绑定（Maven Central 最新稳定版）。chaquopy：Python 爬虫运行时。
 gson = "2.15.0"
@@ -106,6 +106,7 @@ androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref =
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 quickjs-android = { module = "wang.harlon.quickjs:wrapper-android", version.ref = "quickjs" }
+quickjs-java = { module = "wang.harlon.quickjs:wrapper-java", version.ref = "quickjs" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 # 媒体库（:media）：SMB 客户端；Android 自带的 JCE 没有 MD4（NTLM 要用），显式带上 Bouncy Castle 并用它的 Provider

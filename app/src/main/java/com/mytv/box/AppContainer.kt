@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.mytv.box.component.ComponentManager
+import com.mytv.box.component.ComponentPythonEngine
+import com.mytv.box.component.RuntimeComponent
 import com.mytv.box.data.AppNetwork
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
@@ -30,7 +33,6 @@ import com.mytv.box.server.LocalHttpServer
 import com.mytv.box.share.ShareInbox
 import com.mytv.box.share.SharedSubtitle
 import com.mytv.box.spider.SpiderVodSourceProvider
-import com.mytv.box.spider.py.ChaquopyEngine
 import com.mytv.box.sync.SyncRepository
 import com.mytv.box.torrent.TorrentEngine
 import com.mytv.box.torrent.TorrentStreamRoute
@@ -48,6 +50,7 @@ import com.mytv.box.vod.db.VodExtrasDatabase
 import com.mytv.box.vod.download.DownloadRepository
 import com.mytv.box.vod.download.DownloadRoute
 import com.mytv.box.vod.follow.FollowRepository
+import com.whl.quickjs.android.QuickJSLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,6 +68,7 @@ import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
 /** 手写的依赖容器：应用规模还小，不引入 DI 框架。所有单例都挂在 [MyBoxApplication] 上。 */
@@ -119,13 +123,17 @@ class AppContainer(context: Context) {
     /** 需要 Digest 认证的 WebDAV 文件经本地服务转发（`/relay/<令牌>/<文件名>`）。 */
     val httpRelay = HttpRelayRoute()
 
+    /** 运行组件（Python 运行时、BT 引擎、JS 引擎）：不在安装包里，第一次用到时从 GitHub Releases 下载。 */
+    val components = ComponentManager(appContext, okHttp, appScope)
+
     /** type 3（jar / JS / drpy2 / Python）爬虫与 type 4 接口；构造时只初始化运行时，爬虫按站点懒加载。 */
-    val spiders = SpiderVodSourceProvider(appContext, okHttp, pythonEngine = ChaquopyEngine())
+    val spiders = SpiderVodSourceProvider(appContext, okHttp, pythonEngine = ComponentPythonEngine(appContext, components))
 
     /** 磁力 / 种子 / 迅雷链接：边下边播，播放器经本地服务 `/torrent/...` 读数据；会话在第一次播放时才启动。 */
     val torrent = TorrentEngine(
         File(appContext.cacheDir, "torrent"), okHttp,
         logger = { message, error -> Log.w("Torrent", message, error) },
+        nativeLibrary = { components.libraryBlocking(RuntimeComponent.Torrent, "libtorrent4j.so") },
     )
     val updates = UpdateController(appContext, UpdateRepository(appContext, okHttp), settings, appScope)
 
@@ -142,6 +150,10 @@ class AppContainer(context: Context) {
     val media = MediaLibrary(appContext, okHttp, sources, history, smbStream, httpRelay, appScope)
 
     init {
+        // QuickJS 的原生库也是运行组件：JS 站点、自己调用 QuickJSLoader.init() 的 jar 都从这里拿
+        QuickJSLoader.libraryProvider = Callable {
+            components.libraryBlocking(RuntimeComponent.QuickJs, "libquickjs-android-wrapper.so").path
+        }
         providers.register(spiders)
         server.register(spiders.proxyRoute)
         server.register(smbStream)

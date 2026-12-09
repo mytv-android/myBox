@@ -96,12 +96,16 @@ data class TorrentSettings(
  * - [open]：磁力先从 DHT / tracker 拿种子信息，种子文件直接下载；迅雷链接先还原；
  * - [play]：只下选中的视频与同名字幕，开顺序下载，并给开头与结尾（MP4 的 moov 常在末尾）的分片设截止时间；
  * - 播放器经本地服务 `/torrent/<hash>/<文件序号>/<文件名>` 读数据，没下完的分片会提高优先级并等待（[openStream]）。
+ *
+ * [nativeLibrary]：libtorrent 原生库从哪来。Android 上它是「BT 引擎」运行组件（不随安装包分发，第一次用时下载，
+ * 阻塞），返回 `libtorrent4j.so` 的路径；为 null 时按 libtorrent4j 默认方式加载（桌面单元测试用系统属性指定）。
  */
 class TorrentEngine(
     private val workDir: File,
     private val client: OkHttpClient,
     private val settings: TorrentSettings = TorrentSettings(),
     private val logger: (String, Throwable?) -> Unit = { _, _ -> },
+    private val nativeLibrary: (() -> File)? = null,
 ) {
     private var session: SessionManager? = null
     private val metas = ConcurrentHashMap<String, Pair<TorrentMeta, TorrentInfo>>()
@@ -120,17 +124,37 @@ class TorrentEngine(
 
     private fun lockFor(hash: String): Object = locks.getOrPut(hash) { Object() }
 
-    /** 本机能不能用（原生库能否加载；16 KB 页面的设备上可能失败）。 */
-    val isSupported: Boolean by lazy {
-        runCatching { Class.forName("org.libtorrent4j.swig.libtorrent_jni"); true }
-            .onFailure { logger("libtorrent 原生库加载失败", it) }
-            .getOrDefault(false)
+    @Volatile
+    private var nativeReady = false
+
+    /**
+     * 加载原生库（第一次用到 libtorrent 的类之前）。拿组件失败（没网、取消）时不碰 libtorrent 的类，下次还能重试；
+     * 类初始化失败则一直不可用（16 KB 页面的设备上可能失败）。
+     */
+    @Synchronized
+    private fun ensureNative() {
+        if (nativeReady) return
+        nativeLibrary?.let { provide ->
+            val lib = try {
+                provide()
+            } catch (e: Exception) {
+                throw P2pException(e.message ?: "BT 引擎组件不可用", e)
+            }
+            System.setProperty("libtorrent4j.jni.path", lib.absolutePath)
+        }
+        try {
+            Class.forName("org.libtorrent4j.swig.libtorrent_jni")
+        } catch (t: Throwable) {
+            logger("libtorrent 原生库加载失败", t)
+            throw P2pException("这台设备不支持磁力播放（原生库加载失败）", t)
+        }
+        nativeReady = true
     }
 
     @Synchronized
     private fun session(): SessionManager {
         session?.let { if (it.isRunning) return it }
-        if (!isSupported) throw P2pException("这台设备不支持磁力播放（原生库加载失败）")
+        ensureNative()
         dataDir.mkdirs(); metaDir.mkdirs()
         val pack = SettingsPack().apply {
             setEnableDht(settings.enableDht)
@@ -152,6 +176,7 @@ class TorrentEngine(
 
     /** 解析链接，拿到文件列表。磁力最多等 [timeoutSec] 秒。 */
     suspend fun open(link: String, timeoutSec: Int = 90): TorrentMeta = withContext(Dispatchers.IO) {
+        ensureNative()
         val url = P2pLinks.unwrap(link)
         val bytes = when (P2pLinks.kind(url)) {
             P2pKind.MAGNET -> {

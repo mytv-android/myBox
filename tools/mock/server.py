@@ -6,6 +6,8 @@
     python tools/mock/server.py --port 8811 --host 127.0.0.1
 
 模拟器内的配置地址：http://10.0.2.2:8800/config.json
+运行组件（Python / BT / JS 引擎）：/components/ 下的文件来自 --components-dir（默认 build/mock-components/components，
+用 tools/components.py collect 生成），app 用 -Pmybox.componentsUrl=http://10.0.2.2:8800/components/ 构建
 真实媒体只用两个公网测试流（mux HLS、ExoPlayer MKV），本地路径最多 302 过去。
 每个请求在 stdout 打一行：时间 方法 路径 状态码 ua=…
 """
@@ -41,6 +43,7 @@ MKV = ("https://storage.googleapis.com/exoplayer-test-media-1/mkv/"
 TZ8 = timezone(timedelta(hours=8))
 HOST = "10.0.2.2"
 BASE = "http://10.0.2.2:8800"  # main() 按 --host/--port 改写
+COMPONENTS_DIR = Path(__file__).resolve().parents[2] / "build" / "mock-components" / "components"
 
 # ------------------------------------------------------------------ 频道与点播数据
 # (tvg-id, 路径 id, 名称, 分组, 频道号, 节目单风格)
@@ -211,7 +214,12 @@ def vods() -> list[dict]:
 def config() -> dict:
     return {
         "sites": [{"key": "mock", "name": "测试站（解析/嗅探）", "type": 1,
-                   "api": f"{BASE}/api.php/provide/vod/", "searchable": 1, "quickSearch": 1}],
+                   "api": f"{BASE}/api.php/provide/vod/", "searchable": 1, "quickSearch": 1},
+                  # 运行组件的测试站：打开时才下载 Python 运行时 / JS 引擎
+                  {"key": "py_mock", "name": "Python 测试站", "type": 3, "api": f"{BASE}/spider/py_mock.py",
+                   "searchable": 1},
+                  {"key": "js_mock", "name": "JS 测试站", "type": 3, "api": f"{BASE}/spider/js_mock.js",
+                   "searchable": 1}],
         "flags": ["qiyi"],
         "parses": [
             {"name": "Json聚合", "type": 1, "url": f"{BASE}/jx/json?url=", "ext": {"flag": ["qiyi"]}},
@@ -655,6 +663,83 @@ def r_live(h, m, q):
     h.send_body(200, pl, "application/vnd.apple.mpegurl")
 
 
+# ------------------------------------------------------------------ 运行组件测试站（Python / JS 爬虫）
+def py_spider() -> str:
+    return f'''#coding=utf-8
+import sys
+sys.path.append('..')
+from base.spider import Spider
+from lxml import etree
+import ujson
+from Crypto.Hash import MD5
+
+
+class Spider(Spider):
+    def getName(self):
+        return "Python 测试站"
+
+    def init(self, extend=""):
+        pass
+
+    def _vod(self, n):
+        ver = ".".join(str(x) for x in etree.LXML_VERSION[:3])
+        return {{"vod_id": "py-%d" % n, "vod_name": "Python 影片 %d" % n, "vod_pic": "{BASE}/poster/%d.png" % n,
+                "vod_remarks": "lxml " + ver + " · " + MD5.new(b"mybox").hexdigest()[:6]}}
+
+    def homeContent(self, filter):
+        return {{"class": [{{"type_id": "py", "type_name": "Python 分类"}}]}}
+
+    def homeVideoContent(self):
+        return {{"list": [self._vod(i) for i in range(1, 4)]}}
+
+    def categoryContent(self, tid, pg, filter, extend):
+        return {{"page": 1, "pagecount": 1, "limit": 20, "total": 3, "list": [self._vod(i) for i in range(1, 4)]}}
+
+    def detailContent(self, ids):
+        title = etree.HTML(self.fetch("{BASE}/").text).findtext(".//title") or ""
+        v = self._vod(int(ids[0].split("-")[1]))
+        v.update({{"vod_content": "首页标题：" + title + "；ujson " + ujson.dumps([1, 2]),
+                  "vod_play_from": "Python", "vod_play_url": "第1集${MUX_HLS}"}})
+        return {{"list": [v]}}
+
+    def searchContent(self, key, quick, pg="1"):
+        return {{"list": [self._vod(1)]}}
+
+    def playerContent(self, flag, id, vipFlags):
+        return {{"parse": 0, "url": id}}
+'''
+
+
+def js_spider() -> str:
+    return """const BASE = "%s";
+function vod(n) {
+  return { vod_id: "js-" + n, vod_name: "JS 影片 " + n, vod_pic: BASE + "/poster/" + n + ".png", vod_remarks: "QuickJS" };
+}
+export default {
+  init(ext) {},
+  home(filter) { return JSON.stringify({ class: [{ type_id: "js", type_name: "JS 分类" }] }); },
+  homeVod() { return JSON.stringify({ list: [vod(4), vod(5), vod(6)] }); },
+  category(tid, pg, filter, extend) { return JSON.stringify({ page: 1, pagecount: 1, list: [vod(4), vod(5), vod(6)] }); },
+  detail(id) {
+    const v = vod(parseInt(id.split("-")[1]));
+    v.vod_play_from = "JS";
+    v.vod_play_url = "第1集$%s";
+    return JSON.stringify({ list: [v] });
+  },
+  search(wd, quick, pg) { return JSON.stringify({ list: [vod(4)] }); },
+  play(flag, id, flags) { return JSON.stringify({ parse: 0, url: id }); },
+};
+""" % (BASE, MUX_HLS)
+
+
+def r_component(h, m, q):
+    f = (COMPONENTS_DIR / m.group(1)).resolve()
+    if COMPONENTS_DIR.resolve() not in f.parents or not f.is_file():
+        return h.send_body(404, "no such component file", "text/plain")
+    ctype = "application/json; charset=utf-8" if f.suffix == ".json" else "application/vnd.android.package-archive"
+    h.send_body(200, f.read_bytes(), ctype)
+
+
 ROUTES = [(re.compile(p), fn) for p, fn in [
     (r"/", r_index),
     (r"/config\.json", lambda h, m, q: h.json(config())),
@@ -684,6 +769,9 @@ ROUTES = [(re.compile(p), fn) for p, fn in [
     (r"/bt/bingheji\.torrent", lambda h, m, q: h.send_body(200, bt_torrent()[0], "application/x-bittorrent")),
     (r"/bt/seed/(.+)", r_bt_seed),
     (r"/subs/demo_utf8\.vtt", lambda h, m, q: h.send_body(200, vtt(), "text/vtt; charset=utf-8")),
+    (r"/spider/py_mock\.py", lambda h, m, q: h.send_body(200, py_spider(), "text/x-python; charset=utf-8")),
+    (r"/spider/js_mock\.js", lambda h, m, q: h.send_body(200, js_spider(), "application/javascript; charset=utf-8")),
+    (r"/components/([\w.\-]+)", r_component),
 ]]
 
 
@@ -770,13 +858,15 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    global HOST, BASE
+    global HOST, BASE, COMPONENTS_DIR
     ap = argparse.ArgumentParser(description="myBox TVBox mock server")
     ap.add_argument("--port", type=int, default=8800, help="监听端口（默认 8800）")
     ap.add_argument("--host", default="10.0.2.2", help="响应里绝对 URL 的主机名（模拟器看宿主机是 10.0.2.2）")
     ap.add_argument("--bind", default="0.0.0.0", help="监听地址（默认 0.0.0.0）")
+    ap.add_argument("--components-dir", default=str(COMPONENTS_DIR), help="/components/ 下发的运行组件目录")
     a = ap.parse_args()
     HOST, BASE = a.host, f"http://{a.host}:{a.port}"
+    COMPONENTS_DIR = Path(a.components_dir)
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")  # 重定向到文件/管道时也用 UTF-8
     except Exception:

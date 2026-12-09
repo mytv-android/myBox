@@ -30,7 +30,7 @@ enum class SettingsGroup(val id: String, val title: String, val icon: ImageVecto
     Network("network", "网络", Icons.Rounded.Lan, "DNS、hosts、代理和请求标识，改完立即生效。"),
     Appearance("appearance", "外观", Icons.Rounded.Palette, "选项本身就是预览，改完整个界面立即换色。"),
     Search("search", "搜索", Icons.AutoMirrored.Rounded.ManageSearch, "搜索结果怎么显示、哪些站点参与。"),
-    Data("data", "数据", Icons.Rounded.Storage, "观看历史、备份与同步、缓存占用。"),
+    Data("data", "数据", Icons.Rounded.Storage, "观看历史、备份与同步、运行组件、缓存占用。"),
     About("about", "关于与更新", Icons.Rounded.Info, "版本、应用内更新和问题反馈。"),
     ;
 

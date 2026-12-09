@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Inventory2
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Share
 import androidx.navigation3.runtime.NavKey
+import com.mytv.box.component.RuntimeComponent
 import com.mytv.box.data.AppNetwork
 import com.mytv.box.data.AspectMode
 import com.mytv.box.data.ColorSource
@@ -70,6 +72,7 @@ sealed interface SettingsDialog {
     data object SitePlayers : SettingsDialog
     data object AddLive : SettingsDialog
     data class ConfirmClear(val entry: StorageEntry) : SettingsDialog
+    data class Component(val component: RuntimeComponent) : SettingsDialog
 }
 
 /**
@@ -619,6 +622,16 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 keywords = "WebDAV Gist Gitee 坚果云 云同步",
             ) { env.open(SyncRoute) },
         )
+        add(SettingSection("data.components", "运行组件"))
+        ui.components.forEach { s ->
+            add(
+                ActionItem(
+                    "data.component.${s.component.key}", s.component.title, componentDescription(s),
+                    value = componentValue(s), icon = Icons.Rounded.Extension, navigates = false,
+                    keywords = "运行组件 组件 插件 下载 ${s.component.key} Python BT 磁力 QuickJS JS 引擎",
+                ) { env.showDialog(SettingsDialog.Component(s.component)) },
+            )
+        }
         add(SettingSection("data.storage", "缓存与存储"))
         add(
             CustomItem(

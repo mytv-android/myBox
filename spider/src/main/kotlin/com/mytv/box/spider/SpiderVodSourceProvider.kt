@@ -15,14 +15,14 @@ import okhttp3.OkHttpClient
  *
  * 用法（app 侧）：
  * ```
- * val spiders = SpiderVodSourceProvider(applicationContext, okHttpClient, pythonEngine = ChaquopyEngine())
+ * val spiders = SpiderVodSourceProvider(applicationContext, okHttpClient, pythonEngine = ComponentPythonEngine(components))
  * localServer.register(spiders.proxyRoute)          // 爬虫的 /proxy
  * providers = listOf(cmsProvider, spiders)
  * ```
  *
  * - [context]：任意 Context，内部只保留 applicationContext；构造时初始化爬虫运行时（`Init` / `Runtime`）；
  * - [client]：宿主的 OkHttpClient（DNS、代理、UA 拦截器等），jar / JS 爬虫的网络请求都以它为基础；
- * - [pythonEngine]：`:spider-py` 的 `ChaquopyEngine()`；为 null 时 `.py` 站点不被 [supports]（交给后续 provider 或显示不支持）。
+ * - [pythonEngine]：app 的 `ComponentPythonEngine`（按需下载 Python 组件）；为 null 时 `.py` 站点不被 [supports]（交给后续 provider 或显示不支持）。
  *
  * 切换配置时调用 [destroyAll]；不同配置的同名站点会按 jar 地址区分实例。
  */

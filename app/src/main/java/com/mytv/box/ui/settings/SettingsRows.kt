@@ -306,6 +306,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
             )
         }
         SettingsDialog.AddLive -> AddLiveDialog(env, dismiss)
+        is SettingsDialog.Component -> ComponentDialog(dialog.component, ui, env, dismiss)
     }
 }
 

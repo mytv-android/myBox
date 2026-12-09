@@ -36,12 +36,8 @@ val hostOs: String = System.getProperty("os.name").lowercase()
 dependencies {
     api(project(":tvbox"))
     implementation(project(":server"))
+    // 只有 Java 绑定；Android 上的原生库 libtorrent4j.so 是运行组件（components/torrent），按需下载
     api(libs.libtorrent4j)
-    // 原生库是带 lib/<abi>/libtorrent4j.so 的 jar，AGP 按 ABI 打进 APK
-    implementation(libs.libtorrent4j.android.arm)
-    implementation(libs.libtorrent4j.android.arm64)
-    implementation(libs.libtorrent4j.android.x86)
-    implementation(libs.libtorrent4j.android.amd64)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

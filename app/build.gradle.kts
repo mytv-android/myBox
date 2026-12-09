@@ -1,7 +1,5 @@
 import com.android.build.api.variant.FilterConfiguration
 import com.android.build.api.variant.VariantOutputConfiguration
-import java.io.FileInputStream
-import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -10,17 +8,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// 签名：CI 从 secrets 还原 signing.properties 与 keystore.jks；本地没有时退回 debug 签名，保证能直接构建
-val keystorePropertiesFile = rootProject.file("signing.properties")
-val keystoreProperties = Properties()
-if (keystorePropertiesFile.isFile && keystorePropertiesFile.length() > 0) {
-    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
-}
-val releaseKeystore = rootProject.file(
-    System.getenv("KEYSTORE") ?: keystoreProperties.getProperty("storeFile") ?: "keystore.jks"
-)
-val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD") ?: keystoreProperties.getProperty("storePassword")
-val hasReleaseKeystore = releaseKeystore.isFile && releaseKeystore.length() > 0 && releaseStorePassword != null
+// 签名：根 build.gradle.kts 从 signing.properties / 环境变量读出（CI 从 secrets 还原）；没有时退回 debug 签名
+@Suppress("UNCHECKED_CAST")
+val releaseSigning = rootProject.extra["releaseSigning"] as Map<String, String>
+val hasReleaseKeystore = releaseSigning.isNotEmpty()
+@Suppress("UNCHECKED_CAST")
+val runtimeComponents = rootProject.extra["runtimeComponents"] as Map<String, Map<String, String>>
+val updateRepo = (project.findProperty("updateRepo") as String?) ?: "mytv-android/myBox"
 
 // 安装包命名：软件名 + 版本号；versionCode 由 CI 的运行号注入（设计稿 S22：v1.0.131）
 val appVersionName = "1.0"
@@ -44,29 +38,38 @@ android {
         versionName = appVersionName
         vectorDrawables.useSupportLibrary = true
         // 应用内更新读取的地址；fork 自行构建时可以用 -PupdateRepo=owner/repo 指向自己的发布页
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+        // 运行组件（Python / BT / JS 引擎）的下载地址：GitHub Releases 的 components 标签（只按清单里的 SHA-256 校验）。
+        // 本地测试可以 -Pmybox.componentsUrl=http://10.0.2.2:8800/components/ 指向自己的服务
         buildConfigField(
             "String",
-            "UPDATE_REPO",
-            "\"${(project.findProperty("updateRepo") as String?) ?: "mytv-android/myBox"}\"",
+            "COMPONENTS_URL",
+            "\"${(project.findProperty("mybox.componentsUrl") as String?) ?: "https://github.com/$updateRepo/releases/download/components/"}\"",
         )
+        runtimeComponents.forEach { (id, info) ->
+            buildConfigField("String", "COMPONENT_COMPAT_${id.uppercase()}", "\"${info.getValue("compat")}\"")
+        }
     }
 
-    // 一次构建同时产出通用包和四个单 ABI 包；同一个 applicationId，按设备选其一安装
+    // 只出四个单 ABI 包（不再出通用包）：Python / BT / JS 引擎都不在安装包里了，按设备 ABI 选其一安装，
+    // 应用内更新也按正在运行的 ABI 下载对应的包
     splits {
         abi {
             isEnable = true
             reset()
             include(*abis.toTypedArray())
-            isUniversalApk = true
+            isUniversalApk = false
         }
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = releaseKeystore
-            storePassword = releaseStorePassword
-            keyAlias = System.getenv("KEY_ALIAS") ?: keystoreProperties.getProperty("keyAlias")
-            keyPassword = System.getenv("KEY_PASSWORD") ?: keystoreProperties.getProperty("keyPassword")
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("storeFile"))
+                storePassword = releaseSigning.getValue("storePassword")
+                keyAlias = releaseSigning.getValue("keyAlias")
+                keyPassword = releaseSigning.getValue("keyPassword")
+            }
         }
     }
 
@@ -92,8 +95,6 @@ android {
         buildConfig = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    // QuickJS 绑定的 AAR 把自己的测试脚本（test_*.js / test_*.mjs）放进了 assets，不打进安装包
-    androidResources { ignoreAssetsPatterns += "!test_*" }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -113,9 +114,7 @@ androidComponents {
             val abi = output.filters
                 .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier
-            if (output.outputType == VariantOutputConfiguration.OutputType.UNIVERSAL ||
-                output.outputType == VariantOutputConfiguration.OutputType.ONE_OF_MANY
-            ) {
+            if (output.outputType == VariantOutputConfiguration.OutputType.ONE_OF_MANY) {
                 output.outputFileName.set("myBox-$appVersionName${abi?.let { "-$it" }.orEmpty()}.apk")
             }
         }
@@ -127,10 +126,9 @@ dependencies {
     implementation(project(":server"))
     // 媒体库协议层：Emby / Jellyfin、WebDAV、AList、SMB、刮削
     implementation(project(":media"))
-    // type 3 / type 4 站点；Python 爬虫（Chaquopy，每个 ABI 约 +17~22 MB）
+    // type 3 / type 4 站点；Python 爬虫的运行时、JS 引擎的原生库是运行组件，按需下载（components/）
     implementation(project(":spider"))
-    implementation(project(":spider-py"))
-    // 磁力 / BT（libtorrent 原生库，每个 ABI 约 +6 MB 压缩后）
+    // 磁力 / BT（Java 绑定；libtorrent 原生库也是运行组件）
     implementation(project(":torrent"))
     // 投屏与远程管理协议层：DLNA 控制端与渲染端、/action 推送、文件管理、管理网页（设计稿 S17 / S19）
     implementation(project(":remote"))

@@ -7,7 +7,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.mytv.box.BuildConfig
+import com.mytv.box.component.DeviceAbi
 import com.mytv.box.data.UpdateChannel
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -20,8 +23,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
-import java.security.MessageDigest
 
 /** CI 生成的 update.json（.github/workflows/build.yml，schema = mybox.update）。 */
 @Serializable
@@ -33,8 +34,9 @@ data class UpdateManifest(
     val tag: String,
     val publishedAt: String = "",
     val minSdk: Int = 24,
-    val apk: ApkAsset,
-    /** 包名 → ABI（universal / arm64-v8a / …）→ 安装包。 */
+    /** 旧格式的默认安装包（以前是通用包）；现在只发单 ABI 包，看 [packages]。 */
+    val apk: ApkAsset? = null,
+    /** 包名 → ABI（arm64-v8a / armeabi-v7a / x86 / x86_64）→ 安装包。 */
     val packages: Map<String, Map<String, ApkAsset>> = emptyMap(),
     val notes: List<String> = emptyList(),
 )
@@ -72,18 +74,19 @@ class UpdateRepository(
         }
         val manifest = json.decodeFromString(UpdateManifest.serializer(), get(manifestUrl))
         val releaseUrl = "https://github.com/$repo/releases/tag/${manifest.tag}"
-        if (manifest.versionCode <= BuildConfig.VERSION_CODE || manifest.minSdk > Build.VERSION.SDK_INT) {
+        val asset = pickAsset(manifest)
+        if (manifest.versionCode <= BuildConfig.VERSION_CODE || manifest.minSdk > Build.VERSION.SDK_INT || asset == null) {
             UpdateCheck.UpToDate(manifest)
         } else {
-            UpdateCheck.Available(manifest, pickAsset(manifest), releaseUrl)
+            UpdateCheck.Available(manifest, asset, releaseUrl)
         }
     }
 
-    /** 优先当前设备首选 ABI 的单独安装包（更小），没有就用通用包。 */
-    private fun pickAsset(m: UpdateManifest): ApkAsset {
-        val byAbi = m.packages[context.packageName].orEmpty()
-        return Build.SUPPORTED_ABIS.firstNotNullOfOrNull { byAbi[it] } ?: byAbi["universal"] ?: m.apk
-    }
+    /**
+     * 按正在运行的 ABI 选安装包（32 位用户态的电视盒子装的是 armeabi-v7a 包，就继续更新 armeabi-v7a），
+     * 没有再按设备支持的 ABI 顺序找；旧格式的清单才有通用包。
+     */
+    private fun pickAsset(m: UpdateManifest): ApkAsset? = pickAsset(m, context.packageName, DeviceAbi.current(context), Build.SUPPORTED_ABIS.toList())
 
     /** 测试版：取最新的一个发布（含预发布）里的 update.json。 */
     private fun latestPrereleaseManifest(): String? = runCatching {
@@ -146,6 +149,13 @@ class UpdateRepository(
         return Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    companion object {
+        internal fun pickAsset(m: UpdateManifest, packageName: String, runningAbi: String, supportedAbis: List<String>): ApkAsset? {
+            val byAbi = m.packages[packageName].orEmpty()
+            return byAbi[runningAbi] ?: supportedAbis.firstNotNullOfOrNull { byAbi[it] } ?: byAbi["universal"] ?: m.apk
+        }
     }
 
     private fun get(url: String): String =

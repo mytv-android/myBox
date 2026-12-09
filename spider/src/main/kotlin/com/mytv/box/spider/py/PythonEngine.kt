@@ -4,8 +4,9 @@ import android.content.Context
 import com.github.catvod.crawler.Spider
 
 /**
- * Python 爬虫引擎（规范 §7.13）。`:spider` 只定义接口，Chaquopy 实现在 `:spider-py`
- * （`com.mytv.box.spider.py.ChaquopyEngine`）——不引入它的 app 不会带上 Python 运行时。
+ * Python 爬虫引擎（规范 §7.13）。`:spider` 只定义接口；Chaquopy 实现是运行组件（components/python 的
+ * `com.mytv.box.component.python.PythonComponent`），不随 app 安装，app 用 DexClassLoader 加载下载来的组件。
+ * 组件按本接口调用，改动签名就要换组件的 compat（components/components.properties）。
  *
  * 返回的 [Spider] 遵循与 jar 爬虫相同的方法契约；`proxy(params)` 返回 pyramid 的 5 元组
  * `[status, mime, body, headers, base64Flag]`（规范 §7.13.9.5）。
