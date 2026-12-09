@@ -92,9 +92,8 @@ data class HomeUiState(
 ) {
     val ready: ConfigState.Ready? get() = config as? ConfigState.Ready
 
-    /** 推荐区标题：站点推荐带站点名，豆瓣热播、观看历史不带。 */
-    fun recHeader(siteName: String): String =
-        if (recSource == HomeRec.Source) "$siteName ${recTitle ?: "推荐"}" else recTitle.orEmpty()
+    /** 推荐区标题：只显示分类名或豆瓣热播、观看历史，不带站点名。 */
+    fun recHeader(): String = recTitle ?: "推荐"
     val currentClass: VodClass? get() = classes.getOrNull(tab - 1)
     fun category(typeId: String): CategoryState = categories[typeId] ?: CategoryState()
 }

@@ -490,7 +490,7 @@ private fun RecommendFeed(
         }
         if (restItems.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "#recHeader") {
-                SectionHeader(ui.recHeader(site.name), null, null)
+                SectionHeader(ui.recHeader(), null, null)
             }
             itemsIndexed(restItems, key = { i, it -> "rec#${it.vodId}#$i" }) { _, item ->
                 VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style, modifier = Modifier.padding(horizontal = 0.dp))
@@ -779,7 +779,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                         rows.forEachIndexed { ri, row ->
                             item(key = "row#$ri") {
                                 Column {
-                                    Text(if (ri == 0) ui.recHeader(site.name) else "更多推荐", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+                                    Text(if (ri == 0) ui.recHeader() else "更多推荐", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
                                     val style = styleOf(row).let { if (it.isList) CardStyle.Default else it }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)) {
                                         itemsIndexed(row, key = { i, it -> "${it.vodId}#$i" }) { i, item ->
