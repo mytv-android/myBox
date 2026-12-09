@@ -77,6 +77,8 @@ data class AppSettings(
     val homeWallpaper: Boolean = true,
     val uiScale: UiScale = UiScale.Standard,
     val layoutMode: LayoutMode = LayoutMode.Auto,
+    /** 电视侧栏的顺序与显隐；跟设备有关，不参与同步。 */
+    val tvNavigation: List<TvNavItem> = TvNavLayout.defaults(),
     /** 减少动效：关掉形变和弹性动画，只保留淡入淡出。 */
     val reduceMotion: Boolean = false,
     val homeRec: HomeRec = HomeRec.Source,
@@ -114,6 +116,8 @@ class SettingsRepository(private val context: Context) {
         val homeWallpaper = booleanPreferencesKey("home_wallpaper")
         val uiScale = stringPreferencesKey("ui_scale")
         val layoutMode = stringPreferencesKey("layout_mode")
+        val tvNavOrder = stringPreferencesKey("tv_nav_order")
+        val tvNavHidden = stringPreferencesKey("tv_nav_hidden")
         val reduceMotion = booleanPreferencesKey("reduce_motion")
         val homeRec = intPreferencesKey("home_rec")
         val startInLive = booleanPreferencesKey("DEFAULT_LOAD_LIVE")
@@ -157,6 +161,17 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDebugOpen(enabled: Boolean) = edit { it[Keys.debugOpen] = enabled }
     suspend fun setCoverSeed(argb: Int) = edit { it[Keys.coverSeed] = argb }
 
+    suspend fun updateTvNavigation(transform: (List<TvNavItem>) -> List<TvNavItem>) = edit { p ->
+        val items = transform(TvNavLayout.parse(p[Keys.tvNavOrder], p[Keys.tvNavHidden]))
+        p[Keys.tvNavOrder] = TvNavLayout.orderValue(items)
+        p[Keys.tvNavHidden] = TvNavLayout.hiddenValue(items)
+    }
+
+    suspend fun resetTvNavigation() = edit { p ->
+        p.remove(Keys.tvNavOrder)
+        p.remove(Keys.tvNavHidden)
+    }
+
     suspend fun setNetwork(transform: (NetworkSettings) -> NetworkSettings) = edit { prefs ->
         val n = transform(prefs.toSettings().network)
         prefs[Keys.dohName] = n.dohName
@@ -170,7 +185,7 @@ class SettingsRepository(private val context: Context) {
     // ---- 恢复本组默认（设计稿 S18：每个分组详情底部一个，没有全局一键重置）----
 
     suspend fun resetAppearance() = edit { p ->
-        listOf(Keys.themeMode, Keys.dynamicColor, Keys.colorSource, Keys.palette, Keys.pureBlack, Keys.blur, Keys.homeWallpaper, Keys.uiScale, Keys.layoutMode, Keys.reduceMotion)
+        listOf(Keys.themeMode, Keys.dynamicColor, Keys.colorSource, Keys.palette, Keys.pureBlack, Keys.blur, Keys.homeWallpaper, Keys.uiScale, Keys.layoutMode, Keys.tvNavOrder, Keys.tvNavHidden, Keys.reduceMotion)
             .forEach { p.remove(it) }
     }
 
@@ -180,7 +195,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun resetDataGroup() = edit { it.remove(Keys.historyLimit) }
     suspend fun resetAboutGroup() = edit { p -> listOf(Keys.updateChannel, Keys.autoCheckUpdate, Keys.internalLog, Keys.debugOpen).forEach { p.remove(it) } }
 
-    // ---- 同步（S23）：设置逐键合并；跟设备有关的键（界面大小、布局模式）不同步 ----
+    // ---- 同步（S23）：设置逐键合并；跟设备有关的键（界面大小、布局模式、电视侧栏）不同步 ----
 
     /** 参与同步的设置：键 → 字符串值。 */
     suspend fun syncable(): Map<String, String> {
@@ -241,6 +256,7 @@ class SettingsRepository(private val context: Context) {
         homeWallpaper = this[Keys.homeWallpaper] ?: true,
         uiScale = enumOr(this[Keys.uiScale], UiScale.Standard),
         layoutMode = enumOr(this[Keys.layoutMode], LayoutMode.Auto),
+        tvNavigation = TvNavLayout.parse(this[Keys.tvNavOrder], this[Keys.tvNavHidden]),
         reduceMotion = this[Keys.reduceMotion] ?: false,
         homeRec = HomeRec.entries.firstOrNull { it.code == this[Keys.homeRec] } ?: HomeRec.Source,
         startInLive = this[Keys.startInLive] ?: false,

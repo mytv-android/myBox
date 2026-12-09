@@ -68,6 +68,7 @@ data class LivePlayerRoute(
 
 @Serializable data object SourcesRoute : NavKey
 @Serializable data object AppearanceRoute : NavKey
+@Serializable data object TvNavigationRoute : NavKey
 @Serializable data object AboutRoute : NavKey
 @Serializable data object LicensesRoute : NavKey
 @Serializable data class LicenseTextRoute(val title: String, val file: String) : NavKey

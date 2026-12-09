@@ -49,6 +49,7 @@ import com.mytv.box.ui.navigation.LicensesRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.navigation.SyncRoute
+import com.mytv.box.ui.navigation.TvNavigationRoute
 import com.mytv.box.ui.remote.NearbyTvsRoute
 import com.mytv.box.ui.remote.ReceivedLogRoute
 import com.mytv.box.ui.remote.RemoteManageRoute
@@ -572,6 +573,15 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 keywords = "电视 平板 手机 横屏 竖屏 方向 投影仪",
             ) { i -> vm.launch { settings.setLayoutMode(LayoutMode.entries[i]) } },
         )
+        if (env.tv) {
+            add(
+                ActionItem(
+                    "appearance.tvNavigation", "电视侧边栏", "自定义入口顺序，隐藏不需要的直播、搜索或媒体库",
+                    value = "${app.tvNavigation.count { !it.hidden }} 个显示",
+                    keywords = "导航 侧栏 排序 隐藏 首页 直播 搜索 媒体库 我的",
+                ) { env.open(TvNavigationRoute) },
+            )
+        }
         add(ToggleItem("appearance.motion", "减少动效", "关掉形变和弹性动画，只保留淡入淡出", app.reduceMotion, keywords = "动画 晕动") { v -> vm.launch { settings.setReduceMotion(v) } })
     }
 

@@ -6,8 +6,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
@@ -22,6 +31,8 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -36,8 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -52,6 +65,9 @@ import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
 import androidx.navigation3.ui.defaultTransitionSpec
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ColorSource
+import com.mytv.box.data.TvNavDestination
+import com.mytv.box.data.TvNavItem
+import com.mytv.box.data.TvNavLayout
 import com.mytv.box.diag.CrashContext
 import com.mytv.box.share.DeepLinkTarget
 import com.mytv.box.share.DeepLinks
@@ -86,18 +102,19 @@ import com.mytv.box.ui.sync.syncEntries
 import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalReduceMotion
+import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.update.UpdateUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private data class TopLevel(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class TopLevel(val destination: TvNavDestination, val key: NavKey, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val TOP_LEVEL = listOf(
-    TopLevel(HomeRoute, "首页", Icons.Outlined.Home, Icons.Rounded.Home),
-    TopLevel(LiveRoute, "直播", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv),
-    TopLevel(SearchRoute, "搜索", Icons.Outlined.Search, Icons.Rounded.Search),
-    TopLevel(LibraryRoute, "媒体库", Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary),
-    TopLevel(MineRoute, "我的", Icons.Outlined.Person, Icons.Rounded.Person),
+    TopLevel(TvNavDestination.Home, HomeRoute, Icons.Outlined.Home, Icons.Rounded.Home),
+    TopLevel(TvNavDestination.Live, LiveRoute, Icons.Outlined.LiveTv, Icons.Rounded.LiveTv),
+    TopLevel(TvNavDestination.Search, SearchRoute, Icons.Outlined.Search, Icons.Rounded.Search),
+    TopLevel(TvNavDestination.Library, LibraryRoute, Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary),
+    TopLevel(TvNavDestination.Mine, MineRoute, Icons.Outlined.Person, Icons.Rounded.Person),
 )
 
 /** 当前页对应的海报地址（详情、点播播放、媒体库播放）。 */
@@ -124,12 +141,16 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val currentTop = backStack.lastOrNull { k -> TOP_LEVEL.any { it.key == k } } ?: HomeRoute
     val update by container.updates.state.collectAsStateWithLifecycle()
     val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall
+    val isTv = LocalIsTv.current
+    val tvNavigation by remember { container.settings.settings.map { it.tvNavigation }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(TvNavLayout.defaults())
 
-    // 只有一级页面显示导航；详情、播放、设置子页都是全宽
-    val layoutType = if (TOP_LEVEL.any { it.key == top }) {
-        NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
-    } else {
-        NavigationSuiteType.None
+    // 电视用 64dp 自定义图标栏；手机和平板仍由 NavigationSuiteScaffold 选择底部栏或导航轨。
+    val showTvNavigation = isTv && TOP_LEVEL.any { it.key == top }
+    val layoutType = when {
+        TOP_LEVEL.none { it.key == top } -> NavigationSuiteType.None
+        isTv -> NavigationSuiteType.None
+        else -> NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
     }
 
     // 封面取色：打开详情或播放时，用那部片子的海报算主题种子色（设计稿 S18「封面取色 · 跟随正在看的影片」）
@@ -145,7 +166,6 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     // 外部进来的事（设计稿 S23）：深链接直接跳转；文字当搜索；链接和文件弹「收到一个链接」
     val incoming by container.inbox.pending.collectAsStateWithLifecycle()
     var sharing by remember { mutableStateOf<Incoming?>(null) }
-    val isTv = LocalIsTv.current
     LaunchedEffect(incoming) {
         val item = incoming ?: return@LaunchedEffect
         container.inbox.consume(item)
@@ -198,46 +218,92 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                             Icon(if (selected) t.selectedIcon else t.icon, null)
                         }
                     },
-                    label = { Text(t.label) },
+                    label = { Text(t.destination.label) },
                 )
             }
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
-            // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
-            val reduceMotion = LocalReduceMotion.current
-            val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
-            NavDisplay(
-                backStack = backStack,
-                onBack = nav::back,
-                transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
-                popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
-                predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-                // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
-                entryProvider = entryProvider(
-                    // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
-                    fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
-                ) {
-                    vodEntries(container, nav)
-                    liveEntries(container, nav)
-                    playerEntries(container, nav)
-                    libraryEntries(container, nav)
-                    mineEntries(container, nav)
-                    remoteEntries(container, nav)
-                    settingsEntries(container, nav)
-                    feedbackEntries(container, nav)
-                    syncEntries(container, nav)
-                    scanEntries(container, nav)
-                },
-            )
-            // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
-            RemoteOverlay(container, nav)
-            // 运行组件（Python / BT / JS 引擎）按需下载时的进度
-            ComponentDownloadBanner(container.components, Modifier.align(Alignment.TopCenter))
+        Row(Modifier.fillMaxSize()) {
+            if (showTvNavigation) {
+                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
+                val reduceMotion = LocalReduceMotion.current
+                val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = nav::back,
+                    transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
+                    popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
+                    predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator(),
+                    ),
+                    // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
+                    entryProvider = entryProvider(
+                        // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
+                        fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
+                    ) {
+                        vodEntries(container, nav)
+                        liveEntries(container, nav)
+                        playerEntries(container, nav)
+                        libraryEntries(container, nav)
+                        mineEntries(container, nav)
+                        remoteEntries(container, nav)
+                        settingsEntries(container, nav)
+                        feedbackEntries(container, nav)
+                        syncEntries(container, nav)
+                        scanEntries(container, nav)
+                    },
+                )
+                // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
+                RemoteOverlay(container, nav)
+                // 运行组件（Python / BT / JS 引擎）按需下载时的进度
+                ComponentDownloadBanner(container.components, Modifier.align(Alignment.TopCenter))
+            }
+        }
+    }
+}
+
+/** 电视一级页面的 64dp 图标栏；入口名称保留在无障碍语义里，不再占用横向空间。 */
+@Composable
+private fun TvNavigationRail(
+    items: List<TvNavItem>,
+    currentTop: NavKey,
+    hasUpdate: Boolean,
+    onClick: (NavKey) -> Unit,
+) {
+    Column(
+        Modifier.width(64.dp).fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 6.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.filterNot { it.hidden }.forEach { navItem ->
+            val t = TOP_LEVEL.first { it.destination == navItem.destination }
+            val selected = t.key == currentTop
+            val shape = RoundedCornerShape(16.dp)
+            Surface(
+                onClick = { onClick(t.key) },
+                shape = shape,
+                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(48.dp).tvFocus(shape, 1.04f),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val icon: @Composable () -> Unit = {
+                        Icon(if (selected) t.selectedIcon else t.icon, t.destination.label, Modifier.size(24.dp))
+                    }
+                    if (t.key == MineRoute && hasUpdate) {
+                        BadgedBox(badge = { Badge() }) { icon() }
+                    } else {
+                        icon()
+                    }
+                }
+            }
         }
     }
 }
