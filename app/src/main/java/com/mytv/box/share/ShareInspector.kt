@@ -81,8 +81,9 @@ class ShareInspector(private val context: Context, okHttp: OkHttpClient) {
         http.newCall(request).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")
             val type = r.header("Content-Type")
-            // 视频本体不用读
-            if (type != null && (type.startsWith("video/") || type.startsWith("audio/"))) return "" to type
+            // 视频本体不用读；audio/x-mpegurl 是 .m3u 的标准类型，频道列表和 HLS 都用它，要读内容才分得开
+            val lower = type?.lowercase()
+            if (lower != null && (lower.startsWith("video/") || lower.startsWith("audio/")) && !lower.contains("mpegurl")) return "" to type
             val head = r.body.byteStream().use { readHead(it) }
             return head to type
         }
