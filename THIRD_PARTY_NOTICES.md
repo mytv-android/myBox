@@ -3,12 +3,12 @@
 myBox 本身以 **GNU Affero General Public License v3.0**（SPDX：`AGPL-3.0-only`）发布，全文见仓库根目录的 [`LICENSE`](LICENSE)。
 Copyright (C) 2026 mytv-android contributors，源码：<https://github.com/mytv-android/myBox>。
 
-本文件列出随 APK 分发的全部第三方组件，按许可证分组。每个许可证的完整文本都打包在应用里的
+本文件列出随 APK 与在线下发的运行组件（Python 运行时、BT 引擎、JS 引擎，见下）分发的全部第三方组件，按许可证分组。每个许可证的完整文本都打包在应用里的
 `app/src/main/assets/licenses/`，在 **我的 → 开源许可与第三方声明** 中可以逐项查看；
 那一屏读取的 `app/src/main/assets/licenses/notices.json` 与本文件内容一一对应。
 
 清单来源：`./gradlew :app:dependencies --configuration releaseRuntimeClasspath`（2026-12-09）解析出的全部 `group:artifact`，
-加上 `coreLibraryDesugaring` 引入的 `desugar_jdk_libs_nio`、Chaquopy 打包的 Python 运行时与 pip 包，以及原生库里静态链接的组件。版本号是**实际解析出的版本**，可能高于
+加上 `coreLibraryDesugaring` 引入的 `desugar_jdk_libs_nio`、运行组件（`components/*`）里的 Python 运行时、pip 包与原生库，以及原生库里静态链接的组件。版本号是**实际解析出的版本**，可能高于
 `gradle/libs.versions.toml` 里声明的版本（例如 `androidx.core:core-ktx` 声明 1.19.1，被 Material 3 alpha 的约束提升到 1.20.0-alpha01）。
 `androidx.compose:compose-bom`、`kotlinx-coroutines-bom`、`kotlinx-serialization-bom` 只是版本对齐用的 POM，不含代码，不列入。
 Kotlin Multiplatform 库在 Android 上解析出的 `-android` / `-jvm` 平台构件与其主构件视为同一项。
@@ -23,7 +23,7 @@ FongMi/TV 的部分依 GPL-3.0 第 13 条与 AGPL-3.0 组合，这部分本身�
 
 | 来源 | 许可证 | myBox 里的文件 |
 | --- | --- | --- |
-| [TVBoxOS-M3](https://github.com/peter-wins/TVBoxOS-M3) | AGPL-3.0 | `spider`：`com/github/catvod/crawler/Spider.java`、`SpiderApi.java`；`com/mytv/box/spider/js/HtmlParser.java`、`DataUtils.java`、`RSAEncrypt.java`；`JsSpider.kt`、`JsHost.kt`、`jar/JarLoader.kt`（加载流程与函数集合）<br>`spider-py`：`src/main/python/` 下的 `app.py`、`runner.py`、`trigger.py`、`crypto_protocol_dh.py`、`base/spider.py`、`base/htmlParser.py`、`base/localProxy.py`；`PyHost.kt`、`ChaquopyEngine.kt`（加载流程）<br>`tvbox`：`danmaku/DanmakuApi.kt`、`danmaku/DanmakuParser.kt`、`live/ChannelNames.kt`、`live/XmlTvParser.kt` |
+| [TVBoxOS-M3](https://github.com/peter-wins/TVBoxOS-M3) | AGPL-3.0 | `spider`：`com/github/catvod/crawler/Spider.java`、`SpiderApi.java`；`com/mytv/box/spider/js/HtmlParser.java`、`DataUtils.java`、`RSAEncrypt.java`；`JsSpider.kt`、`JsHost.kt`、`jar/JarLoader.kt`（加载流程与函数集合）<br>`components/python`：`src/main/python/` 下的 `app.py`、`runner.py`、`trigger.py`、`crypto_protocol_dh.py`、`base/spider.py`、`base/htmlParser.py`、`base/localProxy.py`；`PythonComponent.java`、`PythonSpider.java`（加载流程）；`spider` 里的 `py/PyHost.kt`<br>`tvbox`：`danmaku/DanmakuApi.kt`、`danmaku/DanmakuParser.kt`、`live/ChannelNames.kt`、`live/XmlTvParser.kt` |
 | [FongMi/TV](https://github.com/FongMi/TV) | GPL-3.0 | `spider`：`com/github/catvod/utils/` 下的 `Asset`、`Crypto`、`Dialog`、`Json`、`Path`、`Prefers`、`Shell`、`Trans`、`UriUtil`、`Util`；`net/NetOptions.java`；按 FongMi SDK 签名重写的 `net/Net`、`OkHttp`、`Download`、`NetSocket`、`OkDns` 与 `Init`、`Proxy`、`Runtime`、`utils/Js`、`utils/Local`、`utils/Task`、`crawler/SpiderDebug`<br>`tvbox`：`live/XmlTvParser.kt`（EPG 解析语义）、`danmaku/DanmakuApi.kt`（占位符编码） |
 
 只做了「格式兼容」、没有移植代码的：FongMi `tv.backup` 备份格式（`BackupCodec.kt` 按格式自行实现）、
@@ -99,6 +99,10 @@ SMB 的 srvsvc 共享列举（`Srvsvc.kt` 按 MS-SRVS 规范实现）。
 - Material Icons 的图标图形来自 Google 的 [Material Design Icons](https://github.com/google/material-design-icons)，同为 Apache-2.0。
 - AndroidX DataStore 带有原生库 `libdatastore_shared_counter.so`（AOSP，Apache-2.0）。
 - `libtorrent4j.so` 静态链接了 OpenSSL 3.4.0（Apache-2.0），libtorrent 与 Boost 见下文 BSD、Boost 两节。
+- 运行组件不在安装包里：`libtorrent4j.so`（BT 引擎，`components/torrent`）、`libquickjs-android-wrapper.so`（JS 引擎，`components/quickjs`）
+  与 Python 运行时（`components/python`）按 ABI 单独打包，发布在 GitHub Releases 的 `components` 标签下，用到时下载；
+  它们的 Java 绑定（`org.libtorrent4j:libtorrent4j`、`wang.harlon.quickjs:wrapper-java`）仍在安装包里。
+  宿主里的 `com.whl.quickjs.android.QuickJSLoader` 按 `wrapper-android` 的同名类的接口重写，改为加载下载回来的原生库。
 - Python 爬虫运行时里的 Apache-2.0 组件（OpenSSL 3.5.9、requests、libc++）列在下文「Python 爬虫运行时」一节。
 - Kotlin 标准库中 `kotlin.collections` 的部分实现派生自 GWT（Copyright 2007-08 Google Inc.），无符号数运算派生自 Guava 的 `UnsignedLongs`（Copyright 2011 The Guava Authors），二者同为 Apache-2.0；
   另有两处非 Apache 的派生代码，分别列在下文 BSD 与 Boost 两节。出处见 <https://github.com/JetBrains/kotlin/blob/master/license/README.md>。
@@ -185,10 +189,10 @@ Guava 里有一份由同一列表生成的数据类（release 构建开启了 R8
 文本取自上游仓库的 `LICENSE`（即 OpenJDK 的 GPLv2 + Classpath Exception 全文）。Classpath Exception 允许它与独立模块链接后，
 整个可执行程序按各模块自己的许可证分发；对应源码见上游仓库。
 
-## Python 爬虫运行时（spider-py，Chaquopy）
+## Python 爬虫运行时（Python 运行组件，Chaquopy）
 
-Python 爬虫由 [Chaquopy](https://chaquo.com/chaquopy/) 在应用内运行。它把 CPython、标准库和下列 pip 包打包进 APK 的
-`assets/chaquopy/` 与 `lib/<abi>/`（`libpython3.10.so`、`libchaquopy_java.so`、`libcrypto_python.so`、`libssl_python.so`、`libsqlite3_python.so`）。
+Python 爬虫由 [Chaquopy](https://chaquo.com/chaquopy/) 在应用内运行。它把 CPython、标准库和下列 pip 包打包进 Python 运行组件
+（`components/python`，按 ABI 单独发布、在线下发，不在安装包里）的 `assets/chaquopy/` 与 `lib/<abi>/`（`libpython3.10.so`、`libchaquopy_java.so`、`libcrypto_python.so`、`libssl_python.so`、`libsqlite3_python.so`）。
 
 | 组件 | 版本 | 许可证 | 上游 | 版权 | 许可证文本 |
 | --- | --- | --- | --- | --- | --- |
@@ -199,7 +203,7 @@ Python 爬虫由 [Chaquopy](https://chaquo.com/chaquopy/) 在应用内运行。�
 
 - requests 带有 Apache-2.0 第 4(d) 条的 NOTICE 文件，原文收在 `Python-packages.txt` 里 requests 一节。
 - certifi 的 `cacert.pem`（Mozilla 根证书列表，MPL-2.0）未经修改，源形式见 <https://github.com/certifi/python-certifi>。
-- jsonpath 在 PyPI 上只有源码包，Chaquopy 装不了，所以把上游的单个文件 `jsonpath.py` 原样放进了 `spider-py/src/main/python/`。
+- jsonpath 在 PyPI 上只有源码包，Chaquopy 装不了，所以把上游的单个文件 `jsonpath.py` 原样放进了 `components/python/src/main/python/`。
 
 ## 设计稿（GitHub Pages 站点，不进 APK）
 
