@@ -11,3 +11,6 @@
 }
 -dontwarn net.engio.mbassy.**
 -dontwarn org.slf4j.**
+# smbj 的 SPNEGO / Kerberos 认证引用了 org.ietf.jgss，Android 没有这些类；smbj 在 Android 上只启用 NTLM 认证，
+# 这条路径不会走到
+-dontwarn org.ietf.jgss.**
