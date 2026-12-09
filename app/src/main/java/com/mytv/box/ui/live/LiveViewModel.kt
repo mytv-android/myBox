@@ -16,6 +16,7 @@ import com.mytv.box.tvbox.live.EpgSchedule
 import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.live.LivePlaylist
 import com.mytv.box.tvbox.live.LiveSource
+import com.mytv.box.tvbox.live.Timeshift
 import com.mytv.box.ui.player.PlayableMedia
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,9 @@ data class GroupItem(
 
 /** 正在回看的节目：[url] 是生成的回看地址。 */
 data class CatchupState(val programme: EpgProgramme, val url: String)
+
+/** 进度条拖动时移产生的回看条目（不是节目单里的节目）。 */
+internal const val TIMESHIFT_TITLE = "时移"
 
 /** 直播地址在日志里的样子：只留协议和主机（`http://1.2.3.4`），不带路径、账号和参数。 */
 internal fun liveUrlLabel(url: String): String {
@@ -427,6 +431,41 @@ class LiveViewModel(
         return true
     }
 
+    /**
+     * 进度条拖动时移（设计稿 S13）：拖到 [targetMs] 就从那个时刻看起。
+     *
+     * 优先用爬虫返回的 `timeshift {url,start,window}`（url 保留 `{time}`，用目标时刻的 Unix 毫秒替换）；
+     * 没有时退到地址里自带的 `{time}`；再没有就按 m3u 的 catchup 规则生成「目标时刻 → 现在」的回看地址。
+     * 返回是否成功进入时移。
+     */
+    fun timeshiftTo(targetMs: Long): Boolean {
+        val s = _ui.value
+        val p = s.playing ?: return false
+        // 已经在时移里可以继续拖；真正的节目回看不允许改成时移
+        if (p.catchup != null && p.catchup.programme.title != TIMESHIFT_TITLE) return false
+        val source = p.source ?: return false
+        val now = System.currentTimeMillis()
+        val target = targetMs.coerceIn(now - 6 * 3_600_000L, now)
+        if (target >= now - 5_000) return false
+        val end = now
+        val programme = EpgProgramme(target, end.coerceAtLeast(target + 60_000), TIMESHIFT_TITLE, channel = p.channel.name)
+        val url = source.timeshift()?.let { ts -> ts.urlAt(ts.clamp(target)) }
+            ?: if (source.url.contains("{time}")) source.url.replace("{time}", target.toString())
+            else CatchupUrlBuilder.build(source.url, effectiveCatchup(p.channel), target, end, now, zone())
+        if (url.isNullOrBlank()) return false
+        AppLog.i("Live", "时移：${p.channel.name} 回溯 ${(now - target) / 1000}s · ${liveUrlLabel(url)}")
+        _ui.update { it.copy(playing = p.copy(catchup = CatchupState(programme, url), failed = false, message = null, attempt = p.attempt + 1)) }
+        return true
+    }
+
+    /** 爬虫层 `playerContent.timeshift` 字段；模型还没有这个字段时通过反射读取，拿不到返回 null。 */
+    private val timeshiftGetter by lazy {
+        runCatching { LiveSource::class.java.getMethod("getTimeshift") }.getOrNull()
+    }
+
+    private fun LiveSource.timeshift(): Timeshift? =
+        runCatching { timeshiftGetter?.invoke(this) as? Timeshift }.getOrNull()
+
     /** 回到直播。 */
     fun backToLive() {
         val p = _ui.value.playing ?: return
@@ -438,12 +477,16 @@ class LiveViewModel(
         val live = _ui.value.live
         val source = p.source
         val base = live?.headers.orEmpty()
+        val artwork = live?.let { repo.logo(it, _ui.value.playlist, p.channel) }
         p.catchup?.let { cu ->
-            return PlayableMedia(cu.url, base + source?.headers.orEmpty(), title = "${p.channel.name} 回看", live = false, format = source?.format)
+            return PlayableMedia(
+                cu.url, base + source?.headers.orEmpty(), title = "${p.channel.name} 回看", artwork = artwork,
+                live = false, format = source?.format,
+            )
         }
         if (source == null) return null
         if (source.parse && p.sniffed == null) return null
         val (url, headers) = p.sniffed ?: (source.url to (base + source.headers))
-        return PlayableMedia(url, headers, title = p.channel.name, format = source.format, drm = source.drm, live = true, startPositionMs = 0)
+        return PlayableMedia(url, headers, title = p.channel.name, artwork = artwork, format = source.format, drm = source.drm, live = true, startPositionMs = 0)
     }
 }

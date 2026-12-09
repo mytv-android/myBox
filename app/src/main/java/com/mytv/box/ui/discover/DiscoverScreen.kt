@@ -128,10 +128,18 @@ import java.util.Locale
  * 下方可聚焦内容架。目录里的条目只负责种草，点「在已有源中查找」才进入 S07 聚合搜索。
  */
 @Composable
-fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> Unit) {
+fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> Unit, initialQuery: String? = null) {
     val context = LocalContext.current
     val vm: DiscoverViewModel = viewModel { DiscoverViewModel(container, context) }
     val ui by vm.ui.collectAsStateWithLifecycle()
+    // 从搜索无结果的「去发现页找找」进来：直接打开目录搜索并搜这个词
+    LaunchedEffect(initialQuery) {
+        if (!initialQuery.isNullOrBlank() && !ui.search.open) {
+            vm.openSearch()
+            vm.setSearchQuery(initialQuery)
+            vm.runSearch()
+        }
+    }
     val tv = LocalIsTv.current
     var editor by rememberSaveable { mutableStateOf(false) }
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
@@ -168,14 +176,14 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
             tv -> TvDiscover(
                 ui = ui, vm = vm, onBack = back, onSearch = vm::openSearch, onEdit = { editor = true },
                 onDetail = { detail = it }, onSearchItem = searchInSources,
-                onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster },
+                onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster; vm.loadHeroIntro(it) },
                 onCalendar = { calendar = it },
                 onTmdbKey = { open(LibrarySettingsRoute) },
             )
             else -> PhoneDiscover(
                 ui = ui, vm = vm, onBack = back, onSearch = vm::openSearch, onEdit = { editor = true },
                 onDetail = { detail = it }, onSearchItem = searchInSources,
-                onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster },
+                onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster; vm.loadHeroIntro(it) },
                 onCalendar = { calendar = it },
                 onTmdbKey = { open(LibrarySettingsRoute) },
             )
@@ -244,7 +252,9 @@ private fun PhoneDiscover(
     val order = ui.prefs.layout.visibleOrder
     val featured = sections["featured"]?.takeIf { it.hasContent }
     val listState = rememberLazyListState()
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val scrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 }
+    }
     val age = ui.snapshot?.savedAt?.let { snapshotAgeLabel(it) }
 
     Box(Modifier.fillMaxSize()) {
@@ -263,12 +273,13 @@ private fun PhoneDiscover(
             ) {
                 if (featured != null && featured.items.isNotEmpty()) {
                     item("hero") {
-                        PhoneHero(featured, onDetail = onDetail, onSearchItem = onSearchItem, onHero = onHero)
+                        PhoneHero(featured, intro = ui.heroIntro, onDetail = onDetail, onSearchItem = onSearchItem, onHero = onHero)
                     }
                 }
                 order.filterNot { it == "featured" }.forEach { id ->
                     val section = sections[id] ?: return@forEach
-                    if (!section.hasContent) return@forEach
+                    // 本周播出没有内容也保留整行：显示「本周没有追更 / 这一周没有日期」的空态（S24）。
+                    if (!section.hasContent && section.layout != CatalogLayout.Airing) return@forEach
                     item(id) {
                         when (section.layout) {
                             CatalogLayout.Airing -> AiringRow(section, tv = false, onDetail = onDetail, onCalendar = { onCalendar(section) })
@@ -308,6 +319,7 @@ private fun PhoneDiscover(
 @Composable
 private fun PhoneHero(
     section: CatalogSection,
+    intro: String?,
     onDetail: (CatalogItem) -> Unit,
     onSearchItem: (CatalogItem) -> Unit,
     onHero: (CatalogItem) -> Unit,
@@ -359,7 +371,7 @@ private fun PhoneHero(
                 color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             HeroMeta(current)
-            current.overview?.let {
+            (current.overview ?: intro)?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it, style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = .82f), maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -467,7 +479,7 @@ private fun TvDiscover(
                             color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         HeroMeta(hero)
-                        hero.overview?.let {
+                        (hero.overview ?: ui.heroIntro)?.takeIf { it.isNotBlank() }?.let {
                             Text(
                                 it, style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = .8f), maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -503,7 +515,8 @@ private fun TvDiscover(
                 ) {
                     order.filterNot { it == "featured" }.forEach { id ->
                         val section = sections[id] ?: return@forEach
-                        if (!section.hasContent) return@forEach
+                        // 本周播出没有内容也保留整行：显示「本周没有追更 / 这一周没有日期」的空态（S24）。
+                    if (!section.hasContent && section.layout != CatalogLayout.Airing) return@forEach
                         item(id) {
                             when (section.layout) {
                                 CatalogLayout.Airing -> AiringRow(section, tv = true, onDetail = onDetail, onCalendar = { onCalendar(section) })
@@ -575,12 +588,29 @@ private fun TvHeroDots(count: Int, selected: Int, onSelect: (Int) -> Unit) {
 private fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onCalendar: () -> Unit) {
     Column {
         SectionHead(section.title, "完整日历", onCalendar)
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
-            contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
-        ) {
-            rowItems(section.items, key = { it.id }) { item ->
-                AiringCard(item, tv = tv, onClick = { onDetail(item) })
+        if (section.items.isEmpty()) {
+            Text(
+                "本周没有追更",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = if (tv) 0.dp else 16.dp, vertical = 6.dp),
+            )
+            section.error?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f),
+                    modifier = Modifier.padding(horizontal = if (tv) 0.dp else 16.dp),
+                )
+            }
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
+                contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
+            ) {
+                rowItems(section.items, key = { it.id }) { item ->
+                    AiringCard(item, tv = tv, onClick = { onDetail(item) })
+                }
             }
         }
     }
@@ -897,7 +927,7 @@ private fun HeroDots(count: Int, selected: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 private fun AgeBanner(text: String, onRefresh: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .92f)) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Schedule, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.width(8.dp))

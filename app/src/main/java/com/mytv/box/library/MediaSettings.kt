@@ -34,6 +34,13 @@ data class MediaPrefs(
     val periodicScanRequiresCharging: Boolean = true,
     /** 忽略词（逗号分隔）：命中的文件 / 文件夹不参加刮削。 */
     val ignoreWords: String = "",
+    /** 登录时没勾「保持登录」的账号（令牌仍持久化，但重启后不自动进入）。 */
+    val ephemeralAccounts: Set<String> = emptySet(),
+    /** S21 多数据源开关。 */
+    val scrapeDouban: Boolean = true,
+    val scrapeBangumi: Boolean = true,
+    /** 来源优先级，逗号分隔：nfo,tmdb,douban,bangumi。 */
+    val scrapePriority: String = "nfo,tmdb,douban,bangumi",
     /** 文件浏览器：只看视频、列表 / 网格、排序。 */
     val browseVideosOnly: Boolean = false,
     val browseGrid: Boolean = false,
@@ -57,6 +64,10 @@ class MediaSettings(context: Context, private val cipher: SecretCipher) {
         val periodicScan = booleanPreferencesKey("periodic_scan")
         val periodicCharging = booleanPreferencesKey("periodic_scan_charging")
         val ignoreWords = stringPreferencesKey("ignore_words")
+        val ephemeralAccounts = stringPreferencesKey("ephemeral_accounts")
+        val scrapeDouban = booleanPreferencesKey("scrape_douban")
+        val scrapeBangumi = booleanPreferencesKey("scrape_bangumi")
+        val scrapePriority = stringPreferencesKey("scrape_priority")
         val browseVideosOnly = booleanPreferencesKey("browse_videos_only")
         val browseGrid = booleanPreferencesKey("browse_grid")
         val browseSort = stringPreferencesKey("browse_sort")
@@ -75,6 +86,10 @@ class MediaSettings(context: Context, private val cipher: SecretCipher) {
             periodicScan = p[Keys.periodicScan] ?: true,
             periodicScanRequiresCharging = p[Keys.periodicCharging] ?: true,
             ignoreWords = p[Keys.ignoreWords].orEmpty(),
+            ephemeralAccounts = p[Keys.ephemeralAccounts].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).toSet(),
+            scrapeDouban = p[Keys.scrapeDouban] ?: true,
+            scrapeBangumi = p[Keys.scrapeBangumi] ?: true,
+            scrapePriority = p[Keys.scrapePriority] ?: "nfo,tmdb,douban,bangumi",
             browseVideosOnly = p[Keys.browseVideosOnly] ?: false,
             browseGrid = p[Keys.browseGrid] ?: false,
             browseSort = p[Keys.browseSort] ?: "Name",
@@ -133,6 +148,19 @@ class MediaSettings(context: Context, private val cipher: SecretCipher) {
     }
 
     suspend fun setIgnoreWords(words: String) = store.edit { it[Keys.ignoreWords] = words }
+
+    /** 勾了「保持登录」的账号从临时名单里去掉；没勾的加进去（重启后不自动进入）。 */
+    suspend fun setAccountEphemeral(id: String, ephemeral: Boolean) = store.edit { p ->
+        val ids = p[Keys.ephemeralAccounts].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).toMutableSet()
+        if (ephemeral) ids += id else ids -= id
+        p[Keys.ephemeralAccounts] = ids.joinToString(",")
+    }
+
+    suspend fun setScrapeSources(douban: Boolean, bangumi: Boolean, priority: String) = store.edit {
+        it[Keys.scrapeDouban] = douban
+        it[Keys.scrapeBangumi] = bangumi
+        it[Keys.scrapePriority] = priority
+    }
 
     suspend fun setBrowse(videosOnly: Boolean? = null, grid: Boolean? = null, sort: String? = null, ascending: Boolean? = null) = store.edit {
         videosOnly?.let { v -> it[Keys.browseVideosOnly] = v }

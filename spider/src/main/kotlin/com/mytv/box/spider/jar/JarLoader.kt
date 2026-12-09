@@ -190,7 +190,8 @@ internal class JarLoader(private val context: Context) {
     private fun download(url: String, file: File): File {
         val request = Request.Builder().url(url).build()
         try {
-            OkHttp.client(true, 60_000).newCall(request).execute().use { res ->
+            // 设计稿 S01：爬虫 jar 下载超时 30 秒（配置下载是 15 秒）
+            OkHttp.client(true, 30_000).newCall(request).execute().use { res ->
                 if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
                 return copy(file) { res.body.byteStream() }
             }

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
@@ -57,6 +58,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,7 +85,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
+import com.mytv.box.data.ConfigPreview
+import com.mytv.box.tvbox.Depot
 import com.mytv.box.tvbox.LocalEndpoint
+import com.mytv.box.ui.remote.Incoming
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.BrandMark
 import com.mytv.box.ui.vod.DiagnosticsCard
@@ -128,7 +133,13 @@ fun ConfigLoadingScreen(progress: LoadProgress?, fallbackTitle: String, onHistor
     val running = steps.firstOrNull { it.status == LoadStep.Status.RUNNING }
     Box(
         Modifier.fillMaxSize().brandBackground().onPreviewKeyEvent { e ->
-            if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onSwitch(); true } else false
+            if (e.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
+            when (e.key) {
+                Key.Menu -> { onSwitch(); true }
+                // 设计稿 S01 电视按键：返回键先看观看历史，不必干等站点准备好
+                Key.Back, Key.Escape -> { onHistory(); true }
+                else -> false
+            }
         },
     ) {
         Column(
@@ -222,6 +233,9 @@ fun KeyHint(key: String, text: String) {
 
 private val DECODE_KINDS = listOf("明文 JSON", "Base64（** 标记）", "2423 密文", ";pk; 密钥")
 
+/** 解析器错误消息里的列号（「第 37 行第 5 列」）；没给列号时只显示行。 */
+private val COLUMN = Regex("第\\s*(\\d+)\\s*列")
+
 /**
  * 设计稿 S01 错误页：出错的行列号与原文，旁边就是恢复办法。
  * 首选「用上次成功的配置继续」，其次重试、查看原文、换仓库。
@@ -237,10 +251,21 @@ fun ConfigErrorScreen(
     onRetry: () -> Unit,
     onSwitch: () -> Unit,
     onEditKey: () -> Unit,
+    /** 输入 ;pk; 密钥后写回地址（设计稿 S20 加密配置对话框）；为 null 时退回改地址页。 */
+    onKey: ((String) -> Unit)? = null,
+    /** 多仓订阅里当前线路之外的备用线路（设计稿 S20「换到线路二」）。 */
+    nextLine: Depot? = null,
+    onNextLine: (() -> Unit)? = null,
+    onEditUrl: (() -> Unit)? = null,
+    online: Boolean = true,
+    retries: Int = 0,
 ) {
     val tv = LocalIsTv.current
     var showRaw by rememberSaveable { mutableStateOf(false) }
+    var keyDialog by remember { mutableStateOf(false) }
     val parseError = failure?.line != null
+    // 设计稿 S01：错误定位写清行列号。行号由解析器给出；列号优先用解析层估算的值，其次从消息里读
+    val errorColumn = failure?.column ?: failure?.message?.let { COLUMN.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
     val title = when {
         failure?.needsKey == true -> "配置是加密的"
         parseError -> "配置无法解析"
@@ -258,7 +283,11 @@ fun ConfigErrorScreen(
                 Text(title, style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "「${failure?.title ?: url}」" + (failure?.message ?: fallbackMessage),
+                    "「${failure?.title ?: url}」" + (failure?.message ?: fallbackMessage) +
+                        // 设计稿 S01：列号是估算值时明确写「附近」，避免被当成精确位置
+                        (errorColumn?.takeIf { failure?.message?.contains("列") != true }?.let { "（第 $it 列附近）" } ?: "") +
+                        // 设计稿 S20：能判断不是用户网络问题时直接说清楚，少一次瞎折腾
+                        if (failure?.httpCode != null && online) "。这不是你的网络问题，其它网站都能打开。" else "",
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val text = failure?.text
@@ -293,10 +322,21 @@ fun ConfigErrorScreen(
                 }
                 Spacer(Modifier.height(20.dp))
                 if (failure?.needsKey == true) {
-                    Button(onClick = onEditKey, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
+                    Button(
+                        onClick = { if (onKey != null) keyDialog = true else onEditKey() },
+                        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50)),
+                    ) {
                         Icon(Icons.Rounded.Key, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("补上 ;pk; 密钥")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (nextLine != null && onNextLine != null) {
+                    FilledTonalButton(onClick = onNextLine, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
+                        Icon(Icons.Rounded.AltRoute, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("换到${nextLine.name}")
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -321,13 +361,24 @@ fun ConfigErrorScreen(
                         Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("换仓库")
                     }
                 }
+                if (onEditUrl != null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = onEditUrl, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
+                        Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("修改配置地址")
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
                 DiagnosticsCard(
                     listOfNotNull(
                         "地址 $url",
                         failure?.httpCode?.let { "HTTP $it" },
+                        failure?.elapsedMs?.takeIf { it > 0 }?.let { "用时 ${"%.1f".format(it / 1000f)} 秒" },
+                        "已重试 $retries 次",
+                        if (online) "网络 已连接" else "网络 没连上",
                         failure?.decodeKind?.let { "读取方式 $it" },
-                        failure?.line?.let { "位置 第 $it 行" },
+                        failure?.line?.let { line -> "位置 第 $line 行" + (errorColumn?.let { "第 $it 列附近" } ?: "") },
                         "错误 ${failure?.message ?: fallbackMessage}",
                         "时间 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(failure?.time ?: System.currentTimeMillis()))}",
                     ),
@@ -348,6 +399,42 @@ fun ConfigErrorScreen(
             confirmButton = { TextButton(onClick = { showRaw = false }) { Text("关闭") } },
         )
     }
+    if (keyDialog && onKey != null) {
+        KeyDialog(
+            name = failure?.title ?: url,
+            initial = url.substringAfter(";pk;", ""),
+            onDismiss = { keyDialog = false },
+        ) { key -> keyDialog = false; onKey(key) }
+    }
+}
+
+/** 设计稿 S20「加密配置」：识别到密文又没有密钥时，输入密钥后写回地址末尾。 */
+@Composable
+private fun KeyDialog(name: String, initial: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    var key by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Key, null) },
+        title = { Text("这份配置是加密的") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "「$name」的内容不是明文，地址里也没有带密钥。输入配置作者提供的密钥后再试一次。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = key, onValueChange = { key = it.trim() },
+                    label = { Text("密钥") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "保存到地址里，下次不再询问。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (key.isNotBlank()) onSubmit(key) }, enabled = key.isNotBlank()) { Text("解密并加载") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 /** 出错位置前后几行原文，出错行加红色竖线。 */
@@ -429,9 +516,13 @@ fun WelcomeScreen(
     onRestore: () -> Unit,
     history: List<RecentConfig>,
     onAdd: (String) -> Unit,
+    /** 电视收到手机推送的配置（设计稿 S02）：左侧换成预检结果，确认后添加。 */
+    push: Incoming.Confirm? = null,
+    preview: ConfigPreview? = null,
+    onConfirmPush: (() -> Unit)? = null,
 ) {
     if (LocalIsTv.current) {
-        TvWelcome(history, onAdd, onLibrary)
+        TvWelcome(history, onAdd, onLibrary, push, preview, onConfirmPush)
         return
     }
     val ways = listOf(
@@ -501,12 +592,56 @@ fun WelcomeScreen(
     }
 }
 
+/** 推送配置的预检结果（设计稿 S02：线路数、站点数、是否需要爬虫包）。 */
+@Composable
+private fun TvPreviewCard(preview: ConfigPreview?) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (preview == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LoadingIndicator(Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在预检…", style = MaterialTheme.typography.bodyMedium)
+                }
+            } else if (preview.error != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Error, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(8.dp))
+                    Text("预检未通过", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                }
+                Text(preview.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("预检通过", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.weight(1f))
+                    Text("%.1f s".format(preview.elapsedMs / 1000.0), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (preview.lines.isNotEmpty()) Text("多仓订阅，${preview.lines.size} 条线路", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "${preview.siteCount} 个站点，${preview.liveCount} 个直播源，${preview.parseCount} 个解析",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                preview.spider?.let { Text("需要爬虫包 $it", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
 /** 本机管理页地址（电视二维码编码的内容，规范 §8.8：http://<局域网 IP>:9978/）。 */
 fun pushAddress(): String = LocalEndpoint.baseUrl(local = false) + "/"
 
 /** 电视欢迎页：二维码常驻左侧，键盘在右侧（设计稿 S02 电视）。 */
 @Composable
-private fun TvWelcome(history: List<RecentConfig>, onAdd: (String) -> Unit, onLibrary: () -> Unit) {
+private fun TvWelcome(
+    history: List<RecentConfig>,
+    onAdd: (String) -> Unit,
+    onLibrary: () -> Unit,
+    push: Incoming.Confirm?,
+    preview: ConfigPreview?,
+    onConfirmPush: (() -> Unit)?,
+) {
     var text by rememberSaveable { mutableStateOf("") }
     var historyOpen by remember { mutableStateOf(false) }
     val address = pushAddress()
@@ -514,22 +649,48 @@ private fun TvWelcome(history: List<RecentConfig>, onAdd: (String) -> Unit, onLi
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
             BrandMark(size = 64)
             Spacer(Modifier.height(16.dp))
-            Text("用手机扫码，把源推过来", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "myBox 不提供任何影视内容。手机和电视连同一个 Wi-Fi，扫下面的码，在打开的网页里粘贴配置地址。",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(max = 420.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            Surface(shape = RoundedCornerShape(16.dp), color = androidx.compose.ui.graphics.Color.White) {
-                QrCode(address, Modifier.size(200.dp).padding(10.dp))
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("或在浏览器打开 ${address.removePrefix("http://").trimEnd('/')}", style = MaterialTheme.typography.titleSmall)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                LoadingIndicator(Modifier.size(24.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("等待推送", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (push != null) {
+                // 设计稿 S02：收到推送后左侧换成预检结果，按确认即添加
+                Text("收到「${push.from}」推送的配置", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    push.change.url,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(14.dp))
+                TvPreviewCard(preview)
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = { onConfirmPush?.invoke() },
+                        enabled = preview != null && preview.error == null && onConfirmPush != null,
+                        modifier = Modifier.tvFocus(RoundedCornerShape(50)),
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("确认添加")
+                    }
+                    KeyHint("确认", "添加这个配置")
+                }
+            } else {
+                Text("用手机扫码，把源推过来", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "myBox 不提供任何影视内容。手机和电视连同一个 Wi-Fi，扫下面的码，在打开的网页里粘贴配置地址。",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(max = 420.dp),
+                )
+                Spacer(Modifier.height(16.dp))
+                Surface(shape = RoundedCornerShape(16.dp), color = androidx.compose.ui.graphics.Color.White) {
+                    QrCode(address, Modifier.size(200.dp).padding(10.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("或在浏览器打开 ${address.removePrefix("http://").trimEnd('/')}", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    LoadingIndicator(Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("等待推送", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = onLibrary, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {

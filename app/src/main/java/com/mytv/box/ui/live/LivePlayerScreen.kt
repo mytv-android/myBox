@@ -1,7 +1,14 @@
 package com.mytv.box.ui.live
 
 import android.view.KeyEvent as AndroidKeyEvent
+import android.widget.Toast
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,8 +16,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,11 +75,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,17 +93,23 @@ import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.AspectMode
 import com.mytv.box.data.ConfigState
+import com.mytv.box.data.DecoderMode
 import com.mytv.box.data.LiveChannelKey
+import com.mytv.box.data.LiveKernel
+import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.PlayerSettings
+import com.mytv.box.tvbox.live.EpgProgramme
 import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.sniff.Sniffer
 import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.player.ChoiceChips
 import com.mytv.box.ui.player.EngineOptions
 import com.mytv.box.ui.player.ImmersiveMode
+import com.mytv.box.ui.player.KernelPlayer
 import com.mytv.box.ui.player.KeepScreenOn
 import com.mytv.box.ui.player.KeyHints
 import com.mytv.box.ui.player.MediaSessionEffect
+import com.mytv.box.ui.player.PlaybackMeta
 import com.mytv.box.ui.player.OrientationLock
 import com.mytv.box.ui.player.PipController
 import com.mytv.box.ui.player.SectionTitle
@@ -106,6 +121,7 @@ import com.mytv.box.ui.player.TrackRow
 import com.mytv.box.ui.player.TrackSwitchers
 import com.mytv.box.ui.player.formatBehind
 import com.mytv.box.ui.player.formatTime
+import com.mytv.box.ui.player.rememberFsPlayerEngine
 import com.mytv.box.ui.player.rememberPipMode
 import com.mytv.box.ui.player.rememberPlaybackState
 import com.mytv.box.ui.player.rememberPlayerEngine
@@ -141,12 +157,37 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
     val scope = rememberCoroutineScope()
     val config = (container.sources.state.collectAsStateWithLifecycle().value as? ConfigState.Ready)?.config
     val sniffer = remember(config) { Sniffer.from(config) }
-    val engine = rememberPlayerEngine(container, EngineOptions(settings.decoder, settings.audioPassthrough))
-    val player = engine.player
-    val pb = rememberPlaybackState(player)
     val prefs = settings.live
+    // 直播内核独立设置（S12 live_play_type）：跟随点播 / 固定 Media3 / 固定 FSPlayer
+    val kernel = when (prefs.kernel) {
+        LiveKernel.Media3 -> PlaybackKernel.Exo
+        LiveKernel.FsPlayer -> PlaybackKernel.FsPlayer
+        LiveKernel.FollowVod -> settings.kernel.takeIf { it.available } ?: PlaybackKernel.Exo
+    }
+    val engineOptions = remember(settings.decoder, settings.audioPassthrough, kernel) {
+        EngineOptions(
+            decoder = if (kernel == PlaybackKernel.System) DecoderMode.Hardware else settings.decoder,
+            audioPassthrough = settings.audioPassthrough,
+            platformOnly = kernel == PlaybackKernel.System,
+        )
+    }
+    val engine = rememberPlayerEngine(container, engineOptions)
+    val fsEngine = rememberFsPlayerEngine(container, engineOptions)
+    val player: KernelPlayer = if (kernel == PlaybackKernel.FsPlayer) fsEngine else engine.kernel
+    val pb = rememberPlaybackState(player)
     val pip by rememberPipMode()
     val zone = vm.zone()
+    val context = LocalContext.current
+    // 预约状态存在 SharedPreferences 里，不是 Compose 状态；改完手动递增让它刷新
+    var reminderTick by remember { mutableStateOf(0) }
+
+    fun toggleReminder(channel: LiveChannel, p: EpgProgramme) {
+        val set = LiveReminders.isSet(context, channel.name, p.startMs)
+        if (set) LiveReminders.cancel(context, channel.name, p.startMs)
+        else LiveReminders.schedule(context, channel.name, p.title, p.startMs)
+        Toast.makeText(context, if (set) "已取消提醒" else "已预约「${p.title}」", Toast.LENGTH_SHORT).show()
+        reminderTick++
+    }
 
     var overlay by remember { mutableStateOf<LiveOverlay?>(null) }
     var controls by remember { mutableStateOf(false) }
@@ -162,7 +203,19 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
     ImmersiveMode()
     KeepScreenOn(true)
     OrientationLock(if (!tv) true else null)
-    MediaSessionEffect(player)
+    MediaSessionEffect(
+        player.exoPlayer,
+        meta = ui.playing?.channel?.let { PlaybackMeta(it.name, "直播", it.logo) },
+    )
+    // 系统媒体通知需要 Android 13 的通知权限
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(ui.playing != null) {
+        if (ui.playing != null && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     PipController(player, settings.pip, { pb.aspect }, 10_000)
 
     // 换台 / 换线后信息条停留 4 秒
@@ -173,7 +226,8 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
-            if (prefs.showNetSpeed) speed = engine.traffic.sample(now)
+            // 网速只有 Media3 内核能测；FSPlayer 时显示 0，不伪造数据
+            if (prefs.showNetSpeed) speed = if (kernel == PlaybackKernel.FsPlayer) 0L else engine.traffic.sample(now)
             delay(1_000)
         }
     }
@@ -261,7 +315,7 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
         map
     }
     fun numberOf(ch: LiveChannel) = numbers[ch.group + "|" + ch.name] ?: ChannelNavigator.displayNumber(ch, 0)
-    val quality = engine.player.videoFormat?.let { f ->
+    val quality = player.videoFormat?.let { f ->
         val h = minOf(f.width, f.height)
         when {
             h >= 2000 -> "4K"
@@ -289,15 +343,25 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                     })
                 }
                 .pointerInput(Unit) {
-                    var total = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { total = 0f },
-                        onVerticalDrag = { change, amount -> change.consume(); total += amount },
-                        onDragEnd = { if (kotlin.math.abs(total) > 80.dp.toPx()) step(if (total < 0) 1 else -1) },
+                    // 上下滑换台；手机横屏从右边缘向左滑打开频道抽屉（设计稿 S12）
+                    var origin = Offset.Zero
+                    var total = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = { o -> origin = o; total = Offset.Zero },
+                        onDrag = { change, amount -> change.consume(); total += amount },
+                        onDragEnd = {
+                            val slop = 80.dp.toPx()
+                            if (!tv && origin.x > size.width - 64.dp.toPx() && total.x < -slop && kotlin.math.abs(total.x) > kotlin.math.abs(total.y)) {
+                                overlay = LiveOverlay.Channels
+                            } else if (kotlin.math.abs(total.y) > slop) {
+                                step(if (total.y < 0) 1 else -1)
+                            }
+                        },
+                        onDragCancel = {},
                     )
                 },
         ) {
-            LiveVideo(vm, ui, engine, prefs, settings.render, sniffer, Modifier.fillMaxSize())
+            LiveVideo(vm, ui, player, fsEngine.takeIf { kernel == PlaybackKernel.FsPlayer }, prefs, settings.render, sniffer, Modifier.fillMaxSize())
         }
         if (pip) return@BoxWithConstraints
 
@@ -360,9 +424,29 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                             Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White)
                         }
                         val nn = playing?.channel?.name?.let { ui.nowNext[it] }?.now
+                        val days = playing?.channel?.let { vm.catchupDays(it) } ?: 0
                         if (nn != null) {
                             Text(hmRange(nn.startMs, nn.endMs, zone), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                            LinearProgressIndicator(progress = { nn.progress(now) }, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                            if (days > 0) {
+                                // 进度条拖拽时移（S13）：整条时间轴是「可回看窗口 → 现在」，拖到左边就回看
+                                val window = days.coerceAtMost(7) * 86_400_000L
+                                SeekBar(
+                                    window, window, 0, emptyList(), onSeekPreview = {},
+                                    onSeek = { position ->
+                                        val target = (now - window + position).coerceAtMost(now)
+                                        // 拖到最右 = 回到直播
+                                        if (target >= now - 5_000) {
+                                            if (playing?.catchup != null) vm.backToLive()
+                                        } else if (!vm.timeshiftTo(target)) {
+                                            Toast.makeText(context, "这个频道暂时不支持时移", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                    livePointMs = window,
+                                )
+                            } else {
+                                LinearProgressIndicator(progress = { nn.progress(now) }, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                            }
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
@@ -413,7 +497,15 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formatTime(pb.position), style = MaterialTheme.typography.labelMedium)
                         SeekBar(
-                            pb.position, duration, pb.buffered, emptyList(), onSeekPreview = {}, onSeek = { player.seekTo(it) },
+                            pb.position, duration, pb.buffered, emptyList(), onSeekPreview = {},
+                            onSeek = { pos ->
+                                // 时移是按 URL 时刻取流，拖动后要用新时刻重新生成地址；节目回看直接 seek
+                                if (cu.programme.title == TIMESHIFT_TITLE) {
+                                    // 拖到最右 = 回到直播
+                                    if (pos >= duration - 5_000) vm.backToLive()
+                                    else if (!vm.timeshiftTo(cu.programme.startMs + pos)) Toast.makeText(context, "时移到不了这个位置", Toast.LENGTH_SHORT).show()
+                                } else player.seekTo(pos)
+                            },
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                             livePointMs = (now - cu.programme.startMs).takeIf { cu.programme.endMs > now },
                         )
@@ -435,20 +527,38 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
         }
         AnimatedVisibility(overlay == LiveOverlay.Epg, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
             val ch = playing?.channel
-            SidePanel("节目单", listOfNotNull(ch?.name, ch?.let { c -> vm.catchupDays(c).takeIf { it > 0 }?.let { "可回看 $it 天" } }).joinToString("，"), onClose = { overlay = null }) {
-                if (ch != null) {
-                    LaunchedEffect(ch.name) { if (ui.epgChannel?.name != ch.name) vm.loadProgrammes(ch, vm.today()) }
-                    EpgDayChips(vm, ui, ch)
-                    val list = ui.programmes
-                    if (list.isEmpty()) Text(if (ui.epgLoading) "正在加载节目单…" else "暂无节目信息", color = Color.White.copy(alpha = .7f))
-                    list.forEach { p ->
-                        val can = vm.canCatchup(ch, p)
-                        val replaying = playing.catchup?.programme?.startMs == p.startMs
-                        ProgrammeRow(
-                            p, zone, now, can, replaying,
-                            onClick = { if (can && !p.isFuture(System.currentTimeMillis())) { vm.catchup(ch, playing.group, p); overlay = null } },
-                            anchor = replaying || playing.catchup == null && p.contains(now), focusOnAnchor = tv,
-                        )
+            if (tv && ch != null && playing != null) {
+                // 电视：左日期列、右节目列表，左右键在日期与节目之间移动（设计稿 S13）
+                TvEpgPanel(
+                    vm, ui, ch, playing, zone, now, reminderTick,
+                    onRemind = { p -> toggleReminder(ch, p) },
+                    onCatchup = { p -> vm.catchup(ch, playing.group, p); overlay = null },
+                    onClose = { overlay = null },
+                )
+            } else {
+                SidePanel("节目单", listOfNotNull(ch?.name, ch?.let { c -> vm.catchupDays(c).takeIf { it > 0 }?.let { "可回看 $it 天" } }).joinToString("，"), onClose = { overlay = null }) {
+                    if (ch != null) {
+                        LaunchedEffect(ch.name) { if (ui.epgChannel?.name != ch.name) vm.loadProgrammes(ch, vm.today()) }
+                        EpgDayChips(vm, ui, ch)
+                        val list = ui.programmes
+                        if (list.isEmpty()) Text(if (ui.epgLoading) "正在加载节目单…" else "暂无节目信息", color = Color.White.copy(alpha = .7f))
+                        list.forEach { p ->
+                            val can = vm.canCatchup(ch, p)
+                            val replaying = playing?.catchup?.programme?.startMs == p.startMs
+                            val set = remember(ch.name, p.startMs, reminderTick) { LiveReminders.isSet(context, ch.name, p.startMs) }
+                            ProgrammeRow(
+                                p, zone, now, can, replaying,
+                                onClick = {
+                                    if (can && !p.isFuture(System.currentTimeMillis())) {
+                                        vm.catchup(ch, playing?.group ?: ch.group, p)
+                                        overlay = null
+                                    }
+                                },
+                                anchor = replaying || playing?.catchup == null && p.contains(now), focusOnAnchor = tv,
+                                reminderSet = set,
+                                onRemind = if (p.isFuture(now)) ({ toggleReminder(ch, p) }) else null,
+                            )
+                        }
                     }
                 }
             }
@@ -502,6 +612,84 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
 }
 
 fun hmRange(start: Long, end: Long, zone: java.time.ZoneId) = "${hm(start, zone)}–${hm(end, zone)}"
+
+/**
+ * 电视节目单面板（设计稿 S13）：左侧日期列、右侧节目列表；左右键在日期与节目之间移动，
+ * 已结束且可回看的节目确认回看，未开播的节目可以预约提醒。
+ */
+@Composable
+private fun TvEpgPanel(
+    vm: LiveViewModel,
+    ui: LiveUi,
+    ch: LiveChannel,
+    playing: PlayingChannel,
+    zone: java.time.ZoneId,
+    now: Long,
+    reminderTick: Int,
+    onRemind: (EpgProgramme) -> Unit,
+    onCatchup: (EpgProgramme) -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val today = vm.today()
+    val days = vm.catchupDays(ch)
+    val dates = epgDates(today, days)
+    Surface(Modifier.fillMaxHeight().width(720.dp), color = Color(0xF0141518), contentColor = Color.White) {
+        Column(Modifier.fillMaxSize().padding(start = 40.dp, top = 27.dp, bottom = 20.dp, end = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("节目单", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOf(ch.name, if (days > 0) "可回看 $days 天" else "不可回看").joinToString("，"),
+                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .7f),
+                    )
+                }
+                IconButton(onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "收起", tint = Color.White) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.weight(1f)) {
+                // 左：日期列
+                Column(Modifier.width(150.dp)) {
+                    dates.forEach { d ->
+                        val selected = d == ui.epgDate
+                        Surface(
+                            onClick = { vm.loadProgrammes(ch, d) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        ) {
+                            Text(dateLabel(d, today), Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                // 右：节目列表
+                Column(Modifier.weight(1f)) {
+                    if (ui.programmes.isEmpty()) {
+                        Text(if (ui.epgLoading) "正在加载节目单…" else "暂无节目信息", color = Color.White.copy(alpha = .7f))
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            items(ui.programmes, key = { it.startMs }) { p ->
+                                val can = vm.canCatchup(ch, p)
+                                val replaying = playing.catchup?.programme?.startMs == p.startMs
+                                val set = remember(ch.name, p.startMs, reminderTick) { LiveReminders.isSet(context, ch.name, p.startMs) }
+                                ProgrammeRow(
+                                    p, zone, now, can, replaying,
+                                    onClick = { if (can && !p.isFuture(now)) onCatchup(p) },
+                                    anchor = replaying || playing.catchup == null && p.contains(now), focusOnAnchor = true,
+                                    reminderSet = set,
+                                    onRemind = if (p.isFuture(now)) ({ onRemind(p) }) else null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            KeyHints(listOf("▲ ▼" to "选择", "◀ ▶" to "日期 / 节目", "OK" to "回看", "返回" to "收起"), Modifier.padding(top = 8.dp))
+        }
+    }
+}
 
 @Composable
 private fun EpgDayChips(vm: LiveViewModel, ui: LiveUi, ch: LiveChannel) {

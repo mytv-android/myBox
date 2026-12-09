@@ -21,6 +21,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Folder
@@ -114,6 +116,8 @@ private suspend fun countVideos(fs: MediaFileSystem, root: String, ignore: List<
         for (e in entries) {
             if (e.isHidden) continue
             if (e.isDirectory) {
+                // 「浏览全部」只是浏览入口，不是真实目录，别把它和常见目录重复数一遍
+                if (e.extra["virtual"] == "1") continue
                 if (depth < 8 && !MediaFiles.isIgnoredDirectory(e.name, ignore)) queue += e.path to depth + 1
             } else if (e.kind == MediaKind.Video && !MediaFiles.isIgnoredVideo(e.name, ignore)) {
                 count++
@@ -173,7 +177,12 @@ fun LibrarySetupScreen(container: AppContainer, nav: Navigator, route: LibrarySe
                     OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }, placeholder = { Text(defaultName) }, modifier = Modifier.fillMaxWidth())
 
                     SectionTitle("里面放的是")
-                    val types = listOf(LibraryContentType.Mixed to "自动判断", LibraryContentType.Movies to "电影", LibraryContentType.Shows to "剧集")
+                    val types = listOf(
+                        LibraryContentType.Mixed to "自动判断",
+                        LibraryContentType.Movies to "电影",
+                        LibraryContentType.Shows to "剧集",
+                        LibraryContentType.Animation to "动画",
+                    )
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         types.forEachIndexed { i, (t, label) -> SegmentedButton(type == t.name, { type = t.name }, SegmentedButtonDefaults.itemShape(i, types.size)) { Text(label) } }
                     }
@@ -458,6 +467,16 @@ fun LibrarySettingsScreen(container: AppContainer, nav: Navigator) {
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var saved by remember { mutableStateOf(false) }
+    // S21 多数据源：豆瓣 / Bangumi 开关与来源顺序
+    var doubanOn by remember { mutableStateOf(true) }
+    var bangumiOn by remember { mutableStateOf(true) }
+    var priority by remember { mutableStateOf<List<String>?>(null) }
+    val sourceLabels = mapOf("nfo" to "NFO", "tmdb" to "TMDB", "douban" to "豆瓣", "bangumi" to "Bangumi")
+
+    fun saveSources(list: List<String> = priority ?: listOf("nfo", "tmdb", "douban", "bangumi")) {
+        priority = list
+        scope.launch { settings.setScrapeSources(doubanOn, bangumiOn, list.joinToString(",")) }
+    }
 
     LaunchedEffect(prefs != null) {
         val p = prefs ?: return@LaunchedEffect
@@ -469,6 +488,10 @@ fun LibrarySettingsScreen(container: AppContainer, nav: Navigator) {
             apiBase = p.tmdbApiBase
             imageBase = p.tmdbImageBase
             ignore = p.ignoreWords
+            doubanOn = p.scrapeDouban
+            bangumiOn = p.scrapeBangumi
+            priority = p.scrapePriority.split(',').map(String::trim).filter { it in sourceLabels }
+                .ifEmpty { listOf("nfo", "tmdb", "douban", "bangumi") }
         }
     }
 
@@ -519,6 +542,52 @@ fun LibrarySettingsScreen(container: AppContainer, nav: Navigator) {
                                 saved = true
                             }
                         }) { Text(if (saved) "已保存" else "保存") }
+                    }
+
+                    SectionTitle("数据源")
+                    Text(
+                        "多数据源准入：豆瓣查电影和剧集，Bangumi 只查动画。TMDB 每秒最多 20 次，豆瓣每 3 秒最多一次，Bangumi 每秒一次；" +
+                            "被 429 / 403 限流时只暂停这一个源，其它照常。查不到就空着，不影响已认出的结果。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SwitchRow("豆瓣", "没有公开接口，尽力而为；最近被限流过时只暂停豆瓣", doubanOn) {
+                        doubanOn = it
+                        scope.launch { settings.setScrapeSources(it, bangumiOn, (priority ?: listOf("nfo", "tmdb", "douban", "bangumi")).joinToString(",")) }
+                    }
+                    SwitchRow("Bangumi", "只查动画（由类型里的「动画」或 Bangumi 的动画分类识别）", bangumiOn) {
+                        bangumiOn = it
+                        scope.launch { settings.setScrapeSources(doubanOn, it, (priority ?: listOf("nfo", "tmdb", "douban", "bangumi")).joinToString(",")) }
+                    }
+                    if (priority != null) {
+                        Text("每样信息先信谁（上下移动调整顺序；评分两个都显示）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                        priority!!.forEachIndexed { i, id ->
+                            FocusListRow(
+                                title = sourceLabels[id] ?: id,
+                                subtitle = when (id) {
+                                    "nfo" -> "已有的 NFO 永远第一个读"
+                                    "tmdb" -> "海报、简介、演职员"
+                                    "douban" -> "中文简介、豆瓣评分"
+                                    "bangumi" -> "动画评分与集数"
+                                    else -> null
+                                },
+                                leading = { Text("${i + 1}", style = MaterialTheme.typography.titleMedium) },
+                                trailing = {
+                                    IconButton(enabled = i > 0, onClick = {
+                                        val list = priority!!.toMutableList()
+                                        val v = list.removeAt(i)
+                                        list.add(i - 1, v)
+                                        saveSources(list)
+                                    }) { Icon(Icons.Rounded.KeyboardArrowUp, "上移") }
+                                    IconButton(enabled = i < priority!!.lastIndex, onClick = {
+                                        val list = priority!!.toMutableList()
+                                        val v = list.removeAt(i)
+                                        list.add(i + 1, v)
+                                        saveSources(list)
+                                    }) { Icon(Icons.Rounded.KeyboardArrowDown, "下移") }
+                                },
+                                onClick = {},
+                            )
+                        }
                     }
 
                     SectionTitle("后台刮削")

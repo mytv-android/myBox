@@ -254,16 +254,20 @@ fun PipController(player: KernelPlayer, enabled: Boolean, aspect: () -> Float, s
 fun PipController(player: Player, enabled: Boolean, aspect: () -> Float, stepMs: Long) =
     PipController(remember(player) { Media3KernelPlayer(null, player) }, enabled, aspect, stepMs)
 
-/** 系统媒体会话：通知栏 / 锁屏 / 画中画 / 蓝牙耳机按键都能控制播放，显示片名和封面（设计稿 S10）。 */
-@OptIn(UnstableApi::class)
+/**
+ * 系统媒体会话（设计稿 S10）：通知栏 / 锁屏 / 画中画 / 蓝牙耳机按键都能控制播放，显示片名与集数。
+ * 会话和前台服务都在 [PlaybackService] 里，这里只负责在播放页进出时交接播放器。
+ */
 @Composable
-fun MediaSessionEffect(player: Player?) {
+fun MediaSessionEffect(player: Player?, meta: PlaybackMeta? = null) {
     val context = LocalContext.current
+    val latestMeta by rememberUpdatedState(meta)
     DisposableEffect(player) {
-        val session = player?.let { p ->
-            runCatching { MediaSession.Builder(context, p).setId("mybox-" + UUID.randomUUID()).build() }.getOrNull()
-        }
-        onDispose { session?.release() }
+        if (player != null) PlaybackService.bind(context, player, latestMeta)
+        onDispose { PlaybackService.unbind() }
+    }
+    LaunchedEffect(player, meta) {
+        if (player != null) PlaybackService.update(latestMeta)
     }
 }
 

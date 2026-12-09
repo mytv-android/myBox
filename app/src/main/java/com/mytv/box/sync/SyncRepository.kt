@@ -168,7 +168,7 @@ class SyncRepository(
     private val files = SyncFiles(appContext.filesDir)
     private val secrets = SyncSecretStore(files.credentialsFile, SecretCipher.androidKeystore(KEY_ALIAS))
     private val db: SyncDatabase = SyncDatabase.create(appContext)
-    private val local = SyncLocalData(settings, playerSettings, sources, userLives, appDb, history, media, now)
+    private val local = SyncLocalData(settings, playerSettings, sources, userLives, appDb, history, media, files, now)
 
     /** 同步用的 HTTP：不走磁盘缓存（同步文件不能读到旧的），局域网 NAS 不走代理，其余跟应用的网络设置一致。 */
     private val http: OkHttpClient = okHttp.newBuilder()
@@ -822,15 +822,21 @@ class SyncRepository(
         val t = now()
         val localWho = s.selfLabel + (l?.effectiveAt?.takeIf { it > 0 }?.let { "，" + SyncText.clock(it, t) }.orEmpty())
         val remoteWho = e.remoteDevice + (r?.effectiveAt?.takeIf { it > 0 }?.let { "，" + SyncText.clock(it, t) }.orEmpty())
+        // 配置改地址被记成「修改」：冲突文案和按钮都写「新地址」，不写成笼统的「改过的」（设计稿 S23）
+        val localWhat = SyncLocalData.describe(section, l, e.key)
+        val remoteWhat = SyncLocalData.describe(section, r, e.key)
+        val localNewAddress = section == SyncSection.Configs && localWhat.startsWith("把地址改成了")
+        val remoteNewAddress = section == SyncSection.Configs && remoteWhat.startsWith("把地址改成了")
         val (keepLocal, keepRemote) = when {
-            !l.present && r.present -> "删除" to "保留，用${e.remoteDevice}改过的"
-            l.present && !r.present -> "保留，用${s.selfLabel}改过的" to "删除"
+            !l.present && r.present -> "删除" to
+                if (remoteNewAddress) "保留，用${e.remoteDevice}的新地址" else "保留，用${e.remoteDevice}改过的"
+            l.present && !r.present -> (if (localNewAddress) "保留，用${s.selfLabel}的新地址" else "保留，用${s.selfLabel}改过的") to "删除"
             else -> "用${s.selfLabel}的" to "用${e.remoteDevice}的"
         }
         return SyncConflictUi(
             id = e.id, section = section, title = e.title,
-            localWho = localWho, localWhat = SyncLocalData.describe(section, l), localDeleted = !l.present,
-            remoteWho = remoteWho, remoteWhat = SyncLocalData.describe(section, r), remoteDeleted = !r.present,
+            localWho = localWho, localWhat = localWhat, localDeleted = !l.present,
+            remoteWho = remoteWho, remoteWhat = remoteWhat, remoteDeleted = !r.present,
             keepLocalLabel = keepLocal, keepRemoteLabel = keepRemote,
         )
     }

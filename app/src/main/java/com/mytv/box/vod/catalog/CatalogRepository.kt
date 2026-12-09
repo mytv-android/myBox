@@ -106,6 +106,10 @@ class CatalogRepository(
         }
     }
 
+    /** 精选 Hero 的中文简介：豆瓣榜单接口不带简介，按片名 + 年份单独取（失败返回 null）。 */
+    suspend fun intro(item: CatalogItem): String? =
+        if (item.provider == "douban") DoubanIntro.find(okHttp, item.title, item.year) else null
+
     /** 目录搜索（S24 顶栏搜索）：只搜 TMDB 元数据，不触碰用户站点。豆瓣没有公开搜索接口。 */
     suspend fun searchCatalog(query: String): List<CatalogItem> = withContext(Dispatchers.IO) {
         val q = query.trim()
@@ -235,9 +239,10 @@ class CatalogRepository(
             mediaType = mediaType,
             title = title,
             year = vodYear?.toIntOrNull(),
-            // 豆瓣图床不带 Referer 会回 418；ImageUrlHeadersInterceptor 会剥掉后缀并补请求头。
+            // 豆瓣图床不带 Referer 会回 418；UA 是 okhttp 时即使带 Referer 也回 403。
+            // 后缀由 ImageUrlHeadersInterceptor 剥掉并转成请求头（正常地址里不会有 `@名称=` 段）。
             poster = vodPic?.takeIf { it.startsWith("http") }
-                ?.let { if (it.contains("@")) it else "$it@Referer=https://movie.douban.com/" },
+                ?.let { if (it.contains("@")) it else "$it@Referer=https://movie.douban.com/@User-Agent=PC_UA" },
             rating = score,
             ratingSource = "豆瓣",
             provider = "douban",

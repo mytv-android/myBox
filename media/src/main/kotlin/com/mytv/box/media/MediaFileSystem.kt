@@ -84,6 +84,13 @@ interface MediaFileSystem {
     /** 读小文件（NFO、字幕），超过 [maxBytes] 抛 [MediaErrorKind.TooLarge]。 */
     suspend fun readBytes(path: String, maxBytes: Long = DEFAULT_SMALL_FILE_LIMIT): ByteArray
 
+    /**
+     * 从 [position] 开始读最多 [length] 字节（S21 文件指纹取头尾各 64 KB）。
+     * 默认不支持；支持随机读取的位置覆盖它，不支持时指纹只留大小和修改时间。
+     */
+    suspend fun readAt(path: String, position: Long, length: Int): ByteArray =
+        throw MediaException("这个位置不支持分段读取", MediaErrorKind.Unsupported)
+
     /** 是否支持写（写回 NFO / 海报）。 */
     val supportsWrite: Boolean get() = false
 

@@ -76,7 +76,7 @@ class TmdbMatcher(
         val scored = found.values.map { candidate(it, parsed, type) }
             .sortedWith(compareByDescending<MatchCandidate> { it.confidence }.thenByDescending { it.popularity })
             .take(maxCandidates)
-        return decide(scored, titles)
+        return decide(scored, titles, parsed, type)
     }
 
     /** 按 TMDB id 直接取（用户手动指定、NFO 或目录名里带 id）。 */
@@ -120,17 +120,31 @@ class TmdbMatcher(
         ExternalProvider.Bangumi -> throw MediaException("暂不支持 Bangumi 链接，请改用 TMDB 链接", MediaErrorKind.Unsupported)
     }
 
-    private fun decide(scored: List<MatchCandidate>, queries: List<String>): MatchResult {
+    /**
+     * S21 匹配规则：**恰好一个**候选的片名、年份、类型全部满足才自动采用，否则进「待确认」。
+     * 不再用「最高分领先」或热度打破平局——宁可让用户选，也不拿第一个搜索结果凑数。
+     *
+     * 片名按 [normalize] 后精确相等（候选的片名或原名任一相等即可）；年份允许差 1；
+     * 类型必须一致。文件名里没有年份时无法确认年份，多个同名候选仍然进待确认。
+     */
+    private fun decide(scored: List<MatchCandidate>, queries: List<String>, parsed: ParsedName, wanted: TmdbType): MatchResult {
         val best = scored.firstOrNull() ?: return MatchResult.NotFound(queries)
-        val second = scored.getOrNull(1)
         if (best.confidence < 0.45) return MatchResult.NotFound(queries, scored)
-        if (best.confidence >= autoThreshold) {
-            if (second == null || best.confidence - second.confidence >= margin) return MatchResult.Matched(best, scored)
-            // 同名同分：热度差十倍以上、且热门那个有一定票数时取热门的（《阿凡达》2009 vs 同名小片）
-            if (best.voteCount >= 50 && best.popularity >= second.popularity * 10) return MatchResult.Matched(best, scored)
-            return MatchResult.Ambiguous(scored, "有多个同名条目")
+        val queriesNormalized = parsed.searchTitles.map(::normalize).filter(String::isNotEmpty).toSet()
+        fun titleExact(c: MatchCandidate): Boolean =
+            queriesNormalized.isNotEmpty() &&
+                (listOfNotNull(c.title, c.originalTitle).map(::normalize).any { it in queriesNormalized })
+        fun yearOk(c: MatchCandidate): Boolean =
+            parsed.year != null && c.year != null && abs(parsed.year - c.year) <= 1
+        val titleMatches = scored.filter { it.type == wanted && titleExact(it) }
+        val full = titleMatches.filter(::yearOk)
+        return when {
+            full.size == 1 -> MatchResult.Matched(full.single(), scored)
+            full.size > 1 -> MatchResult.Ambiguous(scored, "有多个同名条目")
+            titleMatches.size > 1 -> MatchResult.Ambiguous(scored, "有多个同名条目")
+            titleMatches.size == 1 -> MatchResult.Ambiguous(scored, if (parsed.year == null) "片名对得上，但文件名里没有年份" else "年份对不上")
+            else -> MatchResult.Ambiguous(scored, "片名或年份对不上")
         }
-        return MatchResult.Ambiguous(scored, "片名或年份对不上")
     }
 
     private fun candidate(item: TmdbSearchItem, parsed: ParsedName, wanted: TmdbType): MatchCandidate {

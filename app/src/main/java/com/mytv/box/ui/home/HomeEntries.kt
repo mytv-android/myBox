@@ -35,7 +35,7 @@ import com.mytv.box.ui.vod.RawConfigRoute
 /** 点播相关页面：首页、搜索、详情、源中心、记录（设计稿 S01–S09、S14）。 */
 fun EntryProviderScope<NavKey>.vodEntries(container: AppContainer, nav: Navigator) {
     entry<HomeRoute> { HomeScreen(container, nav::open) }
-    entry<DiscoverRoute> { DiscoverScreen(container, nav::open, nav::back) }
+    entry<DiscoverRoute> { DiscoverScreen(container, nav::open, nav::back, initialQuery = it.query) }
     entry<SearchRoute> { SearchScreen(container, nav::open) }
     entry<SearchQueryRoute> { SearchScreen(container, nav::open, initialKeyword = it.keyword, back = nav::back) }
     entry<DetailRoute> { DetailScreen(container, it, nav::open, nav::back) }

@@ -7,12 +7,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,12 +38,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
@@ -48,7 +55,6 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -67,6 +73,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SplitButtonDefaults
@@ -75,6 +83,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -82,6 +91,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +102,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -99,11 +110,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
+import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.db.VodCollect
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.PlayLine
@@ -111,7 +126,9 @@ import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.cast.CastPanelContent
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.ui.theme.frosted
 import com.mytv.box.ui.vod.ChangeSourceSheet
 import com.mytv.box.ui.vod.DetailSkeleton
@@ -123,10 +140,14 @@ import com.mytv.box.ui.vod.formatClock
 import com.mytv.box.ui.vod.latencyText
 import com.mytv.box.ui.vod.scoreOf
 import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.ui.vod.vodPosterSharedElement
 import com.mytv.box.ui.vod.widthClass
+import com.mytv.box.playback.PlaybackInfo
 import com.mytv.box.vod.TitleMatcher
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /** 详情页（设计稿 S08）。 */
 @Composable
@@ -137,18 +158,31 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
     val collect by vm.collect.collectAsState(null)
     val grid by vm.grid.collectAsState(true)
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var change by rememberSaveable { mutableStateOf(false) }
     var download by rememberSaveable { mutableStateOf(false) }
+    var cast by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it) } }
+    // 从播放页返回时静默合并一次（播放层通过 DetailContentInbox 回传 playerContent 时立即生效）
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.refreshFromCache()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val actions = DetailActions(
         play = { line, index, start -> open(VodPlayerRoute(route.siteKey, route.vodId, ui.detail?.vodName ?: route.name, ui.detail?.vodPic ?: route.pic, line.flag, index, start)) },
         resume = { r -> open(VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex)) },
         favorite = vm::toggleFavorite,
         follow = vm::toggleFollow,
+        selectLine = vm::selectLine,
         change = { change = true },
         download = { download = true },
+        cast = { cast = true },
         share = {
             val d = ui.detail
             val name = d?.vodName ?: route.name
@@ -205,6 +239,45 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
         if (line != null) DownloadDialog(line, vm.freeSpace(), onDismiss = { download = false }) { indices -> download = false; vm.download(indices) }
         else download = false
     }
+    if (cast) {
+        val d = ui.detail
+        val line = d?.lines?.getOrNull(ui.line)
+        if (d != null && line != null) {
+            // 详情页还没有解析播放地址：myBox / TVBox 会整部片交过去自己解析；DLNA 需要播放页里的地址。
+            val ep = if (line.episodes.isEmpty()) 0 else
+                (record?.takeIf { it.flag == line.flag }?.episodeIndex?.coerceIn(0, line.episodes.lastIndex) ?: 0)
+            val info = PlaybackInfo(
+                title = d.vodName,
+                episodeName = line.episodes.getOrNull(ep)?.name,
+                siteName = ui.siteName,
+                pic = d.vodPic ?: route.pic,
+                positionMs = record?.takeIf { it.flag == line.flag }?.positionMs ?: 0,
+                siteKey = route.siteKey,
+                vodId = route.vodId,
+                flag = line.flag,
+                episodeIndex = ep,
+                episodeCount = line.episodes.size,
+                ready = true,
+            )
+            val playback = remember(info) { MutableStateFlow(info) }
+            ModalBottomSheet(onDismissRequest = { cast = false }) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                    CastPanelContent(
+                        container, playback,
+                        onCasted = { message, next ->
+                            cast = false
+                            scope.launch { snackbar.showSnackbar(message) }
+                            next?.let(open)
+                        },
+                        onExternal = { _: ExternalPlayer? ->
+                            cast = false
+                            scope.launch { snackbar.showSnackbar("用其它播放器打开请在播放页操作（需要先解析出地址）") }
+                        },
+                    )
+                }
+            }
+        } else cast = false
+    }
 }
 
 private class DetailActions(
@@ -212,8 +285,10 @@ private class DetailActions(
     val resume: (VodRecord) -> Unit,
     val favorite: () -> Unit,
     val follow: () -> Unit,
+    val selectLine: (Int) -> Unit,
     val change: () -> Unit,
     val download: () -> Unit,
+    val cast: () -> Unit,
     val share: () -> Unit,
     val refresh: () -> Unit,
     val person: (String) -> Unit,
@@ -242,18 +317,20 @@ private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, c
     LaunchedEffect(tv) { if (tv) runCatching { playFocus.requestFocus() } }
     val line = d.lines.getOrNull(ui.line)
     val sameSiteRecord = record
+    // 卡片与封面的 sharedElement 在 NavDisplay 层完成；这里补背景淡入和详情晚到时的封面局部过渡
+    val appear = rememberDetailAppear(d.vodId)
 
     if (width == WidthClass.Expanded || tv) {
         // 平板横屏 / 折叠屏展开 / 电视：左信息右选集
         Box(Modifier.fillMaxSize()) {
-            Backdrop(d.vodPic, Modifier.fillMaxSize(), alpha = .35f)
+            Backdrop(d.vodPic, Modifier.fillMaxSize(), alpha = .35f, appear = appear)
             Row(Modifier.fillMaxSize().padding(horizontal = if (tv) 48.dp else 24.dp, vertical = if (tv) 27.dp else 0.dp)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp)) {
                     item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
                     item { TopActions(a, stuck = false, title = null, onResume = null) }
-                    item { Identity(d, ui, collect) }
+                    item { Identity(d, ui, collect, appear) }
                     item { PlayRow(d, line, record, collect, a, playFocus) }
-                    item { Description(d) }
+                    item { Description(d, ui) }
                     item { People(d, a.person) }
                     item { Alternatives(ui, a.change) }
                 }
@@ -276,18 +353,18 @@ private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, c
         LazyColumn(Modifier.fillMaxSize().hazeSource(haze), state = list, contentPadding = PaddingValues(bottom = 48.dp)) {
             item {
                 Box(Modifier.fillMaxWidth()) {
-                    Backdrop(d.vodPic, Modifier.fillMaxWidth().height(320.dp), alpha = 1f)
+                    Backdrop(d.vodPic, Modifier.fillMaxWidth().height(320.dp), alpha = 1f, appear = appear)
                     Column {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                         TopActions(a, stuck = false, title = null, onResume = null)
                         Spacer(Modifier.height(96.dp))
-                        Identity(d, ui, collect)
+                        Identity(d, ui, collect, appear)
                     }
                 }
             }
             item { PlayRow(d, line, record, collect, a, playFocus) }
             episodesSection(d, ui, line, sameSiteRecord, grid, vm, a, false)
-            item { Description(d) }
+            item { Description(d, ui) }
             item { People(d, a.person) }
             item { Alternatives(ui, a.change) }
         }
@@ -304,10 +381,39 @@ private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, c
     }
 }
 
+/**
+ * 详情入场进度（S08「海报飞到身份区，背景大图同时淡入」）。
+ *
+ * 海报的跨页面飞行由 MyBoxApp 的 SharedTransitionLayout + NavDisplay 完成；详情数据晚到、
+ * 或共享元素没有匹配上时，用这里的封面缩放淡入和背景淡入兜底。减少动效时直接落到终态。
+ */
 @Composable
-private fun Backdrop(pic: String?, modifier: Modifier, alpha: Float) {
+private fun rememberDetailAppear(key: Any?): () -> Float {
+    val reduceMotion = LocalReduceMotion.current
+    val anim = remember(key, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(key, reduceMotion) {
+        if (reduceMotion) {
+            anim.snapTo(1f)
+        } else {
+            anim.snapTo(0f)
+            anim.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 380f))
+        }
+    }
+    return { anim.value }
+}
+
+@Composable
+private fun Backdrop(pic: String?, modifier: Modifier, alpha: Float, appear: (() -> Float)? = null) {
     val surface = MaterialTheme.colorScheme.surface
-    Box(modifier) {
+    Box(
+        modifier.graphicsLayer {
+            val p = appear?.invoke() ?: 1f
+            this.alpha = p
+            val s = 1.04f - 0.04f * p
+            scaleX = s
+            scaleY = s
+        },
+    ) {
         if (!pic.isNullOrBlank()) AsyncImage(pic, null, contentScale = ContentScale.Crop, alpha = alpha, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to surface.copy(alpha = .25f), 0.55f to surface.copy(alpha = .6f), 1f to surface)))
     }
@@ -338,15 +444,33 @@ private fun TopActions(a: DetailActions, stuck: Boolean, title: String?, onResum
 
 /** 身份区：海报、片名、年份 / 地区 / 类型、评分与更新角标、来自哪个站点。 */
 @Composable
-private fun Identity(d: VodDetail, ui: DetailUiState, collect: VodCollect?) {
+private fun Identity(d: VodDetail, ui: DetailUiState, collect: VodCollect?, appear: () -> Float = { 1f }) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.width(112.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.width(112.dp).aspectRatio(2f / 3f)
+                .vodPosterSharedElement(d.vodId)
+                .graphicsLayer {
+                    val p = appear()
+                    val s = 0.86f + 0.14f * p
+                    scaleX = s
+                    scaleY = s
+                    alpha = p
+                    translationY = -18.dp.toPx() * (1f - p)
+                }
+                .clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
             if (!d.vodPic.isNullOrBlank()) AsyncImage(d.vodPic, d.vodName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Icon(Icons.Rounded.Movie, null, tint = c.onSurfaceVariant)
         }
         Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier.weight(1f).graphicsLayer {
+                val p = appear()
+                alpha = 0.35f + 0.65f * p
+            },
+        ) {
             Text(
                 d.vodName, style = if (d.vodName.length > 10) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -367,10 +491,11 @@ private fun Identity(d: VodDetail, ui: DetailUiState, collect: VodCollect?) {
     }
 }
 
-/** 分体播放按钮 + 收藏、换源、缓存、追更。 */
+/** 分体播放按钮 + 收藏、换源、缓存、投屏（追更放在溢出菜单）。 */
 @Composable
 private fun PlayRow(d: VodDetail, line: PlayLine?, record: VodRecord?, collect: VodCollect?, a: DetailActions, focus: FocusRequester) {
     var menu by remember { mutableStateOf(false) }
+    var linePicker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
         Box {
             SplitButtonLayout(
@@ -411,30 +536,79 @@ private fun PlayRow(d: VodDetail, line: PlayLine?, record: VodRecord?, collect: 
                         }
                     }
                 }
+                if (d.lines.size > 1) {
+                    DropdownMenuItem(text = { Text("选择线路") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) }, onClick = { menu = false; linePicker = true })
+                }
                 if (l != null) DropdownMenuItem(text = { Text("从第 1 集播放（${l.flag}）") }, onClick = { menu = false; a.play(l, 0, 0) })
             }
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryAction(if (collect != null) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd, if (collect != null) "已收藏" else "收藏", collect != null, a.favorite)
-            SecondaryAction(Icons.Rounded.SwapHoriz, "换源", false, a.change)
-            SecondaryAction(Icons.Rounded.Download, "缓存", false, a.download)
-            SecondaryAction(if (collect?.follow == true) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone, if (collect?.follow == true) "追更中" else "追更", collect?.follow == true, a.follow)
+            SecondaryAction(if (collect != null) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd, if (collect != null) "已收藏" else "收藏", collect != null, a.favorite, Modifier.weight(1f))
+            SecondaryAction(Icons.Rounded.SwapHoriz, "换源", false, a.change, Modifier.weight(1f))
+            SecondaryAction(Icons.Rounded.Download, "缓存", false, a.download, Modifier.weight(1f))
+            SecondaryAction(Icons.Rounded.Cast, "投屏", false, a.cast, Modifier.weight(1f))
+        }
+    }
+    if (linePicker) {
+        LinePickerDialog(d, line?.flag, onDismiss = { linePicker = false }) { i, picked ->
+            linePicker = false
+            a.selectLine(i)
+            val index = if (picked.episodes.isEmpty()) 0 else
+                (record?.episodeIndex?.coerceIn(0, picked.episodes.lastIndex) ?: 0)
+            val start = record?.takeIf { it.flag == picked.flag }?.positionMs
+            a.play(picked, index, start)
         }
     }
 }
 
+/** 「选择线路」：从分体菜单展开，选中后直接在这一条线路上从当前进度起播。 */
 @Composable
-private fun SecondaryAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+private fun LinePickerDialog(d: VodDetail, currentFlag: String?, onDismiss: () -> Unit, onPick: (Int, PlayLine) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择线路") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                d.lines.forEachIndexed { i, l ->
+                    Surface(
+                        onClick = { onPick(i, l) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (l.flag == currentFlag) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).tvFocus(RoundedCornerShape(12.dp)),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(l.flag == currentFlag, onClick = { onPick(i, l) })
+                            Column(Modifier.weight(1f)) {
+                                Text(l.flag.ifBlank { "线路 ${i + 1}" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${l.episodes.size} 集", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun SecondaryAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
         onClick = onClick, shape = shape,
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.tvFocus(shape),
+        modifier = modifier.tvFocus(shape),
     ) {
-        Column(Modifier.width(72.dp).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null)
-            Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -563,24 +737,55 @@ private fun EpisodeGrid(line: PlayLine, reverse: Boolean, grid: Boolean, record:
             }
         }
         if (tv) {
-            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 com.mytv.box.ui.home.KeyHint("OK", "播放这一集")
                 com.mytv.box.ui.home.KeyHint("▲", "线路与分段")
+                com.mytv.box.ui.home.KeyHint("长按 OK", "从头播放")
+                com.mytv.box.ui.home.KeyHint("菜单", "换源")
             }
         }
     }
 }
 
-/** 简介：站点的 vod_content（先去 HTML 标签），可展开。 */
+/** 简介：默认站点 vod_content（先去 HTML 标签），可切到豆瓣简介；豆瓣对不上时只留站点简介。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Description(d: VodDetail) {
-    val text = cleanContent(d.vodContent)
-    if (text.isEmpty()) return
+private fun Description(d: VodDetail, ui: DetailUiState) {
+    val site = cleanContent(d.vodContent)
+    val douban = ui.doubanIntro
+    if (site.isEmpty() && douban == null) return
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var showDouban by rememberSaveable { mutableStateOf(false) }
+    // 豆瓣简介晚到或没匹配上时退回站点简介；站点没有简介时直接用豆瓣的
+    val fromDouban = douban != null && (showDouban || site.isEmpty())
+    val text = if (fromDouban) douban.orEmpty() else site.ifEmpty { douban.orEmpty() }
+    if (text.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("简介", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开") }
+        }
+        if (douban != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (site.isNotEmpty()) {
+                    FilterChip(
+                        selected = !fromDouban, onClick = { showDouban = false },
+                        label = { Text("站点简介") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                    )
+                }
+                FilterChip(
+                    selected = fromDouban, onClick = { showDouban = true },
+                    label = { Text("豆瓣简介") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                )
+                Text(
+                    if (fromDouban) "来源 豆瓣条目" else "来源 vod_content",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
         }
         Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (expanded) {
@@ -588,7 +793,9 @@ private fun Description(d: VodDetail) {
             d.vodDirector?.takeIf(String::isNotBlank)?.let { InfoLine("导演", it) }
             val kind = listOfNotNull(d.typeName, d.vodArea, d.vodYear).filter(String::isNotBlank).joinToString(" / ")
             if (kind.isNotEmpty()) InfoLine("类型 / 地区 / 年份", kind)
-            Text("来源：站点 vod_content", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp))
+            if (douban == null) {
+                Text("来源：站点 vod_content", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
 }

@@ -47,7 +47,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -117,8 +125,13 @@ private fun ChangeSourceContent(
     onRefresh: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    val tv = LocalIsTv.current
     var sort by rememberSaveable { mutableStateOf(CandidateSort.Fastest) }
     var sameYear by rememberSaveable { mutableStateOf(false) }
+    /** 电视：上键回到排序行；右键在面板里展开当前站点的线路。 */
+    var focused by remember { mutableStateOf<SourceCandidate?>(null) }
+    var expanded by remember { mutableStateOf<String?>(null) }
+    val sortFocus = remember { FocusRequester() }
     val currentEpisodes = current?.lines?.maxOfOrNull { it.episodes.size } ?: 0
     val all = state.candidates.filter { !sameYear || year == null || it.year == null || it.year == year }
     val same = CandidateOrder.sort(all.filter { it.match == TitleMatcher.Match.SAME }, sort)
@@ -126,7 +139,31 @@ private fun ChangeSourceContent(
     val recommended = CandidateOrder.recommended(same, currentEpisodes)
     val found = state.candidates.count { !it.isCurrent }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp + navBottom)) {
+    // 挑一条线路：把选中的线路放到第一行，现有调用方（详情页 / 收藏）仍按第一条线路起播
+    fun playLine(cand: SourceCandidate, lineFlag: String) {
+        val detail = cand.detail ?: return
+        val chosen = detail.lines.firstOrNull { it.flag == lineFlag } ?: return
+        val reordered = cand.copy(detail = detail.copy(lines = listOf(chosen) + detail.lines.filter { it.flag != lineFlag }))
+        onPlay(reordered)
+    }
+    LazyColumn(
+        Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+            if (!tv || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key) {
+                Key.DirectionUp -> {
+                    // 上键进入排序行（设计稿 S09「电视排序」）
+                    if (focused != null) { runCatching { sortFocus.requestFocus() }; true } else false
+                }
+                Key.DirectionRight -> {
+                    // 右键不离开面板，展开这个站点的线路
+                    val f = focused
+                    if (f?.detail?.lines?.isNotEmpty() == true) { expanded = "s#${f.site.key}#${f.item.vodId}"; true } else false
+                }
+                else -> false
+            }
+        },
+        contentPadding = PaddingValues(bottom = 24.dp + navBottom),
+    ) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -150,19 +187,29 @@ private fun ChangeSourceContent(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp)) {
                 items(CandidateSort.entries.toList()) { s ->
                     FilterChip(
-                        selected = sort == s, onClick = { sort = s }, label = { Text(s.label) },
+                        selected = sort == s, onClick = { sort = s; focused = null }, label = { Text(s.label) },
                         leadingIcon = if (s == CandidateSort.Fastest) ({ Icon(Icons.Rounded.Bolt, null, Modifier.size(16.dp)) }) else null,
-                        modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                        modifier = Modifier
+                            .tvFocus(RoundedCornerShape(8.dp))
+                            .onFocusChanged { if (it.isFocused) focused = null }
+                            .then(if (s == CandidateSort.Fastest) Modifier.focusRequester(sortFocus) else Modifier),
                     )
                 }
                 item {
-                    FilterChip(selected = sameYear, onClick = { sameYear = !sameYear }, label = { Text("只看同年") }, leadingIcon = { Icon(Icons.Rounded.FilterAlt, null, Modifier.size(16.dp)) }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                    FilterChip(selected = sameYear, onClick = { sameYear = !sameYear; focused = null }, label = { Text("只看同年") }, leadingIcon = { Icon(Icons.Rounded.FilterAlt, null, Modifier.size(16.dp)) }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)).onFocusChanged { if (it.isFocused) focused = null })
                 }
             }
         }
         if (same.isNotEmpty()) item { Label("同名同年") }
         items(same, key = { "s#${it.site.key}#${it.item.vodId}" }) { cand ->
-            CandidateRow(cand, cand == recommended, record, currentEpisodes, onClick = { if (!cand.isCurrent) onPlay(cand) })
+            val key = "s#${cand.site.key}#${cand.item.vodId}"
+            CandidateRow(
+                cand, cand == recommended, record, currentEpisodes,
+                onClick = { if (!cand.isCurrent) onPlay(cand) },
+                onFocused = { focused = cand },
+                expanded = expanded == key,
+                onLine = { flag -> playLine(cand, flag) },
+            )
         }
         if (same.isEmpty() && !state.running) item {
             Text("其他站点没有找到同名同年的这部片。", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(20.dp))
@@ -186,12 +233,20 @@ private fun ChangeSourceContent(
                 }
             }
         }
+        if (tv) item {
+            Text(
+                "上 排序　右 看它的线路　OK 换到这里　返回 关闭",
+                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant,
+            )
+        }
         item {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Rounded.Info, null, Modifier.size(18.dp), tint = c.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    (if (state.skipped > 0) "未开启快速搜索的 ${state.skipped} 个站点已跳过；" else "") + "网盘与媒体库不参与换源。换源只影响这一部片，不会切走首页的当前站点。",
+                    (if (state.skipped > 0) "未开启快速搜索的 ${state.skipped} 个站点已跳过；" else "") +
+                        "changeable 为 0 的站点不参与换源，网盘与媒体库也不参与。换源只影响这一部片，不会切走首页的当前站点。",
                     style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
                 )
             }
@@ -205,34 +260,64 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun CandidateRow(cand: SourceCandidate, recommended: Boolean, record: VodRecord?, currentEpisodes: Int, onClick: () -> Unit) {
+private fun CandidateRow(
+    cand: SourceCandidate,
+    recommended: Boolean,
+    record: VodRecord?,
+    currentEpisodes: Int,
+    onClick: () -> Unit,
+    onFocused: () -> Unit = {},
+    expanded: Boolean = false,
+    onLine: (String) -> Unit = {},
+) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    Surface(
-        onClick = onClick, shape = shape,
-        color = when {
-            recommended -> c.primaryContainer
-            else -> Color.Transparent
-        },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).tvFocus(shape, 1.03f).alpha(if (cand.isCurrent) .6f else 1f),
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteAvatar(cand.site.name, cand.site.key, 40.dp, health = if (cand.detailFailed) false else null)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(cand.site.name, style = MaterialTheme.typography.titleSmall, fontWeight = if (recommended) FontWeight.Bold else FontWeight.Medium)
-                    Spacer(Modifier.width(6.dp))
-                    KindBadge(SiteKind.of(cand.site))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
+        Surface(
+            onClick = onClick, shape = shape,
+            color = when {
+                recommended -> c.primaryContainer
+                else -> Color.Transparent
+            },
+            modifier = Modifier.fillMaxWidth().tvFocus(shape, 1.03f).alpha(if (cand.isCurrent) .6f else 1f)
+                .onFocusChanged { if (it.isFocused) onFocused() },
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SiteAvatar(cand.site.name, cand.site.key, 40.dp, health = if (cand.detailFailed) false else null)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(cand.site.name, style = MaterialTheme.typography.titleSmall, fontWeight = if (recommended) FontWeight.Bold else FontWeight.Medium)
+                        Spacer(Modifier.width(6.dp))
+                        KindBadge(SiteKind.of(cand.site))
+                    }
+                    Text(subtitle(cand, recommended, record, currentEpisodes), style = MaterialTheme.typography.bodySmall, color = if (recommended) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Text(subtitle(cand, recommended, record, currentEpisodes), style = MaterialTheme.typography.bodySmall, color = if (recommended) c.onPrimaryContainer else c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                when {
+                    cand.isCurrent -> Surface(color = c.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
+                        Text("当前", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                    cand.detail == null && !cand.detailFailed && cand.match == TitleMatcher.Match.SAME -> LoadingIndicator(Modifier.size(22.dp))
+                    else -> Text(latencyText(cand.latencyMs, false), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                }
             }
-            when {
-                cand.isCurrent -> Surface(color = c.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
-                    Text("当前", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+        // 电视右键展开的线路：点一条直接换到这条线路（不离开面板）
+        if (expanded) {
+            val lines = cand.detail?.lines.orEmpty()
+            Column(Modifier.padding(start = 56.dp, top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (lines.isEmpty()) Text("线路还没拿到", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                lines.forEach { line ->
+                    Surface(
+                        onClick = { onLine(line.flag) }, shape = RoundedCornerShape(10.dp),
+                        color = c.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(10.dp), 1.02f),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(line.flag.ifBlank { "线路" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text("${line.episodes.size} 集", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                        }
+                    }
                 }
-                cand.detail == null && !cand.detailFailed && cand.match == TitleMatcher.Match.SAME -> LoadingIndicator(Modifier.size(22.dp))
-                else -> Text(latencyText(cand.latencyMs, false), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
             }
         }
     }

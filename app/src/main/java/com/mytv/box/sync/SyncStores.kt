@@ -87,6 +87,16 @@ data class SyncLocalState(
     val devices: List<SyncDevice> = emptyList(),
 )
 
+/**
+ * 配置地址改动的记录（设计稿 S23）：同步按地址做键，用户把「改地址」当成一次修改，
+ * 所以记下原地址（稳定键）→ 现地址，以及上次看到的地址 → 名称，用来认出「同名的一条换了地址」。
+ */
+@Serializable
+data class ConfigAliasState(
+    val aliases: Map<String, String> = emptyMap(),
+    val known: Map<String, String> = emptyMap(),
+)
+
 /** 读写上面三类文件。[root] 是 filesDir。 */
 class SyncFiles(root: File) {
     val dir = File(root, "sync")
@@ -95,6 +105,7 @@ class SyncFiles(root: File) {
     private val stateFile = File(stateDir, "state.json")
     private val baseFile = File(stateDir, "base.json")
     private val shadowFile = File(stateDir, "shadow.json")
+    private val configAliasFile = File(stateDir, "config-alias.json")
 
     val credentialsFile: File get() = File(dir, SyncSecretStore.FILE_NAME)
 
@@ -125,6 +136,14 @@ class SyncFiles(root: File) {
 
     @Synchronized
     fun saveShadow(sections: SyncSections) = shadowFile.writeAtomically(SyncDocument.encode(SyncDocument(sections = sections)))
+
+    /** 配置地址改动的记录：原地址 → 现地址、地址 → 名称。 */
+    @Synchronized
+    fun configAliases(): ConfigAliasState = read(configAliasFile, ConfigAliasState.serializer()) ?: ConfigAliasState()
+
+    @Synchronized
+    fun saveConfigAliases(state: ConfigAliasState) =
+        configAliasFile.writeAtomically(storeJson.encodeToString(ConfigAliasState.serializer(), state))
 
     private fun <T> read(file: File, serializer: kotlinx.serialization.KSerializer<T>): T? {
         if (!file.isFile) return null

@@ -32,6 +32,8 @@ import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.GithubMirror
 import com.mytv.box.data.HomeRec
 import com.mytv.box.data.LayoutMode
+import com.mytv.box.data.LiveKernel
+import com.mytv.box.data.AutoChangeMode
 import com.mytv.box.data.PaletteChoice
 import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.ProxyMode
@@ -74,6 +76,8 @@ sealed interface SettingsDialog {
     data class Text(val item: TextItem) : SettingsDialog
     data class ConfirmReset(val group: SettingsGroup) : SettingsDialog
     data object SitePlayers : SettingsDialog
+    /** 切换更新通道前的警示（设计稿 S22）。 */
+    data class ChannelSwitch(val target: UpdateChannel) : SettingsDialog
     data object AddLive : SettingsDialog
     data class ConfirmClear(val entry: StorageEntry) : SettingsDialog
     data class Component(val component: RuntimeComponent) : SettingsDialog
@@ -230,23 +234,61 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
 
     private fun playback(): List<SettingNode> = buildList {
         add(SettingSection("playback.player", "播放器"))
-        add(InfoItem("playback.liveKernel", "直播播放器", "直播固定用 Media3；点播可在播放器「更多 › 播放内核」里切换", value = "Media3", keywords = "live_play_type"))
+        val liveKernels = LiveKernel.entries
         add(
             ChoiceItem(
-                "playback.kernel", "点播内核", "播放中也能在「更多」里临时切换；FSPlayer 第一次使用时会在线下载内核组件",
-                options = PlaybackKernel.entries.map { ChoiceOption(it.label) },
-                selected = PlaybackKernel.entries.indexOf(player.kernel),
-                keywords = "内核 FSPlayer ijkplayer ExoPlayer Media3 软硬解",
-            ) { i -> vm.launch { playerSettings.setKernel(PlaybackKernel.entries[i]) } },
+                "playback.liveKernel", "直播播放器", "直播内核单独设置，不跟随点播；「系统」是 Media3 的平台解码",
+                options = liveKernels.map { ChoiceOption(it.label) },
+                selected = liveKernels.indexOf(player.live.kernel),
+                keywords = "live_play_type 直播 内核 FSPlayer Media3",
+            ) { i -> vm.launch { playerSettings.setLive { it.copy(kernel = liveKernels[i]) } } },
         )
+        // 设计稿 S18：点播播放器三选一（系统 / Media3 / FSPlayer），IJK 没有依赖，单独标为不可用
+        val kernels = listOf(PlaybackKernel.System, PlaybackKernel.Exo, PlaybackKernel.FsPlayer)
         add(
             ChoiceItem(
-                "playback.decoder", "解码", "下一次起播时生效。花屏、绿屏或卡顿时换一种试试",
-                options = listOf(ChoiceOption("硬解码"), ChoiceOption("软解码")),
-                selected = if (player.decoder == DecoderMode.Hardware) 0 else 1,
-                keywords = "play_decode 硬解 软解 MediaCodec",
-            ) { i -> vm.launch { playerSettings.setDecoder(if (i == 0) DecoderMode.Hardware else DecoderMode.Software) } },
+                "playback.kernel", "点播内核", "播放中也能在「更多」里临时切换；「系统」用 Media3 的平台解码",
+                options = kernels.map { ChoiceOption(it.label) },
+                selected = kernels.indexOf(player.kernel).coerceAtLeast(0),
+                keywords = "内核 FSPlayer ijkplayer ExoPlayer Media3 系统 软硬解",
+            ) { i -> vm.launch { playerSettings.setKernel(kernels[i]) } },
         )
+        add(
+            InfoItem(
+                "playback.ijk", "IJK", "这个版本没有 ijkplayer 依赖，不能选；配置里的 ijk 解码选项组仍会读出来并按软/硬映射",
+                value = "不可用", keywords = "ijkplayer IJK 内核",
+            ),
+        )
+        // 设计稿 S18：解码读配置的 ijk 选项组（两组之间选择）；配置没有提供时退回本机的软/硬解开关
+        val ijkGroups = ui.readyConfig?.ijk.orEmpty().filter { it.group.isNotBlank() }
+        if (ijkGroups.isNotEmpty()) {
+            val selected = ijkGroups.indexOfFirst { it.group == ui.ijkGroup }
+                .takeIf { it >= 0 }
+                ?: ijkGroups.indexOfFirst { decoderForIjkGroup(it.group) == player.decoder }.coerceAtLeast(0)
+            add(
+                ChoiceItem(
+                    "playback.decoder", "解码", "来自配置的 ijk 选项组；Media3 / FSPlayer 按组名里的「软」「硬」映射到解码偏好，下一次起播时生效",
+                    options = ijkGroups.map { g ->
+                        ChoiceOption(g.group, g.options.take(4).joinToString("、") { "${it.name}=${it.value}" }.takeIf { it.isNotBlank() })
+                    },
+                    selected = selected,
+                    keywords = "play_decode ijk 硬解 软解 MediaCodec 选项组",
+                ) { i ->
+                    val g = ijkGroups[i]
+                    vm.setIjkGroup(g.group)
+                    vm.launch { playerSettings.setDecoder(decoderForIjkGroup(g.group)) }
+                },
+            )
+        } else {
+            add(
+                ChoiceItem(
+                    "playback.decoder", "解码", "配置没有提供 ijk 选项组，这里用本机的软/硬解；下一次起播时生效",
+                    options = listOf(ChoiceOption("硬解码"), ChoiceOption("软解码")),
+                    selected = if (player.decoder == DecoderMode.Hardware) 0 else 1,
+                    keywords = "play_decode 硬解 软解 MediaCodec",
+                ) { i -> vm.launch { playerSettings.setDecoder(if (i == 0) DecoderMode.Hardware else DecoderMode.Software) } },
+            )
+        }
         add(
             ChoiceItem(
                 "playback.render", "渲染方式", "黑屏或画面闪烁时换一种试试；下一次起播时生效",
@@ -304,10 +346,13 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
         }
         add(SettingSection("playback.error", "出错时"))
         add(
-            ToggleItem(
-                "playback.autoChange", "自动换源", "当前线路失败，按同名换源的顺序试下一个片源，并提示换到了哪里",
-                player.autoChangeSource, keywords = "换源 失败 同名",
-            ) { v -> vm.launch { playerSettings.setAutoChangeSource(v) } },
+            ChoiceItem(
+                "playback.autoChange", "自动换源",
+                "起播失败、解析超时或连续卡顿 15 秒时：先换本站下一条线路，再换同名片源；「只提示」不自动执行",
+                options = AutoChangeMode.entries.map { ChoiceOption(it.label) },
+                selected = AutoChangeMode.entries.indexOf(player.autoChangeMode),
+                keywords = "换源 失败 同名 自动 提示 倒计时",
+            ) { i -> vm.launch { playerSettings.setAutoChangeMode(AutoChangeMode.entries[i]) } },
         )
         val externals = listOf<ExternalPlayer?>(null) + ExternalPlayer.entries
         add(
@@ -335,7 +380,7 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
         val byType = sites.groupBy { it.playerType }.entries.joinToString("，") { (t, list) ->
             list.take(2).joinToString("") { "「${it.name}」" } + (if (list.size > 2) "等" else "") + "用" + playerTypeLabel(t)
         }
-        return "$byType；这个版本统一用 Exo 播放"
+        return "$byType；播放时优先用站点指定的内核，没有对应实现时跟随全局设置"
     }
 
     // ---------------------------------------------------------------- 解析
@@ -378,7 +423,14 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
     private fun live(): List<SettingNode> = buildList {
         val l = player.live
         add(ToggleItem("live.boot", "开机直接进入直播", "打开 myBox 时直接进直播页", app.startInLive, keywords = "DEFAULT_LOAD_LIVE 启动") { v -> vm.launch { settings.setStartInLive(v) } })
-        add(InfoItem("live.player", "直播播放器", "直播固定用 Media3；点播可在播放器「更多 › 播放内核」里切换", value = "Media3", keywords = "live_play_type"))
+        add(
+            ChoiceItem(
+                "live.player", "直播播放器", "直播内核单独由 live_play_type 决定，不跟随点播",
+                options = LiveKernel.entries.map { ChoiceOption(it.label) },
+                selected = LiveKernel.entries.indexOf(l.kernel),
+                keywords = "live_play_type 内核 Media3 FSPlayer",
+            ) { i -> vm.launch { playerSettings.setLive { it.copy(kernel = LiveKernel.entries[i]) } } },
+        )
         val timeouts = listOf(5, 10, 15, 20, 30)
         add(
             ChoiceItem(
@@ -687,10 +739,21 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
         add(CustomItem("about.update", "应用内更新", "检查、下载并校验新版本", keywords = "升级 新版本 检查更新") { UpdateCard(ui, env) })
         add(
             ChoiceItem(
-                "about.channel", "更新通道", "测试版也接收预发布",
+                "about.channel", "更新通道", "测试版每次提交都会构建，可能不稳定，随时可以切回正式版",
                 options = UpdateChannel.entries.map { ChoiceOption(it.label) },
                 selected = UpdateChannel.entries.indexOf(app.updateChannel), keywords = "稳定版 测试版 dev",
-            ) { i -> vm.launch { settings.setUpdateChannel(UpdateChannel.entries[i]) } },
+            ) { i ->
+                val target = UpdateChannel.entries[i]
+                // 设计稿 S22：切换前先说明风险；从测试版切回正式版不会装上构建号更低的旧版
+                if (target == app.updateChannel) Unit else env.showDialog(SettingsDialog.ChannelSwitch(target))
+            },
+        )
+        add(
+            CustomItem(
+                "about.mirrorTable", "镜像线路延迟", "逐线路测速；手动选的线路排第一，只加速下载的线路会标出来",
+                value = if (app.githubMirror == GithubMirror.Auto) "自动测速" else app.githubMirror.label,
+                keywords = "镜像 测速 延迟 线路 ghproxy",
+            ) { MirrorLatencyCard(env) },
         )
         add(
             ChoiceItem(
@@ -737,6 +800,15 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
 
     companion object {
         fun speedLabel(v: Float): String = (if (v == v.toInt().toFloat()) "${v.toInt()}" else "$v".trimEnd('0')) + "×"
+
+        /** 配置里的 ijk 解码组名 → 本机的软/硬解码偏好（Media3 / FSPlayer 没有 IJK 的两组参数）。 */
+        fun decoderForIjkGroup(group: String): DecoderMode {
+            val g = group.lowercase()
+            return when {
+                g.contains("软") || g.contains("sw") || g.contains("software") -> DecoderMode.Software
+                else -> DecoderMode.Hardware
+            }
+        }
 
         fun playerTypeLabel(type: Int): String = when (type) {
             0 -> "系统播放器"

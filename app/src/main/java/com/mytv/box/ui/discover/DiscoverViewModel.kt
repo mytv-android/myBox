@@ -35,6 +35,9 @@ data class DiscoverUiState(
     val refreshing: Boolean = false,
     val error: String? = null,
     val search: CatalogSearchState = CatalogSearchState(),
+    /** 当前 Hero 的豆瓣简介：榜单接口不带简介，切页时按需补拉。 */
+    val heroIntro: String? = null,
+    val heroIntroId: String? = null,
 )
 
 /**
@@ -51,6 +54,7 @@ class DiscoverViewModel(
 
     private var loadJob: Job? = null
     private var searchJob: Job? = null
+    private var introJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -86,6 +90,20 @@ class DiscoverViewModel(
     fun resetLayout() = viewModelScope.launch { c.settings.resetDiscoverLayout() }
 
     fun dismissError() = _ui.update { it.copy(error = null) }
+
+    /** 切到某一页精选时取它的豆瓣简介；已有简介或非豆瓣条目时不发请求。 */
+    fun loadHeroIntro(item: CatalogItem?) {
+        introJob?.cancel()
+        if (item == null || item.overview != null || item.provider != "douban") {
+            _ui.update { it.copy(heroIntro = null, heroIntroId = item?.id) }
+            return
+        }
+        _ui.update { it.copy(heroIntro = null, heroIntroId = item.id) }
+        introJob = viewModelScope.launch {
+            val text = runCatching { repo.intro(item) }.getOrNull()
+            _ui.update { if (it.heroIntroId == item.id) it.copy(heroIntro = text) else it }
+        }
+    }
 
     // ------------------------------------------------------------------ 目录搜索
 

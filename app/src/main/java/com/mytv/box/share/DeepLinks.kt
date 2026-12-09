@@ -63,7 +63,7 @@ object DeepLinks {
                 val id = q["id"] ?: return null
                 DeepLinkTarget.Stack(listOf(DetailRoute(site, id, q["name"].orEmpty(), q["pic"]?.takeIf { it.isNotBlank() })))
             }
-            "discover" -> DeepLinkTarget.SwitchTo(DiscoverRoute)
+            "discover" -> DeepLinkTarget.SwitchTo(DiscoverRoute())
             "history" -> DeepLinkTarget.Stack(listOf(HistoryRoute))
             "search" -> q["q"]?.takeIf { it.isNotBlank() }?.let { DeepLinkTarget.Stack(listOf(SearchQueryRoute(it))) }
                 ?: DeepLinkTarget.SwitchTo(SearchRoute)

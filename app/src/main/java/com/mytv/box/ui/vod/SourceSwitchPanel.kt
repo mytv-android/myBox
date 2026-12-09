@@ -41,6 +41,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -134,6 +136,8 @@ fun SourceSwitchPanel(
         testLines = { scope.launch { container.sources.testLines(lines) } },
         pin = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setPinned(k, e.key, !e.pinned) } } },
         hide = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setHidden(k, e.key, true) } } },
+        // 设计稿 S04「设为默认」：写入当前站点（即 home_api 的等价设置），下次启动直接进入
+        setDefault = { e -> scope.launch { container.sources.setActiveSite(e.key) } },
         manage = { onDismiss(); onManage() },
         add = { onDismiss(); onAdd() },
     )
@@ -165,7 +169,21 @@ private data class PanelModel(
     val currentSite: String?,
     val recent: List<SiteEntry>,
     val testing: Set<String>,
-)
+) {
+    /**
+     * 线路的展示顺序（设计稿 S04「超时线路沉底」）：健康的最好（延迟升序），
+     * 没测过的次之，测速失败的排最后但仍可选。当前线路不做特殊提权。
+     */
+    val orderedLines: List<Depot>
+        get() = lines.sortedWith(
+            compareBy<Depot> {
+                when (val h = lineHealth[it.url]) {
+                    null -> 1
+                    else -> if (h.ok) 0 else 2
+                }
+            }.thenBy { lineHealth[it.url]?.takeIf { h -> h.ok }?.latencyMs ?: Long.MAX_VALUE },
+        )
+}
 
 private class PanelActions(
     val selectSub: (Subscription) -> Unit,
@@ -175,6 +193,7 @@ private class PanelActions(
     val testLines: () -> Unit,
     val pin: (SiteEntry) -> Unit,
     val hide: (SiteEntry) -> Unit,
+    val setDefault: (SiteEntry) -> Unit,
     val manage: () -> Unit,
     val add: () -> Unit,
 )
@@ -206,7 +225,8 @@ private fun CompactPanel(m: PanelModel, a: PanelActions) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Text("线路", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(m.lines, key = { it.url }) { line -> LineChip(line, m.lineHealth[line.url], line.url == m.currentLine) { a.selectLine(line) } }
+                    // 超时线路沉底但仍可选（设计稿 S04）
+                    items(m.orderedLines, key = { it.url }) { line -> LineChip(line, m.lineHealth[line.url], line.url == m.currentLine) { a.selectLine(line) } }
                 }
             }
         }
@@ -296,35 +316,58 @@ private fun LineChip(line: Depot, health: Health?, current: Boolean, onClick: ()
 @Composable
 private fun SiteRow(e: SiteEntry, current: Boolean, testing: Boolean, a: PanelActions, onFocus: ((SiteEntry) -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
+    // 设计稿 S04 电视焦点：焦点行反色放大，站点图标从曲奇形切换为晴日形
+    val tv = LocalIsTv.current
+    var focused by remember { mutableStateOf(false) }
+    val inverted = tv && focused
+    val secondary = if (inverted) c.surface.copy(alpha = .78f) else c.onSurfaceVariant
     var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .then(if (onFocus != null) Modifier.onFocusChanged { if (it.hasFocus) onFocus(e) } else Modifier)
+                .onFocusChanged {
+                    focused = it.hasFocus
+                    if (it.hasFocus) onFocus?.invoke(e)
+                }
                 .tvFocus(shape, 1.03f).clip(shape)
-                .background(if (current) c.secondaryContainer else Color.Transparent)
+                .background(
+                    when {
+                        // 焦点行反色优先于「当前站点」的容器色（设计稿 S04 电视）
+                        inverted -> c.onSurface
+                        current -> c.secondaryContainer
+                        else -> Color.Transparent
+                    },
+                )
                 .combinedClickable(enabled = e.supported, onClick = { a.selectSite(e.key) }, onLongClick = { menu = true })
                 .alpha(if (e.failed || !e.supported) .5f else 1f)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SiteAvatar(e.site.name, e.key, 40.dp, health = when {
-                e.latencyMs != null -> true
-                e.failed -> false
-                else -> null
-            })
+            SiteAvatar(
+                name = e.site.name, key = e.key, size = 40.dp,
+                health = when {
+                    e.latencyMs != null -> true
+                    e.failed -> false
+                    else -> null
+                },
+                kind = e.kind,
+                shape = if (inverted) MaterialShapes.Sunny.toShape() else null,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.site.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (e.pinned) Icon(Icons.Rounded.PushPin, "已置顶", Modifier.padding(start = 4.dp).size(14.dp), tint = c.primary)
+                    Text(
+                        e.site.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (inverted) c.surface else Color.Unspecified, modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (e.pinned) Icon(Icons.Rounded.PushPin, "已置顶", Modifier.padding(start = 4.dp).size(14.dp), tint = if (inverted) c.surface else c.primary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     KindBadge(e.kind, e.supported)
-                    if (e.searchable) Icon(Icons.Rounded.Search, "可搜索", Modifier.size(14.dp), tint = c.onSurfaceVariant)
-                    if (e.filterable) Icon(Icons.Rounded.Tune, "可筛选", Modifier.size(14.dp), tint = c.onSurfaceVariant)
-                    if (!e.searchable && e.supported) Text("仅浏览", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                    if (e.searchable) Icon(Icons.Rounded.Search, "可搜索", Modifier.size(14.dp), tint = secondary)
+                    if (e.filterable) Icon(Icons.Rounded.Tune, "可筛选", Modifier.size(14.dp), tint = secondary)
+                    if (!e.searchable && e.supported) Text("仅浏览", style = MaterialTheme.typography.labelSmall, color = secondary)
                 }
             }
             when {
@@ -332,7 +375,7 @@ private fun SiteRow(e: SiteEntry, current: Boolean, testing: Boolean, a: PanelAc
                 else -> Text(
                     latencyText(e.health?.latencyMs, e.failed),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (e.failed) c.error else c.onSurfaceVariant,
+                    color = if (e.failed) c.error else secondary,
                 )
             }
             if (e.failed && !testing) {
@@ -340,11 +383,12 @@ private fun SiteRow(e: SiteEntry, current: Boolean, testing: Boolean, a: PanelAc
             }
             if (current) {
                 Spacer(Modifier.width(6.dp))
-                Icon(Icons.Rounded.CheckCircle, "当前站点", tint = c.primary)
+                Icon(Icons.Rounded.CheckCircle, "当前站点", tint = if (inverted) c.surface else c.primary)
             }
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(if (e.pinned) "取消置顶" else "置顶") }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = { menu = false; a.pin(e) })
+            DropdownMenuItem(text = { Text("设为默认") }, leadingIcon = { Icon(Icons.Rounded.Home, null) }, onClick = { menu = false; a.setDefault(e) })
             DropdownMenuItem(text = { Text("测速") }, leadingIcon = { Icon(Icons.Rounded.Speed, null) }, onClick = { menu = false; a.speedTest(listOf(e)) })
             DropdownMenuItem(text = { Text("隐藏") }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) }, onClick = { menu = false; a.hide(e) })
         }
@@ -384,8 +428,8 @@ private fun WidePanel(m: PanelModel, a: PanelActions, tv: Boolean, onDismiss: ()
                             }
                         }
                     }
-                    if (current && m.lines.isNotEmpty()) {
-                        m.lines.forEach { line ->
+                    if (current && m.orderedLines.isNotEmpty()) {
+                        m.orderedLines.forEach { line ->
                             val h = m.lineHealth[line.url]
                             val failed = h != null && !h.ok
                             val lshape = RoundedCornerShape(12.dp)
@@ -455,7 +499,7 @@ private fun WidePanel(m: PanelModel, a: PanelActions, tv: Boolean, onDismiss: ()
 private fun SiteDetail(e: SiteEntry, current: Boolean, a: PanelActions) {
     val c = MaterialTheme.colorScheme
     Column(Modifier.padding(8.dp)) {
-        SiteAvatar(e.site.name, e.key, 56.dp)
+        SiteAvatar(name = e.site.name, key = e.key, size = 56.dp, kind = e.kind)
         Spacer(Modifier.height(10.dp))
         Text(e.site.name, style = MaterialTheme.typography.headlineSmall)
         Text("key: ${e.key}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
@@ -489,6 +533,11 @@ private fun SiteDetail(e: SiteEntry, current: Boolean, a: PanelActions) {
         if (!current && e.supported) {
             Button(onClick = { a.selectSite(e.key) }, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
                 Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("切换")
+            }
+            Spacer(Modifier.height(8.dp))
+            // 设计稿 S04：设为默认（记住当前站点，下次启动直接进入）
+            OutlinedButton(onClick = { a.setDefault(e) }, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
+                Icon(Icons.Rounded.Home, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("设为默认")
             }
         } else if (current) {
             Row(verticalAlignment = Alignment.CenterVertically) {

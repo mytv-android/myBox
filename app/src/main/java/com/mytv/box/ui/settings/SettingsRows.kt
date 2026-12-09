@@ -280,6 +280,26 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
             confirmButton = { TextButton(onClick = { env.vm.reset(dialog.group); dismiss() }) { Text("恢复默认") } },
             dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
         )
+        is SettingsDialog.ChannelSwitch -> AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text("切换到${dialog.target.label}？") },
+            text = {
+                Text(
+                    if (dialog.target == com.mytv.box.data.UpdateChannel.Dev) {
+                        "测试版每次提交都会构建，可能不稳定，随时可以切回正式版。"
+                    } else {
+                        "切回正式版后只接收正式发布；已经装上的测试版如果构建号更高，不会退回旧版本。"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    env.vm.launch { settings.setUpdateChannel(dialog.target) }
+                    dismiss()
+                }) { Text("切换") }
+            },
+            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+        )
         is SettingsDialog.ConfirmClear -> AlertDialog(
             onDismissRequest = dismiss,
             title = { Text("清理${dialog.entry.title}？") },
@@ -294,7 +314,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
                 title = { Text("站点单独指定的播放器") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("配置里这些站点写了 playerType。这个版本只带 Media3 ExoPlayer，它们也都用 Exo 播放。", style = MaterialTheme.typography.bodyMedium)
+                        Text("配置里这些站点写了 playerType。播放内核由播放页按站点指定的值选择，找不到对应实现时跟随「点播内核」的全局设置。", style = MaterialTheme.typography.bodyMedium)
                         sites.forEach { s ->
                             Row {
                                 Text(s.name.ifBlank { s.key }, Modifier.weight(1f))

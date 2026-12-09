@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Verified
@@ -71,17 +75,22 @@ import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,8 +99,10 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.Subscription
 import com.mytv.box.tvbox.Depot
+import com.mytv.box.ui.home.PushDialog
 import com.mytv.box.ui.home.relativeDay
 import com.mytv.box.ui.home.relativeTime
+import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LiveRoute
@@ -112,11 +123,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlin.math.roundToInt
 
 @Serializable
 private data class SourceExport(val app: String = "myBox", val kind: String = "sources", val sources: List<Subscription> = emptyList())
 
 private val exportJson = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+
+/** 来源分类（设计稿 S05）：仓库、媒体服务器、网盘、直播源同级管理，数量写在 Chip 上。 */
+private enum class SourceFilter(val label: String) {
+    All("全部"), Repos("仓库"), Servers("服务器"), Drives("网盘"), Live("直播"),
+}
 
 /**
  * 源中心（设计稿 S05）：仓库卡片（状态、更新时间、四个数字）、线路就地切换、刷新失败保留缓存、
@@ -132,16 +149,44 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
     val activeSub by repo.activeSubscription.collectAsState(null)
     val metas by repo.metas.collectAsState(emptyMap())
     val lineHealth by repo.lineHealth.collectAsState(emptyMap())
+    // 媒体服务器 / 网盘 / 直播源（设计稿 S05：所有来源同级排列）
+    val emby by container.media.emby.accounts.collectAsState(emptyList())
+    val drives by container.media.drives.drives.collectAsState(emptyList())
+    val userLives by container.userLives.lives.collectAsState(emptyList())
+    val liveApiUrl by container.liveApi.url.collectAsState(null)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var fab by rememberSaveable { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    var sourceFilter by rememberSaveable { mutableStateOf(SourceFilter.All) }
+    var push by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Subscription?>(null) }
     var removing by remember { mutableStateOf<Subscription?>(null) }
     var reason by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refreshing by remember { mutableStateOf<Set<String>>(emptySet()) }
     val ready = state as? ConfigState.Ready
     val current = ready?.subscriptionUrl ?: activeSub
+    // 设计稿 S05：拖动排序时先改本地顺序，松手后一次写回；首页、切源面板和搜索结果都按这个顺序
+    val order = remember { mutableStateListOf<Subscription>() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    // 只跟着订阅列表变化同步；拖动期间与松手后等写回的这一小段时间不要覆盖本地顺序
+    LaunchedEffect(subs) {
+        if (dragging == null && order != subs) {
+            order.clear()
+            order.addAll(subs)
+        }
+    }
+    fun moveInOrder(url: String, delta: Int) {
+        val from = order.indexOfFirst { it.url == url }
+        if (from < 0) return
+        val to = (from + delta).coerceIn(0, order.lastIndex)
+        if (to == from) return
+        order.add(to, order.removeAt(from))
+    }
+    fun persistOrder() {
+        val list = order.toList()
+        scope.launch { runCatching { repo.reorder(list) }.onFailure { snackbar.showSnackbar("保存顺序失败") } }
+    }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
@@ -223,6 +268,9 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                     },
                 ) {
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(AddSourceRoute()) }, text = { Text("配置地址") }, icon = { Icon(Icons.Rounded.Link, null) })
+                    // 设计稿 S05：FAB 菜单与首次添加一致，补上扫码与电脑推送
+                    FloatingActionButtonMenuItem(onClick = { fab = false; open(QrScanRoute) }, text = { Text("扫码") }, icon = { Icon(Icons.Rounded.QrCodeScanner, null) })
+                    FloatingActionButtonMenuItem(onClick = { fab = false; push = true }, text = { Text("从电脑推送") }, icon = { Icon(Icons.Rounded.Devices, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; importer.launch(arrayOf("*/*")) }, text = { Text("本机文件") }, icon = { Icon(Icons.Rounded.FolderOpen, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(LibraryRoute) }, text = { Text("Emby / Jellyfin") }, icon = { Icon(Icons.Rounded.Dns, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(LibraryRoute) }, text = { Text("SMB / WebDAV / AList") }, icon = { Icon(Icons.Rounded.Cloud, null) })
@@ -231,7 +279,10 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             }
         },
     ) { padding ->
-        if (subs.isEmpty()) {
+        val configLives = ready?.config?.lives.orEmpty()
+        val liveCount = configLives.size + userLives.size + if (liveApiUrl != null) 1 else 0
+        val total = subs.size + emby.size + drives.size + liveCount
+        if (total == 0) {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 EmptyState(
                     Icons.Rounded.Inventory2, "还没有仓库",
@@ -246,46 +297,107 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 设计稿 S05：来源分类 Chip，数量写在 Chip 上
             item {
-                Text("仓库 ${subs.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            itemsIndexed(subs, key = { _, s -> s.url }) { index, sub ->
-                val isActive = sub.url == current
-                RepoCard(
-                    sub = sub, meta = metas[sub.url], active = isActive, loading = isActive && state is ConfigState.Loading || sub.url in refreshing,
-                    lines = if (isActive) ready?.lines.orEmpty() else repo.decodeLines(metas[sub.url]?.linesJson ?: "[]"),
-                    currentLine = if (isActive) ready?.url else metas[sub.url]?.activeLine,
-                    lineHealth = lineHealth,
-                    onOpen = { open(ConfigDetailRoute(sub.url, sub.name)) },
-                    onUse = { repo.select(sub) },
-                    onLine = { line -> repo.selectLine(sub, line) },
-                    onRefresh = { refresh(sub) },
-                    onEdit = { editing = sub },
-                    onRaw = {
-                        val url = (if (isActive) ready?.url else metas[sub.url]?.activeLine) ?: sub.url
-                        open(RawConfigRoute(url, sub.name))
-                    },
-                    onClearCache = { scope.launch { repo.clearCache(sub); snackbar.showSnackbar("已清除「${sub.name}」的缓存") } },
-                    onDelete = { removing = sub },
-                    onReason = { reason = sub.name to (metas[sub.url]?.lastError ?: "未知原因") },
-                    onMove = { delta ->
-                        val list = subs.toMutableList()
-                        val to = (index + delta).coerceIn(0, list.lastIndex)
-                        if (to != index) {
-                            list.add(to, list.removeAt(index))
-                            scope.launch { repo.reorder(list) }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SourceFilter.entries.toList(), key = { it.name }) { f ->
+                        val n = when (f) {
+                            SourceFilter.All -> total
+                            SourceFilter.Repos -> subs.size
+                            SourceFilter.Servers -> emby.size
+                            SourceFilter.Drives -> drives.size
+                            SourceFilter.Live -> liveCount
                         }
-                    },
-                )
+                        FilterChip(
+                            selected = sourceFilter == f, onClick = { sourceFilter = f },
+                            label = { Text("${f.label} $n") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                }
             }
-            item {
+            if (sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Repos) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("仓库 ${subs.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        // 设计稿 S05：拖动调整顺序；电视上仍然用菜单里的上移 / 下移
+                        if (!LocalIsTv.current) {
+                            Text("拖动左侧手柄排序", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                itemsIndexed(order, key = { _, s -> s.url }) { _, sub ->
+                    val isActive = sub.url == current
+                    RepoCard(
+                        sub = sub, meta = metas[sub.url], active = isActive, loading = isActive && state is ConfigState.Loading || sub.url in refreshing,
+                        dragging = dragging == sub.url,
+                        lines = if (isActive) ready?.lines.orEmpty() else repo.decodeLines(metas[sub.url]?.linesJson ?: "[]"),
+                        currentLine = if (isActive) ready?.url else metas[sub.url]?.activeLine,
+                        lineHealth = lineHealth,
+                        onOpen = { open(ConfigDetailRoute(sub.url, sub.name)) },
+                        onUse = { repo.select(sub) },
+                        onLine = { line -> repo.selectLine(sub, line) },
+                        onRefresh = { refresh(sub) },
+                        onEdit = { editing = sub },
+                        onRaw = {
+                            val url = (if (isActive) ready?.url else metas[sub.url]?.activeLine) ?: sub.url
+                            open(RawConfigRoute(url, sub.name))
+                        },
+                        onClearCache = { scope.launch { repo.clearCache(sub); snackbar.showSnackbar("已清除「${sub.name}」的缓存") } },
+                        onDelete = { removing = sub },
+                        onReason = { reason = sub.name to (metas[sub.url]?.lastError ?: "未知原因") },
+                        onMove = { delta -> moveInOrder(sub.url, delta); persistOrder() },
+                        onDragStart = { dragging = sub.url },
+                        onDragMove = { steps -> moveInOrder(sub.url, steps) },
+                        onDragEnd = { dragging = null; persistOrder() },
+                        onDragCancel = {
+                            dragging = null
+                            order.clear()
+                            order.addAll(subs)
+                        },
+                    )
+                }
+            }
+            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Servers) && emby.isNotEmpty()) {
+                item { SectionLine("媒体服务器 ${emby.size}") }
+                items(emby, key = { "emby#${it.id}" }) { account ->
+                    SourceRow(
+                        icon = Icons.Rounded.Dns, title = account.server.name,
+                        text = "已登录 ${account.userName}，${account.server.kind.name}",
+                        onClick = { open(LibraryRoute) },
+                    )
+                }
+            }
+            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Drives) && drives.isNotEmpty()) {
+                item { SectionLine("网盘与 NAS ${drives.size}") }
+                items(drives, key = { "drive#${it.id}" }) { drive ->
+                    SourceRow(
+                        icon = Icons.Rounded.Cloud, title = drive.name,
+                        text = listOf(drive.type.label, drive.summary).filter(String::isNotBlank).joinToString("，"),
+                        onClick = { open(LibraryRoute) },
+                    )
+                }
+            }
+            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Live) && liveCount > 0) {
+                item { SectionLine("直播源 $liveCount") }
+                items(configLives, key = { "live#${it.name}#${it.url}" }) { live ->
+                    SourceRow(Icons.Rounded.LiveTv, live.name.ifBlank { "直播源" }, live.url.ifBlank { live.api.orEmpty() }, onClick = { open(LiveRoute) })
+                }
+                items(userLives, key = { "ulive#${it.url}" }) { live ->
+                    SourceRow(Icons.Rounded.LiveTv, live.name.ifBlank { "直播源" }, live.url, onClick = { open(LiveRoute) })
+                }
+                if (liveApiUrl != null) item {
+                    SourceRow(Icons.Rounded.LiveTv, "单独设置的直播地址", liveApiUrl.orEmpty(), onClick = { open(LiveRoute) })
+                }
+            }
+            if (sourceFilter == SourceFilter.All) item {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text("其他来源", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item { OtherSource(Icons.Rounded.Dns, "媒体服务器与网盘", "Emby、Jellyfin、SMB、WebDAV、AList 在「媒体库」里管理") { open(LibraryRoute) } }
-            item { OtherSource(Icons.Rounded.LiveTv, "直播源", "配置里的 lives[] 与单独添加的直播地址") { open(LiveRoute) } }
+            if (sourceFilter == SourceFilter.All) item { OtherSource(Icons.Rounded.Dns, "媒体服务器与网盘", "Emby、Jellyfin、SMB、WebDAV、AList 在「媒体库」里管理") { open(LibraryRoute) } }
+            if (sourceFilter == SourceFilter.All) item { OtherSource(Icons.Rounded.LiveTv, "直播源", "配置里的 lives[] 与单独添加的直播地址") { open(LiveRoute) } }
         }
     }
+    if (push) PushDialog { push = false }
 
     editing?.let { sub -> EditDialog(sub, onDismiss = { editing = null }) { name, url -> editing = null; scope.launch { repo.updateSubscription(sub, name, url) } } }
     removing?.let { sub ->
@@ -315,6 +427,8 @@ private fun RepoCard(
     meta: ConfigMeta?,
     active: Boolean,
     loading: Boolean,
+    /** 正在拖动这一张卡：手柄高亮（设计稿 S05）。 */
+    dragging: Boolean,
     lines: List<Depot>,
     currentLine: String?,
     lineHealth: Map<String, Health>,
@@ -328,9 +442,20 @@ private fun RepoCard(
     onDelete: () -> Unit,
     onReason: () -> Unit,
     onMove: (Int) -> Unit,
+    onDragStart: () -> Unit,
+    onDragMove: (Int) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
+    // 拖动排序：每跨过约 64 dp 触发一次上移 / 下移（设计稿 S05）
+    var dragAccum by remember { mutableStateOf(0f) }
+    val dragStepPx = with(LocalDensity.current) { 64.dp.toPx() }
+    val startDrag by rememberUpdatedState(onDragStart)
+    val moveDrag by rememberUpdatedState(onDragMove)
+    val endDrag by rememberUpdatedState(onDragEnd)
+    val cancelDrag by rememberUpdatedState(onDragCancel)
     val failing = meta != null && meta.lastErrorAt > meta.lastSuccess
     val shape = RoundedCornerShape(20.dp)
     Card(
@@ -340,6 +465,43 @@ private fun RepoCard(
     ) {
         Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 设计稿 S05：拖动左侧手柄调整来源顺序，松手后写回（首页 / 切源面板 / 搜索都按它）
+                if (!LocalIsTv.current) {
+                    Box(
+                        Modifier.size(26.dp).pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragAccum = 0f
+                                    startDrag()
+                                },
+                                onDragEnd = {
+                                    dragAccum = 0f
+                                    endDrag()
+                                },
+                                onDragCancel = {
+                                    dragAccum = 0f
+                                    cancelDrag()
+                                },
+                            ) { change, amount ->
+                                change.consume()
+                                dragAccum += amount.y
+                                val steps = (dragAccum / dragStepPx).roundToInt()
+                                if (steps != 0) {
+                                    moveDrag(steps)
+                                    dragAccum -= steps * dragStepPx
+                                }
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.DragIndicator, "拖动排序",
+                            tint = if (dragging) c.primary else c.outline,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(2.dp))
+                }
                 SiteAvatar(sub.name, sub.url, 44.dp, health = when {
                     failing -> false
                     meta?.lastSuccess?.let { it > 0 } == true -> true
@@ -427,6 +589,29 @@ private fun RepoCard(
 }
 
 @Composable
+private fun SectionLine(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** 媒体服务器 / 网盘 / 直播源的一行：与仓库卡同级，点开进入对应管理页。 */
+@Composable
+private fun SourceRow(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(16.dp), 1.02f),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
 private fun Stat(n: Int, label: String) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(n.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -450,7 +635,7 @@ private fun OtherSource(icon: ImageVector, title: String, text: String, onClick:
 }
 
 @Composable
-private fun EditDialog(sub: Subscription, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+fun EditDialog(sub: Subscription, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var name by remember { mutableStateOf(sub.name) }
     var url by remember { mutableStateOf(sub.url) }
     AlertDialog(

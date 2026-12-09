@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -29,6 +33,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.CarouselItemScope
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -36,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -146,6 +154,51 @@ fun MessageBox(
 @Composable
 fun BackButton(onBack: () -> Unit) {
     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回") }
+}
+
+/**
+ * M3 多浏览轮播的薄封装（设计稿 2.6 / 第 3 章平板 Hero）：一个大项、一个中项、一个露边小项，
+ * 滑动时尺寸连续变化。组件本身不绑定数据，调用方按 [itemCount] 提供内容。
+ */
+@Composable
+fun HeroCarousel(
+    itemCount: Int,
+    preferredItemWidth: Dp,
+    modifier: Modifier = Modifier,
+    itemSpacing: Dp = 8.dp,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable CarouselItemScope.(index: Int) -> Unit,
+) {
+    val state = rememberCarouselState { itemCount }
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = preferredItemWidth,
+        modifier = modifier,
+        itemSpacing = itemSpacing,
+        contentPadding = contentPadding,
+        content = content,
+    )
+}
+
+/**
+ * M3 悬浮工具栏的薄封装（设计稿 2.6）：手机竖屏小窗播放、折叠屏桌面模式下半屏的主控件。
+ * [expanded] 控制工具栏的展开 / 收起，内容由调用方按 [RowScope] 布局。
+ */
+@Composable
+fun FloatingToolbar(
+    expanded: Boolean = true,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = FloatingToolbarDefaults.ContentPadding,
+    shape: Shape = FloatingToolbarDefaults.ContainerShape,
+    content: @Composable RowScope.() -> Unit,
+) {
+    HorizontalFloatingToolbar(
+        expanded = expanded,
+        modifier = modifier,
+        contentPadding = contentPadding,
+        shape = shape,
+        content = content,
+    )
 }
 
 /** 应用图标：渐变底 + 屏幕与收纳盒前景，和启动器图标同一套矢量。 */

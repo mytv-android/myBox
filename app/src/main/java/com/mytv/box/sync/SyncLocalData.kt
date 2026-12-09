@@ -82,7 +82,11 @@ internal data class HistoryData(
 )
 
 @Serializable
-internal data class NamedData(val name: String)
+internal data class NamedData(
+    val name: String,
+    /** 配置改过地址后带上现在用的地址；老版本没有这个字段，读出来是 null。 */
+    val url: String? = null,
+)
 
 @Serializable
 internal data class DriveData(val type: String, val name: String, val summary: String = "", val config: JsonElement)
@@ -143,6 +147,8 @@ class SyncLocalData(
     private val appDb: AppDatabase,
     private val history: HistoryRepository,
     private val media: MediaLibrary,
+    /** 配置地址改动的记录（原地址 → 现地址）存在这里（设计稿 S23）。 */
+    private val files: SyncFiles,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
 
@@ -160,8 +166,7 @@ class SyncLocalData(
                     r.updateTime,
                 )
             }
-            SyncSection.Configs -> sources.subscriptions.first().filter { it.url.isNotBlank() }
-                .associate { it.url to LocalItem(NamedData(it.name).toJson(NamedData.serializer())) }
+            SyncSection.Configs -> readConfigs(sources.subscriptions.first())
             SyncSection.Lives -> userLives.all().associate { it.url to LocalItem(NamedData(it.name).toJson(NamedData.serializer()), it.addedAt.takeIf { t -> t > 0 }) }
             SyncSection.Drives -> readDrives()
             SyncSection.Emby -> media.db.emby().all().associate { e ->
@@ -179,6 +184,55 @@ class SyncLocalData(
                 playerSettings.syncable().forEach { (k, v) -> put(PLAYER_PREFIX + k, LocalItem(JsonPrimitive(v))) }
             }
         }
+    }
+
+    /**
+     * 配置（订阅）的稳定键（设计稿 S23）：同步以地址为键，但用户「改地址」应该是一次修改，
+     * 不是「删掉旧地址再加一个新地址」。这里把上次见过的地址与名称对一下：
+     * 旧地址不见了、新地址同名出现，就沿用旧地址作稳定键，并在记录里带上现在用的地址。
+     */
+    private fun readConfigs(all: List<Subscription>): Map<String, LocalItem> {
+        val subs = all.filter { it.url.isNotBlank() }
+        val saved = files.configAliases()
+        val aliases = saved.aliases.toMutableMap() // 原地址（稳定键）→ 现在用的地址
+        val known = saved.known
+        val currentUrls = subs.map { it.url }.toSet()
+        val usedOld = mutableSetOf<String>()
+        val result = LinkedHashMap<String, LocalItem>()
+
+        fun existingKey(url: String): String? = aliases.entries.firstOrNull { it.value == url }?.key
+
+        // 已经映射过的先认领，避免同一轮里把某条的新地址当旧地址
+        val pending = mutableListOf<Subscription>()
+        for (sub in subs) {
+            val key = existingKey(sub.url)
+            if (key != null) {
+                result[key] = LocalItem(NamedData(sub.name, sub.url.takeIf { it != key }).toJson(NamedData.serializer()))
+                usedOld += key
+            } else {
+                pending += sub
+            }
+        }
+        // 剩下的：找同名、且这次不见了的旧地址
+        for (sub in pending) {
+            val old = known.entries.firstOrNull { (url, name) ->
+                name == sub.name && url !in currentUrls && url !in usedOld && subs.none { it.url == url }
+            }?.key
+            val key = old?.let { existingKey(it) ?: it } ?: sub.url
+            if (old != null) {
+                aliases[key] = sub.url
+                usedOld += key
+            }
+            // url 只在改过地址时写进记录：没改的配置保持原样，避免每次同步都算一次修改
+            result[key] = LocalItem(NamedData(sub.name, sub.url.takeIf { it != key }).toJson(NamedData.serializer()))
+        }
+        // 只留仍然指向现有地址的映射；限制条数，别让文件无限长
+        aliases.entries.removeIf { it.value !in currentUrls }
+        if (aliases.size > MAX_CONFIG_ALIASES) {
+            repeat(aliases.size - MAX_CONFIG_ALIASES) { aliases.remove(aliases.keys.first()) }
+        }
+        files.saveConfigAliases(ConfigAliasState(aliases, subs.associate { it.url to it.name }))
+        return result
     }
 
     /** NAS 与网盘（SMB / WebDAV / AList）。本机文件夹、手机存储跟设备有关，不同步。配置去掉密码和令牌。 */
@@ -311,18 +365,33 @@ class SyncLocalData(
     }
 
     private suspend fun applyConfigs(upserts: Map<String, SyncRecord>, deletes: Map<String, LocalItem>) {
-        for ((url, item) in deletes) safely {
+        val saved = files.configAliases()
+        val aliases = saved.aliases.toMutableMap() // 原地址（稳定键）→ 现在用的地址
+        for ((key, item) in deletes) safely {
             val name = item.data.parse(NamedData.serializer())?.name.orEmpty()
-            sources.removeSubscription(Subscription(name, url))
+            // 删除的是稳定键：真正要删的是它当前指向的地址
+            val currentUrl = aliases[key] ?: key
+            sources.removeSubscription(Subscription(name, currentUrl))
+            if (currentUrl != key) sources.removeSubscription(Subscription(name, key))
+            aliases.remove(key)
         }
-        if (upserts.isEmpty()) return
         val list = sources.subscriptions.first().toMutableList()
-        for ((url, r) in upserts.entries.sortedBy { it.value.updatedAt }) {
-            val name = r.data.parse(NamedData.serializer())?.name ?: continue
+        for ((key, r) in upserts.entries.sortedBy { it.value.updatedAt }) {
+            val named = r.data.parse(NamedData.serializer()) ?: continue
+            // 新版本的记录带着现在用的地址；老版本的记录退回稳定键（本机有映射时用映射后的地址）
+            val url = named.url?.takeIf { it.isNotBlank() } ?: aliases[key] ?: key
+            if (url != key) {
+                aliases[key] = url
+                // 别的设备把它当「改地址」：本机上还留着原地址的那条要换掉，不能留成两条
+                list.removeAll { it.url == key }
+            } else {
+                aliases.remove(key)
+            }
             val i = list.indexOfFirst { it.url == url }
-            if (i >= 0) list[i] = Subscription(name, url) else list += Subscription(name, url)
+            if (i >= 0) list[i] = Subscription(named.name, url) else list += Subscription(named.name, url)
         }
         sources.reorder(list)
+        files.saveConfigAliases(saved.copy(aliases = aliases))
     }
 
     private suspend fun applyLives(upserts: Map<String, SyncRecord>, deletes: Map<String, LocalItem>) {
@@ -540,6 +609,8 @@ class SyncLocalData(
         private const val KIND_SHOW = RoomLibraryStore.KIND_SHOW
         private const val KIND_IGNORE = "ignore"
         private const val MAX_FILES = 10
+        /** 配置「原地址 → 现地址」最多记这么多条。 */
+        private const val MAX_CONFIG_ALIASES = 100
 
         /** 收藏 / 历史的键：站点 key 里的 `|` 转义，保证拆得开。 */
         fun vodKey(sourceKey: String, vodId: String): String = sourceKey.replace("%", "%25").replace("|", "%7C") + "|" + vodId
@@ -597,13 +668,18 @@ class SyncLocalData(
             return SETTING_LABELS[k] ?: k
         }
 
-        /** 冲突卡片上一边做了什么：「删除了这个配置」「改成了「深色」」。 */
-        fun describe(section: SyncSection, record: SyncRecord?): String {
+        /** 冲突卡片上一边做了什么：「删除了这个配置」「改成了「深色」」。[key] 是稳定键，用来认出配置改了地址。 */
+        fun describe(section: SyncSection, record: SyncRecord?, key: String? = null): String {
             if (!record.present) return "删除了这个" + noun(section)
             val data = record!!.data
             return when (section) {
                 SyncSection.Settings -> "改成了「${(data as? JsonPrimitive)?.contentOrNull.orEmpty().ifEmpty { "空" }}」"
-                SyncSection.Configs, SyncSection.Lives -> data.parse(NamedData.serializer())?.let { "改名为「${it.name}」" } ?: "改了这个" + noun(section)
+                SyncSection.Configs -> data.parse(NamedData.serializer())?.let { d ->
+                    // 设计稿 S23：改地址要写成「改地址」，不能只显示「改名」
+                    if (!d.url.isNullOrBlank() && key != null && d.url != key) "把地址改成了「${d.url}」"
+                    else "改名为「${d.name}」"
+                } ?: "改了这个" + noun(section)
+                SyncSection.Lives -> data.parse(NamedData.serializer())?.let { "改名为「${it.name}」" } ?: "改了这个" + noun(section)
                 SyncSection.Drives -> data.parse(DriveData.serializer())?.let { "改成了「${it.name}」${it.summary.takeIf(String::isNotBlank)?.let { s -> "，$s" }.orEmpty()}" } ?: "改了这个位置"
                 SyncSection.Emby -> data.parse(EmbyData.serializer())?.let { "改了地址 ${it.baseUrl}" } ?: "改了这个服务器"
                 SyncSection.Roots -> data.parse(RootData.serializer())?.let { "改成了「${it.name}」${it.path}" } ?: "改了这个文件夹"

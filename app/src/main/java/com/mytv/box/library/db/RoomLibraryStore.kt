@@ -2,6 +2,7 @@ package com.mytv.box.library.db
 
 import androidx.room.withTransaction
 import com.mytv.box.media.MediaFileRef
+import com.mytv.box.media.MediaPaths
 import com.mytv.box.media.scrape.FileFingerprint
 import com.mytv.box.media.scrape.InMemoryLibraryStore
 import com.mytv.box.media.scrape.LibraryFile
@@ -47,12 +48,12 @@ class RoomLibraryStore(
     // ------------------------------------------------------------------------------------ 指纹
 
     override suspend fun fingerprints(sourceId: String): Map<String, FileFingerprint> =
-        dao.fingerprints(sourceId).associate { it.path to FileFingerprint(it.size, it.modified) }
+        dao.fingerprints(sourceId).associate { it.path to FileFingerprint(it.size, it.modified, it.headHash, it.tailHash) }
 
     override suspend fun saveFingerprints(sourceId: String, fingerprints: Map<String, FileFingerprint>) = write {
         dao.clearFingerprints(sourceId)
         fingerprints.entries.chunked(500).forEach { chunk ->
-            dao.putFingerprints(chunk.map { (path, fp) -> FingerprintRow(sourceId, path, fp.size, fp.modified) })
+            dao.putFingerprints(chunk.map { (path, fp) -> FingerprintRow(sourceId, path, fp.size, fp.modified, fp.headHash, fp.tailHash) })
         }
     }
 
@@ -216,6 +217,73 @@ class RoomLibraryStore(
                     }
                 }
             }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ 改名恢复
+
+    /**
+     * 文件改名 / 挪目录后把已入库的引用换到新路径（S21）：文件名、NFO 路径、字幕路径、剧集目录都跟着改。
+     * 元数据、锁定字段、观看进度都用原来的条目，不重新识别。
+     */
+    override suspend fun renameFiles(sourceId: String, mapping: Map<String, String>) = write {
+        if (mapping.isEmpty()) return@write
+        // 目录改名 / 挪走：由目录下命中的文件推出新目录（保留相对子路径）
+        fun movedFolder(folder: String): String {
+            val f = MediaPaths.normalize(folder)
+            val hit = mapping.entries.firstOrNull { MediaPaths.isUnder(it.key, f) } ?: return folder
+            val rel = hit.key.removePrefix(f)
+            if (rel.isEmpty()) return hit.value
+            // 只有相对路径也被保留时才认为整个目录挪了；单个文件挪走不改剧集目录
+            return if (hit.value.endsWith(rel)) hit.value.dropLast(rel.length).ifEmpty { "/" } else folder
+        }
+        // 只处理真的换了路径的文件；它同目录的字幕 / NFO 跟着换到新目录（目录改名时整批都会命中）
+        fun LibraryFile.renamed(): LibraryFile {
+            if (ref.sourceId != sourceId) return this
+            val newPath = mapping[ref.path] ?: return this
+            val oldDir = MediaPaths.parent(ref.path)
+            val newDir = MediaPaths.parent(newPath)
+            fun sidecar(p: String) = if (MediaPaths.parent(p) == oldDir) MediaPaths.join(newDir, MediaPaths.name(p)) else p
+            return copy(
+                ref = ref.copy(path = newPath),
+                subtitles = subtitles.map(::sidecar),
+                nfoPath = nfoPath?.let(::sidecar),
+            )
+        }
+
+        for (row in dao.allMovies()) {
+            val movie = decodeMovie(row.data)
+            if (movie.files.none { it.ref.sourceId == sourceId && it.ref.path in mapping }) continue
+            val updated = movie.copy(files = movie.files.map { it.renamed() })
+            dao.putMovie(LibraryMerge.movieRow(updated, json.encodeToString(LibraryMovie.serializer(), updated), row.addedAt, now(), parseLocked(row.locked)))
+            dao.deleteFilesOf(KIND_MOVIE, movie.id)
+            dao.putFiles(updated.files.map { FileRow(it.ref.sourceId, it.ref.path, KIND_MOVIE, movie.id) }.distinct())
+        }
+        for (row in dao.allShows()) {
+            val show = decodeShow(row.data)
+            val touched = show.folder?.let { it.sourceId == sourceId && it.path in mapping } == true ||
+                show.seasons.any { s -> s.episodes.any { e -> e.files.any { it.ref.sourceId == sourceId && it.ref.path in mapping } } }
+            if (!touched) continue
+            val updated = show.copy(
+                folder = show.folder?.let { if (it.sourceId == sourceId) it.copy(path = movedFolder(it.path)) else it },
+                seasons = show.seasons.map { s -> s.copy(episodes = s.episodes.map { e -> e.copy(files = e.files.map { it.renamed() }) }) },
+            )
+            dao.putShow(LibraryMerge.showRow(updated, json.encodeToString(LibraryShow.serializer(), updated), row.addedAt, now(), parseLocked(row.locked)))
+            dao.deleteFilesOf(KIND_SHOW, show.id)
+            dao.putFiles(LibraryMerge.showFiles(updated).map { FileRow(it.sourceId, it.path, KIND_SHOW, show.id) }.distinct())
+        }
+        for (row in dao.allUnmatched()) {
+            val item = decodeUnmatched(row.data)
+            val touched = item.files.any { it.ref.sourceId == sourceId && it.ref.path in mapping } ||
+                (item.sourceId == sourceId && item.folder?.let { f -> mapping.keys.any { MediaPaths.isUnder(it, f) } } == true)
+            if (!touched) continue
+            val updated = item.copy(
+                files = item.files.map { it.renamed() },
+                folder = item.folder?.let { f -> if (item.sourceId == sourceId) movedFolder(f) else f },
+            )
+            dao.putUnmatched(row.copy(data = json.encodeToString(UnmatchedItem.serializer(), updated)))
+            dao.deleteFilesOf(KIND_UNMATCHED, item.id)
+            dao.putFiles(updated.files.map { FileRow(it.ref.sourceId, it.ref.path, KIND_UNMATCHED, item.id) }.distinct())
         }
     }
 

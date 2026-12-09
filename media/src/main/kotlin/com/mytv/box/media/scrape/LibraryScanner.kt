@@ -24,8 +24,8 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/** 媒体库类型（S21「添加媒体库：电影 / 剧集 / 混合」）。 */
-enum class LibraryContentType { Mixed, Movies, Shows }
+/** 媒体库类型（S21「添加媒体库：自动判断 / 电影 / 剧集 / 动画」）。 */
+enum class LibraryContentType { Mixed, Movies, Shows, Animation }
 
 data class ScanOptions(
     /** 扫描的目录（位置内路径）。 */
@@ -85,6 +85,8 @@ class LibraryScanner(
     private val tmdb: TmdbClient? = null,
     private val options: ScanOptions = ScanOptions(),
     private val now: () -> Long = System::currentTimeMillis,
+    /** S21 多数据源：TMDB / NFO 认出后补豆瓣、Bangumi 评分；null 时不联网补。 */
+    private val enricher: ScrapeEnricher? = null,
 ) {
     private val matcher = tmdb?.let { TmdbMatcher(it) }
     private val sourceId get() = fs.id
@@ -106,14 +108,39 @@ class LibraryScanner(
 
         // ---- 1. 遍历
         val walk = walk(roots, errors, onProgress)
-        val current = walk.videos.associate { it.path to FileFingerprint(it.size, it.modified) }
         val previous = store.fingerprints(sourceId)
         val inScope = previous.keys.filter { p -> roots.any { MediaPaths.isUnder(p, it) } }
-        val removed = inScope.filter { it !in current && walk.failed.none { dir -> MediaPaths.isUnder(it, dir) } }.toSet()
-        val changed = current.filter { (path, fp) -> path in previous && previous[path] != fp }.keys
-        val toProcess = walk.videos.filter { options.force || it.path !in previous || it.path in changed }
+        val baseline = HashMap(previous)
+        val current = ConcurrentHashMap<String, FileFingerprint>()
+        for (e in walk.videos) current[e.path] = previous[e.path] ?: FileFingerprint(e.size, e.modified)
+
+        // ---- 1b. 改名 / 挪目录恢复：旧路径不见了，按「大小 + 头尾 64 KB 哈希」找回
+        val missing = inScope.filter { !current.containsKey(it) && walk.failed.none { dir -> MediaPaths.isUnder(it, dir) } }
+        val added = walk.videos.filter { it.path !in previous }
+        val moved = recoverMoves(added, missing, previous, current)
+        if (moved.isNotEmpty()) {
+            // 先把库里的文件引用换到新路径，观看进度、手动匹配、锁定字段都跟着走
+            store.renameFiles(sourceId, moved)
+            for ((old, new) in moved) {
+                val oldPrint = previous[old] ?: continue
+                val entry = walk.videos.firstOrNull { it.path == new } ?: continue
+                val movedPrint = FileFingerprint(entry.size, entry.modified, oldPrint.headHash, oldPrint.tailHash)
+                baseline.remove(old)
+                baseline[new] = movedPrint
+                current[new] = movedPrint
+            }
+        }
+
+        // 列目录失败的子树（NAS 掉线、截断）不当成文件被删，避免整库被清空
+        val removed = missing.filter { it !in moved }.toSet()
+        val changed = current.filter { (path, fp) -> path in baseline && baseline[path] != fp }.keys
+        val toProcess = walk.videos.filter { options.force || it.path !in baseline || it.path in changed }
         val unchanged = walk.videos.size - toProcess.size
-        val stale = removed + (if (options.force) toProcess.map { it.path }.filter { it in previous } else changed)
+        val stale = removed + (if (options.force) toProcess.map { it.path }.filter { it in baseline } else changed)
+
+        // 补头尾哈希：新 / 改过的文件，以及升级前还没有哈希的旧文件（只读指纹，不重新识别）。
+        // 改名恢复和以后的挪目录都靠它。
+        hashFingerprints(walk.videos.filter { current[it.path]?.headHash == null }, current)
         if (stale.isNotEmpty()) store.removeFiles(sourceId, stale)
 
         // ---- 2. 分组
@@ -154,8 +181,12 @@ class LibraryScanner(
         // ---- 4. 指纹：没处理成功的不记，下次再试
         val prints = HashMap(previous)
         stale.forEach { prints.remove(it) }
+        moved.keys.forEach { prints.remove(it) }
         val processing = toProcess.mapTo(HashSet()) { it.path }
-        for (entry in walk.videos) if (entry.path in handled || entry.path !in processing && entry.path in previous) prints[entry.path] = current.getValue(entry.path)
+        for (entry in walk.videos) {
+            val fp = current[entry.path] ?: continue
+            if (entry.path in handled || (entry.path !in processing && entry.path in baseline)) prints[entry.path] = fp
+        }
         store.saveFingerprints(sourceId, prints)
         onProgress(ScanProgress(ScanPhase.Done, groups.size, groups.size))
         return ScanReport(
@@ -198,6 +229,59 @@ class LibraryScanner(
         resolve(item, candidate.type, candidate.tmdbId)
     }
 
+    // ============================================================================================ 指纹与改名恢复
+
+    /**
+     * 旧路径消失、新路径出现时，按「大小 + 开头 / 结尾各 64 KB 的哈希」配对（S21「文件改名或挪目录后还能找回」）。
+     * 只有旧指纹里已经有哈希（升级后扫过至少一次）时才能恢复；找不到就当普通新文件处理。
+     */
+    private suspend fun recoverMoves(
+        added: List<MediaEntry>,
+        missing: List<String>,
+        previous: Map<String, FileFingerprint>,
+        current: MutableMap<String, FileFingerprint>,
+    ): Map<String, String> {
+        if (added.isEmpty() || missing.isEmpty()) return emptyMap()
+        val bySize = missing.mapNotNull { path ->
+            previous[path]?.takeIf { it.headHash != null && it.tailHash != null }?.let { it.size to path }
+        }.groupBy({ it.first }, { it.second })
+        if (bySize.isEmpty()) return emptyMap()
+        val mapping = LinkedHashMap<String, String>()
+        val used = HashSet<String>()
+        for (entry in added) {
+            val candidates = bySize[entry.size].orEmpty().filter { it !in used }
+            if (candidates.isEmpty()) continue
+            val fp = current[entry.path]?.takeIf { it.headHash != null } ?: fingerprint(entry).also { current[entry.path] = it }
+            val match = candidates.firstOrNull { previous[it]?.sameContent(fp) == true } ?: continue
+            mapping[match] = entry.path
+            used += match
+        }
+        return mapping
+    }
+
+    /** 给要重新识别的文件补头尾哈希（最多 4 个并发）；不支持分段读取的位置只留大小 / 修改时间。 */
+    private suspend fun hashFingerprints(entries: List<MediaEntry>, current: MutableMap<String, FileFingerprint>) = coroutineScope {
+        val semaphore = Semaphore(4)
+        entries.map { entry ->
+            async {
+                semaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    if (current[entry.path]?.headHash == null) current[entry.path] = fingerprint(entry)
+                }
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun fingerprint(entry: MediaEntry): FileFingerprint {
+        val head = runCatching { fs.readAt(entry.path, 0, HASH_WINDOW) }.getOrNull()
+        val tail = if (entry.size > HASH_WINDOW) {
+            runCatching { fs.readAt(entry.path, entry.size - HASH_WINDOW, HASH_WINDOW) }.getOrNull()
+        } else {
+            head
+        }
+        return FileFingerprint(entry.size, entry.modified, head?.let(::sha256), tail?.let(::sha256))
+    }
+
     // ============================================================================================ 遍历
 
     private class Walk(val videos: List<MediaEntry>, val failed: Set<String>, val directories: Int)
@@ -230,7 +314,8 @@ class LibraryScanner(
             listingCache[dir] = listing.entries
             for (e in listing.entries) {
                 if (e.isDirectory) {
-                    if (e.isHidden || MediaFiles.isIgnoredDirectory(e.name, options.ignoreWords)) continue
+                    // 文件系统里的虚拟入口（如手机存储的「浏览全部」）只是浏览用的，不参与刮削遍历
+                    if (e.isHidden || e.extra["virtual"] == "1" || MediaFiles.isIgnoredDirectory(e.name, options.ignoreWords)) continue
                     if (depth + 1 <= options.maxDepth) queue += e.path to depth + 1
                 } else if (MediaFiles.isVideo(e.name) && !e.isHidden && !MediaFiles.isIgnoredVideo(e.name, options.ignoreWords)) {
                     if (options.minVideoBytes > 0 && e.size in 0 until options.minVideoBytes) continue
@@ -281,8 +366,15 @@ class LibraryScanner(
         get() = when (this) {
             LibraryContentType.Movies -> MediaGuess.Movie
             LibraryContentType.Shows -> MediaGuess.Episode
-            LibraryContentType.Mixed -> null
+            // 动画既可能是电影也可能是剧集：不强行改类型，只给认出来的条目打上「动画」标记
+            LibraryContentType.Mixed, LibraryContentType.Animation -> null
         }
+
+    /** 手动选了「动画」的位置：给所有认出来的条目补一个「动画」类型，海报墙据此分类。 */
+    private val animated: Boolean get() = options.contentType == LibraryContentType.Animation
+
+    private fun addAnimation(genres: List<String>): List<String> =
+        if (!animated || genres.any { it.contains("动画") || it.contains("Animation", ignoreCase = true) }) genres else genres + "动画"
 
     private fun group(videos: List<MediaEntry>, roots: List<String>): List<Group> {
         val items = videos.map { e ->
@@ -410,9 +502,9 @@ class LibraryScanner(
             }
         }
         val movie = buildMovieFromTmdb(client.movie(tmdbId), group, MetadataSource.Tmdb)
-        saveMovie(movie, group)
+        val saved = saveMovie(movie, group)
         counts.movies.incrementAndGet()
-        if (options.writeNfo && fs.supportsWrite) writeMovieNfo(movie, group, nfoEntry)
+        if (options.writeNfo && fs.supportsWrite) writeMovieNfo(saved, group, nfoEntry)
     }
 
     private fun findMovieNfo(main: MediaEntry, siblings: List<MediaEntry>): MediaEntry? {
@@ -423,9 +515,13 @@ class LibraryScanner(
         return discListing.firstOrNull { it.name.equals("movie.nfo", true) || MediaPaths.baseName(it.name).equals(MediaPaths.name(disc), true) && it.extension == "nfo" }
     }
 
-    private suspend fun saveMovie(movie: LibraryMovie, group: Group.Movie) {
-        store.saveMovie(movie)
+    /** 入库前补「动画」标记与豆瓣 / Bangumi 评分（S21）；返回真正写进库的版本，NFO 写回也用它。 */
+    private suspend fun saveMovie(movie: LibraryMovie, group: Group.Movie): LibraryMovie {
+        val marked = movie.copy(genres = addAnimation(movie.genres))
+        val enriched = enricher?.movie(marked) ?: marked
+        store.saveMovie(enriched)
         group.items.forEach { store.removeUnmatched(unmatchedId(it.entry.path)) }
+        return enriched
     }
 
     private suspend fun files(group: Group): List<LibraryFile> = group.items.map { item ->
@@ -856,7 +952,8 @@ class LibraryScanner(
     }
 
     private suspend fun saveShow(show: LibraryShow, group: Group.Show, counts: Counts) {
-        store.saveShow(show)
+        val marked = show.copy(genres = addAnimation(show.genres))
+        store.saveShow(enricher?.show(marked) ?: marked)
         store.removeUnmatched(unmatchedId(group.folder ?: group.items.first().entry.path))
         counts.shows.incrementAndGet()
         counts.episodes.addAndGet(show.episodeCount)
@@ -1016,10 +1113,16 @@ class LibraryScanner(
     companion object {
         private const val MAX_CAST = 20
         private const val MAX_NFO_BYTES = 2L * 1024 * 1024
+
+        /** 文件指纹取开头 / 结尾各 64 KB（S21）。 */
+        private const val HASH_WINDOW = 64 * 1024
         private val TRAILING_NUMBER = Regex("""^(.*?\D)[\s._-]*(\d{1,3})$""")
         private val ID_TAG = Regex("""[\[{(](?:tmdb|tmdbid|imdb|imdbid|tvdb|tvdbid)[-=:\s][^\]})]+[\]})]""", RegexOption.IGNORE_CASE)
 
         private fun sha1(text: String): String =
             MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+        private fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }

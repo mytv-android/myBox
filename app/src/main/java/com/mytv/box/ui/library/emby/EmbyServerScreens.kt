@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -190,9 +191,16 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
         value = server.isJellyfin && runCatching { repo.connector().isQuickConnectEnabled(server) }.getOrDefault(false)
     }
     var mode by rememberSaveable { mutableStateOf(0) }
+    // 设计稿 S02：服务器支持快速连接时默认走快速连接，密码只是兜底
+    var modePicked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(quickConnect) {
+        if (quickConnect && !modePicked) mode = 1
+    }
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    // S15「保持登录」：默认勾选；取消后令牌仍保存，但本次会话结束（进程重启）不再自动进入
+    var keepLogin by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -203,7 +211,7 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
         scope.launch {
             runCatching { repo.connector().login(server, username.trim(), password) }
                 .onSuccess { session ->
-                    repo.save(session)
+                    repo.save(session, keepLogin = keepLogin)
                     nav.backToLibrary()
                 }
                 .onFailure { error = it.message ?: "登录失败" }
@@ -242,8 +250,8 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
                 Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
                     if (quickConnect) {
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            SegmentedButton(mode == 0, { mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Rounded.Password, null) }) { Text("密码") }
-                            SegmentedButton(mode == 1, { mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Rounded.QrCode2, null) }) { Text("快速连接") }
+                            SegmentedButton(mode == 0, { modePicked = true; mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Rounded.Password, null) }) { Text("密码") }
+                            SegmentedButton(mode == 1, { modePicked = true; mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Rounded.QrCode2, null) }) { Text("快速连接") }
                         }
                     }
                     if (mode == 0) {
@@ -266,6 +274,18 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
                             keyboardActions = KeyboardActions(onDone = { login() }),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        ) {
+                            Checkbox(checked = keepLogin, onCheckedChange = { keepLogin = it })
+                            Text("保持登录", style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (keepLogin) "下次打开直接进入" else "本次会话后需要重新登录（令牌仍保存在这台设备）",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Button(onClick = ::login, enabled = username.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                             if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text("登录")
                         }

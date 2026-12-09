@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -47,16 +48,25 @@ class SpiderVodSource internal constructor(
     private val callTimeoutMs = SpiderSpecs.timeoutMillis(site)
     private val siteHeaders: Map<String, String> by lazy { SpiderSpecs.siteHeaders(site) }
 
-    override suspend fun home(): VodHome = call("首页") { s ->
-        val home = s.homeContent(true)
-        val video = try {
-            s.homeVideoContent()
-        } catch (e: InterruptedException) {
-            throw e
-        } catch (_: Exception) {
-            null // 推荐失败不影响分类
+    /**
+     * 设计稿 S03：`homeContent` 与 `homeVideoContent` 并发请求。
+     * 两个调用各自受站点超时约束；推荐失败不影响分类（[homeVideoContent] 的异常吞掉，只留空）。
+     */
+    override suspend fun home(): VodHome = coroutineScope {
+        val s = spider()
+        val home = async { onSpider(s, "首页") { it.homeContent(true) } }
+        val video = async {
+            try {
+                onSpider(s, "推荐") { it.homeVideoContent() }
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null // 推荐失败不影响分类
+            }
         }
-        SpiderResultParser.home(home, video, site.categories)
+        SpiderResultParser.home(home.await(), video.await(), site.categories)
     }
 
     override suspend fun category(typeId: String, page: Int, filters: Map<String, String>): VodPage = call("分类") { s ->
@@ -127,19 +137,19 @@ class SpiderVodSource internal constructor(
         }
     }
 
-    private suspend fun <T> call(what: String, block: (Spider) -> T): T {
-        val s = spider()
-        return try {
-            detached(callTimeoutMs, interrupt = true) { block(s) }
-        } catch (e: TimeoutCancellationException) {
-            throw TvBoxException("「${site.name}」${what}超时", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: TvBoxException) {
-            throw e
-        } catch (e: Exception) {
-            throw TvBoxException("「${site.name}」${what}失败：${e.message ?: e.javaClass.simpleName}", e)
-        }
+    private suspend fun <T> call(what: String, block: (Spider) -> T): T = onSpider(spider(), what, block)
+
+    /** 在已经拿到的实例上执行一次阻塞调用（首页的两次请求可以并发复用）。 */
+    private suspend fun <T> onSpider(s: Spider, what: String, block: (Spider) -> T): T = try {
+        detached(callTimeoutMs, interrupt = true) { block(s) }
+    } catch (e: TimeoutCancellationException) {
+        throw TvBoxException("「${site.name}」${what}超时", e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: TvBoxException) {
+        throw e
+    } catch (e: Exception) {
+        throw TvBoxException("「${site.name}」${what}失败：${e.message ?: e.javaClass.simpleName}", e)
     }
 
     /**

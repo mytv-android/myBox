@@ -9,6 +9,7 @@ import com.mytv.box.tvbox.SourceEnv
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.tvbox.VodItem
 import com.mytv.box.tvbox.VodSource
+import com.mytv.box.vod.SiteKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -79,14 +80,24 @@ class VodRepository(
         }
 
     /**
-     * 聚合搜索：可搜索的站点并发搜，最多同时 [parallelism] 个，每站超时取站点 timeout（5–60 秒，默认 15）。
+     * 聚合搜索：可搜索的站点并发搜，每站超时取站点 timeout（5–60 秒，默认 15）。
      * 结果按站点返回顺序逐个发出，界面可以边搜边显示。[sites] 为空时搜全部。
+     *
+     * 设计稿 S07「并发」：JAR 爬虫与 Python 站点各自排队（同类型内并发 8），
+     * 避免同一套 dex / 解释器实例被同一批请求打满；其余站点共用 [parallelism] 个并发。
      */
     fun search(keyword: String, quick: Boolean = false, sites: List<Site>? = null, parallelism: Int = 4): Flow<SiteResults> = channelFlow {
         val targets = sites ?: searchableSites(quick)
-        val gate = Semaphore(parallelism)
+        val normal = Semaphore(parallelism)
+        val jars = Semaphore(8)
+        val pythons = Semaphore(8)
         coroutineScope {
             for (site in targets) launch {
+                val gate = when (SiteKind.of(site)) {
+                    SiteKind.Jar -> jars
+                    SiteKind.Python -> pythons
+                    else -> normal
+                }
                 gate.withPermit {
                     val src = source(site.key) ?: return@withPermit
                     val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L

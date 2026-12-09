@@ -32,13 +32,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -50,7 +50,9 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Explore
@@ -125,8 +127,10 @@ import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ColorSource
+import com.mytv.box.data.ConfigPreview
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.HomeRec
+import com.mytv.box.data.Subscription
 import com.mytv.box.data.db.VodCollect
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.Site
@@ -140,7 +144,10 @@ import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SearchRoute
 import com.mytv.box.ui.navigation.SourcesRoute
+import com.mytv.box.ui.sources.EditDialog
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.remote.ConfigKind
+import com.mytv.box.ui.remote.Incoming
 import com.mytv.box.ui.remote.NearbyTvsRoute
 import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
@@ -184,7 +191,8 @@ import kotlin.math.abs
 /** 首页入口（设计稿 S01–S03）：按配置状态显示闪屏、欢迎页、加载过程、错误页或站点首页。 */
 @Composable
 fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
-    val vm: HomeViewModel = viewModel { HomeViewModel(container) }
+    val context = LocalContext.current
+    val vm: HomeViewModel = viewModel { HomeViewModel(container, context.applicationContext) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val discoverEnabled by remember { container.settings.settings.map { it.discover.enabled }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(true)
@@ -194,6 +202,26 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
     val apiHistory by container.vodPrefs.apiHistory.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val openPanel: (Boolean) -> Unit = { speed -> panelSpeed = speed; panel = true }
+    // 设计稿 S02：电视欢迎页收到推送时，左侧换成预检结果（只在还没有任何仓库时做）
+    val pending by container.remote.pending.collectAsState(emptyList())
+    val pushed = remember(pending) {
+        pending.filterIsInstance<Incoming.Confirm>().firstOrNull { it.change.kind == ConfigKind.Vod }
+    }
+    var pushedPreview by remember { mutableStateOf<ConfigPreview?>(null) }
+    var previewedUrl by remember { mutableStateOf<String?>(null) }
+    // S20：配置加载失败时就地改地址（复用源中心的编辑对话框）
+    var editingConfig by remember { mutableStateOf<Subscription?>(null) }
+    LaunchedEffect(pushed?.id, ui.subscriptions.isEmpty()) {
+        val p = pushed
+        when {
+            p == null || ui.subscriptions.isNotEmpty() -> { pushedPreview = null; previewedUrl = null }
+            p.change.url != previewedUrl -> {
+                previewedUrl = p.change.url
+                pushedPreview = null
+                pushedPreview = container.sources.preview(p.change.url)
+            }
+        }
+    }
 
     when (val cfg = ui.config) {
         is ConfigState.Ready -> HomeReady(container, ui, vm, open, openPanel, discoverEnabled)
@@ -203,15 +231,40 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
                 ui.progress, ui.subscription?.name ?: cfg.url,
                 onHistory = { open(HistoryRoute) }, onSwitch = { openPanel(false) },
             )
-            cfg is ConfigState.Failed -> ConfigErrorScreen(
-                failure = ui.failure, url = cfg.url, fallbackMessage = cfg.message, meta = ui.metas[cfg.url], hasCache = ui.hasCache,
-                onUseCache = vm::useCache, onRetry = vm::reloadConfig, onSwitch = { if (ui.subscriptions.size > 1) openPanel(false) else open(SourcesRoute) },
-                onEditKey = { open(AddSourceRoute(cfg.url.substringBefore(";pk;") + ";pk;")) },
-            )
-            ui.subscriptions.isEmpty() -> WelcomeScreen(
+            cfg is ConfigState.Failed -> {
+                val meta = ui.metas[cfg.url]
+                val lines = container.sources.decodeLines(meta?.linesJson ?: "[]")
+                val currentLine = meta?.activeLine ?: cfg.url
+                ConfigErrorScreen(
+                    failure = ui.failure, url = cfg.url, fallbackMessage = cfg.message, meta = meta, hasCache = ui.hasCache,
+                    onUseCache = vm::useCache, onRetry = vm::reloadConfig,
+                    onSwitch = { if (ui.subscriptions.size > 1) openPanel(false) else open(SourcesRoute) },
+                    onEditKey = { open(AddSourceRoute(cfg.url.substringBefore(";pk;") + ";pk;")) },
+                    onKey = { key ->
+                        val sub = ui.subscription
+                        if (sub != null) {
+                            val base = sub.url.substringBefore(";pk;")
+                            scope.launch { container.sources.updateSubscription(sub, sub.name, base + ";pk;" + key) }
+                        } else {
+                            open(AddSourceRoute(cfg.url.substringBefore(";pk;") + ";pk;" + key))
+                        }
+                    },
+                    nextLine = lines.firstOrNull { it.url != currentLine },
+                    onNextLine = { lines.firstOrNull { it.url != currentLine }?.let(vm::selectLine) },
+                    onEditUrl = ui.subscription?.let { sub -> { editingConfig = sub } },
+                    online = !ui.offline,
+                    retries = ui.configRetries,
+                )
+            }
+            ui.subscriptions.isEmpty() -> if (ui.hasLibrary) {
+                // 只添加了媒体服务器 / 网盘、没有点播配置：首页以媒体库为主（设计稿 S02「跳过」）
+                LibraryHome(ui, open) { open(AddSourceRoute()) }
+            } else WelcomeScreen(
                 onInput = { open(AddSourceRoute()) }, onScan = { open(QrScanRoute) }, onPush = { push = true }, onLibrary = { open(LibraryRoute) },
                 onRestore = { open(LocalDataRoute) }, history = apiHistory,
                 onAdd = { url -> scope.launch { container.sources.addSubscription("", url) } },
+                push = pushed, preview = pushedPreview,
+                onConfirmPush = { pushed?.let { container.remote.accept(it) } },
             )
             else -> EmptyState(
                 Icons.Rounded.Inventory2, "选一个仓库开始",
@@ -230,6 +283,12 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
         )
     }
     if (push) PushDialog { push = false }
+    editingConfig?.let { sub ->
+        EditDialog(sub, onDismiss = { editingConfig = null }) { name, url ->
+            editingConfig = null
+            scope.launch { container.sources.updateSubscription(sub, name, url) }
+        }
+    }
 }
 
 /** 片子卡片点击：文件夹进下一级、带 action 的交给站点、其余进详情。 */
@@ -288,17 +347,68 @@ private fun HomeReady(
         },
     ) {
         if (site == null) {
-            EmptyState(
-                Icons.Rounded.SearchOff, "没有可用的站点",
-                "这份配置里的站点当前版本都不支持，或者都被隐藏了。换一个仓库，或在源中心里打开隐藏的站点。",
-                tone = Tone.Neutral, primary = "切换仓库" to { openPanel(false) }, secondary = "源中心" to { open(SourcesRoute) },
-            )
+            if (ui.hasLibrary) {
+                // 设计稿 S02「跳过」：只添加了媒体服务器或网盘时，首页以媒体库为主，不显示点播分类入口
+                LibraryHome(ui, open)
+            } else {
+                EmptyState(
+                    Icons.Rounded.SearchOff, "没有可用的站点",
+                    "这份配置里的站点当前版本都不支持，或者都被隐藏了。换一个仓库，或在源中心里打开隐藏的站点。",
+                    tone = Tone.Neutral, primary = "切换仓库" to { openPanel(false) }, secondary = "源中心" to { open(SourcesRoute) },
+                )
+            }
         } else if (tv) {
             TvHome(container, ui, vm, site, open, openPanel)
         } else {
             PhoneHome(container, ui, vm, site, open, openPanel, showDiscover)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+    }
+}
+
+/**
+ * 只有媒体服务器 / 网盘时的首页（设计稿 S02「跳过」）：以媒体库为主，点播分类入口隐藏。
+ * 不依赖任何点播站点，点卡片直接进入媒体库。
+ */
+@Composable
+private fun LibraryHome(ui: HomeUiState, open: (NavKey) -> Unit, onAddSource: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = if (LocalIsTv.current) 64.dp else 24.dp, vertical = if (LocalIsTv.current) 40.dp else 32.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("媒体库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "这份配置里没有点播站点。已经连接的服务器和网盘可以直接播放，不需要再添加片源。",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp, bottom = 24.dp).widthIn(max = 560.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            LibraryEntry(Icons.Rounded.Dns, "Emby / Jellyfin", "${ui.embyCount} 个服务器", Modifier.weight(1f)) { open(LibraryRoute) }
+            LibraryEntry(Icons.Rounded.Cloud, "NAS 与网盘", "${ui.driveCount} 个位置", Modifier.weight(1f)) { open(LibraryRoute) }
+        }
+        if (onAddSource != null) {
+            TextButton(onClick = onAddSource, modifier = Modifier.padding(top = 16.dp).tvFocus(RoundedCornerShape(50))) {
+                Text("添加点播配置")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryEntry(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.tvFocus(shape, 1.03f)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -318,9 +428,11 @@ private fun PhoneHome(
     val density = LocalDensity.current
     var topHeight by remember { mutableIntStateOf(0) }
     val topDp = with(density) { topHeight.toDp() }
-    val feedState = rememberLazyGridState()
-    val gridStates = remember(site.key) { HashMap<String, LazyGridState>() }
-    val scrolled by remember { derivedStateOf { feedState.firstVisibleItemIndex > 0 || feedState.firstVisibleItemScrollOffset > 200 } }
+    // 每个站点 / 每个分类各自保留滚动位置（设计稿 S04 撤销切换、S06 分类左右滑动）
+    val feedStates = remember { HashMap<String, LazyGridState>() }
+    val feedState = feedStates.getOrPut(site.key) { LazyGridState() }
+    val gridStates = remember { HashMap<String, LazyGridState>() }
+    val scrolled by remember(feedState) { derivedStateOf { feedState.firstVisibleItemIndex > 0 || feedState.firstVisibleItemScrollOffset > 200 } }
     val showHero = ui.tab == 0
     // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06）
     var filtersOpen by rememberSaveable { mutableStateOf(true) }
@@ -329,32 +441,12 @@ private fun PhoneHome(
         PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().hazeSource(haze)) {
                 when {
-                    ui.tab == 0 -> RecommendFeed(container, ui, vm, site, open, feedState, topDp)
-                    else -> {
-                        val cls = ui.currentClass
-                        if (cls != null) {
-                            val state = gridStates.getOrPut(cls.typeId) { LazyGridState() }
-                            val groups = ui.filters[cls.typeId].orEmpty()
-                            CategoryPane(
-                                state = ui.category(cls.typeId),
-                                groups = groups,
-                                // 以源实际返回的 filters 为准：配置里的 filterable 常被爬虫站点写成 0，
-                                // 但 homeContent 仍带完整筛选（如豆瓣类爬虫）
-                                filterable = groups.isNotEmpty(),
-                                onFilter = { k, v -> vm.setFilter(cls.typeId, k, v) },
-                                onReset = { vm.resetFilters(cls.typeId) },
-                                onLoadMore = { vm.loadMore(cls.typeId) },
-                                onRetry = { vm.loadCategory(cls.typeId, reset = true) },
-                                onItem = { openItem(vm, open, site, it, cls) },
-                                contentPadding = PaddingValues(top = topDp, bottom = 16.dp),
-                                gridState = state,
-                                forceList = if (cls.folder) true else null,
-                                onOtherSites = { openPanel(false) },
-                                filtersExpanded = filtersOpen,
-                                onFiltersToggle = { filtersOpen = !filtersOpen },
-                            )
-                        }
-                    }
+                    ui.tab == 0 -> RecommendFeed(container, ui, vm, site, open, { openPanel(false) }, feedState, topDp)
+                    else -> CategoryPager(
+                        ui = ui, vm = vm, site = site, open = open, openPanel = openPanel,
+                        states = gridStates, topDp = topDp,
+                        filtersOpen = filtersOpen, onFiltersToggle = { filtersOpen = !filtersOpen },
+                    )
                 }
             }
         }
@@ -379,7 +471,7 @@ private fun PhoneHome(
                 val iconTint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface
                 // 发现（S24）：手机顶栏入口；不增加第六个底部导航，搜索仍保留原来的一级入口。
                 if (showDiscover) {
-                    IconButton(onClick = { open(DiscoverRoute) }) {
+                    IconButton(onClick = { open(DiscoverRoute()) }) {
                         Icon(Icons.Rounded.Explore, "发现", tint = iconTint)
                     }
                 }
@@ -431,6 +523,64 @@ private fun PhoneHome(
 }
 
 /**
+ * 分类页（设计稿 S06）：手机 / 平板在分类之间左右滑动切换，每个分类保留自己的筛选与滚动位置。
+ * 分类 Tab 与 pager 双向同步：点上面 Chip 会滚动到对应页，滑到某一页也会选中对应 Chip。
+ */
+@Composable
+private fun CategoryPager(
+    ui: HomeUiState,
+    vm: HomeViewModel,
+    site: Site,
+    open: (NavKey) -> Unit,
+    openPanel: (Boolean) -> Unit,
+    states: HashMap<String, LazyGridState>,
+    topDp: androidx.compose.ui.unit.Dp,
+    filtersOpen: Boolean,
+    onFiltersToggle: () -> Unit,
+) {
+    val classes = ui.classes
+    if (classes.isEmpty()) return
+    val initial = (ui.tab - 1).coerceIn(0, classes.lastIndex)
+    val pager = rememberPagerState(initialPage = initial) { classes.size }
+    // Chip → pager
+    LaunchedEffect(ui.tab, classes.size) {
+        val target = (ui.tab - 1).coerceIn(0, classes.lastIndex)
+        if (pager.currentPage != target) pager.animateScrollToPage(target)
+    }
+    // pager → Chip
+    LaunchedEffect(pager.settledPage, classes.size) {
+        val target = pager.settledPage + 1
+        if (ui.tab != target) vm.selectTab(target)
+    }
+    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+        val cls = classes[page]
+        val state = states.getOrPut("${site.key}|${cls.typeId}") { LazyGridState() }
+        val groups = ui.filters[cls.typeId].orEmpty()
+        CategoryPane(
+            state = ui.category(cls.typeId),
+            groups = groups,
+            // 以源实际返回的 filters 为准：配置里的 filterable 常被爬虫站点写成 0，
+            // 但 homeContent 仍带完整筛选（如豆瓣类爬虫）
+            filterable = groups.isNotEmpty(),
+            onFilter = { k, v -> vm.setFilter(cls.typeId, k, v) },
+            onReset = { vm.resetFilters(cls.typeId) },
+            onLoadMore = { vm.loadMore(cls.typeId) },
+            onRetry = { vm.loadCategory(cls.typeId, reset = true) },
+            onItem = { openItem(vm, open, site, it, cls) },
+            contentPadding = PaddingValues(top = topDp, bottom = 16.dp),
+            gridState = state,
+            forceList = if (cls.folder) true else null,
+            onOtherSites = { openPanel(false) },
+            filtersExpanded = filtersOpen,
+            onFiltersToggle = onFiltersToggle,
+            title = cls.typeName,
+            siteName = site.name,
+            viewToggle = true,
+        )
+    }
+}
+
+/**
  * 源胶囊（设计稿 S03 / S04）：显示「仓库 + 线路」和「站点」两级。点按打开切源面板；
  * 左右滑动在最近 3 个站点间切换；长按直接测速。
  */
@@ -456,11 +606,16 @@ private fun SourceCapsule(ui: HomeUiState, onImage: Boolean, onClick: () -> Unit
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteAvatar(ui.site?.name ?: "?", ui.site?.key ?: "", 34.dp, health = when {
-                entry?.latencyMs != null -> true
-                entry?.failed == true -> false
-                else -> null
-            })
+            // 设计稿 S04：头像按站点类型形变（仓库 / 媒体服务器 / 网盘 / 直播用不同形状）
+            SiteAvatar(
+                name = ui.site?.name ?: "?", key = ui.site?.key ?: "", size = 34.dp,
+                health = when {
+                    entry?.latencyMs != null -> true
+                    entry?.failed == true -> false
+                    else -> null
+                },
+                kind = entry?.kind,
+            )
             Spacer(Modifier.width(8.dp))
             Column(Modifier.widthIn(max = 220.dp)) {
                 val repo = listOfNotNull(ui.subscription?.name, ui.lineName).joinToString(" ")
@@ -550,6 +705,7 @@ private fun RecommendFeed(
     vm: HomeViewModel,
     site: Site,
     open: (NavKey) -> Unit,
+    openPanel: () -> Unit,
     state: LazyGridState,
     topDp: androidx.compose.ui.unit.Dp,
 ) {
@@ -559,17 +715,48 @@ private fun RecommendFeed(
     // Hero 取前 5 条；推荐不足 6 条时全部放进下面的网格，不单独做 Hero
     val hero = if (ui.homeItems.size > 5 && !style.isList) ui.homeItems.take(5) else emptyList()
     val restItems = ui.homeItems.drop(hero.size)
+    // 设计稿 S05：关掉壁纸、又没有 Hero 时，用当前封面算出的主题色铺渐变背景
+    val context = LocalContext.current
+    LaunchedEffect(hero.isEmpty(), ui.wallpaper, ui.homeItems.firstOrNull()?.vodPic) {
+        if (!hero.isEmpty() || ui.wallpaper != null) return@LaunchedEffect
+        val pic = ui.homeItems.firstOrNull()?.vodPic?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+        if (container.settings.settings.first().colorSource != ColorSource.Cover) return@LaunchedEffect
+        CoverColor.load(context, pic)?.let { container.settings.setCoverSeed(it) }
+    }
     if (ui.homeLoading && ui.homeItems.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
             HomeSkeleton(heroHeight = if (width == WidthClass.Compact) 420 else 320)
         }
         return
     }
-    if (hero.isEmpty() && ui.wallpaper != null) {
-        val surface = MaterialTheme.colorScheme.surface
+    // 整页都拿不到内容时用整页错误（设计稿 S20），不再只剩一条行内错误；默认动作是换个站点。
+    if (ui.homeError != null && ui.homeItems.isEmpty() && ui.homeLoaded) {
+        EmptyState(
+            Icons.Rounded.CloudOff, "「${site.name}」首页没加载出来", ui.homeError,
+            tone = Tone.Error,
+            primary = "重试" to vm::retryHome,
+            secondary = "换个站点" to openPanel,
+        )
+        return
+    }
+    if (hero.isEmpty()) {
+        val c = MaterialTheme.colorScheme
         Box(Modifier.fillMaxSize()) {
-            AsyncImage(ui.wallpaper, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(topDp + 280.dp), alpha = .55f)
-            Box(Modifier.fillMaxWidth().height(topDp + 280.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to surface)))
+            if (ui.wallpaper != null) {
+                AsyncImage(ui.wallpaper, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(topDp + 280.dp), alpha = .55f)
+            } else if (!ui.homeLoading) {
+                // 设计稿 S05：关掉配置壁纸后不再铺纯表面色，用封面取色的渐变（主题色由当前海报的种子色驱动）
+                Box(
+                    Modifier.fillMaxWidth().height(topDp + 320.dp).background(
+                        Brush.verticalGradient(
+                            0f to c.primaryContainer.copy(alpha = .55f),
+                            0.55f to c.tertiaryContainer.copy(alpha = .28f),
+                            1f to c.surface,
+                        ),
+                    ),
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(topDp + 280.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to c.surface)))
         }
     }
     LazyVerticalGrid(
@@ -592,8 +779,12 @@ private fun RecommendFeed(
                 InlineError("「${site.name}」首页没加载出来", ui.homeError, vm::retryHome)
             }
         }
-        if (ui.notice != null) item(span = { GridItemSpan(maxLineSpan) }, key = "#notice") {
-            NoticeCard("配置公告", ui.notice, onNever = { vm.dismissNotice(true) }, onClose = { vm.dismissNotice(false) }, modifier = Modifier.padding(horizontal = 16.dp))
+        if (ui.notices.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "#notice") {
+            NoticeCard(
+                ui.subscription?.name?.let { "$it 的公告" } ?: "配置公告", ui.notices,
+                onNever = { vm.dismissNotice(true) }, onClose = { vm.dismissNotice(false) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
         if (continueList.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "#continue") {
@@ -945,14 +1136,32 @@ private fun HeroPage(
 private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, site: Site, open: (NavKey) -> Unit, openPanel: (Boolean) -> Unit) {
     var focused by remember(site.key) { mutableStateOf<TvFocus?>(null) }
     var backdrop by remember(site.key) { mutableStateOf<TvFocus?>(null) }
+    // 每个站点各自保留列表滚动位置（设计稿 S04 撤销切换时回到原位置）
+    val listStates = remember { HashMap<String, LazyListState>() }
+    // 每个站点 / 分类各自保留网格滚动位置（设计稿 S06「分类之间保留各自的滚动位置」）
+    val gridStates = remember { HashMap<String, LazyGridState>() }
     // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06 电视）
     var filtersOpen by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(focused) { delay(300); backdrop = focused }
+    val context = LocalContext.current
+    // 设计稿 S03 电视：焦点停留 300 ms、背景换图后，按当前海报换主题色
+    LaunchedEffect(backdrop?.pic) {
+        val pic = backdrop?.pic?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+        if (container.settings.settings.first().colorSource != ColorSource.Cover) return@LaunchedEffect
+        CoverColor.load(context, pic)?.let { container.settings.setCoverSeed(it) }
+    }
     val firstFocus = remember { FocusRequester() }
     val continueList = remember(ui.history, ui.ready, ui.hidden) { ui.history.continueWatching(vm::hasSite, ui.hidden) }
     val shown = (backdrop ?: ui.homeItems.firstOrNull()?.let { TvFocus(it.vodName, it.vodPic, listOfNotNull(it.vodRemarks, it.vodYear).joinToString(" · "), null, it.vodContent) })
         ?.let { if (it.pic.isNullOrBlank() && ui.wallpaper != null) it.copy(pic = ui.wallpaper) else it }
         ?: ui.wallpaper?.let { TvFocus("", it, "", null) }
+    // 没有 Hero 也没有壁纸时同样用封面取色（优先继续观看的封面），让渐变背景有主题
+    LaunchedEffect(ui.tab, shown?.pic, continueList.firstOrNull()?.vodPic) {
+        if (ui.tab != 0 || shown?.pic != null || ui.wallpaper != null) return@LaunchedEffect
+        val pic = continueList.firstOrNull()?.vodPic?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+        if (container.settings.settings.first().colorSource != ColorSource.Cover) return@LaunchedEffect
+        CoverColor.load(context, pic)?.let { container.settings.setCoverSeed(it) }
+    }
     val surface = MaterialTheme.colorScheme.surface
 
     Box(Modifier.fillMaxSize().background(surface)) {
@@ -961,6 +1170,17 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
             AsyncImage(shown.pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to surface.copy(alpha = .92f), 0.45f to surface.copy(alpha = .4f), 0.75f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 0.6f to surface.copy(alpha = .8f), 1f to surface)))
+        } else if (ui.tab == 0) {
+            // 没有 Hero、也没有壁纸时（或用户在设置里关掉壁纸）：用封面取色的渐变，不铺纯表面色（设计稿 S05）
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = .45f),
+                        0.5f to MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .22f),
+                        1f to surface,
+                    ),
+                ),
+            )
         }
         Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 48.dp, top = 27.dp)) {
             // 顶部一行分类 + 时钟（设计稿 S03 电视）；当前源在侧栏最上面，搜索也在侧栏
@@ -995,9 +1215,27 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                 }
                 when {
                     ui.homeLoading && ui.homeItems.isEmpty() -> HomeSkeleton(heroHeight = 0)
-                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 27.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    // 整页都拿不到内容：电视也显示整页错误，而不是只剩一行错误 + 空推荐（设计稿 S03 / S20）
+                    ui.homeError != null && ui.homeItems.isEmpty() && continueList.isEmpty() -> Box(Modifier.fillMaxWidth().height(460.dp)) {
+                        EmptyState(
+                            Icons.Rounded.CloudOff, "「${site.name}」首页没加载出来", ui.homeError,
+                            tone = Tone.Error,
+                            primary = "重试" to vm::retryHome,
+                            secondary = "换个站点" to { openPanel(false) },
+                        )
+                    }
+                    else -> LazyColumn(
+                        Modifier.fillMaxSize(),
+                        state = listStates.getOrPut(site.key) { LazyListState() },
+                        contentPadding = PaddingValues(bottom = 27.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
                         if (ui.homeError != null) item { InlineError("「${site.name}」首页没加载出来", ui.homeError, vm::retryHome) }
-                        if (ui.notice != null) item { NoticeCard("配置公告", ui.notice, onNever = { vm.dismissNotice(true) }, onClose = { vm.dismissNotice(false) }) }
+                        if (ui.notices.isNotEmpty()) item {
+                            NoticeCard(
+                                ui.subscription?.name?.let { "$it 的公告" } ?: "配置公告", ui.notices,
+                                onNever = { vm.dismissNotice(true) }, onClose = { vm.dismissNotice(false) },
+                            )
+                        }
                         if (continueList.isNotEmpty()) item {
                             Column {
                                 Text("继续观看", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
@@ -1059,6 +1297,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                         onItem = { openItem(vm, open, site, it, cls) },
                         contentPadding = PaddingValues(top = 12.dp, bottom = 27.dp),
                         forceList = if (cls.folder) true else null,
+                        gridState = gridStates.getOrPut("${site.key}|${cls.typeId}") { LazyGridState() },
                         onOtherSites = { openPanel(false) },
                         filtersExpanded = filtersOpen,
                         onFiltersToggle = { filtersOpen = !filtersOpen },

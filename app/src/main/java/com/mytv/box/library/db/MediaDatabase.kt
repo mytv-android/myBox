@@ -11,6 +11,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 // ---------------------------------------------------------------------------------------------
@@ -172,6 +174,10 @@ data class FingerprintRow(
     val path: String,
     val size: Long,
     val modified: Long? = null,
+    /** 开头 64 KB 的 SHA-256（S21 改名恢复）；旧数据为 null。 */
+    val headHash: String? = null,
+    /** 结尾 64 KB 的 SHA-256。 */
+    val tailHash: String? = null,
 )
 
 /**
@@ -406,7 +412,7 @@ interface LibraryDao {
         EmbyAccountEntity::class, DriveEntity::class, LibraryRootEntity::class,
         MovieRow::class, ShowRow::class, UnmatchedRow::class, FileRow::class, FingerprintRow::class, RuleRow::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class MediaDatabase : RoomDatabase() {
@@ -418,8 +424,17 @@ abstract class MediaDatabase : RoomDatabase() {
     companion object {
         const val FILE_NAME = "media.db"
 
+        /** v2：文件指纹增加头尾 64 KB 哈希（S21 改名 / 挪目录恢复）。 */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE lib_fingerprint ADD COLUMN headHash TEXT")
+                db.execSQL("ALTER TABLE lib_fingerprint ADD COLUMN tailHash TEXT")
+            }
+        }
+
         fun create(context: Context): MediaDatabase =
             Room.databaseBuilder(context.applicationContext, MediaDatabase::class.java, FILE_NAME)
+                .addMigrations(MIGRATION_1_2)
                 // 首版之前的结构变化不做迁移；正式发布后每次改表都要写 Migration
                 .fallbackToDestructiveMigrationOnDowngrade(true)
                 .build()

@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LockOpen
@@ -75,6 +77,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,8 +86,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,11 +108,15 @@ import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.Tone
 import com.mytv.box.ui.vod.latencyText
 import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.spider.SpiderSpecs
 import com.mytv.box.vod.SiteEntry
 import com.mytv.box.vod.SiteSort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /**
  * 仓库详情（设计稿 S05）：站点（两个开关：参与搜索、在切源面板显示；排序与测速）、解析、直播、爬虫包与壁纸、原始配置。
@@ -186,6 +196,7 @@ fun ConfigDetailScreen(container: AppContainer, route: ConfigDetailRoute, open: 
                             }
                         }
                     },
+                    onReorder = { keys -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.saveOrder(k, keys) } } },
                     onReset = { dir.configKey?.let { k -> scope.launch { container.siteDirectory.resetPrefs(k) } } },
                 )
                 1 -> ParsesTab(config)
@@ -208,10 +219,27 @@ private fun SitesTab(
     onVisible: (SiteEntry, Boolean) -> Unit,
     onPin: (SiteEntry) -> Unit,
     onMove: (SiteEntry, Int) -> Unit,
+    /** 长按拖动结束后保存完整顺序（设计稿 S05「手动拖动后自动切到自定义」）。 */
+    onReorder: (List<String>) -> Unit,
     onReset: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
     var sortMenu by remember { mutableStateOf(false) }
+    // 拖动中的本地顺序：松手后才写回 SiteDirectory（保存后自动切到「自定义」）
+    var working by remember { mutableStateOf(entries) }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragDelta by remember { mutableStateOf(0f) }
+    val rowHeightPx = with(LocalDensity.current) { 68.dp.toPx() }
+    LaunchedEffect(entries) { if (dragKey == null) working = entries }
+    fun move(key: String, steps: Int) {
+        val list = working.toMutableList()
+        val from = list.indexOfFirst { it.key == key }
+        if (from < 0) return
+        val to = (from + steps).coerceIn(0, list.lastIndex)
+        if (to == from) return
+        list.add(to, list.removeAt(from))
+        working = list
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,23 +255,54 @@ private fun SitesTab(
                 AssistChip(onClick = { onSpeed(entries.filter { it.supported }) }, label = { Text("测速") }, leadingIcon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) })
             }
         }
-        itemsIndexed(entries, key = { _, e -> e.key }) { _, e ->
+        itemsIndexed(working, key = { _, e -> e.key }) { _, e ->
             var menu by remember { mutableStateOf(false) }
             Box {
                 Row(
                     Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(12.dp), 1.02f)
                         .combinedClickable(onClick = { menu = true }, onLongClick = { menu = true })
-                        .alpha(if (e.hidden) .55f else 1f)
+                        .graphicsLayer {
+                            translationY = if (dragKey == e.key) dragDelta else 0f
+                            alpha = if (e.hidden) .55f else 1f
+                        }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.DragIndicator, null, tint = c.outline)
+                    // 长按拖动排序：落到自定义顺序（设计稿 S05）
+                    Box(
+                        Modifier.size(36.dp).pointerInput(e.key) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { dragKey = e.key; dragDelta = 0f },
+                                onDragEnd = {
+                                    val keys = working.map { it.key }
+                                    dragKey = null
+                                    dragDelta = 0f
+                                    onReorder(keys)
+                                },
+                                onDragCancel = { dragKey = null; dragDelta = 0f; working = entries },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragDelta += amount.y
+                                    val steps = (dragDelta / rowHeightPx).roundToInt()
+                                    if (steps != 0) {
+                                        move(e.key, steps)
+                                        dragDelta -= steps * rowHeightPx
+                                    }
+                                },
+                            )
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.DragIndicator, "长按拖动排序", tint = if (dragKey == e.key) c.primary else c.outline) }
                     Spacer(Modifier.width(4.dp))
-                    SiteAvatar(e.site.name, e.key, 36.dp, health = when {
-                        e.latencyMs != null -> true
-                        e.failed -> false
-                        else -> null
-                    })
+                    SiteAvatar(
+                        name = e.site.name, key = e.key, size = 36.dp,
+                        health = when {
+                            e.latencyMs != null -> true
+                            e.failed -> false
+                            else -> null
+                        },
+                        kind = e.kind,
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -369,20 +428,60 @@ private fun ExtrasTab(config: TvBoxConfig) {
     }
 }
 
+private data class JarCacheStatus(
+    val cached: Boolean = false,
+    val md5: String = "",
+    val md5Matched: Boolean? = null,
+    val days: Long = 0,
+    val file: File? = null,
+)
+
+/** 读缓存文件：md5 是否一致、缓存了几天（设计稿 S05：爬虫包显示 md5 与缓存年龄）。 */
+private fun jarCacheStatus(context: android.content.Context, spec: String): JarCacheStatus {
+    val parsed = SpiderSpecs.parseJar(spec)
+    val file = File(context.filesDir, "spider/jar/${parsed.cacheName}")
+    if (!file.isFile || file.length() == 0L) return JarCacheStatus(md5 = parsed.md5)
+    val days = ((System.currentTimeMillis() - file.lastModified()) / TimeUnit.DAYS.toMillis(1)).coerceAtLeast(0)
+    // md5 段可以是 URL（规范 §4.3.2.1）：要联网才知道期望值，本地不能判成「不一致」
+    val md5 = parsed.md5.takeUnless { it.startsWith("http://", true) || it.startsWith("https://", true) }
+    val matched = md5?.takeIf(String::isNotEmpty)?.let { SpiderSpecs.md5Hex(file).equals(it, ignoreCase = true) }
+    return JarCacheStatus(cached = true, md5 = parsed.md5, md5Matched = matched, days = days, file = file)
+}
+
 @Composable
 private fun JarRow(spec: String, sub: String) {
-    val parts = spec.split(";md5;")
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+    val context = LocalContext.current
+    val status by produceState(JarCacheStatus(md5 = SpiderSpecs.parseJar(spec).md5), spec) {
+        value = withContext(Dispatchers.IO) { jarCacheStatus(context, spec) }
+    }
+    val bad = status.md5Matched == false || (status.md5.isEmpty() && status.days >= 7)
+    val c = MaterialTheme.colorScheme
+    Surface(color = c.surfaceContainerLow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+            Icon(if (bad) Icons.Rounded.Error else Icons.Rounded.CheckCircle, null, tint = if (bad) c.error else c.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(parts[0].substringAfterLast('/').ifBlank { parts[0] }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(spec.substringBefore(";md5;").substringAfterLast('/').ifBlank { spec }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                val md5Text = when {
+                    !status.cached -> "未缓存，下次加载时下载"
+                    status.md5Matched == true -> "md5 一致"
+                    status.md5Matched == false -> "md5 不一致，下次加载时重新下载"
+                    status.md5.startsWith("http://", true) || status.md5.startsWith("https://", true) ->
+                        "md5 取自线上地址，加载时校验"
+                    else -> "无 md5，缓存 ${status.days} 天" + if (status.days >= 7) "（已过期，下次加载时重新下载）" else "（满一周后自动重新下载）"
+                }
                 Text(
-                    parts.getOrNull(1)?.let { "md5 ${it.take(8)}…${it.takeLast(4)}" } ?: "无 md5，按缓存时间更新",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    md5Text,
+                    style = MaterialTheme.typography.labelSmall, color = if (bad) c.error else c.onSurfaceVariant,
                 )
+                if (status.cached) {
+                    val size = status.file?.let { "%.1f MB".format(it.length() / 1048576.0) } ?: ""
+                    Text(
+                        "缓存 ${status.days} 天" + if (size.isNotEmpty()) "，$size" else "",
+                        style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

@@ -22,6 +22,11 @@ data class SmbLocation(
     val guest: Boolean = false,
     /** 强制加密传输（服务器要求加密时 smbj 会自动开启，这里是客户端主动要求）。 */
     val encrypt: Boolean = false,
+    /**
+     * SMB1 老设备的文件名编码（S16「文件名编码」）：`UTF-8`、`GBK`、`GB18030`、`Big5`。
+     * SMB2 起文件名统一用 Unicode，这里只对 SMB1 有意义；空串表示默认 UTF-8。
+     */
+    val encoding: String = "",
 ) {
     val isGuest: Boolean get() = guest || username.isBlank()
 

@@ -34,8 +34,36 @@ enum class RenderMode(val code: Int, val label: String) { Texture(0, "Texture"),
 /** 解码偏好（`play_decode`）：Media3 没有 IJK 的两组参数，这里换成「优先硬件 / 优先软件 MediaCodec」。 */
 enum class DecoderMode(val label: String) { Hardware("硬解"), Software("软解") }
 
-/** 点播播放内核（`play_kernel`）：Media3 ExoPlayer 或 FSPlayer（原生库走运行组件在线下发）。 */
-enum class PlaybackKernel(val label: String) { Exo("Media3"), FsPlayer("FSPlayer") }
+/**
+ * 点播播放内核（`play_kernel`）：Media3 ExoPlayer、FSPlayer（原生库走运行组件在线下发）或「系统」。
+ *
+ * - [System]：Media3 的平台解码路径（不加载 FFmpeg 扩展渲染器，只用系统 MediaCodec / MediaPlayer 能力）；
+ * - [Ijk]：设计稿 S10 的第三个选项，但项目没有 ijkplayer 依赖，界面显示为不可用（不伪造可用状态）。
+ */
+enum class PlaybackKernel(val label: String, val available: Boolean = true) {
+    Exo("Media3"),
+    FsPlayer("FSPlayer"),
+    System("系统"),
+    Ijk("IJK", available = false),
+    ;
+
+    /** 「系统」= Media3 平台解码：不启用 FFmpeg 扩展渲染器。 */
+    val platformOnly: Boolean get() = this == System
+}
+
+/** 出错时自动换源的档位（设计稿 S09：关 / 只提示 / 自动）。 */
+enum class AutoChangeMode(val label: String) {
+    Off("关"),
+    Prompt("只提示"),
+    Auto("自动换源"),
+}
+
+/** 直播播放内核（`live_play_type`）：跟随点播 / 固定 Media3 / 固定 FSPlayer。 */
+enum class LiveKernel(val label: String) {
+    FollowVod("跟随点播"),
+    Media3("Media3"),
+    FsPlayer("FSPlayer"),
+}
 
 /** 弹幕显示区域（`danmu_area`，myBox 新增）：按 [DanmakuPrefs.maxLine] 行数 / 上半屏 / 满屏。 */
 enum class DanmakuArea(val label: String) { Lines("3 行"), Half("半屏"), Full("满屏") }
@@ -81,6 +109,8 @@ data class LivePrefs(
     val aspect: AspectMode = AspectMode.Default,
     /** 用户指定的节目单地址（`epg_url`）；空 = 跟随直播源（`lives[].epg` → 配置 `epg`）。 */
     val epgUrl: String = "",
+    /** 直播内核（`live_play_type`），和点播分开设置（设计稿 S12）。 */
+    val kernel: LiveKernel = LiveKernel.FollowVod,
 )
 
 data class PlayerSettings(
@@ -112,11 +142,14 @@ data class PlayerSettings(
     val live: LivePrefs = LivePrefs(),
     /** 「用其它播放器打开」默认用哪个（`play_external`，`pl` 编码；0 = 每次询问）。 */
     val externalPlayer: Int = 0,
-    /** 出错时自动换源（设计稿 S18）：当前线路失败，按 S09 的顺序换下一个同名片源。 */
-    val autoChangeSource: Boolean = true,
+    /** 出错时自动换源（设计稿 S09 / S18）：关 / 只提示 / 3 秒后自动换。 */
+    val autoChangeMode: AutoChangeMode = AutoChangeMode.Auto,
     /** 默认解析器（`parse_default`）：配置 `parses[]` 里的名字；空 = 自动。 */
     val parseDefault: String = "",
-)
+) {
+    /** 旧字段的只读视图：仍按「是否自动换源」判断（设置页以前用 Boolean）。 */
+    val autoChangeSource: Boolean get() = autoChangeMode != AutoChangeMode.Off
+}
 
 /** 用户为某部剧设的片头 / 片尾（毫秒）：[openingEndMs] 片头到这里结束，[endingLengthMs] 片尾的长度（最后 N 毫秒）。 */
 data class SkipTimes(val openingEndMs: Long = 0, val endingLengthMs: Long = 0) {
@@ -158,8 +191,11 @@ class PlayerSettingsRepository(private val context: Context) {
         val liveNetSpeed = booleanPreferencesKey("live_show_net_speed")
         val liveTime = booleanPreferencesKey("live_show_time")
         val liveScale = intPreferencesKey("live_scale")
+        val liveKernel = intPreferencesKey("live_play_type")
         val epgUrl = stringPreferencesKey("epg_url")
+        /** 旧键：只存开关；新版本用 [autoChangeMode]，读不到新模式时按它回退。 */
         val autoChangeSource = booleanPreferencesKey("auto_change_source")
+        val autoChangeMode = intPreferencesKey("auto_change_mode")
         val parseDefault = stringPreferencesKey("parse_default")
     }
 
@@ -187,7 +223,10 @@ class PlayerSettingsRepository(private val context: Context) {
     suspend fun setExternalPlayer(code: Int) = edit { it.copy(externalPlayer = code) }
     suspend fun setDanmaku(transform: (DanmakuPrefs) -> DanmakuPrefs) = edit { it.copy(danmaku = transform(it.danmaku)) }
     suspend fun setLive(transform: (LivePrefs) -> LivePrefs) = edit { it.copy(live = transform(it.live)) }
-    suspend fun setAutoChangeSource(enabled: Boolean) = edit { it.copy(autoChangeSource = enabled) }
+    suspend fun setAutoChangeMode(mode: AutoChangeMode) = edit { it.copy(autoChangeMode = mode) }
+
+    /** 兼容旧调用：true = 自动换源，false = 关。 */
+    suspend fun setAutoChangeSource(enabled: Boolean) = setAutoChangeMode(if (enabled) AutoChangeMode.Auto else AutoChangeMode.Off)
     suspend fun setParseDefault(name: String) = edit { it.copy(parseDefault = name) }
 
     // ---- 恢复本组默认（设计稿 S18）----
@@ -199,7 +238,7 @@ class PlayerSettingsRepository(private val context: Context) {
             speed = def.speed, longPressSpeed = def.longPressSpeed, timeStepSec = def.timeStepSec, aspect = def.aspect,
             render = def.render, kernel = def.kernel, decoder = def.decoder, audioPassthrough = def.audioPassthrough, autoNext = def.autoNext,
             autoSkip = def.autoSkip, autoRotate = def.autoRotate, pip = def.pip, externalPlayer = def.externalPlayer,
-            autoChangeSource = def.autoChangeSource,
+            autoChangeMode = def.autoChangeMode,
         )
     }
 
@@ -224,6 +263,7 @@ class PlayerSettingsRepository(private val context: Context) {
             put("play_auto_next", s.autoNext.toString())
             put("play_auto_skip", s.autoSkip.toString())
             put("auto_change_source", s.autoChangeSource.toString())
+            put("auto_change_mode", s.autoChangeMode.name)
             put("parse_default", s.parseDefault)
             put("subtitle_text_size", s.subtitleSize.toString())
             put("subtitle_time_delay", s.subtitleDelayMs.toString())
@@ -240,6 +280,7 @@ class PlayerSettingsRepository(private val context: Context) {
             put("live_connect_timeout", s.live.connectTimeoutSec.toString())
             put("live_show_net_speed", s.live.showNetSpeed.toString())
             put("live_show_time", s.live.showTime.toString())
+            put("live_play_type", s.live.kernel.name)
             put("epg_url", s.live.epgUrl)
         }
     }
@@ -255,7 +296,9 @@ class PlayerSettingsRepository(private val context: Context) {
             aspect = v["play_scale"]?.let { n -> AspectMode.entries.firstOrNull { it.name == n } } ?: s.aspect,
             autoNext = b("play_auto_next") ?: s.autoNext,
             autoSkip = b("play_auto_skip") ?: s.autoSkip,
-            autoChangeSource = b("auto_change_source") ?: s.autoChangeSource,
+            autoChangeMode = v["auto_change_mode"]?.let { n -> AutoChangeMode.entries.firstOrNull { it.name == n } }
+                ?: b("auto_change_source")?.let { if (it) AutoChangeMode.Auto else AutoChangeMode.Off }
+                ?: s.autoChangeMode,
             parseDefault = v["parse_default"] ?: s.parseDefault,
             subtitleSize = i("subtitle_text_size") ?: s.subtitleSize,
             subtitleDelayMs = v["subtitle_time_delay"]?.toLongOrNull() ?: s.subtitleDelayMs,
@@ -275,6 +318,7 @@ class PlayerSettingsRepository(private val context: Context) {
                 connectTimeoutSec = i("live_connect_timeout") ?: s.live.connectTimeoutSec,
                 showNetSpeed = b("live_show_net_speed") ?: s.live.showNetSpeed,
                 showTime = b("live_show_time") ?: s.live.showTime,
+                kernel = v["live_play_type"]?.let { n -> LiveKernel.entries.firstOrNull { it.name == n } } ?: s.live.kernel,
                 epgUrl = v["epg_url"] ?: s.live.epgUrl,
             ),
         )
@@ -323,8 +367,10 @@ class PlayerSettingsRepository(private val context: Context) {
         this[Keys.liveNetSpeed] = s.live.showNetSpeed
         this[Keys.liveTime] = s.live.showTime
         this[Keys.liveScale] = s.live.aspect.ordinal
+        this[Keys.liveKernel] = s.live.kernel.ordinal
         this[Keys.epgUrl] = s.live.epgUrl.trim()
         this[Keys.autoChangeSource] = s.autoChangeSource
+        this[Keys.autoChangeMode] = s.autoChangeMode.ordinal
         this[Keys.parseDefault] = s.parseDefault
     }
 
@@ -362,8 +408,11 @@ class PlayerSettingsRepository(private val context: Context) {
             showTime = this[Keys.liveTime] ?: true,
             aspect = AspectMode.entries.getOrElse(this[Keys.liveScale] ?: 0) { AspectMode.Default },
             epgUrl = this[Keys.epgUrl].orEmpty(),
+            kernel = LiveKernel.entries.getOrElse(this[Keys.liveKernel] ?: 0) { LiveKernel.FollowVod },
         ),
-        autoChangeSource = this[Keys.autoChangeSource] ?: true,
+        // 新键优先；旧版本只存了开关（false = 关，true = 自动）
+        autoChangeMode = this[Keys.autoChangeMode]?.let { AutoChangeMode.entries.getOrNull(it) }
+            ?: if (this[Keys.autoChangeSource] == false) AutoChangeMode.Off else AutoChangeMode.Auto,
         parseDefault = this[Keys.parseDefault].orEmpty(),
     )
 

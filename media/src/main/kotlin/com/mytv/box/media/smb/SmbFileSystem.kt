@@ -120,6 +120,23 @@ class SmbFileSystem(
         }
     }
 
+    /** 分段读取（S21 文件指纹取头尾各 64 KB）。 */
+    override suspend fun readAt(path: String, position: Long, length: Int): ByteArray = connector.withShare(share) { s ->
+        openRead(s, smbPath(path)).use { file ->
+            val total = file.fileInformation.standardInformation.endOfFile
+            if (position >= total || length <= 0) return@withShare ByteArray(0)
+            val want = minOf(length.toLong(), total - position).toInt()
+            val out = ByteArray(want)
+            var read = 0
+            while (read < want) {
+                val n = file.read(out, position + read, read, want - read)
+                if (n <= 0) break
+                read += n
+            }
+            if (read == want) out else out.copyOf(read)
+        }
+    }
+
     override val supportsWrite: Boolean get() = true
 
     override suspend fun writeBytes(path: String, bytes: ByteArray) {

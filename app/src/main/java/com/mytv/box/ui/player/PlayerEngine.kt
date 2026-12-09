@@ -132,8 +132,12 @@ private val SoftwareFirstSelector = MediaCodecSelector { mimeType, secure, tunne
     MediaCodecUtil.getDecoderInfos(mimeType, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
 }
 
-/** 播放器的创建参数（变了就要重建播放器）。 */
-data class EngineOptions(val decoder: DecoderMode = DecoderMode.Hardware, val audioPassthrough: Boolean = false)
+/** 播放器的创建参数（变了就要重建播放器）。[platformOnly] = 「系统」内核：只用平台解码，不加载 FFmpeg 扩展渲染器。 */
+data class EngineOptions(
+    val decoder: DecoderMode = DecoderMode.Hardware,
+    val audioPassthrough: Boolean = false,
+    val platformOnly: Boolean = false,
+)
 
 @OptIn(UnstableApi::class)
 class PlayerEngine(
@@ -152,12 +156,15 @@ class PlayerEngine(
             MyBoxRenderersFactory(context, subtitleDelay, options.audioPassthrough)
                 .setEnableDecoderFallback(true)
                 .setExtensionRendererMode(
-                    // 软解时让 FFmpeg 音频渲染器优先（设备硬解器能打开却解不出声时也能兜住）；
-                    // 直通时不能抢在直通前面，否则杜比 / DTS 又会被解成 PCM 输出
-                    if (options.decoder == DecoderMode.Software && !options.audioPassthrough)
-                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-                    else
-                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
+                    when {
+                        // 「系统」内核：只用平台解码器，不加载 FFmpeg 扩展
+                        options.platformOnly -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
+                        // 软解时让 FFmpeg 音频渲染器优先（设备硬解器能打开却解不出声时也能兜住）；
+                        // 直通时不能抢在直通前面，否则杜比 / DTS 又会被解成 PCM 输出
+                        options.decoder == DecoderMode.Software && !options.audioPassthrough ->
+                            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                        else -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+                    },
                 )
                 .setMediaCodecSelector(if (options.decoder == DecoderMode.Software) SoftwareFirstSelector else MediaCodecSelector.DEFAULT),
         )

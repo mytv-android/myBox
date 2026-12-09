@@ -163,6 +163,21 @@ class WebDavClient(val config: WebDavConfig, baseClient: OkHttpClient) {
         return response.bytes
     }
 
+    /** 分段读取（S21 文件指纹取头尾各 64 KB）：发 Range，服务端不支持时退回从头读再截取。 */
+    suspend fun getRange(path: String, position: Long, length: Int): ByteArray {
+        if (position < 0 || length <= 0) return ByteArray(0)
+        val end = position + length - 1
+        val request = Request.Builder().url(urlOf(path)).header("Range", "bytes=$position-$end").build()
+        val response = http.send(request, length.toLong() + 1)
+        if (response.code == 206) return response.bytes
+        if (!response.isSuccessful) throw httpError(response.code, "WebDAV")
+        // 服务器忽略了 Range（200 全量）：只截需要的区间
+        val bytes = response.bytes
+        if (position >= bytes.size.toLong()) return ByteArray(0)
+        val n = minOf(length, bytes.size - position.toInt())
+        return bytes.copyOfRange(position.toInt(), position.toInt() + n)
+    }
+
     suspend fun put(path: String, bytes: ByteArray, contentType: String = "application/octet-stream") {
         val response = http.send(Request.Builder().url(urlOf(path)).put(bytes.toRequestBody(contentType.toMediaType())).build(), 1L shl 20)
         if (!response.isSuccessful) throw httpError(response.code, "WebDAV 写入")
@@ -239,6 +254,8 @@ class WebDavFileSystem(
     }
 
     override suspend fun readBytes(path: String, maxBytes: Long): ByteArray = client.get(path, maxBytes)
+
+    override suspend fun readAt(path: String, position: Long, length: Int): ByteArray = client.getRange(path, position, length)
 
     override val supportsWrite: Boolean get() = true
 

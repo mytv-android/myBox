@@ -14,8 +14,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object LibraryRoute : NavKey
 @Serializable data object MineRoute : NavKey
 
-/** 发现（S24）：独立元数据目录；不是底部 / 侧栏的五个一级页面，从首页顶栏或电视侧栏进入。 */
-@Serializable data object DiscoverRoute : NavKey
+/** 发现（S24）：独立元数据目录；不是底部 / 侧栏的五个一级页面，从首页顶栏或电视侧栏进入。[query] 用来从搜索无结果页带着关键词直接搜目录。 */
+@Serializable data class DiscoverRoute(val query: String? = null) : NavKey
 
 @Serializable data class DetailRoute(val siteKey: String, val vodId: String, val name: String, val pic: String? = null) : NavKey
 

@@ -87,7 +87,7 @@ private val SETTINGS_GROUPS = mapOf(
  */
 fun crashActivityLabel(key: NavKey): String = when (key) {
     HomeRoute -> "在首页"
-    DiscoverRoute -> "在发现页"
+    is DiscoverRoute -> "在发现页"
     LiveRoute -> "在直播页"
     SearchRoute -> "在搜索页"
     is SearchQueryRoute -> "在搜索页"

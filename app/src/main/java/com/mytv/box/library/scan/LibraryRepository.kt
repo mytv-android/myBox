@@ -1,5 +1,6 @@
 package com.mytv.box.library.scan
 
+import com.mytv.box.library.MediaPrefs
 import com.mytv.box.library.MediaSettings
 import com.mytv.box.library.db.LibraryRootEntity
 import com.mytv.box.library.db.LockableField
@@ -15,6 +16,8 @@ import com.mytv.box.media.MediaException
 import com.mytv.box.media.MediaFileRef
 import com.mytv.box.media.MediaPaths
 import com.mytv.box.media.probeWritable
+import com.mytv.box.media.scrape.BangumiClient
+import com.mytv.box.media.scrape.DoubanClient
 import com.mytv.box.media.scrape.ExternalLinks
 import com.mytv.box.media.scrape.FilenameParser
 import com.mytv.box.media.scrape.LibraryContentType
@@ -31,6 +34,7 @@ import com.mytv.box.media.scrape.ParsedName
 import com.mytv.box.media.scrape.ScanOptions
 import com.mytv.box.media.scrape.ScanPhase
 import com.mytv.box.media.scrape.ScanReport
+import com.mytv.box.media.scrape.ScrapeEnricher
 import com.mytv.box.media.scrape.TmdbClient
 import com.mytv.box.media.scrape.TmdbMatcher
 import com.mytv.box.media.scrape.TmdbType
@@ -209,6 +213,15 @@ class LibraryRepository(
 
     suspend fun hasTmdb(): Boolean = settings.tmdbConfig(settings.current()) != null
 
+    /** S21 多数据源：按设置里的开关和来源优先级建豆瓣 / Bangumi 适配器；都关了返回 null。 */
+    private fun enricherFor(prefs: MediaPrefs): ScrapeEnricher? {
+        val priority = prefs.scrapePriority.split(',').map(String::trim).filter(String::isNotEmpty)
+        val douban = if (prefs.scrapeDouban) DoubanClient(okHttp) else null
+        val bangumi = if (prefs.scrapeBangumi) BangumiClient(okHttp) else null
+        if (douban == null && bangumi == null) return null
+        return ScrapeEnricher(douban, bangumi, priority)
+    }
+
     private suspend fun runScan(rootId: String, force: Boolean) {
         val root = rootsDao.get(rootId) ?: return
         val drive = drives.drive(root.driveId)
@@ -238,7 +251,7 @@ class LibraryRepository(
                 writeNfo = false,
                 ignoreWords = prefs.ignoreWords.split(',', '，', ' ').map(String::trim).filter(String::isNotEmpty),
             )
-            val scanner = LibraryScanner(fs, observed, tmdb, options, now)
+            val scanner = LibraryScanner(fs, observed, tmdb, options, now, enricherFor(prefs))
             val report = scanner.scan { p -> updateScan(rootId) { it.copy(phase = p.phase, done = p.done, total = p.total, current = p.current) } }
             if (tmdb != null) applyRules(scanner, root)
             if (root.writeNfo && fs.supportsWrite && touched.isNotEmpty()) {
@@ -285,7 +298,7 @@ class LibraryRepository(
     // ------------------------------------------------------------------------------------ 待确认
 
     private suspend fun scannerFor(sourceId: String, tmdb: TmdbClient?): LibraryScanner =
-        LibraryScanner(drives.fileSystem(sourceId), store, tmdb, ScanOptions(), now)
+        LibraryScanner(drives.fileSystem(sourceId), store, tmdb, ScanOptions(), now, enricherFor(settings.current()))
 
     /** 搜候选（需要 TMDB）。 */
     suspend fun search(query: String, year: Int?, episode: Boolean): List<MatchCandidate> {
@@ -308,13 +321,43 @@ class LibraryRepository(
         }
     }
 
-    /** 粘贴链接（TMDB / IMDb / TheTVDB）。 */
+    /** 粘贴链接（TMDB / IMDb / TheTVDB / 豆瓣 / Bangumi）。 */
     suspend fun resolveLink(item: UnmatchedItem, text: String) {
-        val link = ExternalLinks.parse(text) ?: throw MediaException("认不出这个链接；支持 TMDB、IMDb、TheTVDB 的作品链接", MediaErrorKind.Other)
+        resolve(item, linkCandidate(text, item.kind == MediaGuess.Episode))
+    }
+
+    /**
+     * 链接 → 候选。豆瓣 / Bangumi 没有 TMDB id：先用它们的公开接口取片名、年份，再回 TMDB 搜。
+     * 只在「粘贴链接 / 手机扫码搜索」时调用，失败会给出明确原因。
+     */
+    suspend fun linkCandidate(text: String, episode: Boolean): MatchCandidate {
+        val link = ExternalLinks.parse(text)
+            ?: throw MediaException("认不出这个链接；支持 TMDB、IMDb、TheTVDB、豆瓣、Bangumi 的作品链接", MediaErrorKind.Other)
         val tmdb = tmdbClient() ?: throw MediaException("按链接取信息需要 TMDB 密钥", MediaErrorKind.Unsupported)
         val matcher = TmdbMatcher(tmdb)
-        val candidate = matcher.resolveLink(link, if (item.kind == MediaGuess.Episode) TmdbType.Tv else TmdbType.Movie)
-        resolve(item, candidate)
+        val type = if (episode) TmdbType.Tv else TmdbType.Movie
+        return when (link.provider) {
+            com.mytv.box.media.scrape.ExternalProvider.Tmdb,
+            com.mytv.box.media.scrape.ExternalProvider.Imdb,
+            com.mytv.box.media.scrape.ExternalProvider.Tvdb -> matcher.resolveLink(link, type)
+            com.mytv.box.media.scrape.ExternalProvider.Douban -> {
+                val hit = DoubanClient(okHttp).subject(link.id) ?: throw MediaException("豆瓣上没有取到这个条目", MediaErrorKind.NotFound)
+                matchByTitle(matcher, ParsedName(title = hit.title.orEmpty(), year = hit.year, guess = if (episode) MediaGuess.Episode else MediaGuess.Movie), type)
+            }
+            com.mytv.box.media.scrape.ExternalProvider.Bangumi -> {
+                val hit = BangumiClient(okHttp).subject(link.id) ?: throw MediaException("Bangumi 上没有取到这个条目", MediaErrorKind.NotFound)
+                matchByTitle(matcher, ParsedName(title = hit.title.orEmpty(), year = hit.year, guess = if (episode) MediaGuess.Episode else MediaGuess.Movie), type)
+            }
+        }
+    }
+
+    private suspend fun matchByTitle(matcher: TmdbMatcher, parsed: ParsedName, type: TmdbType): MatchCandidate {
+        if (parsed.title.isBlank()) throw MediaException("链接里没有读出片名", MediaErrorKind.NotFound)
+        val result = matcher.match(parsed, type)
+        return when (result) {
+            is com.mytv.box.media.scrape.MatchResult.Matched -> result.best
+            else -> result.candidates.firstOrNull() ?: throw MediaException("TMDB 上找不到「${parsed.title}」", MediaErrorKind.NotFound)
+        }
     }
 
     /** 不用 TMDB：用户自己填片名、年份（字段锁定，以后重新刮削不覆盖）。 */

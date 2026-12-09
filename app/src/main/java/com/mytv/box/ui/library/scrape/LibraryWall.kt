@@ -97,7 +97,24 @@ data class WallCard(val card: LibraryCard, val files: List<MediaFileRef>, val re
     val resumable: Boolean get() = record != null && !record.finished && record.positionMs > 0
 }
 
-enum class WallCategory(val label: String, val kind: String) { Movies("电影", RoomLibraryStore.KIND_MOVIE), Shows("剧集", RoomLibraryStore.KIND_SHOW) }
+enum class WallCategory(val label: String) { Movies("电影"), Shows("剧集"), Animation("动画"), Other("其他") }
+
+private val ANIMATION_WORDS = listOf("动画", "动漫", "anime", "animation")
+
+/** 海报墙分类：动画优先于电影 / 剧集；没认出片名、没有年份的归「其他」。 */
+private fun LibraryCard.isAnimation(): Boolean = ANIMATION_WORDS.any { genres.contains(it, ignoreCase = true) }
+
+private fun LibraryCard.isOther(): Boolean =
+    source == com.mytv.box.media.scrape.MetadataSource.FileName.name && year == null && genres.isBlank()
+
+private fun LibraryCard.category(): WallCategory = when {
+    isAnimation() -> WallCategory.Animation
+    isOther() -> WallCategory.Other
+    kind == RoomLibraryStore.KIND_MOVIE -> WallCategory.Movies
+    else -> WallCategory.Shows
+}
+
+data class WallCounts(val movies: Int, val shows: Int, val animation: Int, val other: Int, val unmatched: Int)
 
 enum class WallFilter(val label: String) { All("全部"), Unplayed("没看过"), Resumable("看了一半"), Hdr("4K / HDR"), Chinese("有中文字幕") }
 
@@ -126,7 +143,7 @@ class LibraryWallModel(private val container: AppContainer, private val rootId: 
 
     val cards = combine(base, category, filter, sort, chinese) { all, cat, f, s, zh ->
         val list = all ?: return@combine null
-        list.filter { it.card.kind == cat.kind }
+        list.filter { it.card.category() == cat }
             .filter {
                 when (f) {
                     WallFilter.All -> true
@@ -147,8 +164,15 @@ class LibraryWallModel(private val container: AppContainer, private val rootId: 
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val counts = combine(base, store.observeUnmatchedCount()) { all, unmatched ->
-        Triple(all.orEmpty().count { it.card.kind == RoomLibraryStore.KIND_MOVIE }, all.orEmpty().count { it.card.kind == RoomLibraryStore.KIND_SHOW }, unmatched)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Triple(0, 0, 0))
+        val list = all.orEmpty()
+        WallCounts(
+            movies = list.count { it.card.category() == WallCategory.Movies },
+            shows = list.count { it.card.category() == WallCategory.Shows },
+            animation = list.count { it.card.category() == WallCategory.Animation },
+            other = list.count { it.card.category() == WallCategory.Other },
+            unmatched = unmatched,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, WallCounts(0, 0, 0, 0, 0))
 
     fun setFilter(f: WallFilter) {
         filter.value = f
@@ -239,16 +263,21 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 items(WallCategory.entries.size) { i ->
                     val c = WallCategory.entries[i]
-                    val n = if (c == WallCategory.Movies) counts.first else counts.second
+                    val n = when (c) {
+                        WallCategory.Movies -> counts.movies
+                        WallCategory.Shows -> counts.shows
+                        WallCategory.Animation -> counts.animation
+                        WallCategory.Other -> counts.other
+                    }
                     FilterChip(category == c, { model.category.value = c; selected = null }, label = { Text("${c.label} $n") })
                 }
-                if (counts.third > 0) {
+                if (counts.unmatched > 0) {
                     item {
                         AssistChip(
                             onClick = { nav.open(LibraryUnmatchedRoute) },
                             label = { Text("待确认") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Help, null, Modifier.size(18.dp)) },
-                            trailingIcon = { Badge { Text(counts.third.toString()) } },
+                            trailingIcon = { Badge { Text(counts.unmatched.toString()) } },
                         )
                     }
                 }

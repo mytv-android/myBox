@@ -1,6 +1,7 @@
 package com.mytv.box.media.scrape
 
 import com.mytv.box.media.MediaFileRef
+import com.mytv.box.media.MediaPaths
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -81,8 +82,12 @@ data class LibraryMovie(
     val plot: String? = null,
     val tagline: String? = null,
     val runtimeMinutes: Int? = null,
-    /** 0–10。 */
+    /** TMDB 评分，0–10。 */
     val rating: Double? = null,
+    /** 豆瓣评分，0–10（S21「评分两个都显示」）。 */
+    val doubanRating: Double? = null,
+    /** Bangumi 评分，0–10。 */
+    val bangumiRating: Double? = null,
     val voteCount: Int? = null,
     val contentRating: String? = null,
     val genres: List<String> = emptyList(),
@@ -147,7 +152,12 @@ data class LibraryShow(
     /** `Returning Series` / `Ended`…… */
     val status: String? = null,
     val plot: String? = null,
+    /** TMDB 评分，0–10。 */
     val rating: Double? = null,
+    /** 豆瓣评分，0–10（S21「评分两个都显示」）。 */
+    val doubanRating: Double? = null,
+    /** Bangumi 评分，0–10。 */
+    val bangumiRating: Double? = null,
     val voteCount: Int? = null,
     val contentRating: String? = null,
     val genres: List<String> = emptyList(),
@@ -184,9 +194,22 @@ data class UnmatchedItem(
     val updatedAt: Long = 0,
 )
 
-/** 增量扫描用的文件指纹。 */
+/**
+ * 增量扫描用的文件指纹。除了路径、大小和修改时间，还记开头和结尾各 64 KB 的哈希（S21）：
+ * 文件改名或挪目录后，新路径没有历史，可以按「大小 + 头尾哈希」找回原来的匹配和观看进度。
+ */
 @Serializable
-data class FileFingerprint(val size: Long, val modified: Long?)
+data class FileFingerprint(
+    val size: Long,
+    val modified: Long?,
+    val headHash: String? = null,
+    val tailHash: String? = null,
+) {
+    /** 内容是否和 [other] 相同（两边都有哈希时才算数）。 */
+    fun sameContent(other: FileFingerprint): Boolean =
+        size >= 0 && size == other.size && headHash != null && tailHash != null &&
+            headHash == other.headHash && tailHash == other.tailHash
+}
 
 /**
  * 扫描器写入的目标；持久化由 app 实现（Room / JSON 都行）。
@@ -213,6 +236,12 @@ interface LibraryStore {
     suspend fun removeUnmatched(id: String)
 
     suspend fun removeFiles(sourceId: String, paths: Set<String>)
+
+    /**
+     * 文件改名 / 挪目录后，把已入库的文件引用从旧路径换到新路径（S21 指纹恢复）。
+     * [mapping] 是「旧路径 → 新路径」；默认不做任何事（不需要支持的实现可以不覆盖）。
+     */
+    suspend fun renameFiles(sourceId: String, mapping: Map<String, String>) {}
 
     /** 之前在这个剧集目录里认出的剧（增量扫描时新增的集不用再搜 TMDB）。 */
     suspend fun showForFolder(sourceId: String, folder: String): LibraryShow? = null
@@ -283,6 +312,54 @@ class InMemoryLibraryStore(snapshot: LibrarySnapshot = LibrarySnapshot()) : Libr
         for ((id, u) in unmatched.entries.toList()) {
             val files = u.files.filter(::keep)
             if (files.isEmpty()) unmatched.remove(id) else if (files.size != u.files.size) unmatched[id] = u.copy(files = files)
+        }
+    }
+
+    override suspend fun renameFiles(sourceId: String, mapping: Map<String, String>) = mutex.withLock {
+        if (mapping.isEmpty()) return@withLock
+        // 目录改名 / 挪走：由目录下命中的文件推出新目录（保留相对子路径）
+        fun movedFolder(folder: String): String {
+            val f = MediaPaths.normalize(folder)
+            val hit = mapping.entries.firstOrNull { MediaPaths.isUnder(it.key, f) } ?: return folder
+            val rel = hit.key.removePrefix(f)
+            if (rel.isEmpty()) return hit.value
+            // 只有相对路径也被保留时才认为整个目录挪了；单个文件挪走不改剧集目录
+            return if (hit.value.endsWith(rel)) hit.value.dropLast(rel.length).ifEmpty { "/" } else folder
+        }
+        // 只处理真的换了路径的文件；它同目录的字幕 / NFO 跟着换到新目录（目录改名时整批都会命中）
+        fun LibraryFile.renamed(): LibraryFile {
+            if (ref.sourceId != sourceId) return this
+            val newPath = mapping[ref.path] ?: return this
+            val oldDir = MediaPaths.parent(ref.path)
+            val newDir = MediaPaths.parent(newPath)
+            fun sidecar(p: String) = if (MediaPaths.parent(p) == oldDir) MediaPaths.join(newDir, MediaPaths.name(p)) else p
+            return copy(
+                ref = ref.copy(path = newPath),
+                subtitles = subtitles.map(::sidecar),
+                nfoPath = nfoPath?.let(::sidecar),
+            )
+        }
+        for ((id, m) in movies.entries.toList()) {
+            if (m.files.none { it.ref.sourceId == sourceId && it.ref.path in mapping }) continue
+            movies[id] = m.copy(files = m.files.map { it.renamed() })
+        }
+        for ((id, s) in shows.entries.toList()) {
+            val touched = s.folder?.let { it.sourceId == sourceId && it.path in mapping } == true ||
+                s.seasons.any { season -> season.episodes.any { ep -> ep.files.any { it.ref.sourceId == sourceId && it.ref.path in mapping } } }
+            if (!touched) continue
+            shows[id] = s.copy(
+                folder = s.folder?.let { if (it.sourceId == sourceId) it.copy(path = movedFolder(it.path)) else it },
+                seasons = s.seasons.map { season -> season.copy(episodes = season.episodes.map { ep -> ep.copy(files = ep.files.map { it.renamed() }) }) },
+            )
+        }
+        for ((id, u) in unmatched.entries.toList()) {
+            if (u.files.none { it.ref.sourceId == sourceId && it.ref.path in mapping } &&
+                !(u.sourceId == sourceId && u.folder?.let { f -> mapping.keys.any { MediaPaths.isUnder(it, f) } } == true)
+            ) continue
+            unmatched[id] = u.copy(
+                files = u.files.map { it.renamed() },
+                folder = u.folder?.let { f -> if (u.sourceId == sourceId) movedFolder(f) else f },
+            )
         }
     }
 

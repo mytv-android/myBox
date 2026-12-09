@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
+import com.mytv.box.data.HomeRec
 import com.mytv.box.tvbox.Site
+import com.mytv.box.vod.DoubanHot
 import com.mytv.box.vod.MergedVod
 import com.mytv.box.vod.Pinyin
 import com.mytv.box.vod.SearchGrouping
@@ -16,7 +18,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,6 +54,8 @@ data class SearchUiState(
 ) {
     val done: Int get() = cells.count { it.state != CellState.Waiting }
     val failed: List<SiteCell> get() = cells.filter { it.state == CellState.Failed }
+    /** 只是超时的站点（设计稿 S20「只重试超时的站点」）：网络抖一下，重试就有机会。 */
+    val timeouts: List<SiteCell> get() = failed.filter { it.error == "超时" }
     val waiting: Int get() = cells.count { it.state == CellState.Waiting }
 }
 
@@ -62,14 +70,27 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
     val grid = c.vodPrefs.searchGrid
     val sites = c.sites
 
+    /** 搜索范围里「按仓库」勾选用的仓库列表（只有当前仓库的站点能参与搜索）。 */
+    val subscriptions = c.sources.subscriptions
+    val activeSubscription = c.sources.activeSubscription
+
     private var searchJob: Job? = null
     private var suggestJob: Job? = null
 
     private var activeKey: String? = null
 
     init {
-        viewModelScope.launch { loadHot() }
         viewModelScope.launch { c.sources.activeSiteKey.collect { activeKey = it } }
+        // 热搜跟随 home_rec 与当前站点：设置改了、切了站点或配置刚就绪时重新取（设计稿 S07）
+        viewModelScope.launch {
+            combine(
+                c.settings.settings.map { it.homeRec }.distinctUntilChanged(),
+                c.sources.activeSiteKey.distinctUntilChanged(),
+                c.sources.state.map { (it as? ConfigState.Ready)?.url }.distinctUntilChanged(),
+                // 站点目录（置顶 / 隐藏 / 搜索开关）就绪或变化后也重取热搜
+                c.sites.map { it.configKey }.distinctUntilChanged(),
+            ) { rec, key, url, dirKey -> Triple(rec, key, url to dirKey) }.collectLatest { loadHot() }
+        }
     }
 
     /** 当前站点（「只搜当前站点」用）。 */
@@ -78,22 +99,65 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         return c.sources.pickSite(ready.config, activeKey)?.key
     }
 
-    /** 热搜：取当前站点首页推荐；没有时换成「最近看过的作品」。 */
+    /**
+     * 热搜（设计稿 S07）：读取设置 `home_rec`。
+     * - 豆瓣热播：优先用配置里的豆瓣类站点，没有就用内置豆瓣接口；
+     * - 数据源推荐：当前站点首页；
+     * - 观看历史：直接用本地记录。
+     * 取不到时统一退回「最近看过的作品」。
+     */
     private suspend fun loadHot() {
         val ready = c.sources.state.first { it !is ConfigState.Loading } as? ConfigState.Ready
         val key = c.sources.activeSiteKey.first()
         val site = ready?.let { c.sources.pickSite(it.config, key) }
-        val names = site?.let { s ->
-            val src = c.vod.source(s.key)
-            runCatching { withTimeoutOrNull(8_000) { withContext(Dispatchers.IO) { src?.home() } } }.getOrNull()?.items
-                ?.map { it.vodName.trim() }?.filter(String::isNotEmpty)?.distinct()?.take(10)
-        }.orEmpty()
+        val pref = c.settings.settings.first().homeRec
+        var names: List<String> = emptyList()
+        var source = "数据源推荐"
+        when (pref) {
+            HomeRec.History -> {
+                names = c.history.observe().first().map { it.vodName }.distinct().take(10)
+                source = "最近看过的作品"
+            }
+            HomeRec.Douban -> {
+                val douban = c.sites.value.entries.firstOrNull { isDouban(it) }
+                val list = if (douban != null) {
+                    val src = c.vod.source(douban.key)
+                    runCatching { withTimeoutOrNull(8_000) { withContext(Dispatchers.IO) { src?.home() } } }.getOrNull()?.items.orEmpty()
+                } else {
+                    runCatching { DoubanHot.fetch(c.okHttp) }.getOrNull().orEmpty()
+                }
+                names = list.map { it.vodName.trim() }.filter(String::isNotEmpty).distinct().take(10)
+                source = if (douban != null) "来自「${douban.site.name}」的豆瓣热榜" else "豆瓣热榜，每小时更新"
+            }
+            HomeRec.Source -> {
+                names = site?.let { s ->
+                    val src = c.vod.source(s.key)
+                    runCatching { withTimeoutOrNull(8_000) { withContext(Dispatchers.IO) { src?.home() } } }.getOrNull()?.items
+                        ?.map { it.vodName.trim() }?.filter(String::isNotEmpty)?.distinct()?.take(10)
+                }.orEmpty()
+                // 区分豆瓣类站点：即使选的是「数据源推荐」，来自豆瓣也写明
+                source = when {
+                    site == null -> "数据源推荐"
+                    isDouban(site.key, site.name, site.api) -> "来自「${site.name}」的豆瓣热榜"
+                    else -> "来自「${site.name}」推荐"
+                }
+            }
+        }
         if (names.isNotEmpty()) {
-            _ui.update { it.copy(hot = names, hotSource = "来自「${site?.name}」推荐") }
+            _ui.update { it.copy(hot = names, hotSource = source) }
         } else {
             val watched = c.history.observe().first().map { it.vodName }.distinct().take(10)
             _ui.update { it.copy(hot = watched, hotSource = "最近看过的作品") }
         }
+    }
+
+    /** 豆瓣类站点：名称、key 或接口里带「豆瓣 / douban」。 */
+    private fun isDouban(entry: com.mytv.box.vod.SiteEntry): Boolean =
+        isDouban(entry.key, entry.site.name, entry.site.api)
+
+    private fun isDouban(key: String, name: String, api: String): Boolean {
+        val t = "$key $name $api".lowercase()
+        return t.contains("豆瓣") || t.contains("douban")
     }
 
     fun onQuery(q: String) {
@@ -192,6 +256,14 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { runSearch(k, failed, quick = false) }
     }
 
+    fun retryTimeouts() {
+        val k = _ui.value.keyword ?: return
+        val timedOut = _ui.value.timeouts.map { it.site }
+        if (timedOut.isEmpty()) return
+        _ui.update { s -> s.copy(running = true, cells = s.cells.map { if (it.error == "超时") it.copy(state = CellState.Waiting, error = null) else it }) }
+        viewModelScope.launch { runSearch(k, timedOut, quick = false) }
+    }
+
     /** 从搜索范围里排除（关掉这个站点的放大镜）。 */
     fun exclude(siteKey: String) {
         val key = c.sites.value.configKey ?: return
@@ -212,6 +284,11 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
     fun setGrid(grid: Boolean) = viewModelScope.launch { c.vodPrefs.setSearchGrid(grid) }
     fun removeHistory(k: String) = viewModelScope.launch { c.searchHistory.remove(k) }
     fun clearHistory() = viewModelScope.launch { c.searchHistory.clear() }
+
+    /** 搜索范围「按仓库」：切到另一个仓库后再勾选（只有当前仓库的站点能参与搜索）。 */
+    fun selectRepository(url: String) = viewModelScope.launch {
+        c.sources.subscriptions.first().firstOrNull { it.url == url }?.let { c.sources.select(it) }
+    }
 
     fun saveScope(enabled: Set<String>) {
         val dir = c.sites.value

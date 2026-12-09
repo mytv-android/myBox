@@ -1,5 +1,6 @@
 package com.mytv.box.ui.search
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.AssistChip
@@ -76,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,8 +89,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +107,9 @@ import com.mytv.box.AppContainer
 import com.mytv.box.tvbox.VodItem
 import com.mytv.box.ui.home.KeyHint
 import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.navigation.DiscoverRoute
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.ui.vod.CardStyle
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.RemoteKeyboard
@@ -107,9 +117,12 @@ import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.Tone
 import com.mytv.box.ui.vod.VodCard
 import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.ui.vod.widthClass
+import com.mytv.box.ui.vod.WidthClass
 import com.mytv.box.vod.MergedVod
 import com.mytv.box.vod.SearchGrouping
 import com.mytv.box.vod.SearchHit
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 聚合搜索（设计稿 S07）。手机：搜索框 + 范围 / 快速模式 + 最近搜索与热搜；结果流式到达，按影片合并或按站点查看。
@@ -137,6 +150,23 @@ private fun PhoneSearch(vm: SearchViewModel, open: (NavKey) -> Unit, back: (() -
     var scopeSheet by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (ui.keyword == null) runCatching { focus.requestFocus() } }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val reduceMotion = LocalReduceMotion.current
+    var editing by remember { mutableStateOf(false) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    // 设计稿 2.7：搜索输入被返回手势关掉时，输入区跟手变淡上移；松手收起键盘和联想，已有结果保留
+    PredictiveBackHandler(enabled = editing) { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            focusManager.clearFocus()
+            keyboard?.hide()
+        } catch (e: CancellationException) {
+            throw e
+        } finally {
+            backProgress = 0f
+        }
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -154,13 +184,24 @@ private fun PhoneSearch(vm: SearchViewModel, open: (NavKey) -> Unit, back: (() -
                 shape = RoundedCornerShape(50),
                 colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { vm.search() }),
-                modifier = Modifier.weight(1f).focusRequester(focus),
+                keyboardActions = KeyboardActions(onSearch = {
+                    vm.search()
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                }),
+                modifier = Modifier.weight(1f).focusRequester(focus)
+                    .onFocusChanged { editing = it.isFocused }
+                    .graphicsLayer {
+                        if (!reduceMotion) {
+                            alpha = 1f - backProgress * 0.7f
+                            translationY = -16.dp.toPx() * backProgress
+                        }
+                    },
             )
         }
         when {
             ui.keyword != null && ui.keyword == ui.query.trim() || ui.keyword != null && ui.query.isBlank() ->
-                Results(ui, vm, grouping, grid, dir.searchable.size, fast, open, onScope = { scopeSheet = true })
+                Results(ui, vm, grouping, grid, dir.searchable.size, fast, open, onScope = { scopeSheet = true }, history = history.map { it.keyword })
             ui.query.isNotBlank() -> Suggestions(ui, history.map { it.keyword }, vm, open)
             else -> SearchHome(ui, history.map { it.keyword }, dir.searchable.size, fast, vm, onScope = { scopeSheet = true })
         }
@@ -280,7 +321,75 @@ private fun ProgressCells(ui: SearchUiState) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 左栏站点分组（设计稿 S07 + 第 3 章「中等 / 展开：左按站点分组，右结果网格」）。
+ * 点站点即切到「按站点」并只看这一站；「全部」回到所有结果。
+ */
+@Composable
+private fun SiteRail(ui: SearchUiState, vm: SearchViewModel, modifier: Modifier = Modifier) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp), modifier = modifier) {
+        Column {
+            Text("站点", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 6.dp))
+            LazyColumn(Modifier.fillMaxHeight(), contentPadding = PaddingValues(bottom = 8.dp)) {
+                item {
+                    SiteRailRow("全部", "${ui.hits.size}", null, ui.siteTab == null, false) {
+                        vm.selectSiteTab(null)
+                        vm.setGrouping(SearchGrouping.BySite)
+                    }
+                }
+                items(ui.cells, key = { it.site.key }) { cell ->
+                    SiteRailRow(
+                        cell.site.name,
+                        when (cell.state) {
+                            CellState.Found -> "${cell.count}"
+                            CellState.Empty -> "0"
+                            CellState.Failed -> cell.error?.take(6) ?: "失败"
+                            CellState.Waiting -> "…"
+                        },
+                        cell,
+                        cell.site.key == ui.siteTab,
+                        cell.state == CellState.Failed,
+                    ) {
+                        vm.selectSiteTab(cell.site.key)
+                        vm.setGrouping(SearchGrouping.BySite)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SiteRailRow(
+    name: String,
+    trail: String,
+    cell: SiteCell?,
+    selected: Boolean,
+    failed: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        onClick = onClick, shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (cell == null) Icon(Icons.Rounded.Dns, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            else SiteAvatar(cell.site.name, cell.site.key, 22.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(
+                trail, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * 搜索结果（设计稿 S07 + 第 3 章自适应）：紧凑宽度单列；中等 / 展开宽度左侧常驻站点分组、右侧结果网格。
+ */
 @Composable
 private fun Results(
     ui: SearchUiState,
@@ -291,10 +400,38 @@ private fun Results(
     fast: Boolean,
     open: (NavKey) -> Unit,
     onScope: () -> Unit,
+    history: List<String> = emptyList(),
+) {
+    val split = widthClass() != WidthClass.Compact
+    if (split) {
+        Row(Modifier.fillMaxSize()) {
+            SiteRail(ui, vm, Modifier.width(210.dp).fillMaxHeight().padding(start = 8.dp, top = 4.dp, bottom = 8.dp))
+            ResultsBody(ui, vm, grouping, grid, scopeCount, fast, open, onScope, history, Modifier.weight(1f), showSiteTabs = false)
+        }
+    } else {
+        ResultsBody(ui, vm, grouping, grid, scopeCount, fast, open, onScope, history)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResultsBody(
+    ui: SearchUiState,
+    vm: SearchViewModel,
+    grouping: SearchGrouping,
+    grid: Boolean,
+    scopeCount: Int,
+    fast: Boolean,
+    open: (NavKey) -> Unit,
+    onScope: () -> Unit,
+    history: List<String> = emptyList(),
+    modifier: Modifier = Modifier,
+    /** 宽屏时站点分组在左栏，顶部站点 Tab 不再重复显示。 */
+    showSiteTabs: Boolean = true,
 ) {
     val c = MaterialTheme.colorScheme
     val withResults = ui.cells.count { it.state == CellState.Found }
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (ui.running) LoadingIndicator(Modifier.size(22.dp)) else Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp), tint = c.primary)
             Spacer(Modifier.width(8.dp))
@@ -312,7 +449,7 @@ private fun Results(
             }
             IconButton(onClick = { vm.setGrid(!grid) }) { Icon(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (grid) "列表" else "缩略图") }
         }
-        if (grouping == SearchGrouping.BySite) {
+        if (grouping == SearchGrouping.BySite && showSiteTabs) {
             val tabs = ui.cells.filter { it.state == CellState.Found }.sortedBy { it.order }
             if (tabs.isNotEmpty()) {
                 val selected = tabs.indexOfFirst { it.site.key == ui.siteTab } + 1
@@ -324,13 +461,32 @@ private fun Results(
         }
         val done = !ui.running
         if (done && ui.hits.isEmpty()) {
+            val keyword = ui.keyword.orEmpty()
+            // 设计稿 S20 的下一步：最接近的结果 → 其它搜索去处 → 只重试超时的站点
+            val closest = (history + ui.hot).distinct()
+                .firstOrNull { it != keyword && it.isNotBlank() && (it.contains(keyword, true) || keyword.contains(it, true)) }
             Box(Modifier.weight(1f)) {
                 EmptyState(
                     Icons.Rounded.SearchOff, "没找到「${ui.keyword}」",
                     "换个关键词或少写几个字；也可以检查搜索范围（$scopeCount 个站点）" + if (fast) "，或关掉快速模式再搜一次。" else "。",
                     shape = MaterialShapes.Sunny,
-                    primary = if (fast) "关掉快速模式再搜" to { vm.setFast(false); vm.search(ui.keyword.orEmpty()) } else "调整搜索范围" to onScope,
-                    secondary = if (ui.failed.isNotEmpty()) "重试失败的站点" to vm::retryAll else null,
+                    primary = when {
+                        closest != null -> "试试「$closest」" to { vm.search(closest) }
+                        fast -> "关掉快速模式再搜" to { vm.setFast(false); vm.search(keyword) }
+                        else -> "调整搜索范围" to onScope
+                    },
+                    secondary = when {
+                        ui.timeouts.isNotEmpty() -> "只重试超时的 ${ui.timeouts.size} 个" to vm::retryTimeouts
+                        ui.failed.isNotEmpty() -> "重试失败的 ${ui.failed.size} 个" to vm::retryAll
+                        else -> null
+                    },
+                    extra = {
+                        TextButton(onClick = { open(DiscoverRoute(keyword)) }) {
+                            Icon(Icons.Rounded.TravelExplore, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("去发现页找找")
+                        }
+                    },
                 )
             }
             return
@@ -437,13 +593,45 @@ private fun FailedSites(ui: SearchUiState, vm: SearchViewModel) {
 @Composable
 private fun ScopeSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
     val dir by vm.sites.collectAsState()
+    val subs by vm.subscriptions.collectAsState(emptyList())
+    val activeSub by vm.activeSubscription.collectAsState(null)
     val candidates = dir.entries.filter { it.site.searchable != 0 && it.supported && it.site.hide != 1 }
+    val kinds = remember(candidates) { candidates.groupBy { it.kind } }
     var enabled by remember(dir.configKey) { mutableStateOf(candidates.filter { it.searchable }.map { it.key }.toSet()) }
     ModalBottomSheet(onDismissRequest = { vm.saveScope(enabled); onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("搜索范围", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { enabled = if (enabled.size == candidates.size) emptySet() else candidates.map { it.key }.toSet() }) {
                 Text(if (enabled.size == candidates.size) "全不选" else "全选")
+            }
+        }
+        // 设计稿 S07：按仓库、类型勾选。多仓时切到目标仓库后再勾选（只有当前仓库的站点能参与）
+        if (subs.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+                items(subs, key = { it.url }) { sub ->
+                    val on = sub.url == activeSub
+                    FilterChip(
+                        selected = on,
+                        onClick = {
+                            if (on) enabled = candidates.map { it.key }.toSet()
+                            else { vm.selectRepository(sub.url); onDismiss() }
+                        },
+                        label = { Text(sub.name) },
+                    )
+                }
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+            items(kinds.entries.toList(), key = { it.key.name }) { (kind, list) ->
+                val allOn = list.all { it.key in enabled }
+                FilterChip(
+                    selected = allOn,
+                    onClick = {
+                        val keys = list.map { it.key }.toSet()
+                        enabled = if (allOn) enabled - keys else enabled + keys
+                    },
+                    label = { Text("${kind.label} ${list.size}") },
+                )
             }
         }
         Text("${enabled.size} / ${candidates.size} 个站点参与聚合搜索", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
@@ -522,7 +710,12 @@ private fun TvSearch(vm: SearchViewModel, open: (NavKey) -> Unit) {
                 ProgressCells(ui)
                 Spacer(Modifier.height(10.dp))
                 if (!ui.running && ui.merged.isEmpty()) {
-                    EmptyState(Icons.Rounded.SearchOff, "没找到「${ui.keyword}」", "换个关键词试试。", tone = Tone.Neutral)
+                    EmptyState(
+                        Icons.Rounded.SearchOff, "没找到「${ui.keyword}」", "换个关键词试试，或去发现页的目录里找找。",
+                        tone = Tone.Neutral,
+                        primary = "去发现页找找" to { open(DiscoverRoute(ui.keyword)) },
+                        secondary = if (ui.timeouts.isNotEmpty()) "只重试超时的 ${ui.timeouts.size} 个" to vm::retryTimeouts else null,
+                    )
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(140.dp),

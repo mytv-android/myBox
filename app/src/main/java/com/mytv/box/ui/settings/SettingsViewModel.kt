@@ -52,6 +52,8 @@ data class SettingsUiState(
     val remote: RemoteConfig = RemoteConfig(),
     /** 运行组件（Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核）的安装与下载状态。 */
     val components: List<ComponentStatus> = emptyList(),
+    /** 配置 `ijk` 选项组里选中的组名（设计稿 S18）；空 = 配置没有提供或还没选过。 */
+    val ijkGroup: String = "",
 ) {
     val readyConfig: TvBoxConfig? get() = (config as? ConfigState.Ready)?.config
 
@@ -85,6 +87,10 @@ data class SettingsUiState(
 
 class SettingsViewModel(val container: AppContainer, private val context: Context) : ViewModel() {
     private val storage = MutableStateFlow<List<StorageEntry>>(emptyList())
+
+    /** 配置 ijk 解码选项组的选择：不随同步走（跟播放内核有关），存在本机。 */
+    private val ijkPrefs = context.getSharedPreferences("ijk_decode", Context.MODE_PRIVATE)
+    private val ijkGroup = MutableStateFlow(ijkPrefs.getString(KEY_IJK_GROUP, "").orEmpty())
 
     private val base = combine(
         container.settings.settings,
@@ -125,7 +131,14 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
             searchSites = e.searchSites, update = update, storage = st,
             syncSummary = d.sync, liveApiUrl = d.liveApi, remote = d.remote, components = d.components,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+    }.combine(ijkGroup) { s, g -> s.copy(ijkGroup = g) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    /** 记住配置 ijk 选项组的选择（只在本机，跟播放内核有关，不同步）。 */
+    fun setIjkGroup(name: String) {
+        ijkGroup.value = name
+        ijkPrefs.edit().putString(KEY_IJK_GROUP, name).apply()
+    }
 
     init {
         // 运行组件的清单：打开设置时取一次（十分钟内取过就不取），好显示「有更新」和下载大小
@@ -200,4 +213,8 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
     }
 
     private fun dirSize(dir: File): Long = if (!dir.exists()) 0L else dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+
+    companion object {
+        private const val KEY_IJK_GROUP = "group"
+    }
 }

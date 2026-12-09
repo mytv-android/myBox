@@ -1,5 +1,7 @@
 package com.mytv.box.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -26,7 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytv.box.BuildConfig
 import com.mytv.box.data.AppSettings
 import com.mytv.box.data.ColorSource
@@ -335,18 +340,50 @@ fun AboutHeader() {
 @Composable
 fun UpdateCard(ui: SettingsUiState, env: SettingsEnv) {
     val updates = env.vm.container.updates
+    val context = LocalContext.current
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            UpdatePanel(ui.update, onCheck = updates::check, onDownload = updates::download, onInstall = { updates.install() })
+            UpdatePanel(
+                ui.update,
+                onCheck = updates::check,
+                onDownload = updates::download,
+                onInstall = { updates.install() },
+                onCancel = updates::cancelDownload,
+                onOpenRelease = { url ->
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+                onOpenExported = updates::openExported,
+                onCopyPath = { path ->
+                    runCatching {
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("安装包路径", path))
+                    }
+                },
+                onExportUsb = updates::exportToUsb,
+                hasUsb = updates.hasUsb(),
+            )
         }
     }
 }
 
 @Composable
-fun UpdatePanel(state: UpdateUiState, onCheck: () -> Unit, onDownload: () -> Unit, onInstall: () -> Unit) {
+fun UpdatePanel(
+    state: UpdateUiState,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onCancel: () -> Unit = {},
+    onOpenRelease: (String) -> Unit = {},
+    onOpenExported: (String) -> Unit = {},
+    onCopyPath: (String) -> Unit = {},
+    onExportUsb: () -> Unit = {},
+    hasUsb: Boolean = false,
+) {
     val focus = Modifier.tvFocus(RoundedCornerShape(50))
     when (state) {
         UpdateUiState.Disabled -> Text("调试版不检查更新：包名和签名都和正式版不同。", style = MaterialTheme.typography.bodyMedium)
@@ -358,18 +395,36 @@ fun UpdatePanel(state: UpdateUiState, onCheck: () -> Unit, onDownload: () -> Uni
         }
         is UpdateUiState.Available -> {
             val m = state.check.manifest
-            Text("发现新版本 ${m.versionName}.${m.versionCode}", style = MaterialTheme.typography.titleSmall)
-            m.notes.filter { it.isNotBlank() }.take(5).forEach { Text("· $it", style = MaterialTheme.typography.bodySmall) }
+            Text("发现新版本 ${m.versionName}（构建 ${m.versionCode}）", style = MaterialTheme.typography.titleSmall)
+            // 设计稿 S22：发布日期、按本机 CPU 选中的安装包、下载大小
             Text(
-                "安装包 ${"%.1f".format(state.check.asset.size / 1048576.0)} MB，下载后校验 SHA-256",
+                listOfNotNull(
+                    "%.1f MB".format(state.check.asset.size / 1048576.0),
+                    publishDate(m.publishedAt)?.let { "$it 发布" },
+                    state.check.abi?.let { "$it 安装包" } ?: "通用安装包",
+                ).joinToString("，"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onDownload, modifier = focus) { Text("下载并安装") }
+            m.notes.filter { it.isNotBlank() }.take(5).forEach { Text("· $it", style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onDownload, modifier = focus) { Text("下载并安装") }
+                TextButton(onClick = { onOpenRelease(state.check.releaseUrl) }, modifier = focus) {
+                    Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp)); Text("  发布页")
+                }
+            }
         }
         is UpdateUiState.Downloading -> {
             val p = if (state.total > 0) state.read.toFloat() / state.total else 0f
-            Text("正在下载 ${(p * 100).toInt()}%")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("正在下载 ${(p * 100).toInt()}%（${state.read / 1048576} / ${state.total / 1048576} MB）", Modifier.weight(1f))
+                TextButton(onClick = onCancel, modifier = focus) { Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)); Text("  取消") }
+            }
             LinearWavyProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+        }
+        is UpdateUiState.Verifying -> {
+            Text("正在校验安装包")
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            Text("SHA-256、文件大小、最低系统版本", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         is UpdateUiState.ReadyToInstall -> {
             Text("已下载并校验通过")
@@ -377,22 +432,108 @@ fun UpdatePanel(state: UpdateUiState, onCheck: () -> Unit, onDownload: () -> Uni
             Button(onClick = onInstall, modifier = focus) { Text("安装") }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Text(
-                    "首次安装需要在系统设置里允许 myBox「安装未知应用」，授权后回来再点一次安装。",
+                    "首次安装需要在系统设置里允许 myBox「安装未知应用」，授权后回来会自动继续安装。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         is UpdateUiState.Failed -> {
             Text(state.message, color = MaterialTheme.colorScheme.error)
-            OutlinedButton(
-                onClick = when (state.retry) {
-                    is UpdateUiState.ReadyToInstall -> onInstall
-                    is UpdateUiState.Available -> onDownload
-                    else -> onCheck
-                },
-                modifier = focus,
-                colors = ButtonDefaults.outlinedButtonColors(),
-            ) { Text("重试") }
+            state.durationMs?.let {
+                Text("检查用了 ${"%.1f".format(it / 1000.0)} 秒", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.exportedPath?.let { path ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { onCopyPath(path) }) { Text("复制路径") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onOpenExported(path) }, modifier = focus) { Text("用文件管理器打开") }
+                    OutlinedButton(onClick = onExportUsb, enabled = hasUsb, modifier = focus) {
+                        Text(if (hasUsb) "导出到 U 盘" else "插上 U 盘后可选")
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = when (state.retry) {
+                        is UpdateUiState.ReadyToInstall -> onInstall
+                        is UpdateUiState.Available -> onDownload
+                        else -> onCheck
+                    },
+                    modifier = focus,
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                ) { Text("重试") }
+                state.releaseUrl?.let { url ->
+                    TextButton(onClick = { onOpenRelease(url) }, modifier = focus) {
+                        Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp)); Text("  在浏览器打开发布页")
+                    }
+                }
+                if (state.canOpenSettings) {
+                    OutlinedButton(onClick = onInstall, modifier = focus) { Text("去系统设置") }
+                }
+            }
+        }
+    }
+}
+
+/** update.json 的 publishedAt（ISO 8601）→「12 月 7 日」；解析不了就原样显示日期部分。 */
+private fun publishDate(iso: String): String? {
+    val date = iso.take(10)
+    if (date.length != 10) return date.takeIf { it.isNotBlank() }
+    val parts = date.split('-')
+    if (parts.size != 3) return date
+    val month = parts[1].toIntOrNull() ?: return date
+    val day = parts[2].toIntOrNull() ?: return date
+    return "$month 月 $day 日"
+}
+
+/** 镜像逐线路延迟表（设计稿 S22）：自动测速 / 手动线路排序、能不能代理检查更新、重新测速。 */
+@Composable
+fun MirrorLatencyCard(env: SettingsEnv) {
+    val updates = env.vm.container.updates
+    val table by updates.mirrors.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        if (table.entries.isEmpty() && !table.loading) updates.refreshMirrors()
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (table.loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text("正在同时测速所有线路…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        table.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        table.entries.forEach { m ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.label, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        when {
+                            !m.canDownload -> "只代理 raw 文件，不能下载安装包"
+                            !m.canCheckUpdates -> "只加速下载，检查更新走其他线路"
+                            else -> "检查更新和下载都可用"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    m.latencyMs?.let { "$it ms" } ?: if (m.timedOut) "超时" else "不可用",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        m.latencyMs == null && m.timedOut -> MaterialTheme.colorScheme.error
+                        m.latencyMs != null && m.latencyMs!! > 1000 -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (table.at > 0) "测速结果保留 5 分钟，线路表 6 小时更新一次" else "还没有测速结果",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = updates::refreshMirrors, enabled = !table.loading, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+                Text("重新测速")
+            }
         }
     }
 }

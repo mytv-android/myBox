@@ -310,4 +310,18 @@ class AListFileSystem(
         if (!response.isSuccessful) throw httpError(response.code, "AList")
         return response.bytes
     }
+
+    /** 分段读取（S21 文件指纹取头尾各 64 KB）。直链不支持 Range 时由调用方降级。 */
+    override suspend fun readAt(path: String, position: Long, length: Int): ByteArray {
+        if (position < 0 || length <= 0) return ByteArray(0)
+        val target = client.playable(path)
+        val end = position + length - 1
+        val request = Request.Builder().url(target.url)
+            .apply { target.headers.forEach { (k, v) -> header(k, v) } }
+            .header("Range", "bytes=$position-$end")
+            .build()
+        val response = httpClient.send(request, length.toLong() + 1)
+        if (!response.isSuccessful) throw httpError(response.code, "AList")
+        return response.bytes
+    }
 }

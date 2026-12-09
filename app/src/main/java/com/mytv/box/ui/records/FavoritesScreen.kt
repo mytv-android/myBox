@@ -3,6 +3,8 @@ package com.mytv.box.ui.records
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +88,7 @@ import com.mytv.box.data.ConfigState
 import com.mytv.box.data.db.VodCollect
 import com.mytv.box.ui.components.BackButton
 import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.ChangeSourceSheet
 import com.mytv.box.ui.vod.EmptyState
@@ -96,14 +100,34 @@ import com.mytv.box.vod.Pinyin
 import com.mytv.box.vod.RecordGroups
 import com.mytv.box.vod.SourceCandidate
 import com.mytv.box.vod.follow.FollowCheck
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class CollectSort(val label: String) { Recent("最近收藏"), Name("片名"), Site("站点") }
+
+/** 收藏类型页签（设计稿 S14）：按详情里的 typeName 分类。 */
+enum class CollectKind(val label: String) { All("全部"), Movie("电影"), Series("剧集"), Anime("动漫") }
+
+/** typeName 里有就用它；没有时按角标 / 集数猜，宁可归入「全部」也不乱贴标签。 */
+fun collectKind(typeName: String?, remarks: String?, episodeCount: Int): CollectKind {
+    val t = typeName.orEmpty()
+    return when {
+        listOf("动画", "动漫", "番剧", "番", "OVA", "国漫", "日漫").any { t.contains(it) } -> CollectKind.Anime
+        listOf("电影", "影片").any { t.contains(it) } -> CollectKind.Movie
+        listOf("剧", "电视", "连续", "短剧", "综艺", "纪录").any { t.contains(it) } -> CollectKind.Series
+        listOf("更新", "连载", "集").any { remarks.orEmpty().contains(it) } || episodeCount > 1 -> CollectKind.Series
+        else -> CollectKind.All
+    }
+}
 
 data class CollectRow(val collect: VodCollect, val newEpisodes: Int, val exists: Boolean)
 
@@ -121,6 +145,34 @@ class FavoritesViewModel(private val c: AppContainer) : ViewModel() {
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 收藏 → typeName 的补充查询（收藏表里没有 type_name；只在该类型页签被选中时后台补）。 */
+    private val typeNames = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val _typeMap = MutableStateFlow<Map<String, String>>(emptyMap())
+    val typeMap: StateFlow<Map<String, String>> = _typeMap
+    private val typeRequests: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val typeGate = Semaphore(3)
+
+    fun ensureTypes(rows: List<CollectRow>) {
+        rows.forEach { row ->
+            val key = RecordGroups.key(row.collect.sourceKey, row.collect.vodId)
+            if (typeNames.containsKey(key) || !typeRequests.add(key)) return@forEach
+            viewModelScope.launch {
+                val name = typeGate.withPermit {
+                    try {
+                        withTimeoutOrNull(8_000) { c.vod.detail(row.collect.sourceKey, row.collect.vodId) }?.typeName.orEmpty()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ""
+                    }
+                }
+                typeNames[key] = name
+                _typeMap.value = HashMap(typeNames)
+            }
+        }
+    }
 
     val checking = c.follow.checking
 
@@ -150,11 +202,13 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
     val vm: FavoritesViewModel = viewModel { FavoritesViewModel(container) }
     val rows by vm.rows.collectAsStateWithLifecycle()
     val checking by vm.checking.collectAsStateWithLifecycle(false)
+    val typeMap by vm.typeMap.collectAsStateWithLifecycle(emptyMap())
     val tv = LocalIsTv.current
     val width = widthClass()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var onlyFollow by rememberSaveable { mutableStateOf(followOnly) }
+    var kind by rememberSaveable { mutableStateOf(CollectKind.All) }
     var sort by rememberSaveable { mutableStateOf(CollectSort.Recent) }
     var sortMenu by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -162,9 +216,15 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
     var rebind by remember { mutableStateOf<VodCollect?>(null) }
 
     val all = rows.orEmpty()
-    val updates = all.filter { it.collect.follow && it.collect.hasUpdate }
-    val list = remember(all, onlyFollow, sort, query) {
-        all.filter { (!onlyFollow || it.collect.follow) && (query.isBlank() || Pinyin.matches(it.collect.name, query.trim())) }
+    fun kindOf(r: CollectRow): CollectKind =
+        collectKind(typeMap[RecordGroups.key(r.collect.sourceKey, r.collect.vodId)], r.collect.remarks, r.collect.episodeCount)
+    // 选中类型页签时才去补 typeName（收藏表里没有），避免每次打开收藏都请求一遍
+    LaunchedEffect(kind, all) {
+        if (kind != CollectKind.All) vm.ensureTypes(all)
+    }
+    val updates = all.filter { it.collect.follow && it.collect.hasUpdate && (kind == CollectKind.All || kindOf(it) == kind) }
+    val list = remember(all, onlyFollow, kind, typeMap, sort, query) {
+        all.filter { (!onlyFollow || it.collect.follow) && (kind == CollectKind.All || kindOf(it) == kind) && (query.isBlank() || Pinyin.matches(it.collect.name, query.trim())) }
             .filterNot { it.collect.follow && it.collect.hasUpdate && query.isBlank() }
             .let { l ->
                 when (sort) {
@@ -228,6 +288,7 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
                 EmptyState(
                     Icons.Rounded.Bookmarks, "还没有收藏", "在详情页点「收藏」，想追的剧再点「追更」，有新集时这里会置顶提醒。",
                     shape = MaterialShapes.Heart,
+                    primary = "去首页看看" to { open(HomeRoute) },
                 )
             }
             else -> LazyVerticalGrid(
@@ -236,9 +297,21 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        FilterChip(!onlyFollow, { onlyFollow = false }, { Text("全部 ${all.size}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
-                        FilterChip(onlyFollow, { onlyFollow = true }, { Text("追更 ${all.count { it.collect.follow }}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                    ) {
+                        FilterChip(kind == CollectKind.All && !onlyFollow, { kind = CollectKind.All; onlyFollow = false }, { Text("全部 ${all.size}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        FilterChip(onlyFollow, { onlyFollow = true; kind = CollectKind.All }, { Text("追更 ${all.count { it.collect.follow }}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        CollectKind.Movie.let { k ->
+                            FilterChip(kind == k, { kind = k; onlyFollow = false }, { Text(k.label) }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        }
+                        CollectKind.Series.let { k ->
+                            FilterChip(kind == k, { kind = k; onlyFollow = false }, { Text(k.label) }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        }
+                        CollectKind.Anime.let { k ->
+                            FilterChip(kind == k, { kind = k; onlyFollow = false }, { Text(k.label) }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        }
                     }
                 }
                 if (updates.isNotEmpty() && query.isBlank()) {
@@ -259,7 +332,10 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
                 }
                 if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        if (query.isNotBlank()) "没有找到「$query」。" else if (onlyFollow) "还没有追更的剧。在详情页点「追更」即可。" else "没有其他收藏。",
+                        if (query.isNotBlank()) "没有找到「$query」。"
+                        else if (onlyFollow) "还没有追更的剧。在详情页点「追更」即可。"
+                        else if (kind != CollectKind.All) "没有${kind.label}类的收藏。"
+                        else "没有其他收藏。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
                     )
                 }

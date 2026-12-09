@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,6 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+
+/** 每一级文件夹的滚动位置：返回上一级时恢复（设计稿 S06）。 */
+private val folderGridStates = HashMap<String, LazyGridState>()
 
 /** 文件夹的一级：调 category(typeId = 文件夹 id) 分页加载。 */
 class FolderViewModel(private val c: AppContainer, private val siteKey: String, private val typeId: String) : ViewModel() {
@@ -123,6 +128,9 @@ fun FolderScreen(container: AppContainer, route: FolderRoute, open: (NavKey) -> 
     val videos = state.items.size - folders
     val asList = list ?: (vm.isPan() || folders > 0)
     val sorted = state.copy(items = state.items.sortedBy { if (it.isFolder) 0 else 1 })
+    // 返回上一级时恢复滚动位置（设计稿 S06）
+    val gridKey = route.siteKey + "|" + route.crumbs.joinToString("/") { it.typeId }
+    val gridState = remember(gridKey) { folderGridStates.getOrPut(gridKey) { LazyGridState() } }
     Scaffold(
         topBar = {
             Column {
@@ -167,6 +175,7 @@ fun FolderScreen(container: AppContainer, route: FolderRoute, open: (NavKey) -> 
             },
             contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
             forceList = asList,
+            gridState = gridState,
             modifier = Modifier.fillMaxSize(),
         )
     }

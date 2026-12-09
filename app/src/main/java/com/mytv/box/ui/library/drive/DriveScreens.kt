@@ -59,6 +59,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -96,6 +97,7 @@ import com.mytv.box.library.drive.DriveConfig
 import com.mytv.box.library.drive.DriveGroup
 import com.mytv.box.library.drive.DriveType
 import com.mytv.box.library.drive.MediaStoreFileSystem
+import com.mytv.box.library.drive.MediaStoreSummary
 import com.mytv.box.library.drive.SmbDevice
 import com.mytv.box.library.drive.SmbDeviceKind
 import com.mytv.box.media.MediaErrorKind
@@ -207,16 +209,20 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
         }
     }
 
-    val mediaSummary by produceState<String?>(null, mediaStore?.id, permissionTick) {
+    val mediaSummary by produceState<MediaStoreSummary?>(null, mediaStore?.id, permissionTick) {
         value = if (!hasMediaPermission(context)) {
-            "点一下授权读取手机里的视频"
+            null
         } else {
             runCatching {
-                val fs = MediaStoreFileSystem("summary", "手机存储", context, container.media.localStream)
-                val (count, buckets) = fs.summary()
-                if (count == 0) "没有找到视频" else summaryText(buckets.filter { it != "其他" }, count)
+                MediaStoreFileSystem("summary", "手机存储", context, container.media.localStream).summary()
             }.getOrNull()
         }
+    }
+    val mediaSummaryText: String? = when {
+        !hasMediaPermission(context) -> "点一下授权读取手机里的视频"
+        mediaSummary == null -> "读不到手机存储"
+        mediaSummary!!.count == 0 -> "没有找到视频"
+        else -> summaryText(mediaSummary!!.buckets.filter { it != "其他" }, mediaSummary!!.count)
     }
 
     val gutter = horizontalGutter()
@@ -229,16 +235,34 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
         }
         item { SectionTitle("本机", Modifier.padding(horizontal = 8.dp)) }
         item(key = "mediastore") {
-            FocusListRow(
-                title = "手机存储",
-                subtitle = mediaSummary,
-                leading = { Icon(Icons.Rounded.Smartphone, null) },
-                trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                onClick = {
-                    if (hasMediaPermission(context)) openMediaStore()
-                    else permissionLauncher.launch(MediaStoreFileSystem.permissions)
-                },
-            )
+            Column {
+                FocusListRow(
+                    title = "手机存储",
+                    subtitle = mediaSummaryText,
+                    leading = { Icon(Icons.Rounded.Smartphone, null) },
+                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    onClick = {
+                        if (hasMediaPermission(context)) openMediaStore()
+                        else permissionLauncher.launch(MediaStoreFileSystem.permissions)
+                    },
+                )
+                // S16：视频占用 / 设备容量条（只统计视频文件，不含其它数据）
+                mediaSummary?.takeIf { it.totalBytes > 0 }?.let { s ->
+                    val used = (s.videoBytes.toDouble() / s.totalBytes).coerceIn(0.0, 1.0).toFloat()
+                    Column(Modifier.padding(start = 60.dp, end = 20.dp, bottom = 8.dp)) {
+                        LinearProgressIndicator(
+                            progress = { used },
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        )
+                        Text(
+                            "视频 ${Fmt.size(s.videoBytes)} / 容量 ${Fmt.size(s.totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
         }
         items(list.filter { it.type == DriveType.Saf }, key = { it.id }) { d ->
             DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = { menuFor = d })
@@ -379,6 +403,8 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
     var address by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var smb1 by remember { mutableStateOf<SmbDevice?>(null) }
+    // S16「文件名编码」：只对 SMB1 老设备显示，默认 GBK（简体中文旧设备最常见）
+    var smb1Encoding by rememberSaveable { mutableStateOf("GBK") }
     var help by remember { mutableStateOf(false) }
 
     fun connectManual() {
@@ -458,12 +484,27 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
             icon = { Icon(Icons.Rounded.GppMaybe, null) },
             title = { Text("这台设备只支持 SMB1") },
             text = {
-                Text(
-                    "${dev.name ?: dev.host} 只开放了 SMB1。SMB1 已经多年没有安全更新，Windows 和群晖默认都关掉了它。\n\n" +
-                        "请到设备后台把 SMB 版本改成 SMB2 或更高，再回来添加。myBox 目前不带 SMB1 的实现（它需要额外的 LGPL 组件），所以这台设备暂时连不上。",
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${dev.name ?: dev.host} 只开放了 SMB1。SMB1 已经多年没有安全更新，Windows 和群晖默认都关掉了它。\n\n" +
+                            "最好先到设备后台把 SMB 版本改成 SMB2 或更高。改不了的话，可以继续连接，但只建议在家里的网络里用。",
+                    )
+                    EncodingPicker(smb1Encoding) { smb1Encoding = it }
+                    Text(
+                        "SMB2 起文件名统一用 Unicode，不用选编码。myBox 当前版本不含 SMB1 的 jcifs 组件，" +
+                            "继续连接时会说明具体原因；编码选项会保存下来。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             },
-            confirmButton = { TextButton(onClick = { smb1 = null }) { Text("知道了") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val d = smb1 ?: return@TextButton
+                    smb1 = null
+                    nav.open(DriveSmbLoginRoute(d.host, name = d.name, smb1 = true, encoding = smb1Encoding))
+                }) { Text("仍然连接") }
+            },
+            dismissButton = { TextButton(onClick = { smb1 = null }) { Text("取消") } },
         )
     }
 }
@@ -483,9 +524,21 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<Pair<SmbServerInfo, List<SmbShare>>?>(null) }
+    // S16「文件名编码」：只对 SMB1 设备显示
+    var encoding by rememberSaveable { mutableStateOf(route.encoding.ifBlank { "UTF-8" }) }
     val selected = remember { mutableStateListOf<String>() }
 
-    fun location() = SmbLocation(route.host, route.port, "", "", if (guest) "" else username.trim(), if (guest) "" else password, domain.trim(), guest)
+    fun location() = SmbLocation(
+        host = route.host,
+        port = route.port,
+        share = "",
+        path = "",
+        username = if (guest) "" else username.trim(),
+        password = if (guest) "" else password,
+        domain = domain.trim(),
+        guest = guest,
+        encoding = encoding,
+    )
 
     fun connect() {
         if (busy) return
@@ -568,7 +621,23 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                     if (domainOpen) {
                         OutlinedTextField(domain, { domain = it }, label = { Text("域 / 工作组") }, placeholder = { Text("WORKGROUP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
-                    if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+                    if (route.smb1) {
+                        EncodingPicker(encoding) { encoding = it }
+                        Text(
+                            "这台设备只支持 SMB1。文件名出现乱码时可以换编码再连。",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (error != null) {
+                        Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+                        if (route.smb1) {
+                            Text(
+                                "如果提示「只支持 SMB1」：当前版本没有内置 SMB1（jcifs）组件，无法建立连接。" +
+                                    "请把设备后台的 SMB 版本改成 SMB2 或更高；编码选项已经保存，加入 SMB1 支持后会生效。",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     if (result == null) {
                         Button(onClick = ::connect, enabled = !busy && (guest || username.isNotBlank()), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                             if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text("登录并列出共享")
@@ -768,6 +837,40 @@ fun DriveFormScreen(container: AppContainer, nav: Navigator, route: DriveFormRou
                         TextButton(onClick = nav::back) { Text("取消") }
                         Button(onClick = { if (result?.first == true) save() else test { save() } }, enabled = url.isNotBlank() && !testing) { Text("保存") }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** S16「文件名编码」的选项。 */
+private val SMB_ENCODINGS = listOf("UTF-8", "GBK", "GB18030", "Big5")
+
+private fun encodingLabel(value: String): String = when (value.uppercase()) {
+    "GBK" -> "GBK（简体中文旧设备）"
+    "GB18030" -> "GB18030（兼容 GBK）"
+    "BIG5" -> "Big5（繁体中文旧设备）"
+    else -> "UTF-8"
+}
+
+@Composable
+private fun EncodingPicker(value: String, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("文件名编码", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        Box {
+            TextButton(onClick = { open = true }) {
+                Text(encodingLabel(value))
+                Icon(Icons.Rounded.ExpandMore, null)
+            }
+            DropdownMenu(open, { open = false }) {
+                SMB_ENCODINGS.forEach { e ->
+                    DropdownMenuItem(
+                        text = { Text(encodingLabel(e)) },
+                        trailingIcon = { if (e == value) Icon(Icons.Rounded.Lock, "当前") },
+                        onClick = { open = false; onChange(e) },
+                    )
                 }
             }
         }

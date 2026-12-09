@@ -20,6 +20,9 @@
     <!-- 点播缓存：WorkManager 前台任务（dataSync）与下载进度、追更提醒通知（设计稿 S08 / S14） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 播放器前台服务（设计稿 S10 / S12）：Service 组件由播放器模块合并时声明，这里先给权限 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 应用内更新的下载进度与「确认安装」通知（设计稿 S22）；Android 13 起需要运行时授权 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 电视主屏的「继续观看」（设计稿 S23）：把没看完的片子写进系统的 Watch Next 行 -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
@@ -165,6 +168,12 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- 播放中的前台服务：系统媒体通知、锁屏控制与后台播放（设计稿 S10） -->
+        <service
+            android:name=".ui.player.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- PackageInstaller 把状态写回显式 PendingIntent；系统投递不需要 exported。 -->
         <receiver

@@ -11,10 +11,16 @@ import android.view.KeyEvent as AndroidKeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -65,11 +71,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -99,6 +107,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
@@ -109,10 +118,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
+import com.mytv.box.data.DecoderMode
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.PlayerSettings
 import com.mytv.box.diag.AppLog
+import com.mytv.box.vod.TitleMatcher
 import com.mytv.box.playback.PlaybackControl
 import com.mytv.box.playback.PlaybackInfo
 import com.mytv.box.playback.PlaybackPanel
@@ -120,12 +131,14 @@ import com.mytv.box.tvbox.sniff.Sniffer
 import com.mytv.box.ui.cast.CastMiniBar
 import com.mytv.box.ui.cast.CastPanelContent
 import com.mytv.box.ui.feedback.PlayerDebugOverlay
-import com.mytv.box.ui.navigation.SearchQueryRoute
+import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.danmaku.DanmakuOverlay
 import com.mytv.box.ui.remote.CastControlRoute
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalReduceMotion
+import com.mytv.box.ui.vod.ChangeSourceSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -142,7 +155,14 @@ import kotlin.math.abs
  * 直播见 [com.mytv.box.ui.live.LivePlayerScreen]。
  */
 @Composable
-fun PlayerScreen(container: AppContainer, route: NavKey, back: () -> Unit, open: (NavKey) -> Unit) {
+fun PlayerScreen(
+    container: AppContainer,
+    route: NavKey,
+    back: () -> Unit,
+    open: (NavKey) -> Unit,
+    /** 换源等「替换当前播放页」的跳转；没有时退回 [open]。 */
+    replace: ((NavKey) -> Unit)? = null,
+) {
     val vm: PlayerViewModel = viewModel { PlayerViewModel(container, route) }
     val settingsFlow = remember { container.playerSettings.settings }
     val settings = settingsFlow.collectAsStateWithLifecycle(initialValue = null).value
@@ -150,7 +170,7 @@ fun PlayerScreen(container: AppContainer, route: NavKey, back: () -> Unit, open:
         Box(Modifier.fillMaxSize().background(Color.Black))
         return
     }
-    PlayerContent(container, vm, route, settings, back, open)
+    PlayerContent(container, vm, route, settings, back, open, replace ?: open)
 }
 
 private fun now() = System.currentTimeMillis()
@@ -194,31 +214,51 @@ private fun PlayerContent(
     settings: PlayerSettings,
     back: () -> Unit,
     open: (NavKey) -> Unit,
+    replace: (NavKey) -> Unit,
 ) {
     val context = LocalContext.current
     val isTv = LocalIsTv.current
+    val reduceMotion = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val stats by remember { container.parseStats.stats }.collectAsStateWithLifecycle(emptyMap())
     val config = (container.sources.state.collectAsStateWithLifecycle().value as? ConfigState.Ready)?.config
     val sniffer = remember(config) { Sniffer.from(config) }
 
+    // 站点 `playerType`：0 系统、1 IJK、2 Exo；没写（-1）或没有对应实现时跟随全局设置。
+    val siteKernel = remember(config, route) {
+        val key = (route as? VodPlayerRoute)?.siteKey ?: return@remember null
+        when (config?.sites?.firstOrNull { it.key == key }?.playerType) {
+            0 -> PlaybackKernel.System
+            1 -> PlaybackKernel.Ijk
+            2 -> PlaybackKernel.Exo
+            else -> null
+        }
+    }
     // 「更多」里的内核、解码选项只影响这一部片（设计稿 S10）
-    var kernel by rememberSaveable { mutableStateOf(settings.kernel) }
+    var kernel by rememberSaveable { mutableStateOf(siteKernel?.takeIf { it.available } ?: settings.kernel) }
     var decoder by rememberSaveable { mutableStateOf(settings.decoder) }
     var render by rememberSaveable { mutableStateOf(settings.render) }
     var speed by rememberSaveable { mutableFloatStateOf(settings.speed) }
     var resumeAt by remember { mutableLongStateOf(-1L) }
     var playAfterOpen by remember { mutableStateOf(true) }
-    val exoEngine = rememberPlayerEngine(container, EngineOptions(decoder, settings.audioPassthrough))
-    val fsEngine = rememberFsPlayerEngine(container, EngineOptions(decoder, settings.audioPassthrough))
+    // 「系统」内核 = Media3 平台解码：强制平台解码器、不加载 FFmpeg 扩展渲染器
+    val engineOptions = remember(decoder, settings.audioPassthrough, kernel) {
+        EngineOptions(
+            decoder = if (kernel == PlaybackKernel.System) DecoderMode.Hardware else decoder,
+            audioPassthrough = settings.audioPassthrough,
+            platformOnly = kernel == PlaybackKernel.System,
+        )
+    }
+    val exoEngine = rememberPlayerEngine(container, engineOptions)
+    val fsEngine = rememberFsPlayerEngine(container, engineOptions)
     val player: KernelPlayer = if (kernel == PlaybackKernel.FsPlayer) fsEngine else exoEngine.kernel
     val pb = rememberPlaybackState(player)
     LaunchedEffect(player, settings.subtitleDelayMs) { player.setSubtitleDelayMs(settings.subtitleDelayMs) }
 
     // 播放中切内核：记住当前位置，停掉旧内核，新内核从这一秒接着播
     fun switchKernel(target: PlaybackKernel) {
-        if (target == kernel) return
+        if (target == kernel || !target.available) return
         val position = player.currentPosition
         playAfterOpen = player.isPlaying
         player.pause()
@@ -227,6 +267,10 @@ private fun PlayerContent(
         kernel = target
         scope.launch { container.playerSettings.setKernel(target) }
     }
+
+    // 进度条拖动预览缩略图（S10）：小型内存缓存，取不到时界面退回文字
+    val thumbnailLoader = remember { ThumbnailLoader() }
+    DisposableEffect(thumbnailLoader) { onDispose { thumbnailLoader.release() } }
 
     val media = (ui.phase as? PlayerPhase.Ready)?.media
     var lastMedia by remember { mutableStateOf<PlayableMedia?>(null) }
@@ -251,6 +295,10 @@ private fun PlayerContent(
     var controls by remember { mutableStateOf(true) }
     var poked by remember { mutableLongStateOf(now()) }
     var panel by remember { mutableStateOf<PlayerPanel?>(null) }
+    // 同名换源面板（S09）：电视 / 平板右侧面板，手机底部面板
+    var changeSource by remember { mutableStateOf(false) }
+    // 手机横屏的弹幕输入框（S10）
+    var danmakuInput by remember { mutableStateOf(false) }
     var locked by rememberSaveable { mutableStateOf(false) }
     var tvRow by remember { mutableStateOf(false) }
     var seekPreview by remember { mutableStateOf<Long?>(null) }
@@ -310,6 +358,13 @@ private fun PlayerContent(
         saveNow()
         panel = null
         vm.playEpisode(index)
+    }
+
+    /** 打开同名换源面板（S09）；只对点播路由有效。 */
+    fun openChangeSource() {
+        if (route !is VodPlayerRoute) return
+        poke()
+        changeSource = true
     }
 
     // ------------------------------------------------------------------ 远程遥控、DLNA 渲染端、投屏（设计稿 S17）
@@ -387,8 +442,9 @@ private fun PlayerContent(
                 when (which) {
                     PlaybackPanel.Episodes -> if (ui.isVod) panel = PlayerPanel.Episodes else return false
                     PlaybackPanel.Sources -> when {
+                        // 点播走 S09 同名换源面板；直链播放没有可换的源，退回线路面板
+                        route is VodPlayerRoute -> changeSource = true
                         ui.lines.size > 1 || ui.parseReason != null -> panel = PlayerPanel.Lines
-                        route is VodPlayerRoute -> open(SearchQueryRoute(ui.title))
                         else -> return false
                     }
                     PlaybackPanel.Subtitles -> panel = PlayerPanel.Subtitle
@@ -464,7 +520,7 @@ private fun PlayerContent(
                 }
                 saveNow()
                 AppLog.e("Player", "播放出错：${lastMedia?.url.orEmpty()} $message")
-                vm.onError(message)
+                vm.onError(message, player.currentPosition)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -498,6 +554,45 @@ private fun PlayerContent(
         while (true) {
             delay(5_000)
             if (player.isPlaying) saveNow()
+        }
+    }
+
+    // 连续卡顿检测（S09）：缓冲中且播放位置一直不动满 15 秒，当作这条线路播不了，走换源提示
+    LaunchedEffect(player, media) {
+        var lastPos = -1L
+        var stalledSince = 0L
+        var reported = false
+        while (true) {
+            delay(1_000)
+            if (media == null) {
+                lastPos = -1L
+                stalledSince = 0L
+                reported = false
+                continue
+            }
+            val pos = player.currentPosition
+            if (!player.playWhenReady || player.playbackState != Player.STATE_BUFFERING || pos != lastPos) {
+                lastPos = pos
+                stalledSince = 0L
+                reported = false
+                continue
+            }
+            if (stalledSince == 0L) stalledSince = now()
+            if (!reported && now() - stalledSince >= 15_000 && currentUi.phase is PlayerPhase.Ready) {
+                reported = true
+                AppLog.e("Player", "连续卡顿超过 15 秒：$pos")
+                vm.onError("连续卡顿超过 15 秒，这条线路可能已经断了", pos)
+            }
+        }
+    }
+
+    // 片尾前 2 分钟预解析下一集（S11）；每集只触发一次
+    var prefetchedEpisode by remember(ui.episodeIndex, ui.lineFlag) { mutableStateOf(false) }
+    LaunchedEffect(pb.position, pb.duration, ui.hasNext, ui.episodeIndex, ui.lineFlag) {
+        if (prefetchedEpisode || !ui.hasNext || pb.duration <= 0) return@LaunchedEffect
+        if (pb.duration - pb.position <= 120_000) {
+            prefetchedEpisode = true
+            vm.prefetchNextEpisode()
         }
     }
 
@@ -557,7 +652,19 @@ private fun PlayerContent(
         OrientationLock(if (!phone) null else if (fullscreen) (if (videoPortrait) null else true) else false)
         ImmersiveMode(!portraitLayout)
         KeepScreenOn(pb.isPlaying || pb.buffering)
-        MediaSessionEffect(player.exoPlayer)
+        MediaSessionEffect(
+            player.exoPlayer,
+            meta = PlaybackMeta(ui.title, ui.episodeName.takeIf { ui.isVod && it.isNotBlank() }, ui.pic),
+        )
+        // 系统媒体通知需要 Android 13 的通知权限；起播时问一次，拒绝也不影响播放
+        val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        LaunchedEffect(media != null) {
+            if (media != null && Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         PipController(player, settings.pip && media != null, { pb.aspect }, stepMs)
 
         // 返回：每次只关最上面一层（面板 › 锁 › 控制层 › 全屏 › 页面）
@@ -762,7 +869,10 @@ private fun PlayerContent(
                     LevelIndicator(if (isBrightness) Icons.Rounded.BrightnessMedium else Icons.AutoMirrored.Rounded.VolumeUp, v, Modifier.align(Alignment.TopCenter).padding(top = 48.dp))
                 }
                 seekPreview?.let { target ->
-                    SeekPreview(target, pb.duration, target - pb.position, Modifier.align(Alignment.Center))
+                    SeekPreview(
+                        target, pb.duration, target - pb.position,
+                        rememberSeekThumbnail(thumbnailLoader, lastMedia, target), Modifier.align(Alignment.Center),
+                    )
                 }
                 if (longPressing) Pill("长按 ${formatSpeed(settings.longPressSpeed)} 快进中", Modifier.align(Alignment.TopCenter).padding(top = 56.dp), icon = Icons.Rounded.FastForward)
             }
@@ -828,11 +938,14 @@ private fun PlayerContent(
                     tracks = pb.tracks, selection = pb.trackSelection, player = player, onLocalFile = ::openLocalSubtitle,
                     sizePercent = settings.subtitleSize, onSize = { v -> scope.launch { container.playerSettings.setSubtitleSize(v) } },
                     delayMs = settings.subtitleDelayMs, onDelay = { v -> scope.launch { container.playerSettings.setSubtitleDelay(v) } },
+                    searchState = ui.subtitleSearch, onSearch = vm::searchSubtitles, onChooseSubtitle = vm::chooseSubtitle,
+                    onCloseSearch = vm::closeSubtitleSearch,
                 )
                 PlayerPanel.Danmaku -> DanmakuContent(
                     state = ui.danmaku, prefs = settings.danmaku,
                     onPrefs = { t -> scope.launch { container.playerSettings.setDanmaku(t) } },
                     onSearch = vm::searchDanmaku, onChoose = vm::chooseDanmaku,
+                    onSend = { vm.sendDanmaku(it, player.currentPosition) },
                 )
                 PlayerPanel.More -> MoreContent(
                     kernel = kernel, onKernel = ::switchKernel,
@@ -880,14 +993,14 @@ private fun PlayerContent(
             add(Triple(if (multiTracks) "轨道" else "字幕", Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
             add(Triple("弹幕", Icons.Rounded.Textsms, { panel = PlayerPanel.Danmaku }))
             add(Triple(formatSpeed(speed), if (isTv) Icons.Rounded.Speed else null, { panel = PlayerPanel.Quality }))
-            if (isTv && route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { open(SearchQueryRoute(ui.title)) }))
+            if (route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { openChangeSource() }))
             if (isTv && media != null) add(Triple("投屏", Icons.Rounded.Cast, { panel = PlayerPanel.Cast }))
             if (isTv) add(Triple("更多", Icons.Rounded.MoreHoriz, { panel = PlayerPanel.More }))
         }
 
         // 失败页的下一步（按最可能成功排序）
         val failureActions = buildList {
-            if (route is VodPlayerRoute) add(FailureAction(FailureIcons.Source, "换源", "在其它站点搜「${ui.title}」", primary = true) { open(SearchQueryRoute(ui.title)) })
+            if (route is VodPlayerRoute) add(FailureAction(FailureIcons.Source, "换源", "在其它站点搜「${ui.title}」", primary = true) { openChangeSource() })
             val other = ui.lines.firstOrNull { it.flag != ui.lineFlag }
             if (other != null) add(FailureAction(FailureIcons.Line, "换到「${other.flag}」线路", "同站点，${other.episodes.size} 集") { vm.switchLine(other.flag) })
             ui.pageUrl?.let { url ->
@@ -910,13 +1023,13 @@ private fun PlayerContent(
                 is PlayerPhase.Resolving -> ParseProgressView(
                     p.steps, p.current, sniffing = false, onCancel = back, onSkip = vm::skipStep,
                     onSwitchLine = if (hasLines) ({ panel = PlayerPanel.Lines }) else null,
-                    onSwitchSource = if (route is VodPlayerRoute) ({ open(SearchQueryRoute(ui.title)) }) else null,
+                    onSwitchSource = if (route is VodPlayerRoute) ({ openChangeSource() }) else null,
                     modifier = m.background(Color.Black),
                 )
                 is PlayerPhase.NeedsSniff -> ParseProgressView(
                     p.steps, p.steps.lastIndex, sniffing = true, onCancel = back, onSkip = vm::skipStep,
                     onSwitchLine = if (hasLines) ({ panel = PlayerPanel.Lines }) else null,
-                    onSwitchSource = if (route is VodPlayerRoute) ({ open(SearchQueryRoute(ui.title)) }) else null,
+                    onSwitchSource = if (route is VodPlayerRoute) ({ openChangeSource() }) else null,
                     modifier = m.background(Color.Black),
                     sniffer = { sm ->
                         WebSniffer(
@@ -964,6 +1077,41 @@ private fun PlayerContent(
                 }
             }
         }
+        // 手机横屏的弹幕输入框（S10）：输入后立即发一条，界面给出结果说明
+        if (danmakuInput) {
+            DanmakuInputDialog(
+                onDismiss = { danmakuInput = false },
+                onSend = { text -> vm.sendDanmaku(text, player.currentPosition); danmakuInput = false },
+            )
+        }
+        // 同名换源（S09）：电视 / 平板右侧面板，手机底部面板
+        val changeRoute = route as? VodPlayerRoute
+        if (changeSource && changeRoute != null) {
+            val d = vm.currentDetail()
+            ChangeSourceSheet(
+                container, name = ui.title, year = TitleMatcher.yearOf(d?.vodYear),
+                siteKey = changeRoute.siteKey, vodId = changeRoute.vodId, current = d, record = null,
+                onPlay = { cand ->
+                    changeSource = false
+                    val ep = ui.episodeIndex
+                    val idx = if (cand.episodes > 0) ep.coerceAtMost(cand.episodes - 1) else ep
+                    val flag = cand.detail?.lines?.firstOrNull()?.flag.orEmpty()
+                    replace(
+                        VodPlayerRoute(
+                            cand.site.key, cand.item.vodId, cand.item.vodName.ifBlank { ui.title },
+                            cand.item.vodPic ?: ui.pic, flag, idx,
+                            player.currentPosition.takeIf { it > 0 },
+                        ),
+                    )
+                },
+                onDetail = { cand ->
+                    changeSource = false
+                    // 相近结果先进详情确认；返回还能回到当前播放
+                    open(DetailRoute(cand.site.key, cand.item.vodId, cand.item.vodName.ifBlank { ui.title }, cand.item.vodPic ?: ui.pic))
+                },
+                onDismiss = { changeSource = false },
+            )
+        }
         val castBar: @Composable (Modifier) -> Unit = { m ->
             dlnaCast?.let { c ->
                 CastMiniBar(
@@ -979,9 +1127,13 @@ private fun PlayerContent(
                 ui = ui, pb = pb, video = video, overlayPhase = overlayPhase, controls = controls,
                 onBack = back, onToggle = ::togglePlay, onFullscreen = { fullscreen = true; fullscreenByUser = true },
                 onSeek = { player.seekTo(it) }, onSeekPreview = { seekPreview = it }, seekPreview = seekPreview,
+                seekThumbnail = rememberSeekThumbnail(thumbnailLoader, lastMedia, seekPreview),
                 markers = plan.markers(pb.duration), panelContent = panelContent, onNext = if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
                 sourceLine = sourceLine, speed = speed, onCast = if (media != null) ({ castSheet = true }) else null,
             )
+            ui.autoChange?.let { prompt ->
+                AutoChangeOverlay(prompt, vm::cancelAutoChange, vm::retryLine, vm::changeNow, Modifier.align(Alignment.Center))
+            }
             castBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             return@BoxWithConstraints
         }
@@ -1050,6 +1202,7 @@ private fun PlayerContent(
                                 LockButton(locked, { locked = !locked; poke() })
                                 IconButton(::togglePlay) { Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = OnVideo) }
                                 if (ui.hasNext) IconButton({ playEpisode(ui.episodeIndex + 1) }) { Icon(Icons.Rounded.SkipNext, "下一集", tint = OnVideo) }
+                                IconButton({ danmakuInput = true }) { Icon(Icons.Rounded.Textsms, "发弹幕", tint = OnVideo) }
                                 Spacer(Modifier.weight(1f))
                             }
                             functions.forEachIndexed { i, (label, icon, action) ->
@@ -1090,6 +1243,10 @@ private fun PlayerContent(
 
             castBar(Modifier.align(Alignment.TopCenter).padding(top = if (controls && media != null) 64.dp else 8.dp))
             overlayPhase(Modifier.fillMaxSize())
+            // 自动换源提示（S09）：3 秒倒计时，不随控制层淡出
+            ui.autoChange?.let { prompt ->
+                AutoChangeOverlay(prompt, vm::cancelAutoChange, vm::retryLine, vm::changeNow, Modifier.align(Alignment.Center))
+            }
             if (ui.phase !is PlayerPhase.Ready && !isTv) {
                 IconButton(back, Modifier.statusBarsPadding().padding(4.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
             }
@@ -1097,14 +1254,22 @@ private fun PlayerContent(
             // 右侧面板
             AnimatedVisibility(
                 panel != null, Modifier.align(Alignment.CenterEnd),
-                enter = slideInHorizontally { it }, exit = slideOutHorizontally { it },
+                enter = slideInHorizontally { it },
+                // 设计稿 2.7：减少动效时拖动中不动，松手只做 150 ms 淡出
+                exit = if (reduceMotion) fadeOut(tween(150)) else slideOutHorizontally { it },
             ) {
                 val p = panel ?: PlayerPanel.More
                 SidePanel(
                     panelTitle(p), panelSubtitle, onClose = { panel = null },
                     modifier = Modifier.graphicsLayer {
-                        translationX = backProgress * 64.dp.toPx()
-                        alpha = 1f - backProgress * 0.4f
+                        if (!reduceMotion) {
+                            val progress = backProgress.coerceIn(0f, 1f)
+                            // 侧面板朝自己所在的一侧移出 60% 宽度并淡出，拖动中略微缩小
+                            translationX = size.width * 0.6f * progress
+                            alpha = 1f - progress * 0.85f
+                            scaleX = 1f - progress * 0.03f
+                            scaleY = 1f - progress * 0.03f
+                        }
                     },
                 ) { panelContent(p) }
             }
@@ -1196,6 +1361,8 @@ private fun PortraitPlayer(
     onSeek: (Long) -> Unit,
     onSeekPreview: (Long?) -> Unit,
     seekPreview: Long?,
+    /** 拖动进度时的预览帧（取不到为 null，退回文字）。 */
+    seekThumbnail: android.graphics.Bitmap? = null,
     markers: List<LongRange>,
     panelContent: @Composable androidx.compose.foundation.layout.ColumnScope.(PlayerPanel) -> Unit,
     onNext: (() -> Unit)?,
@@ -1234,6 +1401,9 @@ private fun PortraitPlayer(
                 if (ui.phase is PlayerPhase.Loading) overlayPhase(Modifier.fillMaxSize())
                 IconButton(onBack, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
             }
+            seekPreview?.let { target ->
+                SeekPreview(target, pb.duration, target - pb.position, seekThumbnail, Modifier.align(Alignment.Center))
+            }
         }
         if (ui.phase !is PlayerPhase.Ready && ui.phase !is PlayerPhase.Loading) {
             overlayPhase(Modifier.fillMaxSize())
@@ -1270,6 +1440,30 @@ private fun PortraitPlayer(
                 }
                 panelContent(tab)
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/**
+ * 手机横屏的弹幕输入框（设计稿 S10）：输入一条立即发送，发完关闭。
+ * 收不到实时弹幕接口时由 [PlayerViewModel.sendDanmaku] 在本机显示并说明原因。
+ */
+@Composable
+private fun DanmakuInputDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column(Modifier.width(360.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("发弹幕", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    draft, { draft = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text("说点什么…") },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onDismiss) { Text("取消") }
+                    TextButton(enabled = draft.isNotBlank(), onClick = { onSend(draft); onDismiss() }) { Text("发送") }
+                }
             }
         }
     }

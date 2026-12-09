@@ -2,6 +2,8 @@ package com.mytv.box.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,12 +21,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Person
@@ -42,6 +46,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -112,9 +122,11 @@ import com.mytv.box.ui.sync.syncEntries
 import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalReduceMotion
+import com.mytv.box.ui.vod.LocalVodSharedTransitionScope
 import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.SourceSwitchPanel
 import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.update.UpdateHost
 import com.mytv.box.update.UpdateUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -138,6 +150,7 @@ private fun coverPicOf(key: NavKey?): String? = when (key) {
     else -> null
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val backStack = rememberNavBackStack(HomeRoute)
@@ -153,7 +166,9 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val top = backStack.lastOrNull()
     val currentTop = backStack.lastOrNull { k -> TOP_LEVEL.any { it.key == k } } ?: HomeRoute
     val update by container.updates.state.collectAsStateWithLifecycle()
-    val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall
+    // 设计稿 S14：追更只在打开 App 时用角标提示，不发系统通知
+    val followUpdates by container.follow.updates.collectAsStateWithLifecycle(emptyList())
+    val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall || followUpdates.isNotEmpty()
     val isTv = LocalIsTv.current
     val tvNavigation by remember { container.settings.settings.map { it.tvNavigation }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(TvNavLayout.defaults())
@@ -249,44 +264,70 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                     onSource = { tvSourcePanel = true },
                     discoverEnabled = discoverEnabled,
                     discoverSelected = top is DiscoverRoute,
-                    onDiscover = { nav.open(DiscoverRoute) },
+                    onDiscover = { nav.open(DiscoverRoute()) },
                 )
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight().onPreviewKeyEvent { e ->
+                    // 设计稿 S04：菜单键在任何页面都打开切源面板。首页 / 加载页自己处理（带测速与撤销），
+                    // 播放页的菜单键归播放器控件，不在这里拦截。
+                    val isPlayer = top is VodPlayerRoute || top is UrlPlayerRoute || top is LivePlayerRoute
+                    val homeHandled = top == HomeRoute
+                    if (isTv && !isPlayer && !homeHandled && e.type == KeyEventType.KeyUp && e.key == Key.Menu) {
+                        tvSourcePanel = true
+                        true
+                    } else {
+                        false
+                    }
+                },
+            ) {
                 // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
                 val reduceMotion = LocalReduceMotion.current
                 val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
-                NavDisplay(
-                    backStack = backStack,
-                    onBack = nav::back,
-                    transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
-                    popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
-                    predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
-                    entryDecorators = listOf(
-                        rememberSaveableStateHolderNavEntryDecorator(),
-                        rememberViewModelStoreNavEntryDecorator(),
-                    ),
-                    // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
-                    entryProvider = entryProvider(
-                        // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
-                        fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
-                    ) {
-                        vodEntries(container, nav)
-                        liveEntries(container, nav)
-                        playerEntries(container, nav)
-                        libraryEntries(container, nav)
-                        mineEntries(container, nav)
-                        remoteEntries(container, nav)
-                        settingsEntries(container, nav)
-                        feedbackEntries(container, nav)
-                        syncEntries(container, nav)
-                        scanEntries(container, nav)
-                    },
-                )
+                // 设计稿 2.5：把 NavDisplay 放进 SharedTransitionLayout，卡片与详情封面用 sharedElement 过渡
+                SharedTransitionLayout(Modifier.fillMaxSize()) {
+                    val sharedScope = this
+                    CompositionLocalProvider(LocalVodSharedTransitionScope provides sharedScope) {
+                        NavDisplay(
+                            sharedTransitionScope = sharedScope,
+                            backStack = backStack,
+                            onBack = nav::back,
+                            transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
+                            popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
+                            predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
+                            entryDecorators = listOf(
+                                rememberSaveableStateHolderNavEntryDecorator(),
+                                rememberViewModelStoreNavEntryDecorator(),
+                            ),
+                            // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
+                            entryProvider = entryProvider(
+                                // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
+                                fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
+                            ) {
+                                vodEntries(container, nav)
+                                liveEntries(container, nav)
+                                playerEntries(container, nav)
+                                libraryEntries(container, nav)
+                                mineEntries(container, nav)
+                                remoteEntries(container, nav)
+                                settingsEntries(container, nav)
+                                feedbackEntries(container, nav)
+                                syncEntries(container, nav)
+                                scanEntries(container, nav)
+                            },
+                        )
+                    }
+                }
                 // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
                 RemoteOverlay(container, nav)
                 // 运行组件（Python / BT / JS 引擎）按需下载时的进度
                 ComponentDownloadBanner(container.components, Modifier.align(Alignment.TopCenter))
+                // 应用内更新：启动时的新版本对话框 + 浮动更新条（设计稿 S22）
+                UpdateHost(
+                    container,
+                    Modifier.align(if (isTv) Alignment.BottomEnd else Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp, vertical = if (isTv) 24.dp else 12.dp),
+                )
             }
         }
     }
@@ -336,8 +377,10 @@ private fun TvNavigationRail(
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     SiteAvatar(
-                        site.name, site.key, 36.dp, image = ready.config.logo,
+                        name = site.name, key = site.key, size = 36.dp, image = ready.config.logo,
                         health = entry?.let { if (it.latencyMs != null) true else if (it.failed) false else null },
+                        // 设计稿 S04：电视站点头像按类型形变
+                        kind = entry?.kind,
                     )
                 }
             }
@@ -347,6 +390,11 @@ private fun TvNavigationRail(
             val t = TOP_LEVEL.first { it.destination == navItem.destination }
             val selected = t.key == currentTop && !discoverSelected
             val shape = RoundedCornerShape(16.dp)
+            // 设计稿 S14：电视把「我的」并入「历史与收藏」入口；内容仍是历史、收藏、追更、下载与本机数据。
+            val isMine = navItem.destination == TvNavDestination.Mine
+            val label = if (isMine) "历史与收藏" else t.destination.label
+            val idleIcon = if (isMine) Icons.Outlined.History else t.icon
+            val activeIcon = if (isMine) Icons.Rounded.History else t.selectedIcon
             Surface(
                 onClick = { onClick(t.key) },
                 shape = shape,
@@ -356,7 +404,7 @@ private fun TvNavigationRail(
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val icon: @Composable () -> Unit = {
-                        Icon(if (selected) t.selectedIcon else t.icon, t.destination.label, Modifier.size(24.dp))
+                        Icon(if (selected) activeIcon else idleIcon, label, Modifier.size(24.dp))
                     }
                     if (t.key == MineRoute && hasUpdate) {
                         BadgedBox(badge = { Badge() }) { icon() }

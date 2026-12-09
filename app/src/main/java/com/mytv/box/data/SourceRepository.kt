@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.mytv.box.spider.SpiderSpecs
 import com.mytv.box.tvbox.ConfigDocument
 import com.mytv.box.tvbox.Depot
 import com.mytv.box.tvbox.Site
@@ -94,7 +95,10 @@ class SourceRepository(
     /** 站点是否有可用实现（[VodProviders.isSupported]）。 */
     private val isSupported: (Site) -> Boolean,
 ) {
-    private val fetcher = ConfigFetcher(okHttp)
+    // assets:// 配置从 APK 内置资源读取（设计稿 S01，规范 §3.1.1）
+    private val fetcher = ConfigFetcher(okHttp) { path ->
+        runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull()
+    }
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val cacheDir = File(context.filesDir, "config")
     private val prefs = VodPrefs(context)
@@ -477,17 +481,17 @@ class SourceRepository(
         val c = e as? ConfigLoadException
         return LoadFailure(
             url = url, title = title, message = e.message ?: "配置加载失败", httpCode = c?.httpCode,
-            text = c?.text, line = c?.line, decodeKind = c?.decodeKind, needsKey = c?.needsKey == true,
+            text = c?.text, line = c?.line, column = c?.column, decodeKind = c?.decodeKind, needsKey = c?.needsKey == true,
             elapsedMs = 0,
         )
     }
 
     private suspend fun fetchWithProgress(url: String, title: String, note: String? = null): ConfigFetcher.Fetched {
-        // 步骤按标签归位：「合并外部规则」只在配置引用了外部文件时出现，插在「准备站点」前面
+        // 步骤按设计稿 S01 的顺序排列：「合并外部规则」「爬虫包」「直播源与壁纸」按配置内容出现
         val steps = LinkedHashMap<String, LoadStep>()
         STEP_LABELS.forEach { steps[it] = LoadStep(it, LoadStep.Status.WAITING) }
         fun publish() {
-            val ordered = steps.values.sortedBy { if (it.label == PREPARE) 1 else 0 }
+            val ordered = steps.values.sortedBy { stepOrder(it.label) }
             _progress.value = LoadProgress(url, title, ordered, note)
         }
         publish()
@@ -497,18 +501,60 @@ class SourceRepository(
         }
         val cfg = (f.doc as? ConfigDocument.Single)?.config
         if (cfg != null) {
+            // 爬虫包：校验本地缓存的 md5 与缓存年龄，让用户在加载页就能看到结果（设计稿 S01）
+            cfg.spider?.let { spec ->
+                val step = jarStep(spec)
+                steps[step.label] = step
+            }
             val supported = cfg.sites.count { it.hide != 1 && isSupported(it) }
-            steps[PREPARE] = LoadStep(
-                PREPARE, LoadStep.Status.DONE,
-                "可用 $supported / ${cfg.sites.size}" + (if (cfg.lives.isNotEmpty()) "，直播 ${cfg.lives.size}" else "") +
-                    (if (cfg.wallpapers.isNotEmpty()) "，壁纸 ${cfg.wallpapers.size}" else ""),
-            )
-            publish()
+            steps[PREPARE] = LoadStep(PREPARE, LoadStep.Status.DONE, "可用 $supported / ${cfg.sites.size}")
+            steps[FINAL] = LoadStep(FINAL, LoadStep.Status.DONE, finalDetail(cfg))
         } else {
             steps.remove(PREPARE)
-            publish()
         }
+        publish()
         return f
+    }
+
+    /** 爬虫包步骤：读本地缓存判断 md5 是否一致 / 是否超过一周（设计稿 S01，规范 §4.3.2.1）。 */
+    private suspend fun jarStep(spec: String): LoadStep = withContext(Dispatchers.IO) {
+        val parsed = SpiderSpecs.parseJar(spec)
+        val name = parsed.source.substringAfterLast('/').ifBlank { "爬虫包" }
+        val file = File(context.filesDir, "spider/jar/${parsed.cacheName}")
+        val detail = when {
+            !file.isFile || file.length() == 0L -> "未缓存，首次使用时下载"
+            parsed.md5.startsWith("http://", true) || parsed.md5.startsWith("https://", true) -> "已缓存，md5 地址用时校验"
+            parsed.md5.isEmpty() -> {
+                val days = ((System.currentTimeMillis() - file.lastModified()) / 86_400_000L).coerceAtLeast(0)
+                if (days >= 7) "无 md5，缓存 $days 天已过期" else "无 md5，缓存 $days 天"
+            }
+            else -> {
+                val same = runCatching { SpiderSpecs.md5Hex(file).equals(parsed.md5, ignoreCase = true) }.getOrDefault(false)
+                if (same) "md5 一致，用缓存" else "md5 不一致，首次使用时重新下载"
+            }
+        }
+        LoadStep("$JAR $name", LoadStep.Status.DONE, detail)
+    }
+
+    /** 直播源与壁纸步骤的结果（设计稿 S01）；壁纸在首页按需下载并缓存。 */
+    private fun finalDetail(cfg: TvBoxConfig): String {
+        val walls = cfg.wallpapers.size.takeIf { it > 0 } ?: cfg.wallpaper?.let { 1 } ?: 0
+        val parts = ArrayList<String>(2)
+        if (cfg.lives.isNotEmpty()) parts += "${cfg.lives.size} 个直播源"
+        if (walls > 0) parts += "$walls 张壁纸（按需缓存）"
+        return if (parts.isEmpty()) "没有直播源与壁纸" else parts.joinToString("，")
+    }
+
+    /** 设计稿 S01 的步骤顺序；未知步骤排在最后。 */
+    private fun stepOrder(label: String): Int = when {
+        label == "下载配置" -> 0
+        label == "解密" -> 1
+        label == "解析" -> 2
+        label == "合并外部规则" -> 3
+        label.startsWith(JAR) -> 4
+        label == PREPARE -> 5
+        label == FINAL -> 6
+        else -> 9
     }
 
     private suspend fun apply(sub: Subscription, url: String, config: TvBoxConfig, f: ConfigFetcher.Fetched, lines: List<Depot>, background: Boolean) {
@@ -575,6 +621,8 @@ class SourceRepository(
         const val LINES_KEY = "#lines"
         private const val MAX_DEPOT_DEPTH = 8
         private const val PREPARE = "准备站点"
+        private const val JAR = "爬虫包"
+        private const val FINAL = "直播源与壁纸"
         private val STEP_LABELS = listOf("下载配置", "解密", "解析", PREPARE)
 
         fun defaultName(url: String): String =

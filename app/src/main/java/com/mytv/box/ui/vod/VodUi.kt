@@ -1,11 +1,19 @@
 package com.mytv.box.ui.vod
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
@@ -35,26 +44,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.window.core.layout.WindowSizeClass
 import coil3.compose.AsyncImage
 import com.mytv.box.tvbox.VodItem
 import com.mytv.box.tvbox.VodStyle
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.vod.SiteKind
 import java.text.BreakIterator
 import kotlin.math.abs
@@ -101,14 +117,54 @@ fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.
         )
 }
 
-/** 站点首字头像（设计稿 S04）：曲奇形，颜色由 key 决定；[health] 右下角的测速圆点。 */
+/** [SiteKind] 不覆盖的媒体服务器、媒体库与直播源：按设计稿 2.3 固定头像形状，调用方直接传给 [SiteAvatar] 的 [shape]。 */
+object SiteAvatarShapes {
+    // toShape() 是 @Composable（内部用 remember 生成形变形状），所以这里用组合取值器。
+    /** Emby / Jellyfin：四叶。 */
+    val Emby: Shape
+        @Composable get() = MaterialShapes.Clover4Leaf.toShape()
+
+    /** SMB / WebDAV / AList / 本地：拱形（像文件夹）。 */
+    val Drive: Shape
+        @Composable get() = MaterialShapes.Arch.toShape()
+
+    /** 直播源：胶囊。 */
+    val Live: Shape
+        @Composable get() = MaterialShapes.Pill.toShape()
+}
+
+/**
+ * 站点首字头像（设计稿 S04 / 2.3）：底座形状按站点类型分配，颜色由 key 决定；
+ * [health] 右下角的测速圆点。
+ *
+ * [kind] 映射：采集站（XML / JSON）曲奇 4，爬虫站（JAR / JS / drpy / Python）曲奇 9，
+ * HTTP API 宝石，网盘 / SMB / WebDAV / AList / 本地拱形，其余曲奇 4。
+ * Emby / Jellyfin、媒体库与直播源不在 [SiteKind] 里，调用方传 [SiteAvatarShapes] 里的四叶 / 拱形 / 胶囊。
+ * 不传 [kind] 时保持原来的曲奇 4，旧调用无需改动。
+ */
 @Composable
-fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = null, modifier: Modifier = Modifier, image: String? = null) {
+fun SiteAvatar(
+    name: String,
+    key: String,
+    size: Dp = 40.dp,
+    health: Boolean? = null,
+    modifier: Modifier = Modifier,
+    image: String? = null,
+    kind: SiteKind? = null,
+    shape: Shape? = null,
+) {
     val palette = avatarColors()
     val (bg, fg) = palette[abs(key.hashCode()) % palette.size]
+    val base = shape ?: when (kind) {
+        SiteKind.Xml, SiteKind.Json -> MaterialShapes.Cookie4Sided
+        SiteKind.Jar, SiteKind.Js, SiteKind.Drpy, SiteKind.Python -> MaterialShapes.Cookie9Sided
+        SiteKind.Api -> MaterialShapes.Gem
+        SiteKind.Pan -> MaterialShapes.Arch
+        else -> MaterialShapes.Cookie4Sided
+    }.toShape()
     Box(modifier.size(size)) {
         Box(
-            Modifier.fillMaxSize().clip(MaterialShapes.Cookie4Sided.toShape()).background(bg),
+            Modifier.fillMaxSize().clip(base).background(bg),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -131,6 +187,70 @@ fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = n
             )
         }
     }
+}
+
+/**
+ * 按下时圆角收缩的可复用效果（设计稿 2.3：按钮圆角从全圆收到 8 dp，松手弹回）。
+ * 用 pointerInput 在 Initial pass 观察按压、不消费事件，所以可以直接接在 `clickable` 前面：
+ * `Modifier.pressShapeMorph(RoundedCornerShape(28.dp)).clickable { ... }`。
+ * 减少动效时改为 150 ms 淡变；非圆角形状（MaterialShapes 多边形）直接切到按压形状。
+ */
+@Composable
+fun Modifier.pressShapeMorph(shape: Shape, pressedShape: Shape = RoundedCornerShape(8.dp)): Modifier {
+    var pressed by remember { mutableStateOf(false) }
+    val fraction = pressMorphFraction(pressed)
+    return this
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    pressed = event.changes.any { it.pressed }
+                }
+            }
+        }
+        .clip(lerpShape(shape, pressedShape, fraction))
+}
+
+/** 同上，但按压状态来自调用方 `clickable` / `Button` 用的同一个 [interactionSource]。 */
+@Composable
+fun Modifier.pressShapeMorph(
+    shape: Shape,
+    interactionSource: MutableInteractionSource,
+    pressedShape: Shape = RoundedCornerShape(8.dp),
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    return this.clip(lerpShape(shape, pressedShape, pressMorphFraction(pressed)))
+}
+
+@Composable
+private fun pressMorphFraction(pressed: Boolean): Float {
+    val spec: AnimationSpec<Float> = if (LocalReduceMotion.current) {
+        tween(durationMillis = 150)
+    } else {
+        // 阻尼比 0.9：轻微过冲的「弹性回弹」，和 M3 spatial fast 的手感一致（设计稿 2.5）。
+        spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f)
+    }
+    return animateFloatAsState(if (pressed) 1f else 0f, spec, label = "pressShapeMorph").value
+}
+
+/** 两个圆角形状之间的逐角插值；其它形状（多边形）不做形变，直接切换到目标形状。 */
+private fun lerpShape(from: Shape, to: Shape, fraction: Float): Shape {
+    if (from !is RoundedCornerShape || to !is RoundedCornerShape) return if (fraction >= 1f) to else from
+    return RoundedCornerShape(
+        topStart = LerpCornerSize(from.topStart, to.topStart, fraction),
+        topEnd = LerpCornerSize(from.topEnd, to.topEnd, fraction),
+        bottomEnd = LerpCornerSize(from.bottomEnd, to.bottomEnd, fraction),
+        bottomStart = LerpCornerSize(from.bottomStart, to.bottomStart, fraction),
+    )
+}
+
+private class LerpCornerSize(
+    private val from: CornerSize,
+    private val to: CornerSize,
+    private val fraction: Float,
+) : CornerSize {
+    override fun toPx(shapeSize: Size, density: Density): Float =
+        from.toPx(shapeSize, density) * (1f - fraction) + to.toPx(shapeSize, density) * fraction
 }
 
 /** 首字按字素簇取：以 emoji 开头的名字（🐮、👨‍👩‍👧）不会被拆成半个代理项渲染成「?」。 */
@@ -196,6 +316,31 @@ data class CardStyle(val type: String = "rect", val ratio: Float = 2f / 3f) {
 }
 
 /**
+ * Navigation 3 的共享元素作用域（设计稿 2.5）：MyBoxApp 用 SharedTransitionLayout 提供，
+ * 同时把同一个实例交给 NavDisplay；不在导航容器里时为 null，卡片退回普通渲染。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalVodSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
+
+/** 卡片与详情封面共用的 key。只用 vod_id：卡片拿不到站点 key，详情里的片名也可能和列表略有差异。 */
+fun vodPosterSharedKey(vodId: String): String = "vod-poster:$vodId"
+
+/** 海报共享元素；减少动效或不在导航容器里时原样返回。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.vodPosterSharedElement(vodId: String): Modifier {
+    val scope = LocalVodSharedTransitionScope.current ?: return this
+    if (LocalReduceMotion.current) return this
+    val animated = LocalNavAnimatedContentScope.current
+    return with(scope) {
+        this@vodPosterSharedElement.sharedElement(
+            sharedContentState = rememberSharedContentState(vodPosterSharedKey(vodId)),
+            animatedVisibilityScope = animated,
+        )
+    }
+}
+
+/**
  * 片子卡片：按 [style] 画海报 / 圆形 / 横排列表。角标 `vod_remarks` 放左下，评分（remarks 里的 x.x 分）放右上。
  * 文件夹条目画文件夹图标。电视上获得焦点放大并描边。
  */
@@ -217,7 +362,13 @@ fun VodCard(
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Poster(item, Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)), showRemarks = false)
+            Poster(
+                item,
+                Modifier.width(120.dp).aspectRatio(16f / 9f)
+                    .vodPosterSharedElement(item.vodId)
+                    .clip(RoundedCornerShape(10.dp)),
+                showRemarks = false,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.vodName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -233,7 +384,12 @@ fun VodCard(
             Modifier.fillMaxWidth().aspectRatio(style.ratio).tvFocus(shape).clip(shape)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         ) {
-            Poster(item, Modifier.fillMaxSize(), showRemarks = !style.isOval, oval = style.isOval)
+            Poster(
+                item,
+                Modifier.fillMaxSize().vodPosterSharedElement(item.vodId),
+                showRemarks = !style.isOval,
+                oval = style.isOval,
+            )
             if (badge != null) {
                 Surface(color = MaterialTheme.colorScheme.error, shape = RoundedCornerShape(bottomEnd = 8.dp), modifier = Modifier.align(Alignment.TopStart)) {
                     Text(badge, color = MaterialTheme.colorScheme.onError, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))

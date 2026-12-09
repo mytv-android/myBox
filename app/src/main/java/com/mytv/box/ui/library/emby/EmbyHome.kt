@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -184,13 +185,40 @@ fun EmbyHomeSection(container: AppContainer, nav: Navigator) {
         return
     }
     val account = current
-    if (list.isEmpty() || account == null) {
+    if (list.isEmpty()) {
         MessageBox(
             Icons.Rounded.Dns,
             "还没有添加媒体服务器",
             "家里的 Emby、Jellyfin 加进来以后，按服务器的媒体库浏览，播放进度回写服务器，换一台设备接着看。",
             primary = "添加服务器" to { nav.open(EmbyAddServerRoute) },
         )
+        return
+    }
+    if (account == null) {
+        // S15：这些账号登录时没勾「保持登录」，本次启动不自动进入；点一下即可用已保存的令牌继续
+        val scope = rememberCoroutineScope()
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("选择要进入的服务器", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "这些账号没有勾「保持登录」，重新打开应用后需要再点一次。令牌还保存在这台设备上。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            list.forEach { a ->
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    FilledTonalButton(
+                        onClick = { scope.launch { container.media.emby.select(a.id) } },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("${a.server.name} · ${a.userName}")
+                    }
+                }
+            }
+            TextButton(onClick = { nav.open(EmbyAddServerRoute) }) { Text("添加服务器") }
+        }
         return
     }
     val model: EmbyHomeModel = viewModel { EmbyHomeModel(container) }

@@ -1,16 +1,6 @@
 package com.mytv.box.vod.follow
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -21,7 +11,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.mytv.box.MainActivity
 import com.mytv.box.appContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
@@ -69,8 +58,8 @@ object FollowCheck {
 }
 
 /**
- * 追更（设计稿 S14）：每天后台检查一次追更的剧（WorkManager 周期任务），集数变多时置「有更新」，
- * 打开应用时在角标提示，同时发一条系统通知（用户可以在系统设置里关掉这个通知渠道）。
+ * 追更（设计稿 S14）：每天后台检查一次追更的剧（WorkManager 周期任务），集数变多时置「有更新」。
+ * 设计稿要求只在打开 App 时用角标与「新 N 集」提示，不发系统通知。
  */
 class FollowRepository(
     private val context: Context,
@@ -147,37 +136,14 @@ class FollowRepository(
         return fresh
     }
 
-    fun notifyUpdates(list: List<VodCollect>) {
-        if (list.isEmpty()) return
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = context.getSystemService(NotificationManager::class.java)
-            if (nm?.getNotificationChannel(CHANNEL) == null) {
-                nm?.createNotificationChannel(NotificationChannel(CHANNEL, "追更提醒", NotificationManager.IMPORTANCE_DEFAULT))
-            }
-        }
-        val open = PendingIntent.getActivity(
-            context, 1, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val title = if (list.size == 1) "《${list[0].name}》有更新" else "${list.size} 部追更有更新"
-        val text = list.take(4).joinToString("、") { c -> c.name + (c.remarks?.let { "（$it）" } ?: "") }
-        val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
-    }
+    /**
+     * 设计稿 S14：追更不发系统通知。保留这个空实现，后台任务只负责更新「有更新」状态，
+     * 打开 App 时由角标和收藏页的「新 N 集」提示。
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun notifyUpdates(list: List<VodCollect>) = Unit
 
     companion object {
-        const val CHANNEL = "follow"
-        private const val NOTIFICATION_ID = 4201
         private const val PERIODIC = "follow-check"
         private const val ONCE = "follow-check-now"
     }
@@ -186,8 +152,7 @@ class FollowRepository(
 class FollowWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val follow = applicationContext.appContainer.follow
-        val fresh = runCatching { follow.checkAll() }.getOrElse { return Result.retry() }
-        follow.notifyUpdates(fresh)
+        runCatching { follow.checkAll() }.getOrElse { return Result.retry() }
         return Result.success()
     }
 }

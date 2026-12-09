@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Verified
@@ -36,7 +37,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -572,11 +575,37 @@ fun ColumnScope.SubtitleContent(
     onSize: (Int) -> Unit,
     delayMs: Long,
     onDelay: (Long) -> Unit,
+    searchState: SubtitleSearchState = SubtitleSearchState(),
+    onSearch: () -> Unit = {},
+    onChooseSubtitle: (SubtitleHit) -> Unit = {},
+    onCloseSearch: () -> Unit = {},
 ) {
     TrackSwitchers(
         tracks, selection, player,
-        subtitleAction = { TextButtonIcon("本地文件", Icons.Rounded.FolderOpen, onLocalFile) },
+        subtitleAction = {
+            TextButtonIcon("本地文件", Icons.Rounded.FolderOpen, onLocalFile)
+            TextButtonIcon("在线搜索", Icons.Rounded.Search, onSearch)
+        },
     )
+    if (searchState.searching || searchState.results.isNotEmpty() || searchState.message != null) {
+        Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("在线搜索", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    if (searchState.searching) LoadingIndicator(Modifier.size(20.dp))
+                    else TextButton(onCloseSearch) { Text("收起", color = OnVideoDim) }
+                }
+                searchState.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+                searchState.results.forEach { hit ->
+                    TrackRow(
+                        hit.title,
+                        listOfNotNull(hit.lang, hit.format, if (hit.url == null) "没有直链，不能直接加载" else null).joinToString(" "),
+                        false,
+                    ) { if (hit.url != null) onChooseSubtitle(hit) }
+                }
+            }
+        }
+    }
     SectionTitle("字号")
     ChoiceChips(SUBTITLE_SIZES, SUBTITLE_SIZES.minByOrNull { kotlin.math.abs(it - sizePercent) }, { "$it%" }, onSize)
     StepperRow(
@@ -625,7 +654,18 @@ fun ColumnScope.DanmakuContent(
     onPrefs: ((DanmakuPrefs) -> DanmakuPrefs) -> Unit,
     onSearch: () -> Unit,
     onChoose: (DanmakuMatch) -> Unit,
+    onSend: (String) -> Unit = {},
 ) {
+    // 发一条弹幕（设计稿 S10）：输入框 + 实时发送；当前没有 emit 接口时本机显示并说明原因
+    var draft by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            draft, { draft = it.take(60) }, Modifier.weight(1f), singleLine = true,
+            placeholder = { Text("发一条弹幕", style = MaterialTheme.typography.bodySmall) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton(enabled = draft.isNotBlank(), onClick = { onSend(draft); draft = "" }) { Text("发送", color = MaterialTheme.colorScheme.inversePrimary) }
+    }
     Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Verified, null, tint = if (state.items.isNotEmpty()) MaterialTheme.colorScheme.primary else OnVideoDim)
@@ -683,9 +723,20 @@ fun ColumnScope.MoreContent(
     onExternal: (ExternalPlayer?) -> Unit,
 ) {
     SectionTitle("播放内核")
-    ChoiceChips(PlaybackKernel.entries, kernel, { it.label }, onKernel)
+    // 按设计稿顺序「系统 / IJK / Exo」，再补上项目已有的 FSPlayer；IJK 没有依赖，只显示为不可用
+    val available = listOf(PlaybackKernel.System, PlaybackKernel.Exo, PlaybackKernel.FsPlayer)
+    ChoiceChips(available, kernel.takeIf { it in available }, { it.label }, onKernel)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = .04f), contentColor = OnVideo.copy(alpha = .4f)) {
+            Text("IJK（不可用）", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+        }
+        Text(
+            "项目没有 ijkplayer 依赖，不做伪造；需要时用「系统」或 FSPlayer 代替。",
+            style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
+        )
+    }
     Text(
-        "切换后从当前位置继续播放。FSPlayer 是 ijkplayer 的继任者（FFmpeg 8），第一次用会在线下载内核组件；解码和渲染只影响这一部片。",
+        "「系统」= Media3 平台解码（只用系统 MediaCodec）；切换后从当前位置继续播放。FSPlayer 第一次用会在线下载内核组件；解码和渲染只影响这一部片。",
         style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
     )
     SectionTitle("解码")

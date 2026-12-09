@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,12 +61,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
+import com.mytv.box.data.DecoderMode
+import com.mytv.box.data.LiveKernel
+import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.tvbox.live.EpgProgramme
 import com.mytv.box.tvbox.live.EpgSchedule
 import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.sniff.Sniffer
 import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.player.EngineOptions
+import com.mytv.box.ui.player.KernelPlayer
+import com.mytv.box.ui.player.rememberFsPlayerEngine
 import com.mytv.box.ui.player.rememberPlayerEngine
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -86,11 +94,27 @@ fun EpgGuideScreen(container: AppContainer, route: EpgGuideRoute, back: () -> Un
     val settings = remember { container.playerSettings.settings }.collectAsStateWithLifecycle(initialValue = null).value ?: return
     val config = (container.sources.state.collectAsStateWithLifecycle().value as? ConfigState.Ready)?.config
     val sniffer = remember(config) { Sniffer.from(config) }
-    val engine = rememberPlayerEngine(container, EngineOptions(settings.decoder, settings.audioPassthrough))
+    val kernel = when (settings.live.kernel) {
+        LiveKernel.Media3 -> PlaybackKernel.Exo
+        LiveKernel.FsPlayer -> PlaybackKernel.FsPlayer
+        LiveKernel.FollowVod -> settings.kernel.takeIf { it.available } ?: PlaybackKernel.Exo
+    }
+    val engineOptions = remember(settings.decoder, settings.audioPassthrough, kernel) {
+        EngineOptions(
+            decoder = if (kernel == PlaybackKernel.System) DecoderMode.Hardware else settings.decoder,
+            audioPassthrough = settings.audioPassthrough,
+            platformOnly = kernel == PlaybackKernel.System,
+        )
+    }
+    val engine = rememberPlayerEngine(container, engineOptions)
+    val fsEngine = rememberFsPlayerEngine(container, engineOptions)
+    val player: KernelPlayer = if (kernel == PlaybackKernel.FsPlayer) fsEngine else engine.kernel
     val zone = vm.zone()
     val today = vm.today()
     var date by remember { mutableStateOf(today) }
     var selected by remember { mutableStateOf<Pair<LiveChannel, EpgProgramme>?>(null) }
+    val context = LocalContext.current
+    var reminderTick by remember { mutableStateOf(0) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val now = System.currentTimeMillis()
@@ -108,12 +132,16 @@ fun EpgGuideScreen(container: AppContainer, route: EpgGuideRoute, back: () -> Un
             IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
             Text("节目单", style = MaterialTheme.typography.titleLarge)
             Text("  ${ui.live?.name.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            EpgDateRow(epgDates(today, 7), today, date, { date = it }, Modifier.weight(1f).padding(start = 12.dp))
+            // 日期范围跟随当前分组里各频道的可回看天数（S13：不写死 7 天）
+            val group = ui.groups.getOrNull(ui.groupIndex)
+            val visible = group != null && (!group.locked || group.name in ui.unlocked)
+            val maxDays = if (visible) group!!.channels.maxOfOrNull { vm.catchupDays(it) } ?: 0 else 0
+            EpgDateRow(epgDates(today, maxDays), today, date, { date = it }, Modifier.weight(1f).padding(start = 12.dp))
         }
         // 上半部：直播小窗 + 节目详情
         Row(Modifier.fillMaxWidth().height(220.dp).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).background(Color.Black, RoundedCornerShape(16.dp))) {
-                LiveVideo(vm, ui, engine, settings.live, settings.render, sniffer, Modifier.fillMaxSize())
+                LiveVideo(vm, ui, player, fsEngine.takeIf { kernel == PlaybackKernel.FsPlayer }, settings.live, settings.render, sniffer, Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val sel = selected
@@ -143,6 +171,17 @@ fun EpgGuideScreen(container: AppContainer, route: EpgGuideRoute, back: () -> Un
                         OutlinedButton({ vm.play(ch.group, ch) }) {
                             Icon(Icons.Rounded.LiveTv, null)
                             Text(" 看直播")
+                        }
+                        if (prog.isFuture(now)) {
+                            val reminderSet = remember(ch.name, prog.startMs, reminderTick) { LiveReminders.isSet(context, ch.name, prog.startMs) }
+                            OutlinedButton({
+                                if (reminderSet) LiveReminders.cancel(context, ch.name, prog.startMs)
+                                else LiveReminders.schedule(context, ch.name, prog.title.ifBlank { ch.name }, prog.startMs)
+                                reminderTick++
+                            }) {
+                                Icon(if (reminderSet) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone, null)
+                                Text(if (reminderSet) " 取消提醒" else " 提醒我")
+                            }
                         }
                         OutlinedButton({ open(LivePlayerRoute(ui.liveIndex, ch.group, ch.name)) }) { Text("全屏") }
                     }

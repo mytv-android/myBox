@@ -7,6 +7,7 @@ import com.mytv.box.data.ConfigState
 import com.mytv.box.data.db.VodCollect
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.Episode
+import com.mytv.box.tvbox.PlayLine
 import com.mytv.box.tvbox.VodDetail
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.vod.SourceCandidate
@@ -14,6 +15,7 @@ import com.mytv.box.vod.TitleMatcher
 import com.mytv.box.vod.db.VodPref
 import com.mytv.box.vod.follow.FollowCheck
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +28,33 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/** 播放页 `playerContent` 回传的详情（规范 §5.5）。 */
+internal data class PlayerDetail(val siteKey: String, val vodId: String, val detail: VodDetail)
+
+/**
+ * 播放页 `playerContent` 可能回传 `list[0]`（规范 §5.5）。播放层解析出新的详情后通过这里发布，
+ * 详情页订阅同一部片子的更新；没有发布者时保持静默，不影响页面。
+ */
+internal object DetailContentInbox {
+    private val _updates = MutableSharedFlow<PlayerDetail>(extraBufferCapacity = 8)
+    val updates: SharedFlow<PlayerDetail> = _updates.asSharedFlow()
+
+    fun publish(siteKey: String, vodId: String, detail: VodDetail) {
+        _updates.tryEmit(PlayerDetail(siteKey, vodId, detail))
+    }
+}
+
+/** 豆瓣简介：按片名 + 年份 + 类型匹配，命中后才返回（设计稿 S08 标注 8，规范 §4.8）。 */
+private data class DoubanIntro(val id: String, val text: String)
 
 data class DetailUiState(
     val detail: VodDetail? = null,
@@ -40,6 +68,8 @@ data class DetailUiState(
     /** 「另有 N 个站点有这部」。 */
     val alternatives: Int = 0,
     val fastest: SourceCandidate? = null,
+    /** 豆瓣简介：按片名 / 年份 / 类型匹配成功才有；对不上时保持 null，只显示站点简介。 */
+    val doubanIntro: String? = null,
 )
 
 /** 详情（设计稿 S08）：详情放在内存仓库（VodRepository 有缓存），路由只带站点 key 与 vod_id。 */
@@ -57,6 +87,12 @@ class DetailViewModel(private val c: AppContainer, val route: DetailRoute) : Vie
 
     init {
         viewModelScope.launch { prefs.observe(route.siteKey, route.vodId).collect { p -> _ui.update { it.copy(reverse = p?.reverse == true) } } }
+        // 播放页 playerContent 回传（§5.5）：只接收同一部片子的更新
+        viewModelScope.launch {
+            DetailContentInbox.updates.collect { u ->
+                if (u.siteKey == route.siteKey && u.vodId == route.vodId) mergePlayerDetail(u.detail)
+            }
+        }
         load(refresh = false)
     }
 
@@ -86,12 +122,77 @@ class DetailViewModel(private val c: AppContainer, val route: DetailRoute) : Vie
             }
             val rec = record.first()
             val lineIndex = rec?.flag?.let { f -> detail.lines.indexOfFirst { it.flag == f } }?.takeIf { it >= 0 } ?: 0
-            _ui.update { it.copy(detail = detail, loading = false, error = null, line = lineIndex) }
+            _ui.update { it.copy(detail = detail, loading = false, error = null, line = lineIndex, doubanIntro = null) }
             // 追更：进详情即标为已读
             c.follow.markSeen(route.siteKey, route.vodId, FollowCheck.episodeCount(detail))
             findAlternatives(detail)
+            loadDouban(detail)
         }
     }
+
+    /** 后台匹配豆瓣简介（片名 + 年份 + 类型）；失败、对不上都保留站点简介。 */
+    private fun loadDouban(detail: VodDetail) {
+        viewModelScope.launch {
+            val intro = DoubanIntroLookup.find(c.okHttp, detail) ?: return@launch
+            // 期间可能已换了一部片或刷新出新详情
+            if (_ui.value.detail?.vodId != detail.vodId) return@launch
+            _ui.update { it.copy(doubanIntro = intro.text) }
+        }
+    }
+
+    /**
+     * 播放页回传的新详情：按线路 flag 合并（同名同值去重），换行后尽量停回原来的线路。
+     * 选集位置由历史记录 / 播放路由保持，这里只保证线路下标不丢。
+     */
+    private fun mergePlayerDetail(incoming: VodDetail) {
+        val old = _ui.value.detail ?: return
+        val currentFlag = old.lines.getOrNull(_ui.value.line)?.flag
+        val lines = mergeLines(old.lines, incoming.lines)
+        if (lines == old.lines && incoming == old) return
+        val merged = old.copy(
+            vodName = incoming.vodName.ifBlank { old.vodName },
+            vodPic = incoming.vodPic ?: old.vodPic,
+            typeName = incoming.typeName ?: old.typeName,
+            vodYear = incoming.vodYear ?: old.vodYear,
+            vodArea = incoming.vodArea ?: old.vodArea,
+            vodRemarks = incoming.vodRemarks ?: old.vodRemarks,
+            vodActor = incoming.vodActor ?: old.vodActor,
+            vodDirector = incoming.vodDirector ?: old.vodDirector,
+            vodContent = incoming.vodContent ?: old.vodContent,
+            lines = lines,
+        )
+        val line = lines.indexOfFirst { it.flag == currentFlag }.takeIf { it >= 0 }
+            ?: _ui.value.line.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+        _ui.update { it.copy(detail = merged, line = line) }
+    }
+
+    private fun mergeLines(old: List<PlayLine>, new: List<PlayLine>): List<PlayLine> {
+        if (new.isEmpty()) return old
+        val byFlag = LinkedHashMap<String, PlayLine>()
+        old.forEach { byFlag[it.flag] = it }
+        new.forEach { line ->
+            val previous = byFlag[line.flag]
+            byFlag[line.flag] = if (previous == null) line else line.copy(
+                episodes = (line.episodes + previous.episodes).distinctBy { it.name to it.url },
+            )
+        }
+        return byFlag.values.toList()
+    }
+
+    /**
+     * 从播放页返回时静默刷新：用仓库缓存里的详情合并一次。播放层把 `playerContent` 结果写回
+     * [DetailContentInbox] 后，这里也能立即反映线路与选集变化（不显示 loading）。
+     */
+    fun refreshFromCache() {
+        if (_ui.value.detail == null || _ui.value.loading) return
+        viewModelScope.launch {
+            val fresh = runCatching { c.vod.detail(route.siteKey, route.vodId) }.getOrNull() ?: return@launch
+            mergePlayerDetail(fresh)
+        }
+    }
+
+    /** 播放页可以调用：把 `playerContent` 回传的 `list[0]` 交给详情页。 */
+    fun onPlayerContent(detail: VodDetail) = DetailContentInbox.publish(route.siteKey, route.vodId, detail)
 
     /** 后台用快速搜索找其它站点的同名影片（不补详情，换源面板打开时再补）。 */
     private fun findAlternatives(detail: VodDetail) {
@@ -170,4 +271,120 @@ class DetailViewModel(private val c: AppContainer, val route: DetailRoute) : Vie
     }
 
     fun freeSpace(): Long = c.downloads.freeSpace()
+}
+
+/**
+ * 豆瓣简介匹配（设计稿 S08：只有 ID 或片名与年份都对得上时才显示，绝不借用别的片子）。
+ * 用 `subject_suggest` 搜片名，再取 `subject_abstract` 的 intro；接口不可用时静默失败，调用方保留站点简介。
+ */
+private object DoubanIntroLookup {
+    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
+    /** 名字 + 年份 → 简介；只缓存成功结果，失败下次进详情还能再试。 */
+    private val cache = object : LinkedHashMap<String, DoubanIntro>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DoubanIntro>?) = size > 64
+    }
+
+    suspend fun find(okHttp: OkHttpClient, detail: VodDetail): DoubanIntro? = withContext(Dispatchers.IO) {
+        val name = detail.vodName.trim().takeIf { it.isNotEmpty() } ?: return@withContext null
+        val year = TitleMatcher.yearOf(detail.vodYear)
+        val key = "$name|${year ?: ""}"
+        synchronized(cache) { cache[key] }?.let { return@withContext it }
+        val result = runCatching { lookup(okHttp, detail, name, year) }.getOrNull()
+        if (result != null) synchronized(cache) { cache[key] = result }
+        result
+    }
+
+    private fun lookup(okHttp: OkHttpClient, detail: VodDetail, name: String, year: Int?): DoubanIntro? {
+        val client = okHttp.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+        val suggest = get(client, "https://movie.douban.com/j/subject_suggest?q=" + URLEncoder.encode(name, "UTF-8")) ?: return null
+        val root = runCatching { JSONArray(suggest) }.getOrNull() ?: return null
+        val expectedType = expectedType(detail)
+        val exact = ArrayList<JSONObject>()
+        for (i in 0 until root.length()) {
+            val o = root.optJSONObject(i) ?: continue
+            val title = o.optString("title").trim()
+            if (!sameTitle(title, name)) continue
+            val candidateYear = o.optString("year").trim().toIntOrNull()
+            // 年份：两边都有时必须一致；站点缺年份时只接受唯一同名候选
+            if (year != null && candidateYear != null && candidateYear != year) continue
+            if (year != null && candidateYear == null) continue
+            val type = o.optString("type").trim()
+            if (expectedType != null && type.isNotBlank() && type != expectedType) continue
+            exact += o
+        }
+        if (exact.isEmpty()) return null
+        // 有年份时按年份再确认一次；站点没有年份时只在同名结果唯一时采用，避免借用别的片子
+        val chosen = if (year == null) {
+            exact.singleOrNull()
+        } else {
+            exact.firstOrNull { o ->
+                o.optString("year").trim().toIntOrNull() == year &&
+                    (expectedType == null || o.optString("type").trim() == expectedType)
+            } ?: exact.singleOrNull()
+        } ?: return null
+        val id = chosen.optString("id").trim().takeIf { it.isNotEmpty() } ?: return null
+        val text = subjectIntro(client, id) ?: return null
+        return DoubanIntro(id, text)
+    }
+
+    private fun subjectIntro(client: OkHttpClient, id: String): String? {
+        val json = get(client, "https://movie.douban.com/j/subject_abstract?subject_id=$id")
+        val intro = json?.let { runCatching { JSONObject(it).optJSONObject("subject")?.optString("intro") }.getOrNull() }
+            ?.let(::strip)
+            ?.takeIf { it.isNotEmpty() }
+        if (intro != null) return intro
+        val html = get(client, "https://movie.douban.com/subject/$id/") ?: return null
+        val match = Regex("<span[^>]*property=\"v:summary\"[^>]*>([\\s\\S]*?)</span>").find(html) ?: return null
+        return strip(match.groupValues[1]).takeIf { it.isNotEmpty() }
+    }
+
+    private fun get(client: OkHttpClient, url: String): String? = runCatching {
+        val request = Request.Builder().url(url)
+            .header("User-Agent", UA)
+            .header("Referer", "https://movie.douban.com/")
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .build()
+        client.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.string() else null }
+    }.getOrNull()
+
+    private fun expectedType(detail: VodDetail): String? {
+        val type = detail.typeName.orEmpty()
+        // 动漫可能是剧场版也可能是剧集，不强制类型
+        if (listOf("动画", "动漫", "番剧", "国漫", "日漫").any { type.contains(it) }) return null
+        if (listOf("电影", "影片").any { type.contains(it) }) return "movie"
+        if (listOf("剧", "电视", "连续", "短剧").any { type.contains(it) }) return "tv"
+        return if (detail.lines.any { it.episodes.size > 1 } ||
+            listOf("更新", "连载", "集").any { detail.vodRemarks.orEmpty().contains(it) }
+        ) "tv" else null
+    }
+
+    /** 片名归一化后比较，去掉常见标点、空格与「电影版 / 电视剧」后缀。 */
+    private fun sameTitle(candidate: String, target: String): Boolean {
+        val a = normalize(candidate)
+        val b = normalize(target)
+        return a.isNotEmpty() && a == b
+    }
+
+    private fun normalize(text: String): String = text.lowercase()
+        .replace(Regex("[\\s\\u3000·・:：!！?？,，.。'\"“”‘’()（）\\[\\]【】《》<>/\\\\|\\-–—_]+"), "")
+        .replace(Regex("第[一二三四五六七八九十0-9]+季"), "")
+        .replace(Regex("season\\s*\\d+"), "")
+        .removeSuffix("电影版")
+        .removeSuffix("电视剧")
+        .removeSuffix("剧场版")
+
+    private fun strip(text: String): String = text
+        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&ldquo;", "“")
+        .replace("&rdquo;", "”")
+        .replace(Regex("[\\s\\u3000]+"), " ")
+        .trim()
 }

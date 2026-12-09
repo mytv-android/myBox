@@ -1,5 +1,6 @@
 package com.mytv.box.vod
 
+import com.mytv.box.spider.SpiderSpecs
 import com.mytv.box.tvbox.ConfigDocument
 import com.mytv.box.tvbox.TvBoxConfigLoader
 import com.mytv.box.tvbox.TvBoxConfigParser
@@ -42,6 +43,8 @@ data class LoadFailure(
     val text: String? = null,
     /** 出错的行号（1 起）。 */
     val line: Int? = null,
+    /** 出错的列号（1 起，解析器给不出时按错误类型估算，界面标「附近」）。 */
+    val column: Int? = null,
     /** 识别出的内容形态，例如「明文 JSON」「;pk; 密钥」。 */
     val decodeKind: String? = null,
     /** 内容看起来是密文但地址里没有密钥：界面弹出密钥输入框（设计稿 S20）。 */
@@ -54,6 +57,7 @@ class ConfigLoadException(
     val httpCode: Int? = null,
     val text: String? = null,
     val line: Int? = null,
+    val column: Int? = null,
     val decodeKind: String? = null,
     val needsKey: Boolean = false,
     cause: Throwable? = null,
@@ -64,8 +68,9 @@ class ConfigLoadException(
  * 解密与解析直接用 [TvBoxConfigParser]，外部规则合并用 [TvBoxConfigLoader.resolveIncludes]，行为与协议层一致；
  * 这里多做的只是计时、保留解密后的原文（源中心「原始配置」要用）和更具体的失败原因。
  */
-class ConfigFetcher(client: OkHttpClient) {
-    private val http = client.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
+class ConfigFetcher(client: OkHttpClient, private val assets: ((String) -> ByteArray?)? = null) {
+    // 设计稿 S01：配置下载 15 秒；爬虫 jar 的 30 秒超时在 :spider 的 JarLoader 里单独设置
+    private val http = client.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
     private val loader = TvBoxConfigLoader(client)
 
     data class Fetched(
@@ -83,16 +88,33 @@ class ConfigFetcher(client: OkHttpClient) {
         val key = input.substringAfter(PK, "").trim().takeIf(String::isNotEmpty)
         val start = System.currentTimeMillis()
 
+        val isFile = address.startsWith("file://", ignoreCase = true)
+        val isAsset = address.startsWith("assets://", ignoreCase = true) || address.startsWith("assets/", ignoreCase = true)
+        val isClan = address.startsWith("clan://", ignoreCase = true)
         onStep(0, LoadStep("下载配置", LoadStep.Status.RUNNING))
         val (bytes, baseUrl) = try {
-            if (address.startsWith("file://", ignoreCase = true)) readLocal(address) else download(normalize(address))
+            when {
+                isFile -> readLocal(address)
+                // 设计稿 S01：assets:// 读 APK 内置资源（规范 §3.1.1）
+                isAsset -> readAsset(address)
+                // 设计稿 S01：clan:// 是 TVBox 经本地 / 局域网 HTTP 服务取文件的私有协议（规范 §3.8）
+                isClan -> download(SpiderSpecs.clanToAddress(address))
+                else -> download(normalize(address))
+            }
         } catch (e: ConfigLoadException) {
             onStep(0, LoadStep("下载配置", LoadStep.Status.FAILED, e.message.orEmpty()))
             throw e
         }
         val elapsed = System.currentTimeMillis() - start
-        val local = address.startsWith("file://", ignoreCase = true)
-        onStep(0, LoadStep("下载配置", LoadStep.Status.DONE, if (local) "本机文件，${formatSize(bytes.size.toLong())}" else "${formatSize(bytes.size.toLong())} / ${"%.1f".format(elapsed / 1000.0)} s"))
+        val source = when {
+            isAsset -> "内置资源"
+            isFile -> "本机文件"
+            isClan -> "局域网服务"
+            else -> ""
+        }
+        onStep(0, LoadStep("下载配置", LoadStep.Status.DONE,
+            if (source.isEmpty()) "${formatSize(bytes.size.toLong())} / ${"%.1f".format(elapsed / 1000.0)} s"
+            else "$source，${formatSize(bytes.size.toLong())} / ${"%.1f".format(elapsed / 1000.0)} s"))
         if (bytes.isEmpty()) throw ConfigLoadException("配置内容为空")
 
         onStep(1, LoadStep("解密", LoadStep.Status.RUNNING))
@@ -118,9 +140,14 @@ class ConfigFetcher(client: OkHttpClient) {
         val doc = try {
             TvBoxConfigParser.parse(text, baseUrl)
         } catch (e: TvBoxException) {
-            val line = LINE.find(e.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
-            onStep(2, LoadStep("解析", LoadStep.Status.FAILED, e.message.orEmpty()))
-            throw ConfigLoadException(e.message ?: "配置无法解析", text = text.take(MAX_TEXT), line = line, decodeKind = kind, cause = e)
+            val message = e.message ?: "配置无法解析"
+            val line = LINE.find(message)?.groupValues?.get(1)?.toIntOrNull()
+            // 设计稿 S01：行列号一起给出。解析器只给行号时，按错误类型估一个列号（界面标「附近」）
+            val column = columnOf(text, line, message)
+            // 把「（第 N 行）」补成「（第 N 行第 M 列附近）」，错误页和诊断信息都直接用
+            val detail = if (column != null && line != null) message.replace("（第 $line 行）", "（第 $line 行第 $column 列附近）") else message
+            onStep(2, LoadStep("解析", LoadStep.Status.FAILED, detail))
+            throw ConfigLoadException(detail, text = text.take(MAX_TEXT), line = line, column = column, decodeKind = kind, cause = e)
         }
         val parsed = when (doc) {
             is ConfigDocument.Depots -> "多仓订阅，${doc.depots.size} 条线路"
@@ -186,11 +213,48 @@ class ConfigFetcher(client: OkHttpClient) {
         return bytes to address
     }
 
+    /** `assets://config.json` / `assets/config.json` → APK assets（设计稿 S01，规范 §3.1.1）。 */
+    private fun readAsset(address: String): Pair<ByteArray, String> {
+        val lower = address.lowercase()
+        val path = when {
+            lower.startsWith("assets://") -> address.substring("assets://".length)
+            lower.startsWith("assets/") -> address.substring("assets/".length)
+            else -> address
+        }.trimStart('/')
+        val reader = assets ?: throw ConfigLoadException("这个版本不支持内置资源地址")
+        val bytes = runCatching { reader(path) }.getOrNull() ?: throw ConfigLoadException("找不到内置资源：$path")
+        // 用无 authority 的绝对路径作相对路径基准，`./jar/x.jar` 会解析成 assets:///jar/x.jar
+        return bytes to "assets:///$path"
+    }
+
+    /**
+     * 解析器只给行号；这里按错误消息估一个列号（设计稿 S01「第 37 行第 5 列附近」）。
+     * 只在能确定位置时返回，界面会加「附近」，避免把估算值说成精确位置。
+     */
+    private fun columnOf(text: String, line: Int?, message: String): Int? {
+        if (line == null) return null
+        COLUMN.find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+        val lineText = text.lineSequence().elementAtOrNull(line - 1) ?: return null
+        val bad = UNKNOWN_CHAR.find(message)?.groupValues?.getOrNull(1)?.firstOrNull()
+        return when {
+            // 「无法识别的字符 'x'」：解析器停在那个字符上
+            bad != null -> lineText.indexOf(bad).takeIf { it >= 0 }?.plus(1)
+            // 未闭合 / 内容意外结束：停在行尾
+            message.contains("未闭合") || message.contains("意外结束") -> lineText.length + 1
+            // 缺少逗号 / 冒号：停在下一段的第一个非空白字符上
+            message.contains("缺少逗号") || message.contains("缺少冒号") ->
+                lineText.indexOfFirst { !it.isWhitespace() }.takeIf { it >= 0 }?.plus(1)
+            else -> null
+        }
+    }
+
     companion object {
         private const val PK = ";pk;"
         private const val MAX_BYTES = 32L * 1024 * 1024
         private const val MAX_TEXT = 512 * 1024
         private val LINE = Regex("第\\s*(\\d+)\\s*行")
+        private val COLUMN = Regex("第\\s*(\\d+)\\s*列")
+        private val UNKNOWN_CHAR = Regex("无法识别的字符 '(.)'")
         private val MARKER = Regex("[A-Za-z0-9]{8}\\*\\*")
 
         fun normalize(address: String): String =

@@ -1,5 +1,6 @@
 package com.mytv.box.ui.vod
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,6 +11,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,9 +52,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -154,18 +164,61 @@ fun OfflineBanner(offline: Boolean, modifier: Modifier = Modifier, text: String 
     }
 }
 
-/** 配置公告卡片（设计稿 S20）：次要容器色，「不再显示」与「知道了」。 */
+/**
+ * 配置公告卡片（设计稿 S20）：次要容器色，「不再显示」与「知道了」。
+ * 多条公告在卡片里左右滑动切换，右上角是分页点。
+ */
 @Composable
-fun NoticeCard(title: String, text: String, onNever: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = modifier.fillMaxWidth()) {
+fun NoticeCard(title: String, notices: List<String>, onNever: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    if (notices.isEmpty()) return
+    var index by remember(notices) { mutableIntStateOf(0) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    val threshold = with(LocalDensity.current) { 40.dp.toPx() }
+    val color = MaterialTheme.colorScheme.onSecondaryContainer
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = modifier.fillMaxWidth().pointerInput(notices) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = {
+                    if (drag <= -threshold) index = (index + 1) % notices.size
+                    else if (drag >= threshold) index = (index - 1 + notices.size) % notices.size
+                    drag = 0f
+                },
+            ) { _, amount -> drag += amount }
+        },
+    ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Campaign, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Icon(Icons.Rounded.Campaign, null, tint = color)
                 Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (notices.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        notices.indices.forEach { i ->
+                            Box(
+                                Modifier
+                                    .size(width = 20.dp, height = 20.dp)
+                                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { index = i },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(if (i == index) 14.dp else 4.dp)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(color.copy(alpha = if (i == index) 1f else .4f)),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                }
             }
             Spacer(Modifier.height(6.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
+            AnimatedContent(index, label = "notice") { i ->
+                Text(notices.getOrElse(i) { notices.first() }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onNever) { Text("不再显示") }
                 TextButton(onClick = onClose) { Text("知道了") }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -38,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
@@ -78,9 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.HttpDataSource
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.mytv.box.data.LivePrefs
@@ -91,10 +91,11 @@ import com.mytv.box.tvbox.live.EpgProgramme
 import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.sniff.Sniffer
 import com.mytv.box.ui.feedback.copyToClipboard
-import com.mytv.box.ui.player.PlayerEngine
+import com.mytv.box.ui.player.FsPlayerEngine
+import com.mytv.box.ui.player.KernelListener
+import com.mytv.box.ui.player.KernelPlayer
 import com.mytv.box.ui.player.PlayerSurface
 import com.mytv.box.ui.player.WebSniffer
-import com.mytv.box.ui.player.playbackErrorMessage
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -118,13 +119,13 @@ fun hm(ms: Long, zone: ZoneId): String = Hm.format(java.time.Instant.ofEpochMill
 fun LiveVideo(
     vm: LiveViewModel,
     ui: LiveUi,
-    engine: PlayerEngine,
+    player: KernelPlayer,
+    fs: FsPlayerEngine?,
     prefs: LivePrefs,
     render: RenderMode,
     sniffer: Sniffer,
     modifier: Modifier = Modifier,
 ) {
-    val player = engine.player
     val playing = ui.playing
     val context = LocalContext.current
     var tried by remember(playing?.channel?.name, playing?.catchup) { mutableIntStateOf(1) }
@@ -135,7 +136,7 @@ fun LiveVideo(
     val media = playing?.let(vm::mediaOf)
 
     DisposableEffect(player) {
-        val listener = object : Player.Listener {
+        val listener = object : KernelListener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) {
@@ -147,8 +148,8 @@ fun LiveVideo(
                 }
             }
 
-            override fun onPlayerError(error: PlaybackException) {
-                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            override fun onError(message: String, behindLiveWindow: Boolean) {
+                if (behindLiveWindow) {
                     AppLog.i("Live", "直播落后于窗口，重新准备：${currentPlaying?.channel?.name.orEmpty()}")
                     player.seekToDefaultPosition()
                     player.prepare()
@@ -156,15 +157,15 @@ fun LiveVideo(
                 }
                 val p = currentPlaying ?: return
                 val url = p.catchup?.url ?: p.sniffed?.first ?: p.source?.url.orEmpty()
-                AppLog.e("Live", "播放出错：${p.channel.name} 线路 ${p.line + 1}/${p.lineCount} · ${liveUrlLabel(url)} · ${describeError(error)}")
+                AppLog.e("Live", "播放出错：${p.channel.name} 线路 ${p.line + 1}/${p.lineCount} · ${liveUrlLabel(url)} · $message")
                 tried += 1
-                vm.onLineFailed(shortReason(error), tried - 1)
+                vm.onLineFailed(message.substringBefore("，"), tried - 1)
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-    LaunchedEffect(engine, media, playing?.attempt) {
+    LaunchedEffect(player, media, playing?.attempt) {
         ready = false
         openedAt = 0
         if (media == null) {
@@ -179,7 +180,7 @@ fun LiveVideo(
                 "${liveUrlLabel(media.url)} · ${media.format ?: "未知格式"}${if (media.live) "" else " · 回看"} · 超时 ${timeout}s",
         )
         openedAt = System.currentTimeMillis()
-        engine.open(media)
+        player.open(media)
         // 连接超时：一段时间没出画面就换线（回看不自动换）
         delay(timeout * 1000L)
         if (!ready && media.live) {
@@ -190,7 +191,7 @@ fun LiveVideo(
     }
 
     Box(modifier.background(Color.Black)) {
-        PlayerSurface(player, prefs.aspect, render, 1f)
+        PlayerSurface(player, fs, prefs.aspect, render, 1f)
         val source = playing?.source
         if (playing != null && source != null && source.parse && playing.sniffed == null && playing.catchup == null) {
             // 网页线路：后台嗅探（卡片放在画面角上）
@@ -213,25 +214,6 @@ fun LiveVideo(
         } else if (buffering || (media != null && !ready)) {
             LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
         }
-    }
-}
-
-private fun shortReason(error: PlaybackException): String = when (error.errorCode) {
-    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "连接失败"
-    // 带上 HTTP 状态码（「服务器拒绝了请求（HTTP 404）」），用户和日志里都能直接看出是源拒绝
-    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> playbackErrorMessage(error)
-    else -> playbackErrorMessage(error).substringBefore("，")
-}
-
-/** 日志里的报错全貌：错误码、HTTP 状态码、底层异常。 */
-private fun describeError(error: PlaybackException): String = buildString {
-    append(error.errorCodeName)
-    (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode?.let { append(" HTTP $it") }
-    val cause = error.cause
-    if (cause != null) {
-        append(" · ").append(cause.javaClass.simpleName).append(": ").append(cause.message?.take(200))
-    } else {
-        error.message?.let { append(" · ").append(it.take(200)) }
     }
 }
 
@@ -372,9 +354,9 @@ fun ChannelRow(
     }
 }
 
-/** 日期栏：往前到可回看的天数，往后一天（设计稿 S13）。 */
+/** 日期栏：往前到可回看的天数（没有回看就只有今天和明天），往后一天（设计稿 S13）。 */
 fun epgDates(today: LocalDate, catchupDays: Int): List<LocalDate> {
-    val past = catchupDays.coerceIn(1, 7)
+    val past = catchupDays.coerceIn(0, 7)
     return (-past..1).map { today.plusDays(it.toLong()) }
 }
 
@@ -431,6 +413,10 @@ fun ProgrammeRow(
     focusRequester: FocusRequester? = null,
     anchor: Boolean = false,
     focusOnAnchor: Boolean = false,
+    /** 已预约提醒（实心铃铛）。 */
+    reminderSet: Boolean = false,
+    /** 未开播节目的「提醒我」；null 时只显示铃铛图标。 */
+    onRemind: (() -> Unit)? = null,
 ) {
     val live = p.contains(now)
     val tv = LocalIsTv.current
@@ -463,7 +449,11 @@ fun ProgrammeRow(
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(hm(p.startMs, zone), Modifier.width(52.dp), style = MaterialTheme.typography.labelLarge)
+                // 时间轴标签：开始时间和结束时间（设计稿 S13）
+                Column(Modifier.width(56.dp)) {
+                    Text(hm(p.startMs, zone), style = MaterialTheme.typography.labelLarge)
+                    Text(hm(p.endMs, zone), style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = .6f))
+                }
                 Text(p.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when {
                     catchupPlaying -> Text("回看中", style = MaterialTheme.typography.labelMedium)
@@ -473,12 +463,19 @@ fun ProgrammeRow(
                         Text(" 剩 ${((p.endMs - now) / 60_000).coerceAtLeast(0)} 分", style = MaterialTheme.typography.labelMedium)
                     }
                     p.isEnded(now) && canCatchup -> Icon(Icons.Rounded.History, "可回看", Modifier.size(18.dp))
+                    p.isFuture(now) && onRemind != null -> IconButton(onClick = onRemind, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            if (reminderSet) Icons.Rounded.Notifications else Icons.Rounded.NotificationsNone,
+                            if (reminderSet) "取消提醒" else "提醒我",
+                            Modifier.size(18.dp),
+                        )
+                    }
                     p.isFuture(now) -> Icon(Icons.Rounded.NotificationsNone, "未开播", Modifier.size(18.dp))
                 }
             }
             if (live) {
                 LinearProgressIndicator(
-                    progress = { p.progress(now) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 52.dp).height(3.dp),
+                    progress = { p.progress(now) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 56.dp).height(3.dp),
                     color = fg, trackColor = fg.copy(alpha = .2f),
                 )
             }

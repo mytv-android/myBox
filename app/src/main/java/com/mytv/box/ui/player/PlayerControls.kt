@@ -1,5 +1,6 @@
 package com.mytv.box.ui.player
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -7,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,11 +40,13 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -64,13 +69,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -315,7 +324,13 @@ fun SeekBar(
         if (durationMs > 0) {
             fun x(ms: Long) = (ms.toFloat() / durationMs).coerceIn(0f, 1f) * w
             drawRoundRect(Color.White.copy(alpha = .45f), Offset(0f, y - h / 2), Size(x(bufferedMs), h), r)
-            markers.forEach { m -> drawRect(tertiary, Offset(x(m.first), y - h / 2), Size((x(m.last) - x(m.first)).coerceAtLeast(2f), h)) }
+            markers.forEach { m ->
+                drawRect(tertiary, Offset(x(m.first), y - h / 2), Size((x(m.last) - x(m.first)).coerceAtLeast(2f), h))
+                // 片头 / 片尾 / 分段的分界画成小竖线，拿不到章节数据时当作章节标记（设计稿 S10）
+                val tick = 1.dp.toPx()
+                drawRect(Color.White.copy(alpha = .9f), Offset(x(m.first) - tick / 2, y - h * 1.5f), Size(tick, h * 3f))
+                drawRect(Color.White.copy(alpha = .9f), Offset(x(m.last + 1) - tick / 2, y - h * 1.5f), Size(tick, h * 3f))
+            }
             drawRoundRect(primary, Offset(0f, y - h / 2), Size(x(positionMs), h), r)
             livePointMs?.let { lp -> drawRect(Color(0xFFE53935), Offset(x(lp) - 1.5.dp.toPx(), y - h * 1.6f), Size(3.dp.toPx(), h * 3.2f)) }
             val thumb = if (focused || dragging) 9.dp.toPx() else 7.dp.toPx()
@@ -413,11 +428,21 @@ fun LevelIndicator(icon: ImageVector, value: Float, modifier: Modifier = Modifie
     }
 }
 
-/** 拖动进度时屏幕中央的大号时间（没有缩略图可用，只显示目标时间和差值）。 */
+/**
+ * 拖动进度时的预览：有缩略图就画在上面，取不到时退回大号时间（设计稿 S10）。
+ */
 @Composable
-fun SeekPreview(targetMs: Long, durationMs: Long, deltaMs: Long, modifier: Modifier = Modifier) {
+fun SeekPreview(targetMs: Long, durationMs: Long, deltaMs: Long, thumbnail: Bitmap? = null, modifier: Modifier = Modifier) {
     Surface(modifier, shape = RoundedCornerShape(18.dp), color = Color.Black.copy(alpha = .62f), contentColor = OnVideo) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(horizontal = if (thumbnail != null) 8.dp else 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (thumbnail != null) {
+                Image(
+                    thumbnail.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.width(200.dp).heightIn(max = 120.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Fit,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             Text("${formatTime(targetMs)} / ${formatTime(durationMs)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text((if (deltaMs >= 0) "+" else "") + formatTime(deltaMs), style = MaterialTheme.typography.labelLarge, color = OnVideoDim)
         }
@@ -469,6 +494,86 @@ fun Fading(visible: Boolean, modifier: Modifier = Modifier, content: @Composable
 /** 一个可聚焦但不可见的占位（电视进度条的焦点目标）。 */
 @Composable
 fun Modifier.tvFocusTarget(interaction: MutableInteractionSource): Modifier = this.focusable(interactionSource = interaction)
+
+/**
+ * 播放失败后的自动换源提示（设计稿 S09）：环形 3 秒倒计时 + 不换了 / 重试本线路 / 立即换。
+ * 「只提示」档不倒数，等用户点；电视上焦点默认落在「立即换」。
+ */
+@Composable
+fun AutoChangeOverlay(
+    prompt: AutoChangePrompt,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onNow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tv = LocalIsTv.current
+    val primaryFocus = remember { FocusRequester() }
+    LaunchedEffect(prompt.nextLabel, prompt.auto) { if (tv) runCatching { primaryFocus.requestFocus() } }
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color(0xF0141518), contentColor = Color.White) {
+        Column(Modifier.widthIn(max = 460.dp).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.SwapHoriz, null) }
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(prompt.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (prompt.auto) "${prompt.secondsLeft} 秒后换到${prompt.nextLabel}" else "可以换到${prompt.nextLabel}",
+                        style = MaterialTheme.typography.bodyMedium, color = OnVideoDim,
+                    )
+                    if (prompt.detail.isNotBlank()) Text(prompt.detail, style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+                }
+                if (prompt.auto) {
+                    val primary = MaterialTheme.colorScheme.primary
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawArc(
+                                color = Color.White.copy(alpha = .18f), startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()),
+                            )
+                            drawArc(
+                                color = primary, startAngle = -90f,
+                                sweepAngle = 360f * prompt.secondsLeft / PlayerViewModel.AUTO_CHANGE_SECONDS,
+                                useCenter = false, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()),
+                            )
+                        }
+                        Text("${prompt.secondsLeft}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (prompt.tried.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("已试过", style = MaterialTheme.typography.labelMedium, color = OnVideoDim)
+                    prompt.tried.takeLast(4).forEach { label ->
+                        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = .1f)) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Close, null, Modifier.size(12.dp))
+                                Text(label, Modifier.padding(start = 3.dp), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                Surface(onClick = onCancel, shape = RoundedCornerShape(12.dp), color = Color.Transparent, contentColor = OnVideo) {
+                    Text("不换了", Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
+                }
+                Surface(onClick = onRetry, shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = .12f), contentColor = OnVideo) {
+                    Text("重试本线路", Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
+                }
+                Surface(
+                    onClick = onNow, shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.focusRequester(primaryFocus),
+                ) {
+                    Text(if (prompt.nextLine != null) "立即换" else "换过去", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
 
 /** 竖屏 / 小窗用的细进度条（不可拖动）。 */
 @Composable

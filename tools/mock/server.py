@@ -227,6 +227,8 @@ def config() -> dict:
             {"name": "Json慢接口", "type": 1, "url": f"{BASE}/jx/slow?url=", "ext": {"flag": ["slowline"]}},
             {"name": "普通嗅探", "type": 0, "url": f"{BASE}/jx/web?url="},
         ],
+        # 两行公告：验证首页公告卡片的分页点与左右滑动（设计稿 S20）
+        "notice": "测试公告：线路二本周六凌晨维护 2 小时，期间请用线路一。\n新增「长风资源」站点，支持 4K。",
         "ads": ["/ads/", "ads.example.com"],
         "rules": [{"name": "测试规则", "hosts": [HOST], "regex": ["/media/sniffed"], "exclude": ["/ads/"]}],
         "danmaku": f"{BASE}/danmaku?name={{name}}&episode={{episode}}",
@@ -537,7 +539,8 @@ def danmaku_xml(name: str, episode: str) -> str:
         size = rng.choices([25, 18, 36], [80, 10, 10])[0]
         color = 16777215 if rng.random() < 0.8 else rng.choice(DM_COLORS)
         if idx < 3:
-            text, t = f"《{name}》第{episode}集 打卡", 2.0 + idx * 1.5
+            # episode 已经是「第 N 集」这类名字，别再自己拼「第…集」
+            text, t = f"《{name}》{episode} 打卡", 2.0 + idx * 1.5
         elif rng.random() < 0.04:
             text = rng.choice(DM_ESCAPED)
         else:

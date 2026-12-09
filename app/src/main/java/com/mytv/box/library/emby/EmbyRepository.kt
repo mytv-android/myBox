@@ -14,6 +14,7 @@ import com.mytv.box.media.emby.EmbySession
 import com.mytv.box.media.emby.ServerKind
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import okhttp3.OkHttpClient
 
@@ -50,11 +51,18 @@ class EmbyRepository(
     private val dao = db.emby()
     private val clients = ConcurrentHashMap<String, EmbyClient>()
 
+    /** 本次进程里登录的「不保持登录」账号：重启后设置里的临时名单会跳过它，不会自动进入。 */
+    private val sessionOnlyAccount = MutableStateFlow<String?>(null)
+
     val accounts: Flow<List<EmbyAccount>> = combine(dao.observe(), settings.prefs) { list, _ -> list.map(::toAccount) }
 
-    /** 当前账号：设置里选过的，否则第一个。 */
-    val current: Flow<EmbyAccount?> = combine(dao.observe(), settings.prefs) { list, prefs ->
-        (list.firstOrNull { it.id == prefs.currentAccount } ?: list.firstOrNull())?.let(::toAccount)
+    /**
+     * 当前账号：设置里选过的，否则第一个。
+     * 没勾「保持登录」的账号只在本次会话里算当前账号，进程重启后跳过它（令牌仍保留，点一下就能重新登录）。
+     */
+    val current: Flow<EmbyAccount?> = combine(dao.observe(), settings.prefs, sessionOnlyAccount) { list, prefs, session ->
+        val available = list.filter { it.id !in prefs.ephemeralAccounts || it.id == session }
+        (available.firstOrNull { it.id == prefs.currentAccount } ?: available.firstOrNull())?.let(::toAccount)
     }
 
     suspend fun identity(): ClientIdentity = ClientIdentity(version = appVersion, deviceId = settings.deviceId(), deviceName = settings.deviceName())
@@ -67,8 +75,12 @@ class EmbyRepository(
 
     suspend fun probe(address: String): EmbyServer = connector().probe(address)
 
-    /** 登录成功后保存（同一服务器同一用户覆盖旧令牌），并设为当前账号。 */
-    suspend fun save(session: EmbySession): EmbyAccount {
+    /**
+     * 登录成功后保存（同一服务器同一用户覆盖旧令牌），并设为当前账号。
+     * [keepLogin] 是 S15「保持登录」勾选框：没勾时令牌仍持久化，但只算本次会话的登录态，
+     * 重启应用后不会自动进入，需要用户再点一次这个账号。
+     */
+    suspend fun save(session: EmbySession, keepLogin: Boolean = true): EmbyAccount {
         val server = session.server
         val old = dao.find(server.id, session.userId)
         val id = old?.id ?: accountId(server.id, session.userId)
@@ -92,10 +104,16 @@ class EmbyRepository(
         dao.put(entity)
         clients.remove(id)
         settings.setCurrentAccount(id)
+        settings.setAccountEphemeral(id, ephemeral = !keepLogin)
+        sessionOnlyAccount.value = if (keepLogin) null else id
         return toAccount(entity)
     }
 
-    suspend fun select(id: String) = settings.setCurrentAccount(id)
+    /** 用户主动点了一个账号：本次会话算登录，但之前没勾「保持登录」的标记保留。 */
+    suspend fun select(id: String) {
+        settings.setCurrentAccount(id)
+        sessionOnlyAccount.value = id
+    }
 
     suspend fun account(id: String): EmbyAccount? = dao.get(id)?.let(::toAccount)
 
@@ -122,6 +140,8 @@ class EmbyRepository(
         runCatching { client(id).logout() }
         clients.remove(id)
         dao.delete(id)
+        settings.setAccountEphemeral(id, ephemeral = false)
+        if (sessionOnlyAccount.value == id) sessionOnlyAccount.value = null
         if (settings.current().currentAccount == id) settings.setCurrentAccount(null)
     }
 

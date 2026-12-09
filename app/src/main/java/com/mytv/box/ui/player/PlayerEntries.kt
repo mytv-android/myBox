@@ -30,7 +30,7 @@ private fun AutoChangeEffect(container: AppContainer, route: VodPlayerRoute, nav
 fun EntryProviderScope<NavKey>.playerEntries(container: AppContainer, nav: Navigator) {
     entry<VodPlayerRoute> { route ->
         AutoChangeEffect(container, route, nav)
-        PlayerScreen(container, route, nav::back, nav::open)
+        PlayerScreen(container, route, nav::back, nav::open, replace = nav::replace)
     }
     entry<UrlPlayerRoute> { PlayerScreen(container, it, nav::back, nav::open) }
     entry<LivePlayerRoute> { LivePlayerScreen(container, it, nav::back, nav::open) }

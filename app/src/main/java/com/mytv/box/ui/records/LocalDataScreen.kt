@@ -81,6 +81,8 @@ fun LocalDataScreen(container: AppContainer, back: () -> Unit) {
     var withProgress by rememberSaveable { mutableStateOf(true) }
     var confirmClear by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
+    // 设计稿 S18：恢复前先列清这份备份里有什么，确认后才写入
+    var pendingRestore by remember { mutableStateOf<Pair<android.net.Uri, com.mytv.box.vod.backup.ImportSummary>?>(null) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -101,17 +103,18 @@ fun LocalDataScreen(container: AppContainer, back: () -> Unit) {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            busy = "正在恢复…"
+            busy = "正在读取备份…"
             val msg = try {
-                val s = container.backup.import(uri)
-                "已从${s.format}恢复：${s.text}"
+                val data = container.backup.preview(uri)
+                pendingRestore = uri to container.backup.summaryOf(data)
+                null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 "恢复失败：${e.message ?: e.javaClass.simpleName}"
             }
             busy = null
-            snackbar.showSnackbar(msg)
+            msg?.let { snackbar.showSnackbar(it) }
         }
     }
 
@@ -188,7 +191,7 @@ fun LocalDataScreen(container: AppContainer, back: () -> Unit) {
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("追更", style = MaterialTheme.typography.titleMedium)
-                Text("每天在后台检查一次追更的剧，有新集时置顶提示并发通知。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("每天在后台检查一次追更的剧；只在打开 App 时用角标和「新 N 集」提示，不发系统通知。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { container.follow.checkNow() }, enabled = !checking, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
                     if (checking) LoadingIndicator(Modifier.size(18.dp)) else Icon(Icons.Rounded.NotificationsActive, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -213,6 +216,38 @@ fun LocalDataScreen(container: AppContainer, back: () -> Unit) {
                 }) { Text("清空") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+        )
+    }
+
+    pendingRestore?.let { (uri, summary) ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("从${summary.format}恢复？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(summary.text.ifEmpty { "这份备份是空的" })
+                    Text("合并到现有记录：同一部片子保留更新的一条，不会清空本机已有数据。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    scope.launch {
+                        busy = "正在恢复…"
+                        val msg = try {
+                            val s = container.backup.import(uri)
+                            "已从${s.format}恢复：${s.text}"
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "恢复失败：${e.message ?: e.javaClass.simpleName}"
+                        }
+                        busy = null
+                        snackbar.showSnackbar(msg)
+                    }
+                }) { Text("恢复") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("取消") } },
         )
     }
 }

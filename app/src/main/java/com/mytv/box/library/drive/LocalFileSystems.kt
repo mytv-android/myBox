@@ -184,6 +184,19 @@ class SafFileSystem(
         mapErrors { readLimited(resolver, docUri(requireDoc(path)), maxBytes) }
     }
 
+    override suspend fun readAt(path: String, position: Long, length: Int): ByteArray = withContext(Dispatchers.IO) {
+        mapErrors {
+            if (position < 0 || length <= 0) return@mapErrors ByteArray(0)
+            ContentRandomAccessSource(resolver, docUri(requireDoc(path))).use { source ->
+                if (source.length >= 0 && position >= source.length) return@use ByteArray(0)
+                val want = if (source.length > 0) minOf(length.toLong(), source.length - position).toInt() else length
+                val out = ByteArray(want)
+                val n = source.read(position, out, 0, want)
+                if (n <= 0) ByteArray(0) else if (n == want) out else out.copyOf(n)
+            }
+        }
+    }
+
     override val supportsWrite: Boolean get() = true
 
     override suspend fun writeBytes(path: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
@@ -233,9 +246,40 @@ class SafFileSystem(
     }
 }
 
+// S16：手机存储默认只列常见媒体目录；其余视频放在「浏览全部」里。
+private const val ALL_MARKER = "#all"
+private const val ALL_BUCKETS_PATH = "/#all"
+
+private val COMMON_BUCKETS = setOf(
+    "movies", "movie", "download", "downloads", "dcim", "camera", "video", "videos", "pictures",
+    "screenshot", "screenshots", "screenrecord", "weixin", "wechat", "micromsg", "tencent", "telegram",
+    "qq", "bilibili", "douyin",
+    "电影", "下载", "相机", "视频", "相册", "照片", "微信", "腾讯", "录屏", "抖音", "快手",
+)
+
+private fun isCommonBucket(name: String): Boolean {
+    val n = name.lowercase().replace(" ", "")
+    if (n.isEmpty()) return false
+    return COMMON_BUCKETS.any { n == it || (it.length >= 4 && n.contains(it)) }
+}
+
+/** 手机存储的概览（S16「显示视频数量和存储占用」）。 */
+data class MediaStoreSummary(
+    val count: Int,
+    /** 视频文件总大小。 */
+    val videoBytes: Long,
+    /** 设备存储总容量、剩余容量（StatFs；取不到为 -1）。 */
+    val totalBytes: Long,
+    val freeBytes: Long,
+    /** 视频最多的文件夹（Movies、Download……）。 */
+    val buckets: List<String>,
+)
+
 /**
  * 手机存储里的全部视频（MediaStore）：根目录按所在文件夹（Movies、Download、Camera……）分组，
  * 第二层是视频。只读；字幕、NFO 这些不是媒体文件，MediaStore 看不到。
+ *
+ * S16：默认只列常见媒体目录，其余放在「浏览全部」里；并给出视频数量与占用 / 容量。
  */
 class MediaStoreFileSystem(
     override val id: String,
@@ -284,21 +328,45 @@ class MediaStoreFileSystem(
         return query("${MediaStore.Video.Media.DISPLAY_NAME} = ?", arrayOf(segments[1])).firstOrNull { it.bucket == segments[0] }
     }
 
-    /** 位置列表上的说明：视频总数和最多的几个文件夹（「Movies、Download 里有 23 个视频」）。 */
-    suspend fun summary(): Pair<Int, List<String>> = withContext(Dispatchers.IO) {
+    /** 位置列表上的说明：视频总数、占用容量和最多的几个文件夹（S16「23 个视频，占用 / 容量」）。 */
+    suspend fun summary(): MediaStoreSummary = withContext(Dispatchers.IO) {
         val all = runCatching { query() }.getOrDefault(emptyList())
-        all.size to all.groupingBy { it.bucket }.eachCount().entries.sortedByDescending { it.value }.take(2).map { it.key }
+        val common = all.filter { isCommonBucket(it.bucket) }
+        val buckets = (if (common.isNotEmpty()) common else all)
+            .groupingBy { it.bucket }.eachCount().entries.sortedByDescending { it.value }.take(2).map { it.key }
+        val videoBytes = all.sumOf { if (it.size > 0) it.size else 0L }
+        val stat = runCatching { android.os.StatFs(android.os.Environment.getExternalStorageDirectory().absolutePath) }.getOrNull()
+        MediaStoreSummary(
+            count = all.size,
+            videoBytes = videoBytes,
+            totalBytes = stat?.totalBytes ?: -1,
+            freeBytes = stat?.availableBytes ?: -1,
+            buckets = buckets,
+        )
     }
 
     override suspend fun list(path: String): MediaListing = withContext(Dispatchers.IO) {
         mapErrors {
             val p = MediaPaths.normalize(path)
             val segments = MediaPaths.segments(p)
-            val entries = when (segments.size) {
-                0 -> query().groupBy { it.bucket }.map { (bucket, videos) ->
-                    MediaEntry("/$bucket", bucket, true, modified = videos.maxOf { it.modified ?: 0 }, extra = mapOf("count" to videos.size.toString()))
+            val entries = when {
+                segments.isEmpty() -> {
+                    val grouped = query().groupBy { it.bucket }
+                    val common = grouped.filterKeys { isCommonBucket(it) }
+                    val list = common.map { (bucket, videos) -> bucketEntry(bucket, videos) }.toMutableList()
+                    // 只默认列出常见目录（Movies、Download……），但始终保留「浏览全部」入口：
+                    // virtual = 只是浏览入口，不是真实目录；刮削遍历时跳过，避免把非常见目录也扫进来
+                    list += MediaEntry(
+                        ALL_BUCKETS_PATH,
+                        "浏览全部",
+                        true,
+                        extra = mapOf("count" to grouped.values.sumOf { it.size }.toString(), "virtual" to "1"),
+                    )
+                    list
                 }
-                1 -> query("${MediaStore.Video.Media.BUCKET_DISPLAY_NAME} = ?", arrayOf(segments[0])).map { v ->
+                segments.size == 1 && segments[0] == ALL_MARKER -> query().groupBy { it.bucket }
+                    .map { (bucket, videos) -> bucketEntry(bucket, videos) }
+                segments.size == 1 -> query("${MediaStore.Video.Media.BUCKET_DISPLAY_NAME} = ?", arrayOf(segments[0])).map { v ->
                     MediaEntry(MediaPaths.join(p, v.name), v.name, false, v.size, v.modified, v.mime)
                 }
                 else -> throw MediaException("文件或目录不存在", MediaErrorKind.NotFound)
@@ -307,11 +375,19 @@ class MediaStoreFileSystem(
         }
     }
 
+    private fun bucketEntry(bucket: String, videos: List<Video>) =
+        MediaEntry("/$bucket", bucket, true, modified = videos.maxOfOrNull { it.modified ?: 0 }, extra = mapOf("count" to videos.size.toString()))
+
     override suspend fun stat(path: String): MediaEntry? = withContext(Dispatchers.IO) {
         val p = MediaPaths.normalize(path)
         when (MediaPaths.segments(p).size) {
             0 -> MediaEntry("/", displayName, true)
-            1 -> MediaEntry(p, MediaPaths.name(p), true)
+            1 -> MediaEntry(
+                p,
+                if (MediaPaths.name(p) == ALL_MARKER) "浏览全部" else MediaPaths.name(p),
+                true,
+                extra = if (MediaPaths.name(p) == ALL_MARKER) mapOf("virtual" to "1") else emptyMap(),
+            )
             else -> byPath(p)?.let { MediaEntry(p, it.name, false, it.size, it.modified, it.mime) }
         }
     }
@@ -330,6 +406,20 @@ class MediaStoreFileSystem(
         mapErrors {
             val video = byPath(path) ?: throw MediaException("文件不存在", MediaErrorKind.NotFound)
             readLimited(resolver, ContentUris.withAppendedId(collection, video.id), maxBytes)
+        }
+    }
+
+    override suspend fun readAt(path: String, position: Long, length: Int): ByteArray = withContext(Dispatchers.IO) {
+        mapErrors {
+            if (position < 0 || length <= 0) return@mapErrors ByteArray(0)
+            val video = byPath(path) ?: throw MediaException("文件不存在", MediaErrorKind.NotFound)
+            ContentRandomAccessSource(resolver, ContentUris.withAppendedId(collection, video.id)).use { source ->
+                if (source.length >= 0 && position >= source.length) return@use ByteArray(0)
+                val want = if (source.length > 0) minOf(length.toLong(), source.length - position).toInt() else length
+                val out = ByteArray(want)
+                val n = source.read(position, out, 0, want)
+                if (n <= 0) ByteArray(0) else if (n == want) out else out.copyOf(n)
+            }
         }
     }
 

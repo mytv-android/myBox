@@ -4,7 +4,12 @@ import androidx.activity.compose.BackHandler
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
+import android.util.LruCache
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,6 +96,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -98,7 +104,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -139,9 +147,11 @@ import com.mytv.box.ui.library.emby.Load
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 一行：目录项 + 配对的字幕（视频）/ 配对到的视频（字幕）。 */
 data class BrowseRow(val entry: MediaEntry, val subtitles: List<SidecarSubtitle> = emptyList(), val pairedWith: String? = null) {
@@ -371,7 +381,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
                         DropdownMenu(menuOpen, { menuOpen = false }) {
                             if (rootHere != null) {
                                 DropdownMenuItem(text = { Text("查看影视库「${rootHere.name}」") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesomeMosaic, null) }, onClick = { menuOpen = false; nav.open(LibraryWallRoute(rootHere.id, rootHere.name)) })
-                            } else {
+                            } else if (!isVirtualPath(route.path)) {
                                 DropdownMenuItem(text = { Text("整理成影视库") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesomeMosaic, null) }, onClick = { menuOpen = false; nav.open(LibrarySetupRoute(route.driveId, route.path)) })
                             }
                             DropdownMenuItem(text = { Text("刷新") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { menuOpen = false; model.load() })
@@ -415,6 +425,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
                     listFraction = .58f,
                     list = {
                         BrowseList(
+                            container = container, driveId = route.driveId,
                             rows = shownRows, grid = prefs.browseGrid, records = records, selectedPath = selectedPath,
                             footer = buildList {
                                 if (hiddenSubs > 0 || hiddenOther > 0) add("已隐藏 " + listOfNotNull(hiddenSubs.takeIf { it > 0 }?.let { "$it 个字幕文件" }, hiddenOther.takeIf { it > 0 }?.let { "$it 个其他文件" }).joinToString("和"))
@@ -442,7 +453,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
                     detail = {
                         if (selected != null) {
                             PreviewPane(
-                                drive, selected, s.value, records[MediaPaths.normalize(selected.entry.path)],
+                                container, route.driveId, drive, selected, s.value, records[MediaPaths.normalize(selected.entry.path)],
                                 onPlay = { fromStart, sub, off, extra -> play(selected, fromStart, sub, off, extra) },
                                 onExternal = { openWithSystem(selected.entry, "video/*") },
                             )
@@ -458,7 +469,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
     sheetFor?.let { row ->
         ModalBottomSheet(onDismissRequest = { sheetFor = null }) {
             PreviewPane(
-                drive, row, ready ?: BrowseListing(emptyList(), false), records[MediaPaths.normalize(row.entry.path)],
+                container, route.driveId, drive, row, ready ?: BrowseListing(emptyList(), false), records[MediaPaths.normalize(row.entry.path)],
                 onPlay = { fromStart, sub, off, extra -> sheetFor = null; play(row, fromStart, sub, off, extra) },
                 onExternal = { sheetFor = null; openWithSystem(row.entry, "video/*") },
                 extraActions = {
@@ -486,7 +497,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
                     } else if (!e.isDirectory) {
                         FocusListRow("用其他应用打开", onClick = { actionsFor = null; openWithSystem(e) }, leading = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) })
                     }
-                    if (e.isDirectory) {
+                    if (e.isDirectory && e.extra["virtual"] != "1") {
                         FocusListRow("整理成影视库", onClick = { actionsFor = null; nav.open(LibrarySetupRoute(route.driveId, e.path)) }, leading = { Icon(Icons.Rounded.AutoAwesomeMosaic, null) })
                     }
                     if (writable) {
@@ -583,39 +594,82 @@ private fun FileActionRows(onRename: () -> Unit, onMove: () -> Unit, onDelete: (
     if (onDelete != null) FocusListRow("删除", onClick = onDelete, leading = { Icon(Icons.Rounded.Delete, null) })
 }
 
-/** 面包屑：第一级是位置名（AList 用图标省宽度）；当前目录高亮；太长时自动滚到末尾。 */
+/**
+ * 面包屑：第一级是位置名（AList 用图标省宽度）；当前目录高亮。
+ * 路径太长时从左侧折叠：保留第一级和最后两级，中间收进「…」（点开可以跳到隐藏的任一级）。
+ */
 @Composable
 private fun Breadcrumbs(drive: Drive?, route: DriveBrowseRoute, onClick: (String) -> Unit) {
     val segments = MediaPaths.segments(route.path)
-    val crumbs = listOf("/" to (drive?.name ?: "根目录")) + segments.mapIndexed { i, s -> ("/" + segments.take(i + 1).joinToString("/")) to s }
+    val crumbs = listOf("/" to (drive?.name ?: "根目录")) + segments.mapIndexed { i, s ->
+        ("/" + segments.take(i + 1).joinToString("/")) to if (s == "#all") "浏览全部" else s
+    }
+    val collapsed = crumbs.size > 4 || crumbs.sumOf { it.second.length } > 32
+    val hidden = if (collapsed) crumbs.subList(1, (crumbs.size - 2).coerceAtLeast(1)) else emptyList()
+    val shown: List<Pair<String, String>> = if (collapsed && hidden.isNotEmpty()) {
+        listOf(crumbs.first(), BREADCRUMB_ELLIPSIS to "…") + crumbs.takeLast(2)
+    } else {
+        crumbs
+    }
     val listState = rememberLazyListState()
-    LaunchedEffect(crumbs.size) { listState.scrollToItem((crumbs.size - 1).coerceAtLeast(0)) }
+    LaunchedEffect(shown.size) { listState.scrollToItem((shown.size - 1).coerceAtLeast(0)) }
     LazyRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = horizontalGutter() - 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        itemsIndexed(crumbs, key = { _, c -> c.first }) { i, (p, label) ->
-            val current = i == crumbs.lastIndex
+        itemsIndexed(shown, key = { _, c -> c.first }) { i, (p, label) ->
+            val current = i == shown.lastIndex
+            val ellipsis = p == BREADCRUMB_ELLIPSIS
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusBox(onClick = { if (!current) onClick(p) }, shape = RoundedCornerShape(8.dp)) {
-                    Row(
-                        Modifier
-                            .background(if (current) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (i == 0 && drive != null) {
-                            Icon(drive.type.icon(), null, Modifier.size(18.dp))
-                            if (drive.type != DriveType.AList) Spacer(Modifier.width(4.dp))
-                        }
-                        if (!(i == 0 && drive?.type == DriveType.AList && crumbs.size > 1)) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (ellipsis) {
+                    EllipsisCrumb(hidden, onClick)
+                } else {
+                    FocusBox(onClick = { if (!current) onClick(p) }, shape = RoundedCornerShape(8.dp)) {
+                        Row(
+                            Modifier
+                                .background(if (current) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (i == 0 && drive != null) {
+                                Icon(drive.type.icon(), null, Modifier.size(18.dp))
+                                if (drive.type != DriveType.AList) Spacer(Modifier.width(4.dp))
+                            }
+                            if (!(i == 0 && drive?.type == DriveType.AList && shown.size > 1)) {
+                                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = if (current) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
                 if (!current) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private const val BREADCRUMB_ELLIPSIS = "…hidden"
+
+/** 手机存储的「浏览全部」是浏览入口，不能当成影视库根目录。 */
+private fun isVirtualPath(path: String): Boolean = MediaPaths.segments(path).lastOrNull() == "#all"
+
+/** 折叠的中间层级：点开列出所有被藏起来的目录，选一个直接跳过去。 */
+@Composable
+private fun EllipsisCrumb(hidden: List<Pair<String, String>>, onClick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FocusBox(onClick = { open = true }, shape = RoundedCornerShape(8.dp)) {
+            Row(
+                Modifier.background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        DropdownMenu(open, { open = false }) {
+            hidden.forEach { (path, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onClick(path) })
             }
         }
     }
@@ -662,8 +716,54 @@ private fun describe(row: BrowseRow, record: VodRecord?): String {
     return parts.joinToString("，")
 }
 
+/** 看过的视频用上次播放画面做缩略图；取帧失败、从没播过时退回文件类型图标（S16「预览」）。 */
+private val WATCHED_THUMBS = object : LruCache<String, Bitmap>(24) {}
+
+@Composable
+private fun rememberWatchedThumb(container: AppContainer, driveId: String, entry: MediaEntry, record: VodRecord?): Bitmap? {
+    val key = remember(entry.path, entry.modified, record?.positionMs, record?.durationMs, record?.finished, driveId) {
+        "$driveId|${entry.path}|${entry.modified}|${record?.positionMs}|${record?.durationMs}|${record?.finished == true}"
+    }
+    val frame by produceState<Bitmap?>(WATCHED_THUMBS.get(key), key) {
+        if (record == null || entry.kind != MediaKind.Video) {
+            value = null
+            return@produceState
+        }
+        WATCHED_THUMBS.get(key)?.let { value = it; return@produceState }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val playable = container.media.drives.playerPlayable(driveId, entry.path)
+                val retriever = MediaMetadataRetriever()
+                try {
+                    if (playable.headers.isEmpty()) retriever.setDataSource(playable.url)
+                    else retriever.setDataSource(playable.url, playable.headers)
+                    // 上次停下的画面；已看完就取最后一帧附近的画面
+                    val targetMs = when {
+                        record.finished && record.durationMs > 0 -> (record.durationMs - 1_000).coerceAtLeast(0)
+                        record.positionMs > 0 -> record.positionMs
+                        record.durationMs > 0 -> record.durationMs
+                        else -> 0L
+                    }
+                    val us = targetMs * 1_000
+                    val bitmap = if (Build.VERSION.SDK_INT >= 27) {
+                        retriever.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 180)
+                    } else {
+                        retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    }
+                    bitmap?.also { WATCHED_THUMBS.put(key, it) }
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }.getOrNull()
+        }
+    }
+    return frame
+}
+
 @Composable
 private fun BrowseList(
+    container: AppContainer,
+    driveId: String,
     rows: List<BrowseRow>,
     grid: Boolean,
     records: Map<String, VodRecord>,
@@ -687,10 +787,15 @@ private fun BrowseList(
             ) {
                 items(rows, key = { it.entry.path }) { row ->
                     val record = records[MediaPaths.normalize(row.entry.path)]
+                    val thumb = rememberWatchedThumb(container, driveId, row.entry, record)
                     Column(Modifier.onFocusChanged { if (it.hasFocus) onFocusRow(row) }) {
                         FocusBox(onClick = { onClick(row, wide) }, onLongClick = { onLongClick(row, wide) }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
                             Box(Modifier.fillMaxSize().background(if (row.entry.path == selectedPath) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                                Icon(iconOf(row.entry), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (thumb != null) {
+                                    Image(bitmap = thumb.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                } else {
+                                    Icon(iconOf(row.entry), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 if (row.subtitles.isNotEmpty()) CornerBadge(if (row.chineseSubtitle) "中字" else "字幕 ${row.subtitles.size}", Modifier.align(Alignment.TopEnd))
                                 RecordProgress(record, Modifier.align(Alignment.BottomCenter))
                             }
@@ -705,6 +810,7 @@ private fun BrowseList(
                 items(rows, key = { it.entry.path }) { row ->
                     val e = row.entry
                     val record = records[MediaPaths.normalize(e.path)]
+                    val thumb = rememberWatchedThumb(container, driveId, e, record)
                     val playable = e.isDirectory || e.kind == MediaKind.Video || e.kind == MediaKind.Audio
                     FocusListRow(
                         title = e.name,
@@ -714,7 +820,11 @@ private fun BrowseList(
                         modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocusRow(row) },
                         leading = {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(iconOf(e), null)
+                                if (thumb != null) {
+                                    Image(bitmap = thumb.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                } else {
+                                    Icon(iconOf(e), null)
+                                }
                                 RecordProgress(record, Modifier.align(Alignment.BottomCenter))
                             }
                         },
@@ -743,6 +853,8 @@ private fun RecordProgress(record: VodRecord?, modifier: Modifier) {
 /** 预览：上次进度、字幕选择、文件信息、播放（S16 平板右栏 / 手机底部面板）。 */
 @Composable
 private fun PreviewPane(
+    container: AppContainer,
+    driveId: String,
     drive: Drive?,
     row: BrowseRow,
     listing: BrowseListing,
@@ -762,11 +874,16 @@ private fun PreviewPane(
         val title = FilenameParser.parse(e.path).title
         listing.all.filter { it.path != e.path && it.kind == MediaKind.Video && FilenameParser.parse(it.path).title == title }
     }
+    val frame = rememberWatchedThumb(container, driveId, e, record)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         if (resume != null) Text("上次停在 ${Fmt.clock(resume)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(vertical = 8.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Movie, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (frame != null) {
+                    Image(bitmap = frame.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(Icons.Rounded.Movie, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 CornerBadge(MediaPaths.extension(e.name).uppercase(), Modifier.align(Alignment.TopStart))
                 RecordProgress(record, Modifier.align(Alignment.BottomCenter))
             }

@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.mytv.box.appContainer
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
@@ -39,10 +40,25 @@ class LibraryScanWorker(context: Context, params: WorkerParameters) : CoroutineW
                     setRequiredNetworkType(NetworkType.CONNECTED)
                 }
             }.build()
-            val request = PeriodicWorkRequestBuilder<LibraryScanWorker>(1, TimeUnit.DAYS)
+            val builder = PeriodicWorkRequestBuilder<LibraryScanWorker>(1, TimeUnit.DAYS)
                 .setConstraints(constraints)
-                .build()
-            wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            // S21「电视每天夜里再查一次」：电视上把第一次检查排到凌晨 3 点，之后每 24 小时一次
+            if (isTv) builder.setInitialDelay(delayUntilNight(System.currentTimeMillis()), TimeUnit.MILLISECONDS)
+            wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, builder.build())
+        }
+
+        /** 距离下一个凌晨 [hour] 点的毫秒数（电视后台刮削的时间约束）。 */
+        internal fun delayUntilNight(nowMillis: Long, hour: Int = 3): Long {
+            val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
+            val target = Calendar.getInstance().apply {
+                timeInMillis = nowMillis
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            return (target.timeInMillis - nowMillis).coerceAtLeast(0)
         }
     }
 }

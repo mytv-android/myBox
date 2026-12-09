@@ -127,6 +127,8 @@ libtorrent4j-linux = { module = "org.libtorrent4j:libtorrent4j-linux", version.r
 libtorrent4j-macos = { module = "org.libtorrent4j:libtorrent4j-macos", version.ref = "libtorrent4j" }
 # 播放器：系统媒体会话（画中画里的播放控制、媒体信息）与 RTSP 直播线路，和其它 Media3 模块同版本（Apache-2.0）
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+# 系统媒体通知与锁屏控制（MediaSessionCompat / MediaStyle，设计稿 S10）
+androidx-media = { module = "androidx.media:media", version = "1.8.0" }
 androidx-media3-exoplayer-rtsp = { module = "androidx.media3:media3-exoplayer-rtsp", version.ref = "media3" }
 # 媒体库（app）
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }

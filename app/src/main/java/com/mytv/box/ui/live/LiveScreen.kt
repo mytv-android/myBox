@@ -31,8 +31,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +60,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
+import com.mytv.box.data.DecoderMode
+import com.mytv.box.data.LiveKernel
+import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.PlayerSettings
 import com.mytv.box.tvbox.live.LiveChannel
 import com.mytv.box.tvbox.sniff.Sniffer
@@ -71,7 +73,9 @@ import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.player.EngineOptions
 import com.mytv.box.ui.player.KeyHints
 import com.mytv.box.ui.player.KeepScreenOn
+import com.mytv.box.ui.player.KernelPlayer
 import com.mytv.box.ui.player.formatBehind
+import com.mytv.box.ui.player.rememberFsPlayerEngine
 import com.mytv.box.ui.player.rememberPlayerEngine
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
@@ -99,7 +103,7 @@ fun LiveScreen(container: AppContainer, open: (NavKey) -> Unit) {
             primary = "添加直播地址" to { adding = true },
             secondary = "管理订阅" to { open(SourcesRoute) },
         )
-        else -> LiveContent(container, vm, ui, settings, sniffer, open)
+        else -> LiveContent(container, vm, ui, settings, sniffer, open, onAddLive = { adding = true })
     }
     if (adding) {
         AddLiveAddressDialog(onDismiss = { adding = false }) { name, url -> scope.launch { container.userLives.add(name, url) } }
@@ -107,13 +111,39 @@ fun LiveScreen(container: AppContainer, open: (NavKey) -> Unit) {
 }
 
 @Composable
-private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, settings: PlayerSettings, sniffer: Sniffer, open: (NavKey) -> Unit) {
+private fun LiveContent(
+    container: AppContainer,
+    vm: LiveViewModel,
+    ui: LiveUi,
+    settings: PlayerSettings,
+    sniffer: Sniffer,
+    open: (NavKey) -> Unit,
+    onAddLive: () -> Unit,
+) {
     val tv = LocalIsTv.current
-    val engine = rememberPlayerEngine(container, EngineOptions(settings.decoder, settings.audioPassthrough))
+    // 小窗也用直播内核（S12 live_play_type），与全屏页保持一致
+    val prefs = settings.live
+    val kernel = when (prefs.kernel) {
+        LiveKernel.Media3 -> PlaybackKernel.Exo
+        LiveKernel.FsPlayer -> PlaybackKernel.FsPlayer
+        LiveKernel.FollowVod -> settings.kernel.takeIf { it.available } ?: PlaybackKernel.Exo
+    }
+    val engineOptions = remember(settings.decoder, settings.audioPassthrough, kernel) {
+        EngineOptions(
+            decoder = if (kernel == PlaybackKernel.System) DecoderMode.Hardware else settings.decoder,
+            audioPassthrough = settings.audioPassthrough,
+            platformOnly = kernel == PlaybackKernel.System,
+        )
+    }
+    val engine = rememberPlayerEngine(container, engineOptions)
+    val fsEngine = rememberFsPlayerEngine(container, engineOptions)
+    val player: KernelPlayer = if (kernel == PlaybackKernel.FsPlayer) fsEngine else engine.kernel
     var pinFor by remember { mutableStateOf<Int?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var showEpg by rememberSaveable { mutableStateOf(false) }
+    // 直播源胶囊打开 S04 风格换源面板（直播 tab）
+    var sourceSheet by remember { mutableStateOf(false) }
     KeepScreenOn(ui.playing != null)
     BackHandler(enabled = showEpg || searching) {
         if (showEpg) showEpg = false else {
@@ -155,25 +185,13 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
     }
 
     val sourceChip: @Composable () -> Unit = {
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            Surface(onClick = { expanded = true }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text(ui.live?.name ?: "直播", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ui.playlist?.let { Text("${it.channels.size} 个频道", style = MaterialTheme.typography.labelSmall) }
-                    }
-                    Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = 4.dp).size(18.dp))
+        Surface(onClick = { sourceSheet = true }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text(ui.live?.name ?: "直播", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ui.playlist?.let { Text("${it.channels.size} 个频道", style = MaterialTheme.typography.labelSmall) }
                 }
-            }
-            DropdownMenu(expanded, { expanded = false }) {
-                ui.lives.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(item.live.name.ifBlank { "直播 ${item.index + 1}" }) },
-                        onClick = { expanded = false; vm.selectLive(item.index) },
-                        leadingIcon = if (item.index == ui.liveIndex) ({ Icon(Icons.Rounded.LiveTv, null) }) else null,
-                    )
-                }
+                Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = 4.dp).size(18.dp))
             }
         }
     }
@@ -230,7 +248,7 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
 
     val video: @Composable (Modifier) -> Unit = { m ->
         Box(m.background(Color.Black)) {
-            LiveVideo(vm, ui, engine, settings.live, settings.render, sniffer, Modifier.fillMaxSize())
+            LiveVideo(vm, ui, player, fsEngine.takeIf { kernel == PlaybackKernel.FsPlayer }, prefs, settings.render, sniffer, Modifier.fillMaxSize())
             Text(
                 if (ui.playing?.catchup != null) "回看" else "直播", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(8.dp).background(if (ui.playing?.catchup != null) MaterialTheme.colorScheme.tertiary else Color(0xFFE53935), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -349,12 +367,25 @@ private fun LiveContent(container: AppContainer, vm: LiveViewModel, ui: LiveUi, 
             }
         }
     }
+
+    if (sourceSheet) {
+        LiveSourceSheet(
+            ui,
+            onSelect = { index -> sourceSheet = false; vm.selectLive(index) },
+            onDismiss = { sourceSheet = false },
+            onManage = { sourceSheet = false; open(SourcesRoute) },
+            onAdd = { sourceSheet = false; onAddLive() },
+            onSwitchVod = { sourceSheet = false; open(SourcesRoute) },
+        )
+    }
 }
 
 /** 节目单列表（跟随频道与日期），可回看的点一下就回看，正在播的是「从头看」。 */
 @Composable
 fun ProgrammeList(vm: LiveViewModel, ui: LiveUi, channel: LiveChannel, now: Long, modifier: Modifier = Modifier) {
     val zone = vm.zone()
+    val context = LocalContext.current
+    var reminderTick by remember { mutableStateOf(0) }
     val state = rememberLazyListState()
     val list = ui.programmes
     LaunchedEffect(list) {
@@ -370,9 +401,18 @@ fun ProgrammeList(vm: LiveViewModel, ui: LiveUi, channel: LiveChannel, now: Long
             items(list, key = { it.startMs }) { p ->
                 val can = vm.canCatchup(channel, p)
                 val playingThis = ui.playing?.catchup?.programme?.startMs == p.startMs && ui.playing.channel.name == channel.name
-                ProgrammeRow(p, zone, now, can, playingThis, onClick = {
-                    if (can && !p.isFuture(System.currentTimeMillis())) vm.catchup(channel, channel.group, p)
-                })
+                val reminderSet = remember(channel.name, p.startMs, reminderTick) { LiveReminders.isSet(context, channel.name, p.startMs) }
+                ProgrammeRow(
+                    p, zone, now, can, playingThis, onClick = {
+                        if (can && !p.isFuture(System.currentTimeMillis())) vm.catchup(channel, channel.group, p)
+                    },
+                    reminderSet = reminderSet,
+                    onRemind = if (p.isFuture(now)) ({
+                        if (reminderSet) LiveReminders.cancel(context, channel.name, p.startMs)
+                        else LiveReminders.schedule(context, channel.name, p.title, p.startMs)
+                        reminderTick++
+                    }) else null,
+                )
             }
         }
     }

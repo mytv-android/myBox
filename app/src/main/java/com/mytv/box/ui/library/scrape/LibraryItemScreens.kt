@@ -67,9 +67,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -101,6 +103,9 @@ import com.mytv.box.library.db.RoomLibraryStore
 import com.mytv.box.library.drive.Drive
 import com.mytv.box.library.scan.FieldEdit
 import com.mytv.box.library.scan.LibraryRepository
+import com.mytv.box.library.scan.PhonePick
+import com.mytv.box.library.scan.UnmatchedQrRoute
+import com.mytv.box.library.scan.UnmatchedQrSession
 import com.mytv.box.media.MediaFileRef
 import com.mytv.box.media.MediaKind
 import com.mytv.box.media.MediaPaths
@@ -133,8 +138,11 @@ import com.mytv.box.ui.library.common.SectionTitle
 import com.mytv.box.ui.library.common.SourceTag
 import com.mytv.box.ui.library.common.horizontalGutter
 import com.mytv.box.ui.library.common.rememberRefImage
+import com.mytv.box.tvbox.LocalEndpoint
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.vod.QrCode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -177,6 +185,7 @@ private fun externalLinks(ids: LibraryIds, tv: Boolean): List<Pair<String, Strin
     ids.imdb?.let { "IMDb" to "https://www.imdb.com/title/$it/" },
     ids.tvdb?.let { "TheTVDB" to "https://thetvdb.com/?tab=series&id=$it" },
     ids.douban?.let { "豆瓣" to "https://movie.douban.com/subject/$it/" },
+    ids.bangumi?.let { "Bangumi" to "https://bgm.tv/subject/$it" },
 )
 
 // ============================================================================================ 详情
@@ -283,8 +292,11 @@ fun LibraryItemDetail(container: AppContainer, nav: Navigator, kind: String, id:
                                 s?.let { "${it.seasons.count { se -> se.number > 0 }.coerceAtLeast(1)} 季，${it.episodeCount} 集" },
                             )
                             Text(meta.joinToString("，"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                (m?.rating ?: s?.rating)?.takeIf { it > 0 }?.let { Text("${sourceLabel(source)} %.1f".format(it), style = MaterialTheme.typography.labelLarge) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                // S21：豆瓣与 TMDB 评分并排显示，不取平均
+                                RatingBadge("TMDB", m?.rating ?: s?.rating)
+                                RatingBadge("豆瓣", m?.doubanRating ?: s?.doubanRating)
+                                RatingBadge("Bangumi", m?.bangumiRating ?: s?.bangumiRating)
                                 val quality = if (m != null) LibraryMerge.qualityBadge(m.files) else null
                                 quality?.let { SourceTag(it) }
                             }
@@ -424,6 +436,17 @@ fun LibraryItemDetail(container: AppContainer, nav: Navigator, kind: String, id:
     }
 }
 
+/** 一个来源的评分：来源标签 + 数值，两个来源并排。 */
+@Composable
+private fun RatingBadge(label: String, value: Double?) {
+    if (value == null || value <= 0) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SourceTag(label)
+        Spacer(Modifier.width(4.dp))
+        Text("%.1f".format(value), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
 @Composable
 private fun FieldSource(field: String, source: String, locked: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -482,7 +505,11 @@ fun LibraryInfoScreen(container: AppContainer, nav: Navigator, kind: String, id:
                 LockableField.Year to (info.year?.toString() ?: "—"),
                 LockableField.Plot to (info.plot ?: "—"),
                 LockableField.Genres to info.genres.joinToString("、").ifEmpty { "—" },
-                LockableField.Rating to (info.rating?.let { "%.1f".format(it) } ?: "—"),
+                LockableField.Rating to listOfNotNull(
+                    info.rating?.let { "TMDB %.1f".format(it) },
+                    info.doubanRating?.let { "豆瓣 %.1f".format(it) },
+                    info.bangumiRating?.let { "Bangumi %.1f".format(it) },
+                ).joinToString(" / ").ifEmpty { "—" },
             )
             items(fields, key = { it.first.name }) { (field, value) ->
                 val locked = field in locks
@@ -565,6 +592,8 @@ private data class Info(
     val plot: String?,
     val genres: List<String>,
     val rating: Double?,
+    val doubanRating: Double?,
+    val bangumiRating: Double?,
     val ids: LibraryIds,
     val source: MetadataSource,
     val posterUrl: String?,
@@ -575,12 +604,12 @@ private data class Info(
 ) {
     companion object {
         fun of(m: LibraryMovie) = Info(
-            m.title, m.originalTitle, m.year, m.plot, m.genres, m.rating, m.ids, m.source, m.artwork.posterUrl, m.artwork.posterFile, m.cast,
+            m.title, m.originalTitle, m.year, m.plot, m.genres, m.rating, m.doubanRating, m.bangumiRating, m.ids, m.source, m.artwork.posterUrl, m.artwork.posterFile, m.cast,
             m.files.firstOrNull()?.ref?.let { MediaFileRef(it.sourceId, MediaPaths.parent(it.path)) },
         )
 
         fun of(s: LibraryShow) = Info(
-            s.title, s.originalTitle, s.year, s.plot, s.genres, s.rating, s.ids, s.source, s.artwork.posterUrl, s.artwork.posterFile, s.cast,
+            s.title, s.originalTitle, s.year, s.plot, s.genres, s.rating, s.doubanRating, s.bangumiRating, s.ids, s.source, s.artwork.posterUrl, s.artwork.posterFile, s.cast,
             s.folder ?: LibraryMerge.showFiles(s).firstOrNull()?.let { MediaFileRef(it.sourceId, MediaPaths.parent(it.path)) },
         )
     }
@@ -679,12 +708,23 @@ fun LibraryMatchScreen(container: AppContainer, nav: Navigator, route: LibraryMa
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var linkDialog by remember { mutableStateOf(false) }
+    // S21「识别结果」的 Chip 可改：改片名 / 年份会直接用于搜索
+    var chipTitle by remember(currentId) { mutableStateOf("") }
+    var chipYear by remember(currentId) { mutableStateOf("") }
+    var chipEpisode by remember(currentId) { mutableStateOf<Int?>(null) }
+    var chipResolution by remember(currentId) { mutableStateOf<String?>(null) }
+    var editingChip by remember { mutableStateOf<MatchChip?>(null) }
 
     val it0 = item
     LaunchedEffect(it0?.id) {
         val u = it0 ?: return@LaunchedEffect
-        query = u.parsedTitle
-        year = u.parsedYear?.toString().orEmpty()
+        val parsed0 = u.files.firstOrNull()?.let { FilenameParser.parse(it.ref.path) }
+        chipTitle = u.parsedTitle.ifBlank { parsed0?.title.orEmpty() }
+        chipYear = (u.parsedYear ?: parsed0?.year)?.toString().orEmpty()
+        chipEpisode = parsed0?.episode
+        chipResolution = parsed0?.resolution
+        query = chipTitle
+        year = chipYear
         asShow = u.kind == MediaGuess.Episode
         candidates = u.candidates.takeIf { c -> c.isNotEmpty() }
         chosen = null
@@ -710,6 +750,44 @@ fun LibraryMatchScreen(container: AppContainer, nav: Navigator, route: LibraryMa
     }
 
     LaunchedEffect(hasTmdb, it0?.id) { if (hasTmdb == true && it0 != null && candidates == null) search() }
+
+    // S21 电视「待确认」：手机扫码搜索，结果在电视上确认
+    val qrRoute = remember { UnmatchedQrRoute(repo) }
+    var qrGeneration by remember { mutableStateOf(0) }
+    var qrSession by remember { mutableStateOf<UnmatchedQrSession?>(null) }
+    var phonePick by remember { mutableStateOf<PhonePick?>(null) }
+    var qrRemaining by remember { mutableLongStateOf(UnmatchedQrRoute.SESSION_MILLIS / 1000) }
+    DisposableEffect(Unit) {
+        container.server.register(qrRoute)
+        onDispose {
+            container.server.unregister(qrRoute)
+            qrRoute.stop()
+        }
+    }
+    LaunchedEffect(it0?.id, qrGeneration) {
+        val u = it0 ?: return@LaunchedEffect
+        qrRoute.stop()
+        qrSession = qrRoute.start(u.id, u.kind == MediaGuess.Episode)
+    }
+    LaunchedEffect(qrSession) {
+        val s = qrSession ?: return@LaunchedEffect
+        while (true) {
+            s.takePick()?.let { phonePick = it }
+            qrRemaining = s.remainingSeconds()
+            delay(500)
+        }
+    }
+    LaunchedEffect(phonePick) {
+        val p = phonePick ?: return@LaunchedEffect
+        if (p.unmatchedId == currentId) {
+            query = p.candidate.title
+            year = p.candidate.year?.toString().orEmpty()
+            candidates = listOf(p.candidate) + candidates.orEmpty()
+                .filter { !(it.type == p.candidate.type && it.tmdbId == p.candidate.tmdbId) }
+            chosen = p.candidate
+        }
+        phonePick = null
+    }
 
     fun act(block: suspend () -> Unit) {
         busy = true
@@ -743,14 +821,25 @@ fun LibraryMatchScreen(container: AppContainer, nav: Navigator, route: LibraryMa
                     Text(u.files.firstOrNull()?.ref?.path.orEmpty() + if (u.files.size > 1) " 等 ${u.files.size} 个文件" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(u.reason, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-                // 文件名拆出来的 Chip
+                // 文件名拆出来的 Chip（S21：点一个 Chip 可以改）
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                    listOfNotNull(
-                        parsed?.title ?: u.parsedTitle,
-                        (parsed?.year ?: u.parsedYear)?.toString(),
-                        parsed?.episode?.let { e -> parsed.season?.let { "第 $it 季第 $e 集" } ?: "第 $e 集" },
-                        parsed?.resolution,
-                    ).forEach { chip -> AssistChip(onClick = { query = chip.takeIf { it == (parsed?.title ?: u.parsedTitle) } ?: query }, label = { Text(chip) }) }
+                    AssistChip(onClick = { editingChip = MatchChip.Title }, label = { Text(chipTitle.ifBlank { "片名" }) })
+                    if (chipYear.isNotBlank()) AssistChip(onClick = { editingChip = MatchChip.Year }, label = { Text(chipYear) })
+                    chipEpisode?.let { e ->
+                        val label = parsed?.season?.let { "第 $it 季第 $e 集" } ?: "第 $e 集"
+                        AssistChip(onClick = { editingChip = MatchChip.Episode }, label = { Text(label) })
+                    }
+                    chipResolution?.let { r -> AssistChip(onClick = { editingChip = MatchChip.Resolution }, label = { Text(r) }) }
+                }
+            }
+            if (tv && hasTmdb == true) {
+                item(key = "phone-qr") {
+                    PhoneSearchPanel(
+                        session = qrSession,
+                        remaining = qrRemaining,
+                        chosenTitle = chosen?.title,
+                        onRenew = { qrGeneration++ },
+                    )
                 }
             }
             if (hasTmdb == true) {
@@ -831,11 +920,93 @@ fun LibraryMatchScreen(container: AppContainer, nav: Navigator, route: LibraryMa
             onDismissRequest = { linkDialog = false },
             icon = { Icon(Icons.Rounded.ContentPaste, null) },
             title = { Text("粘贴作品链接") },
-            text = { OutlinedTextField(text, { text = it }, label = { Text("TMDB、IMDb 或 TheTVDB 链接") }, singleLine = true) },
+            text = { OutlinedTextField(text, { text = it }, label = { Text("TMDB、IMDb、TheTVDB、豆瓣或 Bangumi 链接") }, singleLine = true) },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { linkDialog = false; item?.let { u -> act { repo.resolveLink(u, text) } } }) { Text("按链接认") } },
             dismissButton = { TextButton(onClick = { linkDialog = false }) { Text("取消") } },
         )
     }
+    editingChip?.let { field ->
+        val initial = when (field) {
+            MatchChip.Title -> chipTitle
+            MatchChip.Year -> chipYear
+            MatchChip.Episode -> chipEpisode?.toString().orEmpty()
+            MatchChip.Resolution -> chipResolution.orEmpty()
+        }
+        var text by remember(field, currentId) { mutableStateOf(initial) }
+        AlertDialog(
+            onDismissRequest = { editingChip = null },
+            title = { Text("修改${field.label}") },
+            text = {
+                OutlinedTextField(
+                    text, { text = it }, label = { Text(field.label) }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = if (field == MatchChip.Year || field == MatchChip.Episode) KeyboardType.Number else KeyboardType.Text,
+                    ),
+                    supportingText = {
+                        if (field == MatchChip.Title || field == MatchChip.Year) Text("改完直接用新片名 / 年份重新搜索候选")
+                        else Text("只影响这一页显示，不改文件名")
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when (field) {
+                        MatchChip.Title -> { chipTitle = text.trim(); query = chipTitle; chosen = null; search() }
+                        MatchChip.Year -> { chipYear = text.filter(Char::isDigit).take(4); year = chipYear; chosen = null; search() }
+                        MatchChip.Episode -> chipEpisode = text.filter(Char::isDigit).toIntOrNull()
+                        MatchChip.Resolution -> chipResolution = text.trim().ifBlank { null }
+                    }
+                    editingChip = null
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editingChip = null }) { Text("取消") } },
+        )
+    }
+}
+
+/** 电视待确认页右侧 / 下方的扫码区（S21「都不对？用手机搜」）。 */
+@Composable
+private fun PhoneSearchPanel(
+    session: UnmatchedQrSession?,
+    remaining: Long,
+    chosenTitle: String?,
+    onRenew: () -> Unit,
+) {
+    val lanHost = LocalEndpoint.lanHost
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (lanHost != null && session != null) {
+                Surface(color = Color.White, shape = RoundedCornerShape(12.dp)) {
+                    QrCode(
+                        UnmatchedQrRoute.qrUrl(LocalEndpoint.baseUrl(local = false), session.token),
+                        Modifier.size(128.dp).padding(8.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("都不对？用手机搜", style = MaterialTheme.typography.titleMedium)
+                if (lanHost == null) {
+                    Text("电视没有连上局域网，手机打不开搜索页。请先连上 Wi-Fi 或有线网络。", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("手机扫码后打字搜片名，或粘贴豆瓣、TMDB 链接；选中的结果会回到这里，确认后按「确定」采用。", style = MaterialTheme.typography.bodySmall)
+                    chosenTitle?.let { Text("手机选了「$it」，按下面的「确定」采用。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+                    Text(
+                        "二维码 ${remaining / 60}:%02d 后失效，只能用一次。".format(remaining % 60),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onRenew) { Text("换一个二维码") }
+                }
+            }
+        }
+    }
+}
+
+/** 「识别结果」里可编辑的 Chip。 */
+private enum class MatchChip(val label: String) {
+    Title("片名"),
+    Year("年份"),
+    Episode("集数"),
+    Resolution("画质"),
 }
 
 /** 一个候选：海报、片名、年份类型，一行写出对得上和对不上的地方。 */

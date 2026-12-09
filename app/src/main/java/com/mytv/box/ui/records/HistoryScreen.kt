@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MoreVert
@@ -95,6 +97,7 @@ import com.mytv.box.ui.vod.ListSkeleton
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.vod.RecordGroups
 import com.mytv.box.vod.db.VodPref
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +115,9 @@ sealed interface HistoryFilter {
     data class Site(val key: String, val name: String) : HistoryFilter
 }
 
+/** 历史行展开后的一集进度（设计稿 S14：同一部剧只留最近一条，展开看各集）。 */
+data class EpisodeProgress(val index: Int, val name: String, val positionMs: Long)
+
 class HistoryViewModel(private val c: AppContainer) : ViewModel() {
     /** 正在等待撤销的删除：5 秒后真正删除。 */
     private val pending = MutableStateFlow<Set<Long>>(emptySet())
@@ -121,6 +127,41 @@ class HistoryViewModel(private val c: AppContainer) : ViewModel() {
 
     val siteKeys: StateFlow<Set<String>?> = c.sources.state.map { s -> (s as? ConfigState.Ready)?.config?.sites?.map { it.key }?.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 展开的历史行 → 该剧各集已保存的进度。 */
+    private val _episodes = MutableStateFlow<Map<Long, List<EpisodeProgress>>>(emptyMap())
+    val episodes: StateFlow<Map<Long, List<EpisodeProgress>>> = _episodes
+    private val requested: MutableSet<Long> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Long, Boolean>())
+
+    /** 读取同一部剧各集的播放进度（cache 表按 flag + 集序号分别保存）。 */
+    fun loadEpisodes(r: VodRecord) {
+        if (_episodes.value.containsKey(r.id) || !requested.add(r.id)) return
+        viewModelScope.launch {
+            val detail = try {
+                withTimeoutOrNull(10_000) { c.vod.detail(r.sourceKey, r.vodId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val list = detail?.let { d ->
+                val line = d.lines.firstOrNull { it.flag == r.flag } ?: d.lines.firstOrNull { r.flag.isBlank() } ?: d.lines.firstOrNull()
+                line?.let { playLine ->
+                    val saved = c.history.positions(r.sourceKey, r.vodId, playLine.flag, playLine.episodes.size)
+                    playLine.episodes.mapIndexedNotNull { i, ep ->
+                        val ms = if (i == r.episodeIndex) r.positionMs else saved[i] ?: 0
+                        if (ms > 0 || i == r.episodeIndex) {
+                            EpisodeProgress(i, ep.name.ifBlank { "第 ${i + 1} 集" }, ms)
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }.orEmpty()
+            _episodes.update { it + (r.id to list) }
+        }
+    }
 
     private val prefs = c.vodExtras.vodPrefs()
 
@@ -163,12 +204,14 @@ fun HistoryScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
     val vm: HistoryViewModel = viewModel { HistoryViewModel(container) }
     val records by vm.records.collectAsStateWithLifecycle()
     val siteKeys by vm.siteKeys.collectAsStateWithLifecycle()
+    val episodeMap by vm.episodes.collectAsStateWithLifecycle()
     val tv = LocalIsTv.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var filter by remember { mutableStateOf<HistoryFilter>(HistoryFilter.All) }
     var selection by rememberSaveable { mutableStateOf(emptySet<Long>()) }
     var selecting by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(emptySet<Long>()) }
     var confirmClear by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
 
@@ -295,12 +338,18 @@ fun HistoryScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                                 HistoryRow(
                                     r, now, exists = exists(r) || RecordGroups.isLibrary(r.sourceKey) || RecordGroups.isDownload(r.sourceKey),
                                     selecting = selecting, selected = r.id in selection,
+                                    expanded = r.id in expanded,
+                                    episodes = episodeMap[r.id],
                                     onClick = {
                                         if (selecting) selection = if (r.id in selection) selection - r.id else selection + r.id
                                         else openRecord(r)
                                     },
                                     onLongClick = if (tv) null else ({ selecting = true; selection = selection + r.id }),
                                     onPlay = { resume(r) },
+                                    onToggleExpand = {
+                                        expanded = if (r.id in expanded) expanded - r.id else expanded + r.id
+                                        if (r.id in expanded) vm.loadEpisodes(r)
+                                    },
                                     onDelete = { delete(listOf(r)) },
                                     onHide = { hide(listOf(r)) },
                                 )
@@ -346,9 +395,12 @@ private fun HistoryRow(
     exists: Boolean,
     selecting: Boolean,
     selected: Boolean,
+    expanded: Boolean,
+    episodes: List<EpisodeProgress>?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     onPlay: () -> Unit,
+    onToggleExpand: () -> Unit,
     onDelete: () -> Unit,
     onHide: () -> Unit,
 ) {
@@ -356,53 +408,79 @@ private fun HistoryRow(
     var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     Box {
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
-                .onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { menu = true; true } else false
-                }
-                .tvFocus(shape, 1.02f)
                 .clip(shape)
-                .background(if (selected) c.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { menu = true })
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .alpha(if (exists) 1f else .55f),
-            verticalAlignment = Alignment.CenterVertically,
+                .background(if (selected) c.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent),
         ) {
-            if (selecting) {
-                Checkbox(selected, { onClick() })
-                Spacer(Modifier.width(4.dp))
-            }
-            Box(Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                if (!r.vodPic.isNullOrBlank()) AsyncImage(r.vodPic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(Icons.Rounded.Movie, null, tint = c.onSurfaceVariant)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(r.vodName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(RecordGroups.progressLine(r), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!exists) {
-                        Surface(color = c.errorContainer, shape = RoundedCornerShape(4.dp)) {
-                            Text("站点已移除", style = MaterialTheme.typography.labelSmall, color = c.onErrorContainer, modifier = Modifier.padding(horizontal = 4.dp))
-                        }
-                        Spacer(Modifier.width(6.dp))
+            Row(
+                Modifier.fillMaxWidth()
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { menu = true; true } else false
                     }
-                    Text(
-                        r.siteName.ifBlank { r.sourceKey } + "  " + RecordGroups.timeLabel(r.updateTime, now),
-                        style = MaterialTheme.typography.labelSmall, color = c.outline, maxLines = 1,
-                    )
+                    .tvFocus(shape, 1.02f)
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { menu = true })
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .alpha(if (exists) 1f else .55f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selecting) {
+                    Checkbox(selected, { onClick() })
+                    Spacer(Modifier.width(4.dp))
                 }
-                if (r.durationMs > 0 && !r.finished) {
-                    LinearProgressIndicator(
-                        progress = { (r.positionMs.toFloat() / r.durationMs).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(.6f).padding(top = 4.dp).height(3.dp), drawStopIndicator = {},
-                    )
+                Box(Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    if (!r.vodPic.isNullOrBlank()) AsyncImage(r.vodPic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Icon(Icons.Rounded.Movie, null, tint = c.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(r.vodName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(RecordGroups.progressLine(r), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!exists) {
+                            Surface(color = c.errorContainer, shape = RoundedCornerShape(4.dp)) {
+                                Text("站点已移除", style = MaterialTheme.typography.labelSmall, color = c.onErrorContainer, modifier = Modifier.padding(horizontal = 4.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            r.siteName.ifBlank { r.sourceKey } + "  " + RecordGroups.timeLabel(r.updateTime, now),
+                            style = MaterialTheme.typography.labelSmall, color = c.outline, maxLines = 1,
+                        )
+                    }
+                    if (r.durationMs > 0 && !r.finished) {
+                        LinearProgressIndicator(
+                            progress = { (r.positionMs.toFloat() / r.durationMs).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(.6f).padding(top = 4.dp).height(3.dp), drawStopIndicator = {},
+                        )
+                    }
+                }
+                if (!selecting) {
+                    IconButton(onClick = onToggleExpand, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "收起各集进度" else "展开各集进度")
+                    }
+                    IconButton(onClick = onPlay, modifier = Modifier.tvFocus(CircleShape)) {
+                        Icon(Icons.Rounded.PlayArrow, if (exists) "继续播放" else "找其他站点")
+                    }
                 }
             }
-            if (!selecting) {
-                IconButton(onClick = onPlay, modifier = Modifier.tvFocus(CircleShape)) {
-                    Icon(Icons.Rounded.PlayArrow, if (exists) "继续播放" else "找其他站点")
+            if (expanded) {
+                Column(Modifier.fillMaxWidth().padding(start = 92.dp, end = 20.dp, bottom = 8.dp)) {
+                    if (episodes == null) {
+                        Text("正在读取各集进度…", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    } else if (episodes.isEmpty()) {
+                        Text("没有其它集的播放进度。", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    } else {
+                        episodes.forEach { ep ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(ep.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (ep.positionMs > 0) RecordGroups.clock(ep.positionMs) else "未开始",
+                                    style = MaterialTheme.typography.labelSmall, color = if (ep.index == r.episodeIndex) c.primary else c.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

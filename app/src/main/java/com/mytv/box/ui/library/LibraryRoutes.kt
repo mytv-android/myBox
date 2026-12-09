@@ -38,7 +38,18 @@ data class EmbyLibraryRoute(
 // ---- S16 NAS、网盘与本地
 @Serializable data class DriveBrowseRoute(val driveId: String, val path: String = "/") : NavKey
 @Serializable data object DriveAddSmbRoute : NavKey
-@Serializable data class DriveSmbLoginRoute(val host: String, val port: Int = 445, val name: String? = null, val share: String = "", val path: String = "") : NavKey
+@Serializable
+data class DriveSmbLoginRoute(
+    val host: String,
+    val port: Int = 445,
+    val name: String? = null,
+    val share: String = "",
+    val path: String = "",
+    /** 从「仅 SMB1」的风险说明点「仍然连接」进来；登录页显示文件名编码选择。 */
+    val smb1: Boolean = false,
+    /** SMB1 文件名编码（UTF-8 / GBK / GB18030 / Big5）。 */
+    val encoding: String = "",
+) : NavKey
 
 /** WebDAV / AList 表单；[editId] 不为空时是编辑。 */
 @Serializable data class DriveFormRoute(val type: String, val editId: String? = null) : NavKey

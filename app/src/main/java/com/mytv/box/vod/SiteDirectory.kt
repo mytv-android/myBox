@@ -119,8 +119,13 @@ class SiteDirectory(
             SiteSort.Latency -> list.sortedWith(compareBy<SiteEntry> { if (it.failed) 1 else 0 }.thenBy { it.latencyMs ?: Long.MAX_VALUE }.thenBy { it.configIndex })
             SiteSort.Name -> list.sortedBy { it.site.name }
         }
-        // 置顶的在前；隐藏的、不支持的沉底
-        return base.sortedWith(compareBy<SiteEntry> { if (it.pinned) 0 else 1 }.thenBy { if (it.hidden || !it.supported) 1 else 0 })
+        // 置顶的在前；隐藏的、不支持的沉底；最近一次测速失败的也沉底（设计稿 S04 / S01：
+        // 超时站点排到后面，但配置顺序下同样要让失败站点沉底，所以放在排序最后一级、稳定排序保留原相对位置）
+        return base.sortedWith(
+            compareBy<SiteEntry> { if (it.pinned) 0 else 1 }
+                .thenBy { if (it.hidden || !it.supported) 1 else 0 }
+                .thenBy { if (it.failed) 1 else 0 },
+        )
     }
 
     private suspend fun update(configKey: String, siteKey: String, block: (SitePref) -> SitePref) {

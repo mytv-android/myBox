@@ -1,6 +1,7 @@
 package com.mytv.box.ui.player
 
 import com.mytv.box.diag.AppLog
+import com.mytv.box.data.AutoChangeMode
 import com.mytv.box.vod.CandidateOrder
 import com.mytv.box.vod.CandidateSort
 import com.mytv.box.vod.TitleMatcher
@@ -105,6 +106,35 @@ data class DanmakuState(
     val matches: List<DanmakuMatch> = emptyList(),
     val searching: Boolean = false,
     val message: String? = null,
+    /** 正在发送实时弹幕。 */
+    val sending: Boolean = false,
+)
+
+/** 在线搜索字幕的一条结果；[url] 为空时只能展示、不能下载。 */
+data class SubtitleHit(val title: String, val url: String?, val lang: String? = null, val format: String? = null)
+
+data class SubtitleSearchState(
+    val searching: Boolean = false,
+    val results: List<SubtitleHit> = emptyList(),
+    val message: String? = null,
+)
+
+/**
+ * 播放失败后的自动换源提示（设计稿 S09）：3 秒倒计时、可取消 / 重试本线路 / 立即换。
+ * [nextLine] 非空 = 先换本站下一条线路；否则 [nextSite] 是搜到的同名片源（已带原进度）。
+ * [auto] 为 false 时是「只提示」档：不自动执行，等用户点。
+ */
+data class AutoChangePrompt(
+    val title: String,
+    val detail: String,
+    val nextLabel: String,
+    val secondsLeft: Int,
+    val auto: Boolean,
+    val tried: List<String> = emptyList(),
+    val nextLine: String? = null,
+    val nextSite: VodPlayerRoute? = null,
+    val nextEpisode: Int = 0,
+    val resumeMs: Long = 0,
 )
 
 data class PlayerUiState(
@@ -136,6 +166,10 @@ data class PlayerUiState(
     val siteMessage: String? = null,
     /** 需要解析时站点给的网页地址（失败页「用浏览器打开播放页」）。 */
     val pageUrl: String? = null,
+    /** 失败后的自动换源提示（S09）。 */
+    val autoChange: AutoChangePrompt? = null,
+    /** 在线搜索字幕（S10）。 */
+    val subtitleSearch: SubtitleSearchState = SubtitleSearchState(),
 ) {
     val isVod: Boolean get() = episodes.isNotEmpty()
     val hasNext: Boolean get() = episodeIndex + 1 < episodes.size
@@ -158,6 +192,17 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
     private var siteTarget: PlayTarget? = null
     /** 当前媒体额外加的本地字幕（换集后清空）。 */
     private val extraSubtitles = ArrayList<PreparedSubtitle>()
+
+    /** 自动换源档位（设置变化随时生效）。 */
+    @Volatile private var autoChangeMode = AutoChangeMode.Auto
+    private var autoChangeJob: Job? = null
+    /** 本页面已经试过的线路（先换本站线路时避免绕圈）。 */
+    private val triedLines = LinkedHashSet<String>()
+
+    /** 下一集预解析（S11：片尾前 2 分钟）：过期就丢弃。 */
+    private data class Prefetched(val key: String, val target: PlayTarget, val atMs: Long)
+    private var prefetchJob: Job? = null
+    private var prefetched: Prefetched? = null
 
     private val seriesKey: String? = when (route) {
         is VodPlayerRoute -> PlayerSettingsRepository.seriesKey(route.siteKey, route.vodId)
@@ -188,7 +233,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                 if (exists) _ui.update { it.copy(chosenParse = name) }
             }
         }
-        viewModelScope.launch { c.playerSettings.settings.collect { autoChangeEnabled = it.autoChangeSource } }
+        viewModelScope.launch { c.playerSettings.settings.collect { autoChangeMode = it.autoChangeMode } }
         // 别的应用分享进来的字幕（设计稿 S23「用 myBox 打开」）：加到正在播放的视频上
         viewModelScope.launch { c.subtitleInbox.collect { addLocalSubtitle(it.bytes, it.name) } }
     }
@@ -202,6 +247,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         val r = route as VodPlayerRoute
         loadJob?.cancel()
         danmakuJob?.cancel()
+        cancelAutoChange()
         extraSubtitles.clear()
         releaseTorrent()
         loadJob = viewModelScope.launch {
@@ -209,6 +255,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                 it.copy(
                     phase = PlayerPhase.Loading("正在获取播放地址"), episodeIndex = index, qualities = emptyList(), qualityIndex = 0,
                     siteMessage = null, pageUrl = null, danmaku = DanmakuState(), siteSkips = emptyList(),
+                    autoChange = null, subtitleSearch = SubtitleSearchState(),
                 )
             }
             val d = detail ?: try {
@@ -241,7 +288,11 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             val start = startPositionMs ?: c.history.position(r.siteKey, r.vodId, line.flag, index) ?: 0L
             val siteStep = ParseStepUi("站点返回", status = StepStatus.Running, startedAt = now())
             _ui.update { it.copy(phase = PlayerPhase.Resolving(listOf(siteStep), 0)) }
-            val target = try {
+            // 片尾前预解析过这一集：直接用它，切集不用再等站点（设计稿 S11）
+            val cacheKey = prefetchKey(r.siteKey, line.flag, index)
+            val cachedTarget = prefetched?.takeIf { it.key == cacheKey && now() - it.atMs < PREFETCH_TTL_MS }?.target
+            if (cachedTarget != null) prefetched = null
+            val target = cachedTarget ?: try {
                 c.playResolver.play(r.siteKey, line.flag, ep.url)
             } catch (e: CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -401,8 +452,11 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
     }
 
     private suspend fun ready(target: PlayTarget, start: Long) {
-        val finalUrl = target.playUrl.takeIf { it.isNotBlank() && !it.startsWith("json:") && !it.startsWith("parse:") && !target.needsParse }
-            ?.let { it + target.url } ?: target.url
+        // 规范 §5.10.1：push:// 前缀在起播前去掉（手机推送过来的剧集地址）
+        val finalUrl = unwrapPush(
+            target.playUrl.takeIf { it.isNotBlank() && !it.startsWith("json:") && !it.startsWith("parse:") && !target.needsParse }
+                ?.let { it + target.url } ?: target.url,
+        )
         val qualityIndex = target.qualities.indexOfFirst { it.url == target.url }.coerceAtLeast(0)
         _ui.update { it.copy(phase = PlayerPhase.Loading("正在加载字幕"), qualities = target.qualities, qualityIndex = qualityIndex) }
         val subs = prepareSubtitles(target.subtitles.map { Triple(it, it.flag, target.headers) })
@@ -435,14 +489,72 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
     fun playEpisode(index: Int) {
         if (route !is VodPlayerRoute) return
         if (index !in _ui.value.episodes.indices) return
+        // 手动切集：重新允许自动换源，并清掉上一轮的试过记录
+        autoChangeStarted = false
+        triedLines.clear()
         loadVod(index, null)
     }
 
     fun switchLine(flag: String) {
         if (route !is VodPlayerRoute) return
         val line = detail?.lines?.firstOrNull { it.flag == flag } ?: return
+        autoChangeStarted = false
+        triedLines.clear()
         _ui.update { it.copy(lineFlag = flag, chosenParse = null) }
         loadVod(_ui.value.episodeIndex.coerceAtMost(line.episodes.lastIndex).coerceAtLeast(0), null)
+    }
+
+    // ------------------------------------------------------------------------------------ 预解析下一集（S11）
+
+    private fun prefetchKey(siteKey: String, flag: String, index: Int) = "$siteKey|$flag|$index"
+
+    /**
+     * 片尾前 2 分钟调用：后台把下一集的播放地址解析好，切集时直接用。
+     * 只做站点请求和 JSON 解析；需要网页嗅探的线路不预解析（嗅探要 WebView）。失败就算了，不影响播放。
+     */
+    fun prefetchNextEpisode() {
+        val r = route as? VodPlayerRoute ?: return
+        val s = _ui.value
+        if (!s.hasNext || s.episodes.isEmpty()) return
+        if (s.phase !is PlayerPhase.Ready) return
+        val index = s.episodeIndex + 1
+        val line = detail?.lines?.firstOrNull { it.flag == s.lineFlag } ?: return
+        val ep = line.episodes.getOrNull(index) ?: return
+        val key = prefetchKey(r.siteKey, s.lineFlag, index)
+        if (prefetched?.key == key || prefetchJob?.isActive == true) return
+        prefetchJob = viewModelScope.launch {
+            val target = try {
+                c.playResolver.play(r.siteKey, line.flag, ep.url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (target.url.isBlank() && !target.needsParse && !target.jx) return@launch
+            val reason = c.playResolver.parseReason(target)
+            val resolved = if (reason == null) target else resolveForPrefetch(target) ?: return@launch
+            prefetched = Prefetched(key, resolved, now())
+            AppLog.i("Player", "已预解析下一集：第 ${index + 1} 集（${line.flag}）")
+        }
+    }
+
+    /** 预解析只跑不会弹网页的解析步骤（JSON / 扩展），超过单步超时就放弃。 */
+    private suspend fun resolveForPrefetch(target: PlayTarget): PlayTarget? {
+        val chosen = _ui.value.chosenParse?.let { name -> _ui.value.parses.firstOrNull { it.name == name } }
+        val plan = if (chosen != null) listOf(chosen) else c.playResolver.plan(target)
+        val apiSteps = plan.filter { it.type != 0 }
+        if (apiSteps.isEmpty()) return null
+        for (parse in apiSteps) {
+            val outcome = try {
+                withTimeoutOrNull(if (parse.type == 4) GOD_TIMEOUT_MS else STEP_TIMEOUT_MS) { c.playResolver.execute(parse, target) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (outcome is ParseOutcome.Resolved) return PlayResolver.merge(target, outcome.target)
+        }
+        return null
     }
 
     /** 线路面板里选解析器；null / 「自动」= 按计划自动。 */
@@ -470,6 +582,51 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             extraSubtitles += prepared
             val media = (_ui.value.phase as? PlayerPhase.Ready)?.media ?: return@launch
             _ui.update { it.copy(phase = PlayerPhase.Ready(media.copy(subtitles = media.subtitles + prepared, startPositionMs = -1))) }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ 在线搜索字幕（S10）
+
+    private val subtitleSearcher by lazy { SubtitleSearch(c.mediaHttp.client()) }
+    private var subtitleJob: Job? = null
+
+    /** 按片名 + 集数在配置的字幕搜索接口（`assrt`）里搜；失败原因写进 [PlayerUiState.subtitleSearch]。 */
+    fun searchSubtitles() {
+        subtitleJob?.cancel()
+        subtitleJob = viewModelScope.launch {
+            _ui.update { it.copy(subtitleSearch = SubtitleSearchState(searching = true)) }
+            val cfg = (c.sources.state.value as? ConfigState.Ready)?.config
+            val s = _ui.value
+            val state = subtitleSearcher.search(cfg?.assrt, s.title, s.episodeName.takeIf { s.episodes.size > 1 })
+            _ui.update { it.copy(subtitleSearch = state) }
+        }
+    }
+
+    fun closeSubtitleSearch() {
+        subtitleJob?.cancel()
+        subtitleJob = null
+        _ui.update { it.copy(subtitleSearch = SubtitleSearchState()) }
+    }
+
+    /** 选一条在线字幕：下载、转码后挂到当前媒体上，从当前位置继续。 */
+    fun chooseSubtitle(hit: SubtitleHit) {
+        val url = hit.url ?: return
+        subtitleJob?.cancel()
+        subtitleJob = viewModelScope.launch {
+            _ui.update { it.copy(subtitleSearch = it.subtitleSearch.copy(searching = true, message = "正在下载字幕…")) }
+            val prepared = c.mediaExtras.prepareSubtitle(url, hit.title, hit.format, hit.lang, 1)
+            extraSubtitles += prepared
+            val media = (_ui.value.phase as? PlayerPhase.Ready)?.media
+            if (media == null) {
+                _ui.update { it.copy(subtitleSearch = SubtitleSearchState(message = "已经找到字幕，等画面起来后再挂上")) }
+                return@launch
+            }
+            _ui.update {
+                it.copy(
+                    phase = PlayerPhase.Ready(media.copy(subtitles = media.subtitles + prepared, startPositionMs = -1)),
+                    subtitleSearch = SubtitleSearchState(),
+                )
+            }
         }
     }
 
@@ -529,6 +686,34 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         }
     }
 
+    /**
+     * 发一条弹幕（设计稿 S10「弹幕输入与实时发送」）。
+     *
+     * 实时弹幕走爬虫的 `danmaku(id, emit)`（规范 §7.8），当前配置层还没有这条链路；
+     * 这里先把弹幕放进本机列表立刻显示，并如实说明「只在本机可见」，不假装已经发到站点。
+     */
+    fun sendDanmaku(text: String, positionMs: Long) {
+        val body = text.trim()
+        if (body.isEmpty()) return
+        val item = DanmakuItem(
+            timeMs = positionMs.coerceAtLeast(0),
+            mode = DanmakuItem.MODE_SCROLL,
+            color = DanmakuItem.DEFAULT_COLOR,
+            size = DanmakuItem.DEFAULT_SIZE,
+            text = body,
+        )
+        AppLog.i("Player", "发送弹幕（本机）：$body @ ${positionMs}ms")
+        _ui.update { s ->
+            s.copy(
+                danmaku = s.danmaku.copy(
+                    items = (s.danmaku.items + item).sortedBy { it.timeMs },
+                    sending = false,
+                    message = "当前配置没有实时弹幕接口，这条只在本机显示",
+                ),
+            )
+        }
+    }
+
     // ------------------------------------------------------------------------------------ 片头片尾
 
     /** 把当前位置设为片头结束（[ms] ≤ 0 清除）。 */
@@ -560,10 +745,10 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
 
     private fun loadUrl(index: Int) {
         val r = route as UrlPlayerRoute
-        val url = r.urls.getOrNull(index) ?: run {
+        val url = unwrapPush(r.urls.getOrNull(index) ?: run {
             _ui.update { it.copy(phase = PlayerPhase.Failed("没有可播放的地址")) }
             return
-        }
+        })
         loadJob?.cancel()
         releaseTorrent()
         loadJob = viewModelScope.launch {
@@ -734,36 +919,54 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
 
     override fun onCleared() {
         releaseTorrent()
+        autoChangeJob?.cancel()
+        prefetchJob?.cancel()
+        subtitleJob?.cancel()
         super.onCleared()
     }
 
+    /** 换源面板要的当前详情（已经在播放页加载过，不再请求）。 */
+    fun currentDetail(): VodDetail? = detail
+
     // ------------------------------------------------------------------------------------ 公共
 
-    /** 播放出错：还有备用地址就换下一个，返回是否换了。 */
-    fun onError(message: String): Boolean {
+    /** 播放出错：还有备用地址就换下一个，返回是否换了。[positionMs] 用于自动换源后从原进度续播。 */
+    fun onError(message: String, positionMs: Long = -1): Boolean {
         val s = _ui.value
         if (route is UrlPlayerRoute && s.urlIndex + 1 < s.urlCount) {
             loadUrl(s.urlIndex + 1)
             return true
         }
-        fail(message, siteMessage = s.siteMessage, detailMessage = "播放器打不开这个地址：$message")
+        fail(message, siteMessage = s.siteMessage, detailMessage = "播放器打不开这个地址：$message", resumeMs = positionMs)
         return false
     }
 
     fun retry() {
+        val resume = _ui.value.autoChange?.resumeMs?.takeIf { it > 0 }
+        cancelAutoChange()
+        autoChangeStarted = false
+        triedLines.clear()
         when (route) {
-            is VodPlayerRoute -> loadVod(_ui.value.episodeIndex, null)
+            is VodPlayerRoute -> loadVod(_ui.value.episodeIndex, resume)
             is UrlPlayerRoute -> loadUrl(0)
         }
     }
 
-    private fun fail(message: String, siteMessage: String? = null, steps: List<ParseStepUi> = emptyList(), detailMessage: String? = null) {
+    private fun fail(
+        message: String,
+        siteMessage: String? = null,
+        steps: List<ParseStepUi> = emptyList(),
+        detailMessage: String? = null,
+        resumeMs: Long = -1,
+    ) {
         AppLog.w("Player", "播放失败：$message")
-        if (tryAutoChangeSource(message, siteMessage, steps, detailMessage)) return
+        if (tryAutoChangeSource(message, siteMessage, steps, detailMessage, resumeMs)) return
         failNow(message, siteMessage, steps, detailMessage)
     }
 
     private fun failNow(message: String, siteMessage: String?, steps: List<ParseStepUi>, detailMessage: String?) {
+        autoChangeJob?.cancel()
+        autoChangeJob = null
         val s = _ui.value
         val diag = buildString {
             appendLine("myBox 播放诊断")
@@ -775,54 +978,162 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
             steps.forEach { appendLine("· ${it.name}：${it.reason ?: it.status.name}，${it.elapsedMs} ms") }
             append("结果：").append(message)
         }
-        _ui.update { it.copy(phase = PlayerPhase.Failed(detailMessage ?: message, siteMessage, steps, diag)) }
+        _ui.update { it.copy(phase = PlayerPhase.Failed(detailMessage ?: message, siteMessage, steps, diag), autoChange = null) }
     }
 
-    /** 每个播放页只自动换一次；换过去的新页面失败了会接着按顺序换（[AppContainer.autoChangeTried] 记着试过哪些站点）。 */
-    private var autoChangeStarted = false
+    /** 每个播放页同一条线路只自动换一次；换到新线路会重新允许（[triedLines] 防止绕圈）。 */
+    @Volatile private var autoChangeStarted = false
 
     /**
-     * 设置 › 播放 › 出错时自动换源（设计稿 S18）：按 S09 同名换源的顺序找下一个同名片源，找到就通过
-     * [AppContainer.autoChange] 让播放页换过去，并提示换到了哪里。返回是否接手了这次失败。
+     * 出错时自动换源（设计稿 S09）：先换本站下一条线路；都试过再从同名换源的缓存 / 搜索结果里挑一个同名片源。
+     * 找到目标后给出 3 秒倒计时（可取消、重试本线路、立即换），到点按设置档位执行。
+     * 返回是否接手了这次失败（由提示或搜索流程接管）。
      */
-    private fun tryAutoChangeSource(message: String, siteMessage: String?, steps: List<ParseStepUi>, detailMessage: String?): Boolean {
+    private fun tryAutoChangeSource(
+        message: String,
+        siteMessage: String?,
+        steps: List<ParseStepUi>,
+        detailMessage: String?,
+        resumeMs: Long,
+    ): Boolean {
         val r = route as? VodPlayerRoute ?: return false
-        if (autoChangeStarted || !autoChangeEnabled) return false
+        if (autoChangeStarted || autoChangeMode == AutoChangeMode.Off) return false
         autoChangeStarted = true
-        val s = _ui.value
+        val s0 = _ui.value
         val name = detail?.vodName ?: r.vodName
-        val tried = c.autoChangeTried.getOrPut(TitleMatcher.normalize(name)) { java.util.Collections.synchronizedSet(HashSet()) }
-        tried += r.siteKey
-        _ui.update { it.copy(phase = PlayerPhase.Loading("这个片源播不了，正在找其它站点的同名片源…")) }
+        val triedSites = c.autoChangeTried.getOrPut(TitleMatcher.normalize(name)) { java.util.Collections.synchronizedSet(HashSet()) }
+        triedSites += r.siteKey
+        val reason = steps.lastOrNull { it.status == StepStatus.Failed || it.status == StepStatus.Skipped }
+            ?.let { "${it.name}：${it.reason ?: "失败"}" } ?: message
+        // 播放出错时保留画面（Ready），解析失败时换成找源提示
+        val keepVideo = s0.phase is PlayerPhase.Ready
         viewModelScope.launch {
+            val resume = if (resumeMs > 0) resumeMs else savedPosition()
+            // 1) 先换本站下一条没试过的线路
+            val nextLine = detail?.lines?.firstOrNull { it.flag != s0.lineFlag && it.flag !in triedLines && it.episodes.isNotEmpty() }
+            if (nextLine != null) {
+                if (!keepVideo) _ui.update { it.copy(phase = PlayerPhase.Loading("正在换本站下一条线路…")) }
+                showAutoChangePrompt(
+                    AutoChangePrompt(
+                        title = if (message.contains("卡顿")) "连续卡顿" else "这条线路播不了",
+                        detail = reason,
+                        nextLabel = "本站「${nextLine.flag}」线路",
+                        secondsLeft = 0, auto = false,
+                        tried = (triedLines.toList() + s0.lineFlag).distinct(),
+                        nextLine = nextLine.flag, nextEpisode = s0.episodeIndex, resumeMs = resume,
+                    ),
+                )
+                return@launch
+            }
+            // 2) 换站点：先用 10 分钟缓存，没有再实时搜
+            if (!keepVideo) _ui.update { it.copy(phase = PlayerPhase.Loading("这个片源播不了，正在找其它站点的同名片源…")) }
             val year = TitleMatcher.yearOf(detail?.vodYear)
-            val final = withTimeoutOrNull(25_000) {
+            val cached = c.changeSource.cached(name, year)?.takeIf { it.candidates.isNotEmpty() && !it.running }
+            val final = cached ?: withTimeoutOrNull(25_000) {
                 c.changeSource.search(name, year, r.siteKey, r.vodId, detail).first { !it.running }
             }
-            val sorted = CandidateOrder.sort(final?.candidates.orEmpty().filter { it.site.key !in tried }, CandidateSort.Fastest)
-            val pick = CandidateOrder.recommended(sorted, 0)
+            val sorted = CandidateOrder.sort(final?.candidates.orEmpty().filter { it.site.key !in triedSites }, CandidateSort.Fastest)
+            val pick = CandidateOrder.recommended(sorted, s0.episodes.size)
             val line = pick?.detail?.lines?.firstOrNull { it.episodes.isNotEmpty() }
             if (pick == null || line == null) {
                 AppLog.i("Player", "自动换源：没有找到可用的同名片源")
                 failNow(message, siteMessage, steps, (detailMessage ?: message) + "\n其它站点也没找到能播的同名片源。")
                 return@launch
             }
-            tried += pick.site.key
-            val episode = s.episodeIndex.coerceIn(0, line.episodes.lastIndex)
-            val next = VodPlayerRoute(pick.site.key, pick.item.vodId, pick.item.vodName.ifBlank { name }, pick.item.vodPic ?: r.vodPic, line.flag, episode)
-            AppLog.i("Player", "自动换源：${s.siteName} → ${pick.site.name}")
-            c.autoChange.tryEmit(AutoChange(from = r, to = next, message = "「${s.siteName.ifBlank { "当前站点" }}」播不了，已换到「${pick.site.name}」"))
+            triedSites += pick.site.key
+            val episode = s0.episodeIndex.coerceIn(0, line.episodes.lastIndex)
+            val next = VodPlayerRoute(
+                pick.site.key, pick.item.vodId, pick.item.vodName.ifBlank { name }, pick.item.vodPic ?: r.vodPic,
+                line.flag, episode, startPositionMs = resume.takeIf { it > 0 },
+            )
+            showAutoChangePrompt(
+                AutoChangePrompt(
+                    title = if (message.contains("卡顿")) "连续卡顿" else "这条线路播不了",
+                    detail = reason,
+                    nextLabel = "「${pick.site.name}」",
+                    secondsLeft = 0, auto = false,
+                    tried = (triedLines.toList() + s0.lineFlag).distinct(),
+                    nextSite = next, nextEpisode = episode, resumeMs = resume,
+                ),
+            )
         }
         return true
     }
 
-    /** 自动换源开关（设置变化随时生效）。 */
-    @Volatile private var autoChangeEnabled = true
+    /** 显示倒计时提示；「自动换源」档会每秒递减，到 0 执行。 */
+    private fun showAutoChangePrompt(prompt: AutoChangePrompt) {
+        autoChangeJob?.cancel()
+        val auto = autoChangeMode == AutoChangeMode.Auto
+        val shown = prompt.copy(auto = auto, secondsLeft = if (auto) AUTO_CHANGE_SECONDS else 0)
+        _ui.update { it.copy(autoChange = shown) }
+        if (!auto) return
+        autoChangeJob = viewModelScope.launch {
+            for (left in (AUTO_CHANGE_SECONDS - 1) downTo 0) {
+                delay(1_000)
+                _ui.update { s -> s.copy(autoChange = s.autoChange?.copy(secondsLeft = left)) }
+            }
+            autoChangeJob = null
+            executeAutoChange()
+        }
+    }
+
+    /** 取消自动换源（不换了）。 */
+    fun cancelAutoChange() {
+        autoChangeJob?.cancel()
+        autoChangeJob = null
+        if (_ui.value.autoChange != null) _ui.update { it.copy(autoChange = null) }
+    }
+
+    /** 立即换（倒计时期间点「立即换」，或「只提示」档点「换过去」）。 */
+    fun changeNow() {
+        autoChangeJob?.cancel()
+        autoChangeJob = null
+        executeAutoChange()
+    }
+
+    /** 重试本线路：清掉提示，从原进度重新起播。 */
+    fun retryLine() {
+        val p = _ui.value.autoChange
+        cancelAutoChange()
+        if (route !is VodPlayerRoute) { retry(); return }
+        autoChangeStarted = false
+        triedLines.clear()
+        loadVod(_ui.value.episodeIndex, (p?.resumeMs ?: 0).takeIf { it > 0 })
+    }
+
+    private fun executeAutoChange() {
+        val p = _ui.value.autoChange ?: run { autoChangeJob = null; return }
+        autoChangeJob = null
+        _ui.update { it.copy(autoChange = null) }
+        if (p.nextLine != null) {
+            val line = detail?.lines?.firstOrNull { it.flag == p.nextLine } ?: return
+            triedLines += p.nextLine
+            // 换到新线路后还可以继续自动换（避免同一个提示反复弹）
+            autoChangeStarted = false
+            _ui.update { it.copy(lineFlag = p.nextLine, chosenParse = null) }
+            loadVod(p.nextEpisode.coerceIn(0, line.episodes.lastIndex), p.resumeMs.takeIf { it > 0 })
+        } else {
+            val next = p.nextSite ?: return
+            val from = route as? VodPlayerRoute ?: return
+            AppLog.i("Player", "自动换源：${_ui.value.siteName} → ${next.vodName}（从 ${p.resumeMs} ms 续播）")
+            c.autoChange.tryEmit(
+                AutoChange(
+                    from = from, to = next,
+                    message = "「${_ui.value.siteName.ifBlank { "当前站点" }}」播不了，已换到${p.nextLabel}",
+                ),
+            )
+        }
+    }
 
     private suspend fun savedPosition(): Long = when (val r = route) {
-        is VodPlayerRoute -> c.history.position(r.siteKey, r.vodId, _ui.value.lineFlag, _ui.value.episodeIndex) ?: 0L
+        is VodPlayerRoute -> c.history.position(r.siteKey, r.vodId, _ui.value.lineFlag, _ui.value.episodeIndex)
+            ?: r.startPositionMs ?: 0L
         else -> 0L
     }
+
+    /** 规范 §5.10.1：`push://` 前缀起播前去掉。 */
+    private fun unwrapPush(url: String): String =
+        if (url.startsWith("push://", ignoreCase = true)) url.substring("push://".length) else url
 
     private fun timeoutSeconds(): Int {
         val r = route as? VodPlayerRoute ?: return 15
@@ -865,6 +1176,10 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         const val STEP_TIMEOUT_MS = 10_000L
         const val GOD_TIMEOUT_MS = 20_000L
         const val SUBTITLE_TIMEOUT_MS = 8_000L
+        /** 自动换源倒计时（设计稿 S09：3 秒）。 */
+        const val AUTO_CHANGE_SECONDS = 3
+        /** 预解析结果的有效期：超过就丢弃（规范 §5.5）。 */
+        const val PREFETCH_TTL_MS = 10 * 60 * 1000L
         /** 文件选择页的「已缓冲」以开头这么多字节为 100%（够播放器起播）。 */
         const val TORRENT_BUFFER_TARGET = 8L * 1024 * 1024
         /** 剪贴板、推送给磁力链接的占位标题（拿到种子信息后换成种子名）。 */

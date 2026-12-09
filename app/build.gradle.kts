@@ -173,6 +173,7 @@ dependencies {
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.media)
     implementation(libs.androidx.media3.exoplayer.rtsp)
     // FFmpeg 音频解码扩展（官方 media3 decoder_ffmpeg 源码 + 预编译 libffmpegJNI.so）
     implementation(project(":player-ffmpeg"))

@@ -65,16 +65,36 @@ data class ApkAsset(val url: String, val size: Long = 0, val sha256: String) {
 sealed interface UpdateCheck {
     data object Disabled : UpdateCheck
     data class UpToDate(val latest: UpdateManifest) : UpdateCheck
-    data class Available(val manifest: UpdateManifest, val asset: ApkAsset, val releaseUrl: String) : UpdateCheck
+    data class Available(
+        val manifest: UpdateManifest,
+        val asset: ApkAsset,
+        val releaseUrl: String,
+        /** 按本机 ABI 选中的安装包（arm64-v8a / universal …）；旧格式清单可能为空。 */
+        val abi: String? = null,
+    ) : UpdateCheck
 }
 
 sealed interface DownloadProgress {
     data class Running(val read: Long, val total: Long) : DownloadProgress
+    /** 字节已经下完，正在校验 SHA-256、大小和最低系统版本（设计稿 S22「校验」状态）。 */
+    data object Verifying : DownloadProgress
     data class Done(val file: File) : DownloadProgress
 }
 
-/** [NeedsPermission] 表示还没拿到「安装未知应用」权限，调用方先把用户带去授权页。 */
-enum class InstallResult { Launched, NeedsPermission }
+/** 一条镜像线路的测速结果（设计稿 S22「镜像逐线路延迟表」）。 */
+data class MirrorLatency(
+    val id: String,
+    val label: String,
+    /** null = 这次没测到（超时或地址不适用）。 */
+    val latencyMs: Long?,
+    /** 能不能代理检查更新的请求；false 时只加速安装包下载。 */
+    val canCheckUpdates: Boolean,
+    val canDownload: Boolean,
+    val timedOut: Boolean = false,
+)
+
+/** [NeedsPermission] 表示系统安装器要求授权；[NoInstaller] 表示会话和 Intent 都起不来。 */
+enum class InstallResult { Launched, NeedsPermission, NoInstaller }
 
 class UpdateRepository(
     private val context: Context,
@@ -106,9 +126,7 @@ class UpdateRepository(
         if (!enabled) return@withContext UpdateCheck.Disabled
         // 远程镜像清单可能已经过期，顺手补一次；拉不到不影响内置清单。
         GithubMirrors.refreshListIfStale(context)
-        val stableUrl = "https://github.com/$repo/releases/latest/download/update.json"
-        val manifestUrl = if (channel == UpdateChannel.Dev) latestPrereleaseManifest() ?: stableUrl else stableUrl
-        val manifest = fetchManifest(manifestUrl) ?: throw IOException("检查更新失败：所有线路均不可用")
+        val manifest = fetchManifest(manifestUrl(channel)) ?: throw IOException("检查更新失败：所有线路均不可用")
         val releaseUrl = "https://github.com/$repo/releases/tag/${manifest.tag}"
         if (manifest.versionCode <= BuildConfig.VERSION_CODE || manifest.minSdk > Build.VERSION.SDK_INT) {
             return@withContext UpdateCheck.UpToDate(manifest)
@@ -117,7 +135,25 @@ class UpdateRepository(
         if (asset.url.isBlank() || asset.size <= 0L || !asset.hasValidSha256()) {
             throw IOException("更新清单缺少安装包地址、大小或合法的 SHA-256")
         }
-        UpdateCheck.Available(manifest, asset, releaseUrl)
+        UpdateCheck.Available(manifest, asset, releaseUrl, pickAbi(manifest))
+    }
+
+    /**
+     * 清单地址（设计稿 S22）：正式版读 `releases/latest/download/update.json`；
+     * 测试版读滚动标签 `beta` 下的同名文件。只认清单，不调 GitHub API，避免未登录时被限流。
+     */
+    fun manifestUrl(channel: UpdateChannel): String = when (channel) {
+        UpdateChannel.Dev -> "https://github.com/$repo/releases/download/beta/update.json"
+        else -> "https://github.com/$repo/releases/latest/download/update.json"
+    }
+
+    /** 按本机 ABI 选中的安装包名，用于更新卡片上的「适合这台设备的 … 安装包」。 */
+    private fun pickAbi(m: UpdateManifest): String? {
+        val byAbi = m.packages[context.packageName].orEmpty()
+        if (byAbi.isEmpty()) return null
+        val running = DeviceAbi.current(context)
+        if (running in byAbi) return running
+        return Build.SUPPORTED_ABIS.firstOrNull { it in byAbi } ?: "universal".takeIf { it in byAbi }
     }
 
     /**
@@ -127,49 +163,54 @@ class UpdateRepository(
     private fun pickAsset(m: UpdateManifest): ApkAsset? =
         pickAsset(m, context.packageName, DeviceAbi.current(context), Build.SUPPORTED_ABIS.toList())
 
-    /** 测试版：取最新的一个发布（含预发布）里的 update.json。API 也走镜像，直连被限流时仍能查。 */
-    private suspend fun latestPrereleaseManifest(): String? = runCatching {
-        val apiUrl = "https://api.github.com/repos/$repo/releases?per_page=10"
-        val body = fetchText(apiUrl, forApi = true) ?: return@runCatching null
-        json.parseToJsonElement(body).jsonArray.asSequence()
-            .map { it.jsonObject }
-            .filter { it["draft"]?.jsonPrimitive?.content != "true" }
-            .firstNotNullOfOrNull { rel ->
-                rel["assets"]?.jsonArray?.map { it.jsonObject }
-                    ?.firstOrNull { it["name"]?.jsonPrimitive?.content == "update.json" }
-                    ?.get("browser_download_url")?.jsonPrimitive?.content
-            }
-    }.getOrNull()
-
+    /**
+     * 下载并校验安装包。`.part` 文件保留在私有目录里跨进程续传（设计稿 S22）：
+     * 同一条线路断开时用 `Range` 续传，换线路也从已有字节继续；只有用户取消才删掉半截文件。
+     */
     fun download(asset: ApkAsset, versionCode: Int): Flow<DownloadProgress> = channelFlow {
         withContext(Dispatchers.IO) {
             if (!enabled) error("调试版不检查更新")
             dir.mkdirs()
-            if (asset.size > 0 && dir.usableSpace < asset.size + 8L * 1024 * 1024) {
-                throw IOException("存储空间不足，至少需要 ${asset.size / 1024 / 1024} MB 可用空间")
-            }
             val target = File(dir, "myBox-$versionCode.apk")
             val part = File(dir, target.name + ".part")
+            val already = if (part.isFile) part.length() else 0L
+            if (asset.size > 0 && dir.usableSpace < (asset.size - already).coerceAtLeast(0) + 8L * 1024 * 1024) {
+                throw IOException("存储空间不足，至少需要 ${asset.size / 1024 / 1024} MB 可用空间")
+            }
+            // 只清理别的版本；当前版本的 target / part 留着续传
             dir.listFiles()?.filter { it.name != target.name && it.name != part.name }?.forEach { it.delete() }
             if (target.isFile && runCatching { verifyApk(target, asset) }.isSuccess) {
                 send(DownloadProgress.Done(target)); return@withContext
             }
             target.delete()
             var lastError: IOException? = null
+            // 上次进程被杀时 .part 可能已经完整，只差校验与改名
+            if (part.isFile && asset.size > 0 && part.length() == asset.size) {
+                try {
+                    send(DownloadProgress.Verifying)
+                    verifyApk(part, asset)
+                    promote(part, target)
+                    send(DownloadProgress.Done(target))
+                    return@withContext
+                } catch (error: IOException) {
+                    Log.w(TAG, "已有的半截文件校验失败，重新下载", error)
+                    part.delete()
+                }
+            }
             for (route in mirrorOrder(asset.url)) {
                 val url = route.urlFor(asset.url) ?: continue
                 try {
                     downloadFrom(url, part, asset) { read, total -> trySend(DownloadProgress.Running(read, total)) }
-                    if (!part.renameTo(target)) {
-                        part.copyTo(target, overwrite = true)
-                        part.delete()
-                    }
-                    verifyApk(target, asset)
+                    send(DownloadProgress.Verifying)
+                    verifyApk(part, asset)
+                    promote(part, target)
                     send(DownloadProgress.Done(target))
                     return@withContext
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    // 用户取消：由调用方删除 .part（见 [deletePartial]），这里不动
+                    throw cancelled
                 } catch (error: IOException) {
-                    part.delete()
-                    target.delete()
+                    // 保留 .part：下一条线路或下次进入继续用 Range 续传
                     Log.w(TAG, "更新包下载失败（${route.label}）", error)
                     lastError = IOException("线路 ${route.label}：${error.message ?: "下载失败"}", error)
                 }
@@ -178,29 +219,53 @@ class UpdateRepository(
         }
     }.flowOn(Dispatchers.IO)
 
+    private fun promote(part: File, target: File) {
+        if (!part.renameTo(target)) {
+            part.copyTo(target, overwrite = true)
+            part.delete()
+        }
+    }
+
+    /** 正在下载的 `.part` 文件；用户取消时删掉它。 */
+    fun deletePartial(versionCode: Int) {
+        File(dir, "myBox-$versionCode.apk.part").delete()
+    }
+
     /** 从单个线路下载更新包；读到一半停住由读超时和速度门槛负责踢掉，调用方换下一条线路。 */
     private suspend fun downloadFrom(
         url: String,
-        target: File,
+        part: File,
         asset: ApkAsset,
         onProgress: (Long, Long) -> Unit,
     ) {
+        // 已有字节决定 Range 起点；服务端不支持 Range 返回 200 时改为从头写
+        val offset = if (part.isFile) part.length() else 0L
+        if (asset.size > 0 && offset >= asset.size) {
+            if (offset == asset.size) return
+            part.delete()
+        }
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
+            .apply { if (offset > 0) header("Range", "bytes=$offset-") }
             .build()
         http.newCall(request).execute().use { response ->
+            if (response.code == 416 && asset.size > 0 && offset == asset.size) return
             if (!response.isSuccessful) throw IOException("下载失败（HTTP ${response.code}）")
             val body = response.body
-            val total = asset.size.takeIf { it > 0 } ?: body.contentLength()
-            var copied = 0L
-            var lastEmit = 0L
+            val append = offset > 0 && response.code == 206
+            if (!append && offset > 0) part.delete()
+            val start = if (append) offset else 0L
+            val total = asset.size.takeIf { it > 0 }
+                ?: (body.contentLength().takeIf { it > 0 }?.plus(start) ?: 0)
+            var copied = start
+            var lastEmit = start
             val gateBytes = minOf(
                 GithubMirrors.SPEED_GATE_MIN_BYTES,
-                if (total > 0) total else GithubMirrors.SPEED_GATE_MIN_BYTES,
+                if (total > 0) (total - start).coerceAtLeast(0) else GithubMirrors.SPEED_GATE_MIN_BYTES,
             )
             val gateDeadline = System.currentTimeMillis() + GithubMirrors.SPEED_GATE_MS
-            target.outputStream().use { output ->
+            java.io.FileOutputStream(part, append).use { output ->
                 body.byteStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -212,9 +277,9 @@ class UpdateRepository(
                             lastEmit = copied
                             onProgress(copied, total)
                         }
-                        if (copied < gateBytes && System.currentTimeMillis() > gateDeadline) {
+                        if (copied - start < gateBytes && System.currentTimeMillis() > gateDeadline) {
                             throw IOException(
-                                "前 ${GithubMirrors.SPEED_GATE_MS / 1000} 秒只下载了 ${copied / 1024} KB，低于速度门槛",
+                                "前 ${GithubMirrors.SPEED_GATE_MS / 1000} 秒只下载了 ${(copied - start) / 1024} KB，低于速度门槛",
                             )
                         }
                     }
@@ -254,6 +319,48 @@ class UpdateRepository(
             }
         }.awaitAll()
         results.sortedWith(compareBy({ it.second }, { it.first.label })).map { it.first }
+    }
+
+    /**
+     * 镜像逐线路延迟表（设计稿 S22）：同时向所有线路发 HEAD，3 秒超时，按延迟排序。
+     * 手动选的线路排第一；只代理 raw 的线路在这里标成不能下安装包。重新测速就是再调一次。
+     */
+    suspend fun mirrorTable(channel: UpdateChannel): List<MirrorLatency> = coroutineScope {
+        GithubMirrors.refreshListIfStale(context)
+        val target = manifestUrl(channel)
+        val selected = settings.settings.first().githubMirror
+        val routes = GithubMirrors.routes(context).let { all ->
+            if (selected == GithubMirror.Auto) all
+            else all.sortedBy { if (it.id == selected.id) 0 else 1 }
+        }
+        routes.map { route ->
+            async {
+                val url = route.urlFor(target)
+                if (url == null) {
+                    MirrorLatency(route.id, route.label, null, canCheckUpdates = false, canDownload = false)
+                } else {
+                    val startedAt = System.nanoTime()
+                    var timedOut = false
+                    val reachable = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+                        try {
+                            val request = Request.Builder().url(url).head().header("User-Agent", USER_AGENT).build()
+                            http.newCall(request).execute().use { it.isSuccessful || it.code == 405 }
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    if (reachable == null) timedOut = true
+                    val latency = if (reachable == true) (System.nanoTime() - startedAt) / 1_000_000 else null
+                    MirrorLatency(
+                        route.id, route.label, latency,
+                        canCheckUpdates = route.proxiesApi, canDownload = true, timedOut = timedOut,
+                    )
+                }
+            }
+        }.awaitAll().sortedWith(
+            // 手动选的线路永远排第一，其余按延迟排序
+            compareBy({ if (selected != GithubMirror.Auto && it.id == selected.id) 0 else 1 }, { it.latencyMs ?: Long.MAX_VALUE }, { it.label }),
+        )
     }
 
     private suspend fun mirrorOrder(target: String, forApi: Boolean = false): List<MirrorRoute> {
@@ -326,12 +433,93 @@ class UpdateRepository(
 
     fun silentInstallExpected(): Boolean = UpdateInstallPolicy.silentInstallExpected(context)
 
-    /** 走系统 PackageInstaller 会话安装。APK 字节直接写入私有 session，不依赖 ROM 支持 APK Intent。 */
+    /**
+     * 安装（设计稿 S22）：不提前用 `canRequestPackageInstalls()` 判断——不少电视盒子永远返回 false，
+     * 其实系统安装器能用。先真的走 PackageInstaller 会话；会话起不来再退回 ACTION_VIEW / ACTION_INSTALL_PACKAGE。
+     */
     suspend fun install(file: File, asset: ApkAsset): InstallResult = withContext(Dispatchers.IO) {
-        if (!canInstall()) return@withContext InstallResult.NeedsPermission
         verifyApk(file, asset)
-        commitInstallSession(file)
-        InstallResult.Launched
+        try {
+            commitInstallSession(file)
+            return@withContext InstallResult.Launched
+        } catch (error: Exception) {
+            Log.w(TAG, "PackageInstaller 会话起不来，改用安装 Intent", error)
+        }
+        if (launchApkIntent(file)) return@withContext InstallResult.Launched
+        // 都没有：没授权时让调用方去授权页；已授权还是不行就是这 ROM 没有可用安装器
+        if (UpdateInstallPolicy.canInstallPackages(context)) InstallResult.NoInstaller else InstallResult.NeedsPermission
+    }
+
+    /**
+     * Action 回退：用 FileProvider 的 content:// + 读权限 + clipData 拉起系统安装器。
+     * FileProvider 只暴露了 cache 下的 updates 目录，所以先复制一份校验过的包。
+     */
+    private fun launchApkIntent(file: File): Boolean {
+        val safe = providerCopy(file) ?: return false
+        val uri = runCatching {
+            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", safe)
+        }.getOrNull() ?: return false
+        val clip = android.content.ClipData.newRawUri("myBox update", uri)
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, APK_MIME)
+            .addFlags(flags)
+            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            .apply { clipData = clip }
+        if (tryStartActivity(view)) return true
+        val install = Intent(Intent.ACTION_INSTALL_PACKAGE)
+            .setData(uri)
+            .addFlags(flags)
+            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            .putExtra(Intent.EXTRA_RETURN_RESULT, false)
+            .apply { clipData = clip }
+        return tryStartActivity(install)
+    }
+
+    /** FileProvider 只声明了 cache/updates：把校验过的包复制过去，供安装 Intent / 文件管理器打开。 */
+    private fun providerCopy(file: File): File? = runCatching {
+        val safeDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val out = File(safeDir, file.name)
+        if (!out.isFile || out.length() != file.length()) file.copyTo(out, overwrite = true)
+        out
+    }.getOrNull()
+
+    /** 「用文件管理器打开」：同样的 content:// 地址，交给系统文件管理器。复制可能很大，放到 IO 线程。 */
+    suspend fun openInFileManager(file: File): Boolean = withContext(Dispatchers.IO) {
+        val safe = providerCopy(file) ?: return@withContext false
+        val uri = runCatching {
+            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", safe)
+        }.getOrNull() ?: return@withContext false
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, APK_MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            .apply { clipData = android.content.ClipData.newRawUri("myBox update", uri) }
+        tryStartActivity(intent)
+    }
+
+    /** 有 U 盘（可移动卷）时它的应用私有目录；没有返回空。 */
+    fun usbTargets(): List<File> = runCatching {
+        val dirs = context.getExternalFilesDirs(null).orEmpty().filterNotNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val volumes = context.getSystemService(android.os.storage.StorageManager::class.java)
+                ?.storageVolumes.orEmpty().filter { it.isRemovable }
+            volumes.mapNotNull { it.directory }.flatMap { vol -> dirs.filter { d -> d.path.startsWith(vol.path) } }
+        } else {
+            // 老系统没有 StorageVolume.directory：第二块起当作可移动卷
+            dirs.drop(1)
+        }
+    }.getOrDefault(emptyList())
+
+    /** 导出到 U 盘（设计稿 S22「电视上的退路」）；返回保存路径。 */
+    suspend fun exportToUsb(file: File): String? = withContext(Dispatchers.IO) {
+        usbTargets().firstOrNull()?.let { dir ->
+            runCatching {
+                dir.mkdirs()
+                val target = File(dir, file.name)
+                file.copyTo(target, overwrite = true)
+                target.absolutePath
+            }.getOrNull()
+        }
     }
 
     /**
@@ -434,6 +622,7 @@ class UpdateRepository(
         private const val TAG = "UpdateRepository"
         private const val MANIFEST_SCHEMA = "mybox.update"
         private const val USER_AGENT = "myBox-Android"
+        private const val APK_MIME = "application/vnd.android.package-archive"
         private const val PROBE_TTL_MS = 5 * 60 * 1000L
         private const val PROBE_TIMEOUT_MS = 3_000L
 

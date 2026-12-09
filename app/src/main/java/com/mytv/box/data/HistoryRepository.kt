@@ -40,6 +40,12 @@ class HistoryRepository(private val db: AppDatabase, private val settings: Setti
     suspend fun position(sourceKey: String, vodId: String, flag: String, index: Int): Long? =
         db.cache().get(progressKey(sourceKey, vodId, flag, index))?.takeIf { it.size == 8 }?.let { ByteBuffer.wrap(it).long }
 
+    /** 某一线路多集的进度（设计稿 S14 历史展开各集）：只返回保存过且大于 0 的集。 */
+    suspend fun positions(sourceKey: String, vodId: String, flag: String, count: Int): Map<Int, Long> =
+        (0 until count.coerceAtLeast(0)).mapNotNull { i ->
+            position(sourceKey, vodId, flag, i)?.takeIf { it > 0 }?.let { i to it }
+        }.toMap()
+
     suspend fun clearPosition(sourceKey: String, vodId: String, flag: String, index: Int) =
         db.cache().delete(progressKey(sourceKey, vodId, flag, index))
 

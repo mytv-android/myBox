@@ -52,13 +52,20 @@ class BackupManager(
     }
 
     /** 从 [uri] 读备份（myBox JSON、FongMi tv.backup、TVBox OSC 数据库）并合并进本地。 */
-    suspend fun import(uri: Uri): ImportSummary = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri): ImportSummary = apply(preview(uri))
+
+    /** 只解析不写入：恢复前先告诉用户这份备份里有多少东西（设计稿 S18）。 */
+    suspend fun preview(uri: Uri): ImportedData = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw BackupFormatException("无法读取所选文件")
         val data = if (BackupCodec.isSqlite(bytes)) readTvBoxDatabase(bytes) else BackupCodec.decode(bytes)
         if (data.isEmpty) throw BackupFormatException("备份里没有可导入的内容")
-        apply(data)
+        data
     }
+
+    /** [ImportedData] 的条数摘要（恢复确认对话框用）。 */
+    fun summaryOf(data: ImportedData): ImportSummary =
+        ImportSummary(data.format, data.records.size, data.collects.size, data.cache.size, data.keywords.size, data.subscriptions.size)
 
     suspend fun apply(data: ImportedData): ImportSummary {
         var records = 0

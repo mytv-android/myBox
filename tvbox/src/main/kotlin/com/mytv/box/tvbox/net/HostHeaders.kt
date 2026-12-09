@@ -144,6 +144,10 @@ class ImageUrlHeadersInterceptor : Interceptor {
         if (parsed.headers.isEmpty()) return chain.proceed(request)
         val base = parsed.url.toHttpUrlOrNull() ?: return chain.proceed(request)
         val builder = request.newBuilder().url(base)
+        // 豆瓣图床只带 Referer 时仍可能 403（老缓存里没有 @User-Agent 段）：补一个浏览器 UA
+        if (base.host.endsWith("doubanio.com") && parsed.headers.keys.none { it.equals("User-Agent", true) }) {
+            builder.header("User-Agent", UserAgents.PC_UA)
+        }
         for ((name, value) in parsed.headers) {
             try {
                 builder.header(name, value)

@@ -32,11 +32,13 @@ sealed interface DriveConfig {
         val domain: String = "",
         val guest: Boolean = false,
         val encrypt: Boolean = false,
+        /** SMB1 老设备的文件名编码（UTF-8 / GBK / GB18030 / Big5）；SMB2 起忽略。 */
+        val encoding: String = "",
     ) : DriveConfig {
-        fun location() = SmbLocation(host, port, share, path, username, password, domain, guest, encrypt)
+        fun location() = SmbLocation(host, port, share, path, username, password, domain, guest, encrypt, encoding)
 
         companion object {
-            fun of(l: SmbLocation) = Smb(l.host, l.port, l.share, l.path, l.username, l.password, l.domain, l.guest, l.encrypt)
+            fun of(l: SmbLocation) = Smb(l.host, l.port, l.share, l.path, l.username, l.password, l.domain, l.guest, l.encrypt, l.encoding)
         }
     }
 

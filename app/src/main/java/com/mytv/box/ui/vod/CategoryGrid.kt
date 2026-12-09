@@ -3,6 +3,7 @@ package com.mytv.box.ui.vod
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,8 +37,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -111,6 +115,11 @@ fun CategoryPane(
     header: (LazyGridScope.() -> Unit)? = null,
     filtersExpanded: Boolean? = null,
     onFiltersToggle: (() -> Unit)? = null,
+    /** 分类标题（设计稿 S06 顶栏）：手机 / 平板上显示「分类名 + 站点，共 N 部 / 第 x 页」。 */
+    title: String? = null,
+    siteName: String? = null,
+    /** 分类页网格 / 列表切换（设计稿 S06 顶栏的 view_agenda 按钮）。 */
+    viewToggle: Boolean = false,
 ) {
     val tv = LocalIsTv.current
     val wide = widthClass() == WidthClass.Expanded
@@ -122,6 +131,15 @@ fun CategoryPane(
     val defaults = remember(groups) { filterDefaults(groups) }
     // 排序组放到面板最后一组（设计稿 S06）
     val ordered = remember(groups) { groups.filterNot { it.isSort } + groups.filter { it.isSort } }
+    val style = styleOf(state.items)
+    // 0 = 跟随站点 style，1 = 网格，2 = 列表；每个分类页各自记住（设计稿 S06「网格 / 列表切换」）
+    var viewMode by rememberSaveable { mutableStateOf(0) }
+    val autoList = forceList ?: style.isList
+    val list = when (viewMode) {
+        1 -> false
+        2 -> true
+        else -> autoList
+    }
     // 电视：返回键先收起面板，再次返回才离开页面（设计稿 S06 电视）
     BackHandler(enabled = tv && showFilters && expanded, onBack = toggleFilters)
 
@@ -138,8 +156,6 @@ fun CategoryPane(
             }
         }
         Column(Modifier.weight(1f)) {
-            val style = styleOf(state.items)
-            val list = forceList ?: style.isList
             val cells = gridCellsFor(style, list)
             val nearEnd by remember(gridState) {
                 derivedStateOf {
@@ -169,6 +185,17 @@ fun CategoryPane(
                     verticalArrangement = Arrangement.spacedBy(if (list) 4.dp else 16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // 设计稿 S06：分类标题 + 精确总数（只有全部加载完才知道准确总数）+ 网格 / 列表切换
+                    if (!tv && title != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "#title") {
+                            CategoryHeader(
+                                title = title, siteName = siteName, state = state, list = list,
+                                changed = changedFilterCount(ordered, selected, defaults),
+                                showToggle = viewToggle,
+                                onToggleView = { viewMode = if (list) 1 else 2 },
+                            )
+                        }
+                    }
                     header?.invoke(this)
                     if (showFilters && (!wide || tv)) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "#filters") {
@@ -204,6 +231,10 @@ fun CategoryPane(
                             }
                         }
                         else -> {
+                            // 已有内容时刷新失败只补一行错误，不清空列表（设计稿 S03 / S20 分级错误）
+                            if (state.error != null) item(span = { GridItemSpan(maxLineSpan) }, key = "#refreshError") {
+                                InlineError("这个分类没刷新出来", state.error, onRetry)
+                            }
                             itemsIndexed(state.items, key = { i, it -> "${it.vodId}#$i" }) { _, item ->
                                 VodCard(item, onClick = { onItem(item) }, style = if (list) CardStyle("list", 16f / 9f) else style)
                             }
@@ -216,6 +247,46 @@ fun CategoryPane(
             }
         }
     }
+}
+
+/**
+ * 分类标题行（设计稿 S06）：分类名 + 「站点，共 N 部 / 第 x / y 页」，右侧是网格 / 列表切换。
+ * 精确总数只在所有页都加载完后显示；站点只给了页数时显示页数。
+ */
+@Composable
+private fun CategoryHeader(
+    title: String,
+    siteName: String?,
+    state: CategoryState,
+    list: Boolean,
+    changed: Int,
+    showToggle: Boolean,
+    onToggleView: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val count = categoryCountText(state, changed)
+            val sub = listOfNotNull(siteName?.takeIf(String::isNotBlank), count.takeIf(String::isNotEmpty)).joinToString("，")
+            if (sub.isNotEmpty()) {
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (showToggle) {
+            val shape = RoundedCornerShape(50)
+            IconButton(onClick = onToggleView, modifier = Modifier.tvFocus(shape)) {
+                Icon(if (list) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda, if (list) "网格" else "列表")
+            }
+        }
+    }
+}
+
+/** 分类标题下的副标题：加载中 / 精确总数（全部页加载完）/ 页数。 */
+private fun categoryCountText(state: CategoryState, changed: Int): String = when {
+    state.loading && state.items.isEmpty() -> "正在加载…"
+    state.loaded && !state.hasMore -> if (changed > 0) "筛选出 ${state.items.size} 部" else "共 ${state.items.size} 部"
+    state.page > 0 -> "第 ${state.page} / ${state.pageCount} 页"
+    else -> ""
 }
 
 /** 列表末尾：加载中、翻页失败、已到最后一页。 */
@@ -348,7 +419,13 @@ private fun FilterChipRow(
     tv: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp)) {
+    // 打开筛选面板时滚到当前选中项（设计稿 S06）；focusGroup 让电视每组记住上次焦点列
+    val rowState = rememberLazyListState()
+    LaunchedEffect(current, g.values) {
+        val index = g.values.indexOfFirst { it.value == current }
+        if (index >= 0) rowState.animateScrollToItem((index - 1).coerceAtLeast(0))
+    }
+    LazyRow(modifier.focusGroup(), state = rowState, horizontalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp)) {
         items(g.values, key = { it.value + "#" + it.name }) { v ->
             val sel = v.value == current
             FilterChip(

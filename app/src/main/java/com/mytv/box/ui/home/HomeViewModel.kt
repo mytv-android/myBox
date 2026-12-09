@@ -1,5 +1,6 @@
 package com.mytv.box.ui.home
 
+import android.content.Context
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.data.HomeRec
 import com.mytv.box.diag.AppLog
@@ -11,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.Subscription
+import com.mytv.box.tvbox.Depot
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.Site
 import com.mytv.box.tvbox.VodClass
@@ -37,6 +39,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /** 一个分类的分页状态（设计稿 S06）：各分类各自保留筛选、页码与已加载的条目。 */
 data class CategoryState(
@@ -59,6 +66,8 @@ data class HomeUiState(
     val config: ConfigState = ConfigState.Empty,
     val progress: LoadProgress? = null,
     val failure: LoadFailure? = null,
+    /** 失败页上点过几次「重试」（设计稿 S20 诊断信息：已重试 N 次）。 */
+    val configRetries: Int = 0,
     val subscriptions: List<Subscription> = emptyList(),
     val subscription: Subscription? = null,
     val lineName: String? = null,
@@ -82,15 +91,23 @@ data class HomeUiState(
     val history: List<VodRecord> = emptyList(),
     /** 「移出继续观看」的记录：`sourceKey|vodId` → 隐藏时间；之后再看过会重新出现。 */
     val hidden: Map<String, Long> = emptyMap(),
-    val notice: String? = null,
+    /** 配置公告；多行时首页左右滑动分页（设计稿 S20「多条公告」）。 */
+    val notices: List<String> = emptyList(),
     val offline: Boolean = false,
     val hasCache: Boolean = false,
     /** 推荐区实际显示的来源（设置 › 首页推荐；豆瓣取不到、没有历史时退回站点推荐）。 */
     val recSource: HomeRec = HomeRec.Source,
     /** 配置自带的壁纸（设置 › 外观 › 首页壁纸 打开时）：没有推荐海报时铺在首页背后。 */
     val wallpaper: String? = null,
+    /** 媒体库里已添加的 Emby / Jellyfin 账号数。 */
+    val embyCount: Int = 0,
+    /** 媒体库里已添加的网盘 / NAS 位置数。 */
+    val driveCount: Int = 0,
 ) {
     val ready: ConfigState.Ready? get() = config as? ConfigState.Ready
+
+    /** 只有媒体服务器 / 网盘、没有点播站点时，首页以媒体库为主（设计稿 S02「跳过」）。 */
+    val hasLibrary: Boolean get() = embyCount + driveCount > 0
 
     /** 推荐区标题：只显示分类名或豆瓣热播、观看历史，不带站点名。 */
     fun recHeader(): String = recTitle ?: "推荐"
@@ -98,10 +115,23 @@ data class HomeUiState(
     fun category(typeId: String): CategoryState = categories[typeId] ?: CategoryState()
 }
 
+/** 一个站点离开时的首页快照：切回来先还原内容与分类状态，滚动位置才恢复得回来（设计稿 S04）。 */
+private data class SiteSnapshot(
+    val classes: List<VodClass>,
+    val filters: Map<String, List<VodFilter>>,
+    val siteItems: List<VodItem>,
+    val siteTitle: String?,
+    val categories: Map<String, CategoryState>,
+    val tab: Int,
+)
+
 /** 首页（设计稿 S01–S03）：配置加载过程、欢迎页、站点首页、分类分页与筛选。 */
-class HomeViewModel(private val c: AppContainer) : ViewModel() {
+class HomeViewModel(private val c: AppContainer, context: Context? = null) : ViewModel() {
     private val _ui = MutableStateFlow(HomeUiState())
     val ui: StateFlow<HomeUiState> = _ui.asStateFlow()
+
+    /** 壁纸按 md5(url) 缓存到本机，失败进黑名单（设计稿 S01）。 */
+    private val wallpapers = context?.let { WallpaperCache(it.applicationContext, c.okHttp) }
 
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
@@ -116,6 +146,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     private var doubanJob: Job? = null
     private val categoryJobs = HashMap<String, Job>()
     private var lastSiteKey: String? = null
+    /** 每个站点上次停留的分类 Tab（0 = 推荐）：切走再切回来时恢复（设计稿 S04「回到上一个站点及其滚动位置」）。 */
+    private val siteTabs = HashMap<String, Int>()
+    /**
+     * 每个站点最后一次成功展示的快照：切走再切回来时先还原内容与分类状态，
+     * LazyGridState 保留的滚动位置才有足够的条目可恢复（设计稿 S04 撤销切换）。
+     */
+    private val siteSnapshots = HashMap<String, SiteSnapshot>()
 
     init {
         viewModelScope.launch { c.sources.restored.collect { r -> _ui.update { it.copy(restored = r) } } }
@@ -128,7 +165,18 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             }
         }
         viewModelScope.launch { c.sources.metas.collect { m -> _ui.update { it.copy(metas = m) } } }
-        viewModelScope.launch { c.network.online.collect { on -> _ui.update { it.copy(offline = !on) } } }
+        // 断网横幅消失后自动重载当前页（设计稿 S20）：首页重拉，分类页重新请求第 1 页。
+        viewModelScope.launch {
+            var wasOffline = false
+            c.network.online.collect { on ->
+                _ui.update { it.copy(offline = !on) }
+                if (on && wasOffline) {
+                    refresh()
+                    _ui.value.currentClass?.let { loadCategory(it.typeId, reset = true) }
+                }
+                wasOffline = !on
+            }
+        }
         viewModelScope.launch {
             c.history.observe().collect { list ->
                 _ui.update { it.copy(history = list) }
@@ -142,11 +190,19 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 publishRec()
             }
         }
-        // 设置 › 外观 › 首页壁纸：用配置里的第一张壁纸
+        // 设置 › 外观 › 首页壁纸：用配置里的第一张壁纸；按 md5(url) 缓存，失败进黑名单不重试（设计稿 S01）
         viewModelScope.launch {
             combine(c.settings.settings.map { it.homeWallpaper }, c.sources.state) { on, state ->
                 if (!on) null else (state as? ConfigState.Ready)?.config?.let { cfg -> cfg.wallpapers.firstOrNull() ?: cfg.wallpaper }
-            }.distinctUntilChanged().collect { w -> _ui.update { it.copy(wallpaper = w) } }
+            }.distinctUntilChanged().collect { w ->
+                val local = w?.let { wallpapers?.resolve(it) }
+                _ui.update { it.copy(wallpaper = local) }
+            }
+        }
+        // 只有媒体服务器 / 网盘时，首页以媒体库为主（设计稿 S02）：统计媒体库里的账号与位置
+        viewModelScope.launch {
+            combine(c.media.emby.accounts, c.media.drives.drives) { emby, drives -> emby.size to drives.size }
+                .collect { (emby, drives) -> _ui.update { it.copy(embyCount = emby, driveCount = drives) } }
         }
         viewModelScope.launch {
             c.vodExtras.vodPrefs().observeHidden().collect { list -> _ui.update { it.copy(hidden = list.associate { p -> "${p.sourceKey}|${p.vodId}" to p.hiddenAt }) } }
@@ -165,7 +221,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             combine(c.sources.state, c.vodPrefs.dismissedNotice) { s, d -> s to d }.collect { (s, dismissed) ->
                 val notice = (s as? ConfigState.Ready)?.config?.notice?.trim()?.takeIf(String::isNotEmpty)
-                _ui.update { it.copy(notice = notice?.takeIf { n -> noticeHash(n) != dismissed }) }
+                val texts = notice?.lines()?.map(String::trim)?.filter(String::isNotEmpty).orEmpty()
+                _ui.update { it.copy(notices = if (notice != null && noticeHash(notice) != dismissed) texts else emptyList()) }
             }
         }
         viewModelScope.launch {
@@ -185,7 +242,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                     val ready = state as? ConfigState.Ready
                     val site = ready?.let { c.sources.pickSite(it.config, key) }
                     val before = _ui.value
-                    _ui.update { it.copy(config = state, site = site, siteEntry = c.sites.value.entries.firstOrNull { e -> e.key == site?.key }) }
+                    _ui.update {
+                        it.copy(
+                            config = state, site = site,
+                            siteEntry = c.sites.value.entries.firstOrNull { e -> e.key == site?.key },
+                            configRetries = if (state is ConfigState.Ready) 0 else it.configRetries,
+                        )
+                    }
                     when {
                         site == null -> {
                             homeJob?.cancel()
@@ -204,24 +267,41 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     // ------------------------------------------------------------------------------- 站点首页
 
     private fun loadHome(site: Site, refresh: Boolean = false) {
+        // 切走时把当前站点的内容与分类状态存下来，回来时先还原（设计稿 S04 撤销切换）
+        val previousKey = lastSiteKey
+        if (!refresh && previousKey != null && previousKey != site.key) {
+            siteSnapshots[previousKey] = SiteSnapshot(
+                classes = _ui.value.classes,
+                filters = _ui.value.filters,
+                siteItems = siteItems,
+                siteTitle = siteTitle,
+                categories = _ui.value.categories,
+                tab = _ui.value.tab,
+            )
+        }
         lastSiteKey = site.key
         homeJob?.cancel()
         categoryJobs.values.forEach { it.cancel() }
         categoryJobs.clear()
-        val keepTab = refresh
+        val snapshot = if (refresh) null else siteSnapshots[site.key]
         _ui.update {
             it.copy(
                 homeLoading = !refresh, refreshing = refresh, homeError = null,
-                classes = if (refresh) it.classes else emptyList(),
-                homeItems = if (refresh) it.homeItems else emptyList(),
-                filters = if (refresh) it.filters else emptyMap(),
-                categories = if (refresh) it.categories.mapValues { (_, v) -> v.copy(items = emptyList(), page = 0) } else emptyMap(),
-                tab = if (keepTab) it.tab else 0, homeLoaded = false, recTitle = null,
+                classes = if (refresh) it.classes else snapshot?.classes.orEmpty(),
+                homeItems = if (refresh) it.homeItems else snapshot?.siteItems.orEmpty(),
+                filters = if (refresh) it.filters else snapshot?.filters.orEmpty(),
+                categories = if (refresh) {
+                    it.categories.mapValues { (_, v) -> v.copy(items = emptyList(), page = 0) }
+                } else {
+                    // 离开时可能正在请求：还原成静止状态，等当前分类按需重新请求
+                    snapshot?.categories.orEmpty().mapValues { (_, v) -> v.copy(loading = false, loadingMore = false, error = null, moreError = null) }
+                },
+                tab = if (refresh) it.tab else snapshot?.tab ?: 0, homeLoaded = false, recTitle = null,
             )
         }
         if (!refresh) {
-            siteItems = emptyList()
-            siteTitle = null
+            siteItems = snapshot?.siteItems.orEmpty()
+            siteTitle = snapshot?.siteTitle
         } else if (recPref == HomeRec.Douban) {
             doubanItems = null
         }
@@ -229,7 +309,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         homeJob = viewModelScope.launch {
             val src = c.vod.source(site.key)
             if (src == null) {
-                _ui.update { it.copy(homeLoading = false, refreshing = false, homeError = "这个站点的类型（type ${site.type}）当前版本还不支持") }
+                _ui.update { it.copy(homeLoading = false, refreshing = false, homeLoaded = true, homeError = "这个站点的类型（type ${site.type}）当前版本还不支持") }
                 return@launch
             }
             val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L
@@ -250,9 +330,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 siteItems = home.items
                 siteTitle = null
                 _ui.update {
+                    // 非刷新（含从别的站点切回来）时恢复这个站点上次的分类 Tab（设计稿 S04）
+                    val desired = if (refresh) it.tab else siteTabs[site.key] ?: it.tab
                     it.copy(
                         homeLoading = false, refreshing = false, homeLoaded = true, classes = classes, filters = home.filters,
-                        homeItems = home.items, tab = it.tab.coerceAtMost(classes.size),
+                        homeItems = home.items, tab = desired.coerceAtMost(classes.size),
                     )
                 }
                 publishRec()
@@ -261,7 +343,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 // 站点没有推荐：拿第一个分类的第一页顶上（设计稿 S03「站点没有推荐时这一行换成……」）
                 if (home.items.isEmpty() && classes.isNotEmpty()) fillRecommendations(site, classes.first())
             }.onFailure { e ->
-                _ui.update { it.copy(homeLoading = false, refreshing = false, homeError = e.message ?: "加载失败") }
+                // 本次加载已结束：整页错误由 RecommendFeed 按「有错误且没有任何内容」显示
+                _ui.update { it.copy(homeLoading = false, refreshing = false, homeLoaded = true, homeError = e.message ?: "加载失败") }
             }
         }
     }
@@ -336,6 +419,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun selectTab(index: Int) {
         val s = _ui.value
         if (index == s.tab) return
+        s.site?.key?.let { siteTabs[it] = index }
         _ui.update { it.copy(tab = index) }
         val cls = s.classes.getOrNull(index - 1) ?: return
         val st = s.category(cls.typeId)
@@ -435,7 +519,16 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         selectSite(next.key)
     }
 
-    fun reloadConfig() = c.sources.reload()
+    fun reloadConfig() {
+        _ui.update { it.copy(configRetries = it.configRetries + 1) }
+        c.sources.reload()
+    }
+
+    /** 多仓订阅失败后换到另一条线路（设计稿 S20「换到线路二」）。 */
+    fun selectLine(line: Depot) {
+        val sub = _ui.value.subscription ?: return
+        c.sources.selectLine(sub, line)
+    }
 
     fun useCache() {
         c.sources.useCache()
@@ -446,7 +539,7 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun dismissNotice(never: Boolean) {
         val n = (c.sources.state.value as? ConfigState.Ready)?.config?.notice ?: return
         if (never) viewModelScope.launch { c.vodPrefs.dismissNotice(noticeHash(n)) }
-        _ui.update { it.copy(notice = null) }
+        _ui.update { it.copy(notices = emptyList()) }
     }
 
     /** 首次进入首页提示一次源胶囊的用法（设计稿 S02「添加之后」）。 */
@@ -484,6 +577,85 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 sealed interface HomeEvent {
     data class Message(val text: String) : HomeEvent
     data class SiteSwitched(val name: String, val previousKey: String) : HomeEvent
+}
+
+/**
+ * 首页壁纸缓存（设计稿 S01 §3.7）：下载后按 `md5(url)` 存到 `cache/wallpaper/`，
+ * 失败地址写入黑名单，之后不再重试；同一次运行里成功的地址只下载一次。
+ */
+private class WallpaperCache(context: Context, private val client: OkHttpClient) {
+    private val dir = File(context.cacheDir, "wallpaper").apply { mkdirs() }
+    private val badFile = File(dir, "blacklist.txt")
+    private val bad = ConcurrentHashMap.newKeySet<String>().apply {
+        runCatching { badFile.readLines().map(String::trim).filter(String::isNotEmpty).forEach(::add) }
+    }
+    private val memo = ConcurrentHashMap<String, String>()
+
+    suspend fun resolve(url: String): String? {
+        val u = url.trim()
+        if (u.isEmpty()) return null
+        // 本机文件与 assets 交给 Coil 自己读，不走下载缓存
+        if (!u.startsWith("http://", true) && !u.startsWith("https://", true)) return u
+        val key = md5Hex(u)
+        if (key in bad) return null
+        memo[key]?.let { return it }
+        val file = File(dir, key + ext(u))
+        if (file.isFile && file.length() > 0) return file.toURI().toString().also { memo[key] = it }
+        val local = withContext(Dispatchers.IO) { download(u, file) }
+        if (local == null) {
+            bad.add(key)
+            runCatching { badFile.appendText(key + "\n") }
+        } else {
+            memo[key] = local
+        }
+        return local
+    }
+
+    private fun download(url: String, file: File): String? = runCatching {
+        val request = Request.Builder().url(url).header("User-Agent", "myBox").build()
+        client.newCall(request).execute().use { res ->
+            if (!res.isSuccessful) error("HTTP ${res.code}")
+            val temp = File(file.parentFile, file.name + ".tmp")
+            temp.delete()
+            var total = 0L
+            res.body.byteStream().use { input ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_BYTES) error("壁纸太大")
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+            if (temp.length() == 0L) {
+                temp.delete()
+                error("壁纸为空")
+            }
+            if (file.exists()) file.delete()
+            if (!temp.renameTo(file)) {
+                temp.delete()
+                error("无法写入 ${file.name}")
+            }
+            file.toURI().toString()
+        }
+    }.onFailure { AppLog.w("Home", "壁纸 ${url.take(100)} 下载失败：${it.message}") }.getOrNull()
+
+    private fun ext(url: String): String {
+        val path = url.substringBefore('?').substringBefore('#')
+        val e = path.substringAfterLast('.', "").lowercase()
+        return if (e in IMAGE_EXT) ".$e" else ".img"
+    }
+
+    private fun md5Hex(text: String): String =
+        MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private const val MAX_BYTES = 20L * 1024 * 1024
+        private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "bmp")
+    }
 }
 
 /** 「继续观看」只放还没看完、站点还在的点播记录。 */

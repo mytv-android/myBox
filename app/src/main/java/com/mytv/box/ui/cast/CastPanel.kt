@@ -2,6 +2,7 @@ package com.mytv.box.ui.cast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,7 +93,8 @@ fun CastPanelContent(
     val info = live.takeIf { it.title.isNotBlank() }
     fun latest(): PlaybackInfo? = playback.value.takeIf { it.title.isNotBlank() }
     var round by remember { mutableIntStateOf(0) }
-    val flow = remember(round) { cast.discover(boxes = true, dlna = true, timeoutMs = 12_000) }
+    // 设计稿 S17：打开面板即开始发现，10 秒后停止转圈（不再无限搜索）
+    val flow = remember(round) { cast.discover(boxes = true, dlna = true, timeoutMs = 10_000) }
     val state by flow.collectAsStateWithLifecycle(CastDiscovery())
     var busy by remember { mutableStateOf<String?>(null) }
     var errors by remember { mutableStateOf(mapOf<String, String>()) }
@@ -97,6 +102,10 @@ fun CastPanelContent(
     val dim = LocalContentColor.current.copy(alpha = .7f)
     val installed = remember { ExternalPlayers.installed(context) }
     val position = info?.positionMs?.takeIf { it > 0 && !info.live }?.let(::formatTime)
+
+    // 下拉重新搜索：从标题区向下拖过阈值就重开一轮发现（面板内容在外部滚动容器里，只在标题区接管手势，避免误触发）
+    val pullThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    var pulled by remember { mutableFloatStateOf(0f) }
 
     fun castBox(d: RemoteDevice) {
         val i = latest() ?: return
@@ -147,12 +156,34 @@ fun CastPanelContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().pointerInput(pullThreshold) {
+                detectVerticalDragGestures(
+                    onDragStart = { pulled = 0f },
+                    onDragCancel = { pulled = 0f },
+                    onDragEnd = {
+                        // 下拉超过阈值：重新开始一轮发现（10 秒后再次停止）
+                        if (pulled >= pullThreshold) round++
+                        pulled = 0f
+                    },
+                ) { change, dragAmount ->
+                    if (dragAmount > 0f || pulled > 0f) {
+                        pulled = (pulled + dragAmount).coerceIn(0f, pullThreshold * 1.5f)
+                        change.consume()
+                    }
+                }
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
                 Text("投放到", style = MaterialTheme.typography.labelLarge, color = dim)
                 Text(
                     info?.let { listOfNotNull(it.fullTitle, position).joinToString("，") } ?: "现在没有在播放",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (state.searching) "正在搜索，10 秒后停止" else "下拉或点右上角重新搜索",
+                    style = MaterialTheme.typography.bodySmall, color = dim,
                 )
             }
             if (state.searching) {

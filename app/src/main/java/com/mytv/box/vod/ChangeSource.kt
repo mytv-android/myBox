@@ -64,6 +64,19 @@ object CandidateOrder {
 }
 
 /**
+ * 站点的 `changeable`（规范 §3.3，默认 1）：为 0 的站点不参与换源。
+ *
+ * `Site` 模型由配置层维护（不在本次改动范围内）。模型还没加这个字段时按默认 1 处理；
+ * 一旦配置层补上 `changeable`，这里通过 getter 自动读到，不用再改换源逻辑。
+ */
+private val changeableGetter: java.lang.reflect.Method? by lazy {
+    runCatching { Site::class.java.getMethod("getChangeable") }.getOrNull()
+}
+
+internal fun Site.isChangeable(): Boolean =
+    runCatching { (changeableGetter?.invoke(this) as? Int) != 0 }.getOrDefault(true)
+
+/**
  * 同名换源（设计稿 S09）：对允许快速搜索的站点并发 `search(片名, quick = true)`，按片名与年份分成
  * 「同名同年」和「名字相近」，再对同名候选补查详情数集数与线路。结果缓存 10 分钟，播放失败自动换源可以直接用。
  */
@@ -115,7 +128,8 @@ class ChangeSourceRepository(private val vod: VodRepository, private val directo
             return@channelFlow
         }
         val dir = directory()
-        val all = dir.entries.filter { it.site.hide != 1 && it.supported }
+        // changeable = 0 的站点不参与换源（规范 §3.3）；网盘与媒体库也不在 supported 里
+        val all = dir.entries.filter { it.site.hide != 1 && it.supported && it.site.isChangeable() }
         val sites = all.filter { it.quickSearch }.map { it.site }
         var state = ChangeSourceState(total = sites.size, skipped = all.size - sites.size)
         if (currentDetail != null) {
