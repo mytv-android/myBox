@@ -754,7 +754,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                 val shape = RoundedCornerShape(50)
                 Surface(onClick = { openPanel(false) }, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.tvFocus(shape)) {
                     Row(Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SiteAvatar(site.name, site.key, 36.dp, health = ui.siteEntry?.let { if (it.latencyMs != null) true else if (it.failed) false else null })
+                        SiteAvatar(site.name, site.key, 36.dp, health = ui.siteEntry?.let { if (it.latencyMs != null) true else if (it.failed) false else null }, image = ui.ready?.config?.logo)
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(site.name, style = MaterialTheme.typography.titleSmall)

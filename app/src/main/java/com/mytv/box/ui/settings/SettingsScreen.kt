@@ -239,7 +239,7 @@ fun CurrentConfigCard(ui: SettingsUiState, env: SettingsEnv, modifier: Modifier 
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val name = snap.configName
-            if (name != null) SiteAvatar(name, ui.subscription?.url ?: name, size = 44.dp)
+            if (name != null) SiteAvatar(name, ui.subscription?.url ?: name, size = 44.dp, image = (ui.config as? ConfigState.Ready)?.config?.logo)
             Column(Modifier.weight(1f)) {
                 Text(
                     if (name == null) "还没有添加配置" else listOfNotNull(name, snap.lineName).joinToString(" "),

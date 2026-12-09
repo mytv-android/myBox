@@ -103,7 +103,7 @@ fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.
 
 /** 站点首字头像（设计稿 S04）：曲奇形，颜色由 key 决定；[health] 右下角的测速圆点。 */
 @Composable
-fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = null, modifier: Modifier = Modifier) {
+fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = null, modifier: Modifier = Modifier, image: String? = null) {
     val palette = avatarColors()
     val (bg, fg) = palette[abs(key.hashCode()) % palette.size]
     Box(modifier.size(size)) {
@@ -116,6 +116,12 @@ fun SiteAvatar(name: String, key: String, size: Dp = 40.dp, health: Boolean? = n
                 color = fg, fontWeight = FontWeight.Bold,
                 fontSize = (size.value * 0.42f).sp,
             )
+            if (!image.isNullOrBlank()) {
+                AsyncImage(
+                    model = image, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         if (health != null) {
             Box(
