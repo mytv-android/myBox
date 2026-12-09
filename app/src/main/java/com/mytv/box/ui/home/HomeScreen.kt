@@ -297,11 +297,13 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
                         val cls = ui.currentClass
                         if (cls != null) {
                             val state = gridStates.getOrPut(cls.typeId) { LazyGridState() }
-                            val entry = ui.siteEntry
+                            val groups = ui.filters[cls.typeId].orEmpty()
                             CategoryPane(
                                 state = ui.category(cls.typeId),
-                                groups = ui.filters[cls.typeId].orEmpty(),
-                                filterable = entry?.filterable ?: (site.filterable != 0),
+                                groups = groups,
+                                // 以源实际返回的 filters 为准：配置里的 filterable 常被爬虫站点写成 0，
+                                // 但 homeContent 仍带完整筛选（如豆瓣类爬虫）
+                                filterable = groups.isNotEmpty(),
                                 onFilter = { k, v -> vm.setFilter(cls.typeId, k, v) },
                                 onReset = { vm.resetFilters(cls.typeId) },
                                 onLoadMore = { vm.loadMore(cls.typeId) },
@@ -336,7 +338,6 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
                 }
             }
             if (ui.classes.isNotEmpty()) {
-                val filterable = ui.siteEntry?.filterable ?: (site.filterable != 0)
                 PrimaryScrollableTabRow(
                     selectedTabIndex = ui.tab, edgePadding = 12.dp, containerColor = Color.Transparent,
                     contentColor = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface, divider = {},
@@ -347,7 +348,7 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
                         val groups = ui.filters[cls.typeId].orEmpty()
                         val st = ui.category(cls.typeId)
                         val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
-                        val canFilter = filterable && groups.isNotEmpty()
+                        val canFilter = groups.isNotEmpty()
                         Tab(
                             selected = active,
                             // 已选中的分类再点一次展开 / 收起筛选（设计稿 S06「点入口或当前分类标签均可展开」）
@@ -734,7 +735,6 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
     var backdrop by remember(site.key) { mutableStateOf<TvFocus?>(null) }
     // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06 电视）
     var filtersOpen by rememberSaveable { mutableStateOf(true) }
-    val filterable = ui.siteEntry?.filterable ?: (site.filterable != 0)
     LaunchedEffect(focused) { delay(300); backdrop = focused }
     val firstFocus = remember { FocusRequester() }
     val continueList = remember(ui.history, ui.ready, ui.hidden) { ui.history.continueWatching(vm::hasSite, ui.hidden) }
@@ -770,7 +770,7 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
                         val groups = ui.filters[cls.typeId].orEmpty()
                         val st = ui.category(cls.typeId)
                         val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
-                        val canFilter = filterable && groups.isNotEmpty()
+                        val canFilter = groups.isNotEmpty()
                         TvTab(cls.typeName, active, badge = changed, hasFilters = canFilter, expanded = filtersOpen) {
                             // 已选中的分类再按一次 OK 展开 / 收起筛选（设计稿 S06 电视）
                             if (active && canFilter) filtersOpen = !filtersOpen else vm.selectTab(i + 1)
@@ -850,10 +850,11 @@ private fun TvHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, 
             } else {
                 val cls = ui.currentClass
                 if (cls != null) {
+                    val groups = ui.filters[cls.typeId].orEmpty()
                     CategoryPane(
                         state = ui.category(cls.typeId),
-                        groups = ui.filters[cls.typeId].orEmpty(),
-                        filterable = filterable,
+                        groups = groups,
+                        filterable = groups.isNotEmpty(),
                         onFilter = { k, v -> vm.setFilter(cls.typeId, k, v) },
                         onReset = { vm.resetFilters(cls.typeId) },
                         onLoadMore = { vm.loadMore(cls.typeId) },
