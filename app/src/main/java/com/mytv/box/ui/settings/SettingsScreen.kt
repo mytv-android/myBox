@@ -172,12 +172,12 @@ private fun GroupRow(group: SettingsGroup, summary: String, selected: Boolean, o
 }
 
 @Composable
-fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "搜索设置，比如「超时」") {
     OutlinedTextField(
         value = query, onValueChange = onChange,
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "清空") } }) else null,
-        placeholder = { Text("搜索设置，比如「超时」") },
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true, shape = RoundedCornerShape(50),
         modifier = modifier.fillMaxWidth(),
     )

@@ -110,9 +110,11 @@ fun SettingsTvScreen(ui: SettingsUiState, items: SettingsItems, env: SettingsEnv
         if (route.group != null) focusItems() else runCatching { groupFocus.getValue(selected).requestFocus() }
     }
 
-    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 48.dp, vertical = 27.dp)) {
+    // 设计稿 S18 电视三级展开（960dp 宽）：分组 250dp，设置项约 390dp，取值约 220dp。
+    // 设置项和取值两栏按 1.6 : 1 分剩下的宽度：960dp 的电视上约 373 / 233dp，更宽的屏幕上一起变宽。
+    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(horizontal = 32.dp, vertical = 24.dp)) {
         // ---- 左栏：十个分组 ----
-        Column(Modifier.width(280.dp).fillMaxHeight()) {
+        Column(Modifier.width(250.dp).fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, bottom = 12.dp)) {
                 Icon(Icons.Rounded.Settings, null, tint = MaterialTheme.colorScheme.primary)
                 Text("  设置", style = MaterialTheme.typography.headlineSmall)
@@ -160,9 +162,9 @@ fun SettingsTvScreen(ui: SettingsUiState, items: SettingsItems, env: SettingsEnv
                 }
             }
         }
-        Spacer(Modifier.width(24.dp))
+        Spacer(Modifier.width(16.dp))
         // ---- 中栏：设置项 ----
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+        Column(Modifier.weight(1.6f).fillMaxHeight()) {
             Text(selected.title, style = MaterialTheme.typography.headlineSmall)
             Text(selected.intro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
             if (selected == SettingsGroup.Sources) CurrentConfigCard(ui, env, Modifier.padding(vertical = 6.dp))
@@ -211,7 +213,7 @@ fun SettingsTvScreen(ui: SettingsUiState, items: SettingsItems, env: SettingsEnv
         // ---- 右栏：取值 ----
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.width(340.dp).fillMaxHeight(),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
         ) {
             val paneItem = if (level == TvLevel.Groups || level == TvLevel.Search) null else focused
             ValuesPane(paneItem, valuesFocus, searchFocus, onLeft = { focusItems() }, onPicked = { focusItems() }, env = env, query = query, onQuery = { query = it }, items = items) { g, k ->
@@ -279,11 +281,11 @@ private fun ValuesPane(
     val leftKey = Modifier.onPreviewKeyEvent { e ->
         if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onLeft(); true } else false
     }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (item) {
             null -> {
                 Text("搜索设置", style = MaterialTheme.typography.titleMedium)
-                SearchField(query, onQuery, Modifier.focusRequester(searchFocus))
+                SearchField(query, onQuery, Modifier.focusRequester(searchFocus), placeholder = "比如「超时」")
                 if (query.isNotBlank()) {
                     val hits = search(items, query)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {

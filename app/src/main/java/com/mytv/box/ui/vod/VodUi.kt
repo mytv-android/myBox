@@ -74,6 +74,9 @@ fun widthClass(): WidthClass {
 /**
  * 电视焦点三件套（设计稿 tv.html）：放大 1.08 倍、3 dp 白色描边、主色外发光；手机上获得焦点（键盘）时只加描边。
  * 放在可点击元素的外层：先 `tvFocus`，再 clickable / Card。
+ *
+ * 电视上外发光下面再垫一层同形状的底色：透明的列表行、文字按钮如果不垫，阴影的本影会从内容底下透出来，
+ * 成了焦点框里一块发暗的矩形。海报卡片这类不透明的内容盖住底色，看不出差别。
  */
 @Composable
 fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.08f): Modifier {
@@ -81,6 +84,7 @@ fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.
     var focused by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (focused && tv) scale else 1f, label = "focusScale")
     val primary = MaterialTheme.colorScheme.primary
+    val fill = MaterialTheme.colorScheme.surfaceContainerHighest
     return this
         .onFocusChanged { focused = it.hasFocus }
         .graphicsLayer { scaleX = s; scaleY = s }
@@ -88,6 +92,7 @@ fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.
             if (focused) {
                 Modifier
                     .shadow(if (tv) 18.dp else 0.dp, shape, ambientColor = primary, spotColor = primary)
+                    .then(if (tv) Modifier.background(fill, shape) else Modifier)
                     .border(BorderStroke(3.dp, if (tv) Color.White else primary), shape)
             } else {
                 Modifier
