@@ -18,6 +18,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -194,7 +195,10 @@ class PlayerEngine(
             .setTransferListener(traffic)
             .apply { if (ua != null) setUserAgent(ua) }
         val dataSource = DefaultDataSource.Factory(context, http)
-        val factory = DefaultMediaSourceFactory(dataSource)
+        // TS 没有容器级时长，media3 靠读文件头尾的 PCR 算，默认只在结尾 112800 字节里找；
+        // 4K 码率下几十毫秒的 PCR 间隔就超过这个窗口，找不到就没有总时长、也拖不了进度
+        val extractors = DefaultExtractorsFactory().setTsExtractorTimestampSearchBytes(TS_DURATION_SEARCH_BYTES)
+        val factory = DefaultMediaSourceFactory(dataSource, extractors)
         localClearKey(media.drm)?.let { license ->
             val provider = DrmSessionManagerProvider {
                 DefaultDrmSessionManager.Builder()
@@ -265,6 +269,9 @@ class PlayerEngine(
 
     companion object {
         private const val INLINE_DASH = "data:application/dash+xml;base64,"
+
+        /** 找 TS 首尾 PCR 的窗口（4 MiB）：按 100 ms 一个 PCR 算，够到约 335 Mbps 的片子。 */
+        private const val TS_DURATION_SEARCH_BYTES = 4 shl 20
 
         /** 格式提示（`format` 或地址特征）→ Media3 MIME；认不出返回 null 交给 Media3 自己推断。 */
         fun mimeOf(format: String?, url: String): String? {

@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mytv.box.ui.live.AddLiveAddressDialog
 import com.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -305,7 +306,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
                 confirmButton = { TextButton(onClick = dismiss) { Text("知道了") } },
             )
         }
-        SettingsDialog.AddLive -> AddLiveDialog(env, dismiss)
+        SettingsDialog.AddLive -> AddLiveAddressDialog(dismiss) { name, url -> env.vm.launch { userLives.add(name, url) } }
         is SettingsDialog.Component -> ComponentDialog(dialog.component, ui, env, dismiss)
     }
 }
@@ -385,32 +386,3 @@ private fun TextDialog(item: TextItem, dismiss: () -> Unit) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
-@Composable
-private fun AddLiveDialog(env: SettingsEnv, dismiss: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var url by rememberSaveable { mutableStateOf("") }
-    val valid = url.trim().let { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text("添加直播地址") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("m3u 或 txt（「频道名,地址」）频道列表。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    url, { url = it }, label = { Text("地址") }, singleLine = true,
-                    isError = url.isNotBlank() && !valid,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                env.vm.launch { userLives.add(name, url) }
-                dismiss()
-            }) { Text("添加") }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
-    )
-}

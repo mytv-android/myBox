@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ import com.mytv.box.ui.player.formatBehind
 import com.mytv.box.ui.player.rememberPlayerEngine
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 直播页（设计稿 S12）：手机竖屏画面固定在顶部，下面分组与频道两栏；平板 / 横屏 / 电视三栏并排（分组、频道、画面与节目单）。
@@ -88,12 +90,19 @@ fun LiveScreen(container: AppContainer, open: (NavKey) -> Unit) {
     val config = (container.sources.state.collectAsStateWithLifecycle().value as? ConfigState.Ready)?.config
     val sniffer = remember(config) { Sniffer.from(config) }
 
+    var adding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     when {
         ui.lives.isEmpty() -> MessageBox(
-            Icons.Rounded.LiveTv, "没有直播源", "当前订阅里没有配置直播（lives）。可以换一个带直播的订阅。",
-            primary = "管理订阅" to { open(SourcesRoute) },
+            Icons.Rounded.LiveTv, "没有直播源", "添加一个 m3u / txt 频道列表地址，或换一个带直播（lives）的订阅。",
+            primary = "添加直播地址" to { adding = true },
+            secondary = "管理订阅" to { open(SourcesRoute) },
         )
         else -> LiveContent(container, vm, ui, settings, sniffer, open)
+    }
+    if (adding) {
+        AddLiveAddressDialog(onDismiss = { adding = false }) { name, url -> scope.launch { container.userLives.add(name, url) } }
     }
 }
 
