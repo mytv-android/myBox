@@ -272,15 +272,16 @@ fun LiveSourcesCard(ui: SettingsUiState, env: SettingsEnv) {
             }
             // 推送来的直播地址（live_api_url）替换配置里的直播源：配置里的照常列出但标明没在用
             if (pushed != null) {
-                SourceLine(LiveApiRepository.nameOf(pushed), "推送来的直播地址 · 替换了配置里的直播源 · " + hostOf(pushed)) {
+                SourceLine(LiveApiRepository.nameOf(pushed), joinDot("推送的，替换了配置里的", hostOf(pushed))) {
                     env.vm.launch { liveApi.clear() }
                 }
             }
             configLives.forEach { live ->
-                SourceLine(live.name.ifBlank { "直播" }, (if (pushed != null) "来自配置（没在用） · " else "来自配置 · ") + hostOf(live.url), null)
+                // 内联频道（没有 url）不显示地址
+                SourceLine(live.name.ifBlank { "直播" }, joinDot("来自配置", if (pushed != null) "没在用" else "", hostOf(live.url)), null)
             }
             ui.userLives.forEach { live ->
-                SourceLine(live.name, "自己添加 · " + hostOf(live.url)) {
+                SourceLine(live.name, joinDot("自己添加", hostOf(live.url))) {
                     env.vm.launch { userLives.remove(live.url) }
                 }
             }
@@ -311,6 +312,8 @@ private fun SourceLine(title: String, subtitle: String, onDelete: (() -> Unit)?)
 }
 
 private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { url.take(40) }
+
+private fun joinDot(vararg parts: String): String = parts.filter { it.isNotBlank() }.joinToString(" · ")
 
 // ---------------------------------------------------------------- 关于与更新
 

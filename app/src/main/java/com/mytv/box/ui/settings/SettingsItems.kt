@@ -178,8 +178,10 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
             )
             add(
                 ActionItem(
-                    "sources.cast", "投屏接收", "让别的设备用 DLNA 把视频投到这台设备上；开关和本机名称在远程管理里",
-                    value = if (!remote.loaded) null else if (remote.dlnaRenderer) "已开启 · ${remote.deviceName}" else "已关闭",
+                    "sources.cast", "投屏接收",
+                    if (remote.loaded && remote.dlnaRenderer) "别的设备能把视频投到「${remote.deviceName}」；开关和本机名称在远程管理里"
+                    else "让别的设备用 DLNA 把视频投到这台设备上；开关和本机名称在远程管理里",
+                    value = if (!remote.loaded) null else if (remote.dlnaRenderer) "已开启" else "已关闭",
                     icon = Icons.Rounded.Cast, keywords = "DLNA 投屏 接收 渲染器",
                 ) { env.open(RemoteManageRoute) },
             )
