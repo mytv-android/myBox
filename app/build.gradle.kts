@@ -1,5 +1,4 @@
 import com.android.build.api.variant.FilterConfiguration
-import com.android.build.api.variant.ResValue
 import com.android.build.api.variant.VariantOutputConfiguration
 import java.io.FileInputStream
 import java.util.Properties
@@ -91,8 +90,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // 静态快捷方式的 targetPackage 用按变体生成的字符串资源（见下面 androidComponents）
-        resValues = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // QuickJS 绑定的 AAR 把自己的测试脚本（test_*.js / test_*.mjs）放进了 assets，不打进安装包
@@ -112,11 +109,6 @@ kotlin {
 
 androidComponents {
     onVariants { variant ->
-        // res/xml/shortcuts.xml 里的 targetPackage 不能用清单占位符：按变体生成字符串资源（debug 包带 .debug 后缀）
-        variant.resValues.put(
-            variant.makeResValueKey("string", "shortcut_target_package"),
-            variant.applicationId.map { ResValue(it, null) },
-        )
         variant.outputs.forEach { output ->
             val abi = output.filters
                 .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
