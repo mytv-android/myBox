@@ -9,9 +9,14 @@
 
 本仓库目前包含：
 
-- **Android 应用**（`app/`、`tvbox/`）：Kotlin + Jetpack Compose，Material 3 Expressive、MaterialKolor 取色、Navigation 3 预测性返回、Media3 播放。
-  第一版已能添加 TVBox 配置（含多仓、base64 与图片内嵌配置）、浏览 type 0 / 1 苹果 CMS 站点、聚合搜索、看详情选集、播放点播与直播，并支持应用内更新。
-  jar / js / py 爬虫站点、网页嗅探、媒体库（Emby / Jellyfin、SMB、WebDAV、刮削）按设计稿逐步接入。
+- **Android 应用**：Kotlin + Jetpack Compose，Material 3 Expressive、MaterialKolor 取色、Navigation 3 预测性返回、Media3 播放。按设计稿 S01–S23 实现：
+  - **点播**：TVBox 配置（多仓、base64、图片内嵌）、type 0 / 1 苹果 CMS 与 jar / JS / Python 爬虫站点、筛选、聚合搜索、同名换源、
+    解析与网页嗅探、观看记录、收藏、追更、离线缓存，以及磁力 / 种子 / 迅雷链接边下边播；
+  - **直播**：M3U / TXT 频道表、XMLTV 节目单、回看与时移；
+  - **媒体库**：Emby / Jellyfin、SMB、WebDAV / Alist 网盘，把 NAS 上的视频刮削成影视库（NFO 回写）；
+  - **播放器**：倍速、画面比例、字幕与音轨、弹幕、外部播放器、画中画、桌面折叠悬停模式；
+  - **投屏与远程**：DLNA 投屏与接收、手机遥控、局域网推送与传文件；
+  - **其它**：设置、备份恢复与同步、反馈与崩溃报告、桌面小部件与快捷方式、应用内更新。
 - **UI 设计稿（征求意见稿 v0.4）**：<https://mytv-android.github.io/myBox/>
   覆盖手机、平板、电视、折叠屏与双屏设备，基于 Material 3 Expressive、Haze 模糊材质与封面动态取色；
   v0.4 增加刮削、应用内更新、反馈与同步，以及预测性返回。
@@ -42,8 +47,15 @@
 ## 目录
 
 ```
-app/                  Android 应用（界面、播放、配置管理、应用内更新）
-tvbox/                TVBox 协议层：配置解析、苹果 CMS 站点、选集与解析，纯 Kotlin/JVM，单元测试直接在 JVM 上跑
+app/                  Android 应用：界面、播放器、配置与数据、媒体库、投屏、应用内更新
+tvbox/                TVBox 协议层：配置解析、苹果 CMS 站点、选集、解析与嗅探规则、直播与节目单、弹幕（纯 Kotlin/JVM）
+spider/               jar（dex）与 JS（QuickJS）爬虫的宿主，含 catvod SDK 兼容层
+spider-py/            Python 爬虫宿主（Chaquopy）
+media/                媒体库协议：Emby / Jellyfin、SMB、WebDAV、Alist，刮削与 NFO（纯 Kotlin/JVM）
+torrent/              磁力 / 种子边下边播（libtorrent4j）
+server/               应用内本地 HTTP 服务：爬虫代理、种子与 SMB 流、Range 响应（纯 Kotlin/JVM）
+remote/               DLNA 投屏与接收、遥控协议、局域网传文件（纯 Kotlin/JVM）
+tools/mock/           本机联调用的假站点：苹果 CMS、解析、直播、BT 种子（python tools/mock/server.py）
 .github/workflows/    CI：单元测试 → 构建签名 → 发布 Releases 与 update.json
 index.html            设计稿构建产物（GitHub Pages 直接发布）
 src/index.src.html    设计稿主模板
@@ -58,7 +70,7 @@ docs/images/          README 用的横幅、图标与 TCL 卡片预览
 需要 JDK 17 以上（推荐 21）和 Android SDK 37。
 
 ```bash
-./gradlew :tvbox:test :app:testDebugUnitTest   # 单元测试
+./gradlew test                                 # 全部模块的单元测试
 ./gradlew :app:assembleDebug                   # 调试包（包名 com.mytv.box.debug，可与正式版共存）
 ./gradlew :app:assembleRelease                 # 发布包；没有 signing.properties 时用 debug 签名
 ```
