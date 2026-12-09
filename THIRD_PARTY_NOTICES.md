@@ -54,7 +54,7 @@ SMB 的 srvsvc 共享列举（`Srvsvc.kt` 按 MS-SRVS 规范实现）。
 | AndroidX Core SplashScreen | `androidx.core:core-splashscreen` | 1.2.0 | <https://developer.android.com/jetpack/androidx/releases/core> | The Android Open Source Project |
 | AndroidX DataStore | `androidx.datastore:datastore`, `datastore-core`, `datastore-core-okio`, `datastore-preferences`, `datastore-preferences-core`, `datastore-preferences-proto` | 1.3.0 | <https://developer.android.com/jetpack/androidx/releases/datastore> | The Android Open Source Project |
 | AndroidX Lifecycle | `androidx.lifecycle:lifecycle-common`, `lifecycle-common-java8`, `lifecycle-livedata`, `lifecycle-livedata-core`, `lifecycle-livedata-core-ktx`, `lifecycle-process`, `lifecycle-runtime`, `lifecycle-runtime-ktx`, `lifecycle-runtime-compose`, `lifecycle-service`, `lifecycle-viewmodel`, `lifecycle-viewmodel-ktx`, `lifecycle-viewmodel-compose`, `lifecycle-viewmodel-savedstate`, `lifecycle-viewmodel-navigation3` | 2.11.1 | <https://developer.android.com/jetpack/androidx/releases/lifecycle> | The Android Open Source Project |
-| AndroidX Media3 | `androidx.media3:media3-common`, `media3-container`, `media3-database`, `media3-datasource`, `media3-datasource-okhttp`, `media3-decoder`, `media3-exoplayer`, `media3-exoplayer-dash`, `media3-exoplayer-hls`, `media3-exoplayer-rtsp`, `media3-extractor`, `media3-muxer`, `media3-session`, `media3-ui` | 1.11.1 | <https://github.com/androidx/media> | The Android Open Source Project |
+| AndroidX Media3 | `androidx.media3:media3-common`, `media3-container`, `media3-database`, `media3-datasource`, `media3-datasource-okhttp`, `media3-decoder`, `media3-exoplayer`, `media3-exoplayer-dash`, `media3-exoplayer-hls`, `media3-exoplayer-rtsp`, `media3-extractor`, `media3-muxer`, `media3-session`, `media3-ui`；另有 `media3-decoder-ffmpeg` 源码引入到本仓库的 `player-ffmpeg`（原生库见 LGPL 一节） | 1.11.1 | <https://github.com/androidx/media> | The Android Open Source Project |
 | AndroidX Navigation 3 | `androidx.navigation3:navigation3-runtime`, `navigation3-ui` | 1.2.2 | <https://developer.android.com/jetpack/androidx/releases/navigation3> | The Android Open Source Project |
 | AndroidX Profile Installer | `androidx.profileinstaller:profileinstaller` | 1.4.1 | <https://developer.android.com/jetpack/androidx/releases/profileinstaller> | The Android Open Source Project |
 | AndroidX Window | `androidx.window:window`, `window-core` | 1.5.1 | <https://developer.android.com/jetpack/androidx/releases/window> | The Android Open Source Project |
@@ -127,6 +127,18 @@ Copyright 2017 JetBrains s.r.o and respective authors and developers
 ```
 
 （`atoimcfu` 为上游 NOTICE 原文拼写，照录。）
+
+## GNU Lesser General Public License 2.1 or later
+
+全文：[`assets/licenses/LGPL-2.1.txt`](app/src/main/assets/licenses/LGPL-2.1.txt)。
+
+| 组件 | 位置 | 版本 | 上游 | 版权 |
+| --- | --- | --- | --- | --- |
+| FFmpeg（音频解码扩展的原生库） | `player-ffmpeg/src/main/jniLibs/<abi>/libffmpegJNI.so`（静态链接 `libavcodec`/`libavutil`/`libswresample`） | 9.0.3（未启用 GPL 组件） | <https://ffmpeg.org/> | Copyright (c) 2000-2026 the FFmpeg developers |
+
+FFmpeg 的源码、构建脚本与 NDK/ABI/decoder 参数见 [`player-ffmpeg/README.md`](player-ffmpeg/README.md)，
+按 LGPL-2.1 第 6 条可据此重新编译并替换 `libffmpegJNI.so`。`player-ffmpeg` 里的 Java 代码取自官方
+[androidx/media](https://github.com/androidx/media) `1.11.1` 的 `libraries/decoder_ffmpeg`（Apache-2.0，见上表 AndroidX Media3）。
 
 ## MIT License
 

@@ -33,3 +33,5 @@ include(":torrent")
 include(":components:python")
 include(":components:torrent")
 include(":components:quickjs")
+// FFmpeg 音频解码扩展：官方 media3 的 decoder_ffmpeg 源码，原生库按 ABI 预编译随包打入
+include(":player-ffmpeg")

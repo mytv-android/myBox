@@ -148,7 +148,14 @@ class PlayerEngine(
         .setRenderersFactory(
             MyBoxRenderersFactory(context, subtitleDelay, options.audioPassthrough)
                 .setEnableDecoderFallback(true)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                .setExtensionRendererMode(
+                    // 软解时让 FFmpeg 音频渲染器优先（设备硬解器能打开却解不出声时也能兜住）；
+                    // 直通时不能抢在直通前面，否则杜比 / DTS 又会被解成 PCM 输出
+                    if (options.decoder == DecoderMode.Software && !options.audioPassthrough)
+                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                    else
+                        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
+                )
                 .setMediaCodecSelector(if (options.decoder == DecoderMode.Software) SoftwareFirstSelector else MediaCodecSelector.DEFAULT),
         )
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)

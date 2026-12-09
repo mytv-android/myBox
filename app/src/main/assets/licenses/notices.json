@@ -130,7 +130,8 @@
         "androidx.media3:media3-ui",
         "androidx.media3:media3-exoplayer-rtsp",
         "androidx.media3:media3-session",
-        "androidx.media3:media3-muxer"
+        "androidx.media3:media3-muxer",
+        "androidx.media3:media3-decoder-ffmpeg（player-ffmpeg 模块，源码取自官方 media3 1.11.1）"
       ],
       "version": "1.11.1",
       "license": "Apache-2.0",
@@ -487,6 +488,17 @@
       "licenseFile": "Apache-2.0.txt",
       "url": "https://github.com/google/error-prone",
       "copyright": "Copyright 2014 The Error Prone Authors"
+    },
+    {
+      "name": "FFmpeg（音频解码扩展的原生库）",
+      "artifacts": [
+        "libffmpegJNI.so（player-ffmpeg 模块，FFmpeg 9.0 静态链接，未启用 GPL 组件）"
+      ],
+      "version": "9.0.3",
+      "license": "LGPL-2.1-or-later",
+      "licenseFile": "LGPL-2.1.txt",
+      "url": "https://ffmpeg.org/",
+      "copyright": "Copyright (c) 2000-2026 the FFmpeg developers"
     },
     {
       "name": "FongMi/TV（移植的 catvod 爬虫 SDK 兼容层）",
