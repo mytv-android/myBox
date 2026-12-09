@@ -21,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,8 +44,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Hd
@@ -59,8 +60,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Textsms
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,17 +112,19 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.PlayerSettings
+import com.mytv.box.diag.AppLog
 import com.mytv.box.playback.PlaybackControl
 import com.mytv.box.playback.PlaybackInfo
 import com.mytv.box.playback.PlaybackPanel
 import com.mytv.box.tvbox.sniff.Sniffer
 import com.mytv.box.ui.cast.CastMiniBar
 import com.mytv.box.ui.cast.CastPanelContent
+import com.mytv.box.ui.feedback.PlayerDebugOverlay
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
-import com.mytv.box.ui.remote.CastControlRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.danmaku.DanmakuOverlay
+import com.mytv.box.ui.remote.CastControlRoute
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -217,6 +218,7 @@ private fun PlayerContent(
     LaunchedEffect(engine, media) {
         val m = media ?: return@LaunchedEffect
         lastMedia = m
+        AppLog.i("Player", "打开 ${m.url}")
         if (resumeAt >= 0) {
             engine.open(m.copy(startPositionMs = resumeAt))
             resumeAt = -1
@@ -444,6 +446,7 @@ private fun PlayerContent(
                     return
                 }
                 saveNow()
+                AppLog.e("Player", "播放出错（${error.errorCodeName}）：${lastMedia?.url.orEmpty()}", error)
                 vm.onError(playbackErrorMessage(error))
             }
 
@@ -697,6 +700,8 @@ private fun PlayerContent(
                     )
                 }
                 if (pb.buffering && media != null) LoadingIndicator(Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.primary)
+                // 设置 › 问题反馈 › 播放器调试信息（设计稿 S23）
+                if (!pipMode) PlayerDebugOverlay(container, player, Modifier.align(Alignment.TopStart))
                 if (interactive && !isTv) {
                     GestureLayer(
                         locked = locked,

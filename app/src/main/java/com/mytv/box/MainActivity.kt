@@ -1,5 +1,6 @@
 package com.mytv.box
 
+import android.content.Intent
 import android.app.UiModeManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -18,8 +19,11 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mytv.box.data.AppSettings
+import com.mytv.box.share.ShareInbox
 import com.mytv.box.data.ThemeMode
 import com.mytv.box.ui.MyBoxApp
+import com.mytv.box.ui.theme.LayoutOrientation
+import com.mytv.box.ui.theme.orientationFor
 import com.mytv.box.ui.theme.MyBoxTheme
 import com.mytv.box.ui.theme.appColorScheme
 import com.mytv.box.ui.theme.useDarkTheme
@@ -46,7 +50,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { !settingsReady }
         val container = appContainer
-        if (savedInstanceState == null) container.updates.checkOnLaunch()
+        if (savedInstanceState == null) {
+            container.updates.checkOnLaunch()
+            // 分享、「用 myBox 打开」、桌面小组件和长按图标的深链接（设计稿 S23）
+            container.inbox.offer(ShareInbox.parse(this, intent))
+        }
+        val coldStart = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
 
         lifecycleScope.launch {
             var settings = AppSettings()
@@ -66,14 +75,32 @@ class MainActivity : ComponentActivity() {
         setContent {
             val start = startSettings.value ?: return@setContent
             val settings by container.settings.settings.collectAsStateWithLifecycle(start)
+            // 布局模式：手动选了手机 / 平板 / 电视时锁定方向；播放页临时改方向后恢复到这里
+            LaunchedEffect(settings.layoutMode) {
+                val orientation = orientationFor(settings.layoutMode)
+                if (requestedOrientation == LayoutOrientation.base) requestedOrientation = orientation
+                LayoutOrientation.base = orientation
+            }
             LaunchedEffect(settings.themeMode) { syncAppNightMode(settings.themeMode) }
             MyBoxTheme(settings) {
                 // 之后在设置里换了外观，窗口底色跟着换（转场、键盘弹出时露出来的就是它）
                 val surface = MaterialTheme.colorScheme.surface
                 LaunchedEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
-                MyBoxApp(container)
+                MyBoxApp(container, startInLive = coldStart && start.startInLive)
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 切到后台：桌面小组件、长按图标、电视「继续观看」行立刻换成最新的观看进度
+        appContainer.systemEntries.refreshNow()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        appContainer.inbox.offer(ShareInbox.parse(this, intent))
     }
 
     /** 按用户实际外观算 surface（与 [MyBoxTheme] 同一套逻辑），盖掉主题里的默认值。 */

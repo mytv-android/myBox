@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.mytv.box.data.AppNetwork
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.FavoriteRepository
 import com.mytv.box.data.HistoryRepository
@@ -17,33 +18,26 @@ import com.mytv.box.data.PlayerSettingsRepository
 import com.mytv.box.data.SearchHistoryRepository
 import com.mytv.box.data.SettingsRepository
 import com.mytv.box.data.SourceRepository
+import com.mytv.box.data.UserLiveSources
 import com.mytv.box.data.VodProviders
 import com.mytv.box.data.VodRepository
 import com.mytv.box.data.db.AppDatabase
+import com.mytv.box.diag.AppLog
 import com.mytv.box.library.MediaLibrary
 import com.mytv.box.media.smb.SmbStreamRoute
 import com.mytv.box.media.stream.HttpRelayRoute
 import com.mytv.box.server.LocalHttpServer
+import com.mytv.box.share.ShareInbox
+import com.mytv.box.share.SharedSubtitle
 import com.mytv.box.spider.SpiderVodSourceProvider
 import com.mytv.box.spider.py.ChaquopyEngine
+import com.mytv.box.sync.SyncRepository
 import com.mytv.box.torrent.TorrentEngine
 import com.mytv.box.torrent.TorrentStreamRoute
 import com.mytv.box.ui.remote.RemoteHub
 import com.mytv.box.update.UpdateController
 import com.mytv.box.update.UpdateRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
-import okhttp3.Cache
-import okhttp3.OkHttpClient
-import java.io.File
-import java.util.concurrent.TimeUnit
+import com.mytv.box.vod.AutoChange
 import com.mytv.box.vod.ChangeSourceRepository
 import com.mytv.box.vod.NetworkMonitor
 import com.mytv.box.vod.SiteDirectory
@@ -54,9 +48,24 @@ import com.mytv.box.vod.db.VodExtrasDatabase
 import com.mytv.box.vod.download.DownloadRepository
 import com.mytv.box.vod.download.DownloadRoute
 import com.mytv.box.vod.follow.FollowRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** 手写的依赖容器：应用规模还小，不引入 DI 框架。所有单例都挂在 [MyBoxApplication] 上。 */
 class AppContainer(context: Context) {
@@ -65,11 +74,19 @@ class AppContainer(context: Context) {
     /** 进程级协程作用域：配置加载、更新下载这类不该随界面销毁而取消的任务。 */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** 应用级网络开关（设置 › 网络）：DoH、hosts、代理、默认 UA，改了立即生效。 */
+    val appNetwork = AppNetwork()
+
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followSslRedirects(true)
         .cache(Cache(File(appContext.cacheDir, "http"), 64L * 1024 * 1024))
+        .dns(appNetwork.dns)
+        .proxySelector(appNetwork.proxySelector)
+        .proxyAuthenticator(appNetwork.proxyAuthenticator)
+        .addInterceptor(appNetwork.userAgentInterceptor)
+        .addInterceptor(appNetwork.logInterceptor)
         .build()
 
     val settings = SettingsRepository(appContext)
@@ -83,8 +100,12 @@ class AppContainer(context: Context) {
     val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported)
     val vod = VodRepository(okHttp, sources, providers)
     /** 播放、解析、嗅探、直播用的 OkHttp（配置的 hosts / 请求头 / 代理 / 广告拦截，不写磁盘缓存）。 */
-    val mediaHttp = MediaHttp(okHttp, sources)
+    val mediaHttp = MediaHttp(okHttp, sources) { appNetwork.options }
     val live = LiveRepository(appContext, mediaHttp)
+
+    /** 用户自己加的直播源（设置、分享进来的频道列表），排在配置的 `lives[]` 后面。 */
+    val userLives = UserLiveSources(appContext)
+
     /** 单独设置的直播地址（手机推送、管理网页「设为直播源」）：设了就替换配置里的直播源。 */
     val liveApi = LiveApiRepository(appContext, okHttp)
     val playerSettings = PlayerSettingsRepository(appContext)
@@ -183,6 +204,16 @@ class AppContainer(context: Context) {
     /** 备份与恢复（myBox JSON；也能导入 FongMi 备份与 TVBox OSC 数据库）。 */
     val backup = BackupManager(appContext, db, sources)
 
+    /** 外部进来的链接、文件和深链接（设计稿 S23）：MainActivity 放进来，MyBoxApp 取走处理。 */
+    val inbox = ShareInbox()
+
+    /** 播放失败自动换源：播放页收到后换过去（同一部片子试过的站点记在 [autoChangeTried]，不会来回换）。 */
+    val autoChange = MutableSharedFlow<AutoChange>(extraBufferCapacity = 1)
+    val autoChangeTried = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** 分享进来的字幕，交给正在播放的页面。 */
+    val subtitleInbox = MutableSharedFlow<SharedSubtitle>(extraBufferCapacity = 1)
+
     /** 断网横幅（S20）。 */
     val network = NetworkMonitor(appContext)
 
@@ -192,7 +223,28 @@ class AppContainer(context: Context) {
     init {
         server.register(DownloadRoute { downloads.root })
         follow.schedule()
+
+        // 设置 › 网络：设置或配置（doh / hosts / proxy）一变就换掉 DNS、代理和 UA
+        combine(settings.settings.map { it.network }.distinctUntilChanged(), sources.state.map { (it as? ConfigState.Ready)?.config }.distinctUntilChanged()) { n, c -> n to c }
+            .onEach { (n, c) -> appNetwork.apply(n, c) }
+            .launchIn(appScope)
+        // 运行日志开关
+        settings.settings.map { it.internalLog }.distinctUntilChanged()
+            .onEach { AppLog.enabled = it }
+            .launchIn(appScope)
+        // 设置 › 直播 › 节目单地址：覆盖直播源自带的 epg
+        playerSettings.settings.map { it.live.epgUrl }.distinctUntilChanged()
+            .onEach { live.epgOverride = it }
+            .launchIn(appScope)
+        // 桌面小组件、长按图标、电视「继续观看」行（S23 系统入口）
         systemEntries.start()
+    }
+
+    /** 同步（S23）：收藏、进度、配置和设置存到用户自己的 WebDAV / Gist / Gitee；电视扫码设置挂在本地服务上。 */
+    val sync = SyncRepository(appContext, appScope, okHttp, settings, playerSettings, sources, userLives, db, history, media)
+
+    init {
+        server.register(sync.setupRoute)
     }
 
     // ---- 投屏与远程管理（设计稿 S17 / S19）----

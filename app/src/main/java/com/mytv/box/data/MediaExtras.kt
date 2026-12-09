@@ -21,16 +21,24 @@ import java.security.MessageDigest
  * 播放相关请求用的 OkHttp：在基础客户端上装配当前配置的 hosts、按域名请求头、代理与广告拦截（规范 §8.3–§8.6，
  * [TvBoxNetwork.client]），并去掉 HTTP 磁盘缓存（视频分片不该写进 64 MB 的通用缓存）。按配置实例缓存，换配置后重建。
  */
-class MediaHttp(private val base: OkHttpClient, private val sources: SourceRepository) {
-    @Volatile private var cached: Pair<TvBoxConfig?, OkHttpClient>? = null
+class MediaHttp(
+    private val base: OkHttpClient,
+    private val sources: SourceRepository,
+    /** 用户的网络设置（DoH、hosts、是否按配置走代理，设计稿 S18「网络」）。 */
+    private val options: () -> NetworkOptions = { NetworkOptions() },
+) {
+    private class Cached(val config: TvBoxConfig?, val options: NetworkOptions, val client: OkHttpClient)
+
+    @Volatile private var cached: Cached? = null
 
     val config: TvBoxConfig? get() = (sources.state.value as? ConfigState.Ready)?.config
 
     fun client(): OkHttpClient {
         val current = config
-        cached?.let { (cfg, client) -> if (cfg === current) return client }
-        val client = TvBoxNetwork.client(base.newBuilder().cache(null).build(), current, NetworkOptions())
-        cached = current to client
+        val opts = options()
+        cached?.let { c -> if (c.config === current && c.options == opts) return c.client }
+        val client = TvBoxNetwork.client(base.newBuilder().cache(null).build(), current, opts)
+        cached = Cached(current, opts, client)
         return client
     }
 }

@@ -1,5 +1,11 @@
 package com.mytv.box.ui.home
 
+import androidx.navigation3.runtime.NavKey
+import com.mytv.box.data.HomeRec
+import com.mytv.box.diag.AppLog
+import com.mytv.box.ui.navigation.SearchQueryRoute
+import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.vod.DoubanHot
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mytv.box.AppContainer
@@ -79,8 +85,16 @@ data class HomeUiState(
     val notice: String? = null,
     val offline: Boolean = false,
     val hasCache: Boolean = false,
+    /** 推荐区实际显示的来源（设置 › 首页推荐；豆瓣取不到、没有历史时退回站点推荐）。 */
+    val recSource: HomeRec = HomeRec.Source,
+    /** 配置自带的壁纸（设置 › 外观 › 首页壁纸 打开时）：没有推荐海报时铺在首页背后。 */
+    val wallpaper: String? = null,
 ) {
     val ready: ConfigState.Ready? get() = config as? ConfigState.Ready
+
+    /** 推荐区标题：站点推荐带站点名，豆瓣热播、观看历史不带。 */
+    fun recHeader(siteName: String): String =
+        if (recSource == HomeRec.Source) "$siteName ${recTitle ?: "推荐"}" else recTitle.orEmpty()
     val currentClass: VodClass? get() = classes.getOrNull(tab - 1)
     fun category(typeId: String): CategoryState = categories[typeId] ?: CategoryState()
 }
@@ -94,6 +108,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
 
     private var homeJob: Job? = null
+
+    /** 站点自己的推荐（或第一个分类顶上的），[recPref] 不是站点推荐时先存着。 */
+    private var siteItems: List<VodItem> = emptyList()
+    private var siteTitle: String? = null
+    private var recPref: HomeRec = HomeRec.Source
+    private var doubanItems: List<VodItem>? = null
+    private var doubanJob: Job? = null
     private val categoryJobs = HashMap<String, Job>()
     private var lastSiteKey: String? = null
 
@@ -109,7 +130,25 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
         viewModelScope.launch { c.sources.metas.collect { m -> _ui.update { it.copy(metas = m) } } }
         viewModelScope.launch { c.network.online.collect { on -> _ui.update { it.copy(offline = !on) } } }
-        viewModelScope.launch { c.history.observe().collect { list -> _ui.update { it.copy(history = list) } } }
+        viewModelScope.launch {
+            c.history.observe().collect { list ->
+                _ui.update { it.copy(history = list) }
+                if (recPref == HomeRec.History) publishRec()
+            }
+        }
+        // 设置 › 源与配置 › 首页推荐（home_rec）
+        viewModelScope.launch {
+            c.settings.settings.map { it.homeRec }.distinctUntilChanged().collect { rec ->
+                recPref = rec
+                publishRec()
+            }
+        }
+        // 设置 › 外观 › 首页壁纸：用配置里的第一张壁纸
+        viewModelScope.launch {
+            combine(c.settings.settings.map { it.homeWallpaper }, c.sources.state) { on, state ->
+                if (!on) null else (state as? ConfigState.Ready)?.config?.let { cfg -> cfg.wallpapers.firstOrNull() ?: cfg.wallpaper }
+            }.distinctUntilChanged().collect { w -> _ui.update { it.copy(wallpaper = w) } }
+        }
         viewModelScope.launch {
             c.vodExtras.vodPrefs().observeHidden().collect { list -> _ui.update { it.copy(hidden = list.associate { p -> "${p.sourceKey}|${p.vodId}" to p.hiddenAt }) } }
         }
@@ -152,6 +191,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                         site == null -> {
                             homeJob?.cancel()
                             lastSiteKey = null
+                            siteItems = emptyList()
+                            siteTitle = null
                             _ui.update { it.copy(classes = emptyList(), homeItems = emptyList(), homeError = null, homeLoading = false, homeLoaded = false, categories = emptyMap(), tab = 0) }
                         }
                         // 同一个站点（比如后台刷新了配置）不重新加载首页
@@ -179,6 +220,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 tab = if (keepTab) it.tab else 0, homeLoaded = false, recTitle = null,
             )
         }
+        if (!refresh) {
+            siteItems = emptyList()
+            siteTitle = null
+        } else if (recPref == HomeRec.Douban) {
+            doubanItems = null
+        }
+        publishRec()
         homeJob = viewModelScope.launch {
             val src = c.vod.source(site.key)
             if (src == null) {
@@ -200,12 +248,15 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             }
             result.onSuccess { home ->
                 val classes = orderClasses(home.classes, site.categories)
+                siteItems = home.items
+                siteTitle = null
                 _ui.update {
                     it.copy(
                         homeLoading = false, refreshing = false, homeLoaded = true, classes = classes, filters = home.filters,
                         homeItems = home.items, tab = it.tab.coerceAtMost(classes.size),
                     )
                 }
+                publishRec()
                 val tab = _ui.value.tab
                 if (tab > 0) _ui.value.currentClass?.let { loadCategory(it.typeId, reset = true) }
                 // 站点没有推荐：拿第一个分类的第一页顶上（设计稿 S03「站点没有推荐时这一行换成……」）
@@ -220,7 +271,49 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         val src = c.vod.source(site.key) ?: return
         val page = runCatching { withContext(Dispatchers.IO) { src.category(cls.typeId, 1, defaultFilters(cls.typeId)) } }.getOrNull() ?: return
         if (_ui.value.site?.key != site.key) return
-        _ui.update { it.copy(homeItems = page.items, recTitle = cls.typeName) }
+        siteItems = page.items
+        siteTitle = cls.typeName
+        publishRec()
+    }
+
+    // ------------------------------------------------------------------------------- 首页推荐来源
+
+    /** 按 [recPref] 决定推荐区放什么：豆瓣热播 / 站点推荐 / 观看历史；取不到时退回站点推荐。 */
+    private fun publishRec() {
+        val history = _ui.value.history
+        val douban = doubanItems
+        when {
+            recPref == HomeRec.History && history.isNotEmpty() ->
+                _ui.update { it.copy(homeItems = history.take(30).map(::historyItem), recTitle = "观看历史", recSource = HomeRec.History) }
+            recPref == HomeRec.Douban && !douban.isNullOrEmpty() ->
+                _ui.update { it.copy(homeItems = douban, recTitle = DoubanHot.TITLE, recSource = HomeRec.Douban) }
+            else -> _ui.update { it.copy(homeItems = siteItems, recTitle = siteTitle, recSource = HomeRec.Source) }
+        }
+        if (recPref == HomeRec.Douban && douban == null && doubanJob?.isActive != true) {
+            doubanJob = viewModelScope.launch {
+                val list = runCatching { DoubanHot.fetch(c.okHttp) }
+                    .onFailure { e -> if (e is CancellationException) throw e; AppLog.w("Home", "豆瓣热播取不到：${e.message}") }
+                    .getOrNull()
+                doubanItems = list.orEmpty()
+                if (list.isNullOrEmpty()) _events.emit(HomeEvent.Message("豆瓣热播没取到，先显示站点推荐"))
+                publishRec()
+            }
+        }
+    }
+
+    private fun historyItem(r: VodRecord) = VodItem(
+        vodId = HISTORY_PREFIX + r.id,
+        vodName = r.vodName,
+        vodPic = r.vodPic,
+        vodRemarks = listOf(r.siteName, r.episodeName.ifBlank { "第 ${r.episodeIndex + 1} 集" }).filter(String::isNotBlank).joinToString(" · "),
+    )
+
+    /** 豆瓣条目点开走全站搜索；观看历史条目点开接着播。其余返回 null，照常进详情。 */
+    fun recRoute(item: VodItem): NavKey? = when {
+        DoubanHot.isSearch(item) -> SearchQueryRoute(item.vodName)
+        item.vodId.startsWith(HISTORY_PREFIX) -> _ui.value.history.firstOrNull { HISTORY_PREFIX + it.id == item.vodId }
+            ?.let { VodPlayerRoute(it.sourceKey, it.vodId, it.vodName, it.vodPic, it.flag, it.episodeIndex) }
+        else -> null
     }
 
     /** 站点 categories 只作快捷标签（规范 §4.2.4）：给了就按它的顺序排、只留这些，其余照站点返回。 */
@@ -383,6 +476,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     fun hasSite(key: String): Boolean = _ui.value.ready?.config?.sites?.any { it.key == key } == true
 
     companion object {
+        private const val HISTORY_PREFIX = "mhistory:"
+
         fun noticeHash(text: String): String = text.hashCode().toUInt().toString(16) + ":" + text.length
     }
 }

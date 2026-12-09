@@ -1,5 +1,6 @@
 package com.mytv.box.ui.detail
 
+import com.mytv.box.share.DeepLinks
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -150,7 +151,9 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
         download = { download = true },
         share = {
             val d = ui.detail
-            val text = "《${d?.vodName ?: route.name}》" + listOfNotNull(d?.vodYear, d?.typeName).joinToString(" · ", prefix = " ") + "\n来自 myBox · ${ui.siteName}"
+            val name = d?.vodName ?: route.name
+            val text = "《$name》" + listOfNotNull(d?.vodYear, d?.typeName).joinToString(" · ", prefix = " ") + "\n来自 myBox · ${ui.siteName}" +
+                "\n在 myBox 里打开：" + DeepLinks.detail(route.siteKey, route.vodId, name, d?.vodPic ?: route.pic)
             runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享")) }
         },
         refresh = { vm.load(refresh = true) },

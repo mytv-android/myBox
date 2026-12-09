@@ -1,5 +1,11 @@
 package com.mytv.box.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -22,33 +28,65 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import com.mytv.box.AppContainer
+import com.mytv.box.data.ColorSource
+import com.mytv.box.diag.CrashContext
+import com.mytv.box.share.DeepLinkTarget
+import com.mytv.box.share.DeepLinks
+import com.mytv.box.share.Incoming
+import com.mytv.box.ui.feedback.CrashPrompt
+import com.mytv.box.ui.feedback.crashActivityLabel
+import com.mytv.box.ui.feedback.feedbackEntries
 import com.mytv.box.ui.home.vodEntries
 import com.mytv.box.ui.library.libraryEntries
 import com.mytv.box.ui.live.liveEntries
 import com.mytv.box.ui.mine.mineEntries
+import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
+import com.mytv.box.ui.navigation.LivePlayerRoute
 import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.MineRoute
 import com.mytv.box.ui.navigation.Navigator
+import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SearchRoute
+import com.mytv.box.ui.navigation.UrlPlayerRoute
+import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.playerEntries
 import com.mytv.box.ui.remote.RemoteOverlay
 import com.mytv.box.ui.remote.remoteEntries
 import com.mytv.box.ui.scan.scanEntries
+import com.mytv.box.ui.settings.UnavailableScreen
+import com.mytv.box.ui.settings.settingsEntries
+import com.mytv.box.ui.share.ShareSheet
+import com.mytv.box.ui.sync.syncEntries
+import com.mytv.box.ui.theme.CoverColor
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.update.UpdateUiState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private data class TopLevel(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -60,10 +98,26 @@ private val TOP_LEVEL = listOf(
     TopLevel(MineRoute, "我的", Icons.Outlined.Person, Icons.Rounded.Person),
 )
 
+/** 当前页对应的海报地址（详情、点播播放、媒体库播放）。 */
+private fun coverPicOf(key: NavKey?): String? = when (key) {
+    is DetailRoute -> key.pic
+    is VodPlayerRoute -> key.vodPic
+    is UrlPlayerRoute -> key.pic
+    else -> null
+}
+
 @Composable
-fun MyBoxApp(container: AppContainer) {
+fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val backStack = rememberNavBackStack(HomeRoute)
     val nav = remember(backStack) { Navigator(backStack) }
+    // 开机直接进入直播（设置 › 直播，规范 DEFAULT_LOAD_LIVE）：只在冷启动的第一帧做一次
+    var startHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!startHandled) {
+            startHandled = true
+            if (startInLive && backStack.size == 1) nav.switchTo(LiveRoute)
+        }
+    }
     val top = backStack.lastOrNull()
     val currentTop = backStack.lastOrNull { k -> TOP_LEVEL.any { it.key == k } } ?: HomeRoute
     val update by container.updates.state.collectAsStateWithLifecycle()
@@ -74,6 +128,57 @@ fun MyBoxApp(container: AppContainer) {
         NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
     } else {
         NavigationSuiteType.None
+    }
+
+    // 封面取色：打开详情或播放时，用那部片子的海报算主题种子色（设计稿 S18「封面取色 · 跟随正在看的影片」）
+    val context = LocalContext.current
+    val colorSource by remember { container.settings.settings.map { it.colorSource }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(ColorSource.Cover)
+    val coverPic = coverPicOf(top)
+    LaunchedEffect(coverPic, colorSource) {
+        if (coverPic.isNullOrBlank() || colorSource != ColorSource.Cover) return@LaunchedEffect
+        CoverColor.load(context, coverPic)?.let { container.settings.setCoverSeed(it) }
+    }
+
+    // 外部进来的事（设计稿 S23）：深链接直接跳转；文字当搜索；链接和文件弹「收到一个链接」
+    val incoming by container.inbox.pending.collectAsStateWithLifecycle()
+    var sharing by remember { mutableStateOf<Incoming?>(null) }
+    val isTv = LocalIsTv.current
+    LaunchedEffect(incoming) {
+        val item = incoming ?: return@LaunchedEffect
+        container.inbox.consume(item)
+        when (item) {
+            is Incoming.DeepLink -> when (val target = DeepLinks.parse(item.uri.toString(), tv = isTv)) {
+                is DeepLinkTarget.SwitchTo -> nav.switchTo(target.key)
+                is DeepLinkTarget.Stack -> {
+                    backStack.clear()
+                    backStack.add(HomeRoute)
+                    backStack.addAll(target.stack)
+                }
+                null -> Unit
+            }
+            is Incoming.Text -> nav.open(SearchQueryRoute(item.text))
+            is Incoming.Link, is Incoming.File -> sharing = item
+        }
+    }
+    sharing?.let { item ->
+        ShareSheet(
+            container, item,
+            playerOpen = top is VodPlayerRoute || top is UrlPlayerRoute || top is LivePlayerRoute,
+            open = nav::open, switchTo = nav::switchTo,
+        ) { sharing = null }
+    }
+
+    // 崩溃报告（设计稿 S23）：记下「当时在做什么」写进报告；上次崩溃了，这次启动先提示
+    LaunchedEffect(top) { top?.let { CrashContext.current = crashActivityLabel(it) } }
+    CrashPrompt(container, nav::open)
+
+    // 退出播放页时马上刷新桌面小组件、长按图标和电视「继续观看」行（不等 15 分钟的节流）
+    var wasPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(top) {
+        val playing = top is VodPlayerRoute || top is UrlPlayerRoute
+        if (wasPlaying && !playing) container.systemEntries.refreshNow()
+        wasPlaying = playing
     }
 
     NavigationSuiteScaffold(
@@ -97,21 +202,33 @@ fun MyBoxApp(container: AppContainer) {
         },
     ) {
         Box(Modifier.fillMaxSize()) {
+            // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
+            val reduceMotion = LocalReduceMotion.current
+            val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
             NavDisplay(
                 backStack = backStack,
                 onBack = nav::back,
+                transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
+                popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
+                predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator(),
                 ),
                 // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
-                entryProvider = entryProvider {
+                entryProvider = entryProvider(
+                    // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
+                    fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
+                ) {
                     vodEntries(container, nav)
                     liveEntries(container, nav)
                     playerEntries(container, nav)
                     libraryEntries(container, nav)
                     mineEntries(container, nav)
                     remoteEntries(container, nav)
+                    settingsEntries(container, nav)
+                    feedbackEntries(container, nav)
+                    syncEntries(container, nav)
                     scanEntries(container, nav)
                 },
             )

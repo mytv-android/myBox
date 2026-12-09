@@ -25,6 +25,9 @@
     <uses-permission
         android:name="com.android.providers.tv.permission.READ_EPG_DATA"
         tools:node="remove" />
+    <!-- 同步（设计稿 S23）：Android 17 起 targetSdk 37 的应用接受局域网连接（手机扫码打开电视上的设置页）、
+         连家里 NAS 的 WebDAV 都要这个权限；低版本系统不认识它，运行时只在 37+ 上申请 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- 同一个包同时跑在手机、平板与电视上：都不强制 -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -76,6 +79,67 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+            <!-- 别的应用分享过来的文字链接和文件（设计稿 S23「从别的应用分享进来」） -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="audio/x-mpegurl" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="text/x-ssa" />
+                <data android:mimeType="text/vtt" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
+            <!-- 文件管理器「用 myBox 打开」：视频、播放列表、配置、字幕、种子 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="audio/x-mpegurl" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="text/x-ssa" />
+                <data android:mimeType="text/vtt" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
+            <!-- 网页上的 m3u8 链接 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\.m3u8" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+            </intent-filter>
+            <!-- 磁力、迅雷、电驴链接 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+                <data android:scheme="thunder" />
+                <data android:scheme="ed2k" />
             </intent-filter>
             <!-- 系统入口（设计稿 S23）：小组件、长按图标、电视「继续观看」行打开的 mybox://play、history、search、live、push -->
             <intent-filter>
