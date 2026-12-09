@@ -130,3 +130,27 @@ object ImageUrls {
         return Parsed(url, headers)
     }
 }
+
+/**
+ * 图片加载前的地址改写：剥掉 [ImageUrls] 认出的 `@Referer=…` 等后缀，并把它们作为请求头发出去。
+ * 豆瓣系的爬虫（如 `csp_NewDouBanGuard`）给的海报地址都带这种后缀，豆瓣图床不带 Referer 会回 418。
+ */
+class ImageUrlHeadersInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val raw = request.url.toString()
+        if (!raw.contains('@')) return chain.proceed(request)
+        val parsed = ImageUrls.parse(raw)
+        if (parsed.headers.isEmpty()) return chain.proceed(request)
+        val base = parsed.url.toHttpUrlOrNull() ?: return chain.proceed(request)
+        val builder = request.newBuilder().url(base)
+        for ((name, value) in parsed.headers) {
+            try {
+                builder.header(name, value)
+            } catch (_: IllegalArgumentException) {
+                // 非法头值（换行、中文等）跳过
+            }
+        }
+        return chain.proceed(builder.build())
+    }
+}

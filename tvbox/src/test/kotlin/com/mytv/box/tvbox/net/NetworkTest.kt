@@ -9,11 +9,13 @@ import com.mytv.box.tvbox.notFound
 import com.mytv.box.tvbox.testClient
 import com.mytv.box.tvbox.textResponse
 import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.dnsoverhttps.DnsOverHttps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -180,6 +182,31 @@ class NetworkTest {
         assertEquals("http://img/a.jpg", parsed.url)
         assertEquals(mapOf("Referer" to "http://y.com/", "User-Agent" to UserAgents.PC_UA), parsed.headers)
         assertEquals(ImageUrls.Parsed("http://u@host/a.jpg", emptyMap()), ImageUrls.parse("http://u@host/a.jpg"))
+        // 豆瓣爬虫（csp_NewDouBanGuard）的实际后缀：整体地址仍要能被 OkHttp 解析
+        val douban = ImageUrls.parse(
+            "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p2937582871.jpg" +
+                "@Referer=https://movie.douban.com/@User-Agent=Mozilla%2F5.0%20X",
+        )
+        assertEquals("https://img2.doubanio.com/view/photo/s_ratio_poster/public/p2937582871.jpg", douban.url)
+        assertEquals("https://movie.douban.com/", douban.headers["Referer"])
+        // 爬虫按 encodeURIComponent 编码，和 TVBox 一样按原样发出去（豆瓣只看 Referer）
+        assertEquals("Mozilla%2F5.0%20X", douban.headers["User-Agent"])
+        assertNotNull(douban.url.toHttpUrlOrNull())
+    }
+
+    @Test
+    fun imageUrlHeadersInterceptor_stripsSuffixAndSendsHeaders() {
+        RoutedServer { textResponse("img") }.use { server ->
+            val client = OkHttpClient.Builder().addInterceptor(ImageUrlHeadersInterceptor()).build()
+            val url = server.url("/cover.jpg") + "@Referer=https://movie.douban.com/@User-Agent=UA1"
+            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                assertTrue(response.isSuccessful)
+            }
+            val request = server.requests.first()
+            assertEquals("/cover.jpg", request.url.encodedPath)
+            assertEquals("https://movie.douban.com/", request.headers["Referer"])
+            assertEquals("UA1", request.headers["User-Agent"])
+        }
     }
 
     // ---------------------------------------------------------------- proxy
