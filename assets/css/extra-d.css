@@ -239,3 +239,42 @@
 .app .tv-step > span { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 600 14px/1 'Roboto Flex', var(--font-sans); background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
 .app .tv-step.done > span { background: var(--md-primary); color: var(--md-on-primary); }
 .app .tv-step b { font-weight: 500; }
+
+/* ---------- S06 分类筛选：常驻摘要入口 + 页面内展开面板 ---------- */
+.app .s06-tab-label { display: inline-flex; align-items: center; gap: 4px; }
+.app .s06-tab-label .ms { font-size: 17px; }
+.app .s06-tab-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); font: 700 11px/1 var(--font-sans); }
+.app .s06-filter-entry { min-height: 54px; margin: 10px 12px 12px; padding: 7px 10px; border-radius: 17px; display: flex; align-items: center; gap: 10px; background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.app .s06-filter-lead { width: 36px; height: 36px; border-radius: 12px; flex: none; display: grid; place-items: center; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.app .s06-filter-lead .ms { font-size: 20px; }
+.app .s06-filter-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.app .s06-filter-copy b { font: 600 14px/19px var(--font-sans); }
+.app .s06-filter-copy span { overflow: hidden; color: var(--md-on-surface-variant); font: 400 11px/16px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.app .s06-filter-action { flex: none; display: flex; align-items: center; gap: 2px; color: var(--md-primary); font: 600 12px/18px var(--font-sans); }
+.app .s06-filter-action .ms { font-size: 19px; }
+.app .s06-filter-panel { margin: 8px 12px 12px; overflow: hidden; border-radius: 20px; background: var(--md-surface-container); color: var(--md-on-surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-outline-variant) 65%, transparent); }
+.app .s06-filter-head { min-height: 42px; padding: 6px 10px 4px 14px; display: flex; align-items: center; gap: 8px; }
+.app .s06-filter-head > b { flex: 1; font: 600 15px/22px var(--font-sans); }
+.app .s06-filter-head .reset { color: var(--md-primary); font: 500 12px/18px var(--font-sans); }
+.app .s06-filter-group { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 4px 10px 5px 14px; align-items: start; }
+.app .s06-filter-group > b { padding-top: 6px; color: var(--md-on-surface-variant); font: 500 12px/18px var(--font-sans); }
+.app .s06-filter-values { min-width: 0; padding: 1px 2px 3px; display: flex; gap: 6px; overflow: hidden; }
+.app .s06-filter-values .chip { height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; }
+.app .s06-filter-values .chip .ms { font-size: 15px; }
+.app .s06-filter-foot { min-height: 42px; margin-top: 4px; padding: 7px 10px 7px 14px; display: flex; align-items: center; gap: 8px; background: var(--md-surface-container-high); }
+.app .s06-filter-foot > span:not(.btn) { flex: 1; min-width: 0; overflow: hidden; color: var(--md-on-surface-variant); font: 400 11px/16px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.app .s06-filter-foot .btn { flex: none; }
+.app .s06-filter-entry.tv { min-height: 44px; margin: 0; padding: 5px 10px; border-radius: 14px; }
+.app .s06-filter-entry.tv .s06-filter-lead { width: 32px; height: 32px; border-radius: 10px; }
+.app .s06-filter-entry.tv .s06-filter-copy { flex-direction: row; align-items: center; gap: 14px; }
+.app .s06-filter-entry.tv .s06-filter-copy b { font-size: 14px; white-space: nowrap; }
+.app .s06-filter-entry.tv .s06-filter-copy span { font-size: 12px; }
+.app .s06-filter-entry.tv .s06-filter-action { gap: 7px; color: var(--md-on-surface-variant); }
+.app .s06-filter-panel.tv { margin: 0; border-radius: 16px; background: color-mix(in srgb, var(--md-surface-container) 96%, transparent); }
+.app .s06-filter-panel.tv .s06-filter-group { grid-template-columns: 48px minmax(0, 1fr); padding: 4px 12px; gap: 10px; }
+.app .s06-filter-panel.tv .s06-filter-group > b { padding-top: 7px; font-size: 13px; }
+.app .s06-filter-panel.tv .s06-filter-values { gap: 8px; padding: 2px 3px 4px; }
+.app .s06-filter-panel.tv .s06-filter-values .chip { height: 30px; padding: 0 12px; font-size: 12px; }
+.app .s06-filter-panel.tv .s06-filter-values .chip.tv-focus { transform: scale(1.04); transform-origin: center; box-shadow: 0 0 0 2px #fff, 0 0 22px color-mix(in srgb, var(--md-primary) 45%, transparent); }
+.app .s06-filter-panel.tv .s06-filter-foot { min-height: 32px; margin-top: 2px; padding: 4px 12px; }
+.app .s06-filter-panel.tv .s06-filter-foot > span { display: flex; align-items: center; gap: 6px; font-size: 11px; }

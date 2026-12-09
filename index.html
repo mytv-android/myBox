@@ -1723,7 +1723,7 @@
             <article class="screen" id="s06">
         <header class="screen-head">
           <div><span class="code">S06</span><h3>分类与筛选</h3></div>
-          <p class="lede">分类页完全由站点返回的数据决定：有哪些分类、能筛什么、卡片长什么样、有没有下一层。myBox 只做两件事：把站点给的筛选项排得好用，把文件夹、圆形、列表这些不同形态都画得像样。</p>
+          <p class="lede">分类页完全由站点返回的数据决定：有哪些分类、能筛什么、卡片长什么样、有没有下一层。这一版把「能找到筛选」放在第一位：只要站点返回 filters，一级分类下就常驻分类筛选入口；展开后各组直接出现在页面里，不再依赖隐蔽图标、底部弹层或重复按确认键。</p>
           <div class="acts"><a class="dbtn outlined sm" data-fb="S06 分类与筛选"><i class="ms">rate_review</i>对这一屏提意见</a></div>
         </header>
         <div class="stage">
@@ -1736,12 +1736,11 @@
                   <div class="col grow"><span class="t-tl" style="font-weight:600">电影</span><span class="t-bs c-var">光年影视，共 1286 部</span></div>
                   <span class="icon-btn"><i class="ms">search</i></span><span class="icon-btn"><i class="ms">view_agenda</i></span>
                 </div>
-                <div class="tabs" style="padding:0 4px" data-pin="1" data-pin-pos="in-r"><span class="tab">推荐</span><span class="tab on">电影</span><span class="tab">剧集</span><span class="tab">动漫</span><span class="tab">综艺</span><span class="tab">纪录片</span></div>
-                <div class="flex aic g8" style="padding:12px 16px 14px">
-                  <span class="chip sm on" data-pin="2" data-pin-pos="bl">剧情<i class="ms s16">close</i></span><span class="chip sm on">2025<i class="ms s16">close</i></span>
-                  <span class="chip sm" data-pin="3" data-pin-pos="bl"><i class="ms s16">swap_vert</i>最新</span>
-                  <span class="grow f1"></span>
-                  <span class="icon-btn tonal sm" style="border-radius:12px"><i class="ms">tune</i></span>
+                <div class="tabs" style="padding:0 4px" data-pin="1" data-pin-pos="in-r"><span class="tab">推荐</span><span class="tab on"><span class="s06-tab-label" data-pin="3" data-pin-pos="in-r">电影<i class="ms">tune</i><i class="ms">expand_more</i></span></span><span class="tab">剧集</span><span class="tab">动漫</span><span class="tab">综艺</span><span class="tab">纪录片</span></div>
+                <div class="s06-filter-entry" data-pin="2" data-pin-pos="in-r">
+                  <span class="s06-filter-lead"><i class="ms">tune</i></span>
+                  <span class="s06-filter-copy"><b>分类筛选</b><span>全部电影 · 全部年份 · 全部地区</span></span>
+                  <span class="s06-filter-action">展开<i class="ms">expand_more</i></span>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;padding:0 16px" data-pin="4" data-pin-pos="in-r">
                   <div class="card"><div class="poster" data-poster="p10"><span class="score">8.5</span><span class="remark">HD</span></div><span class="c-title">风过长安</span></div>
@@ -1760,37 +1759,38 @@
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>手机：分类网格</b>已选的筛选以 Chip 留在顶部，点 × 单独撤掉</figcaption>
+            <figcaption><b>手机：筛选入口常驻</b>不再只放一个小图标；入口直接写明「分类筛选」，并显示当前条件</figcaption>
           </figure>
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
               <div class="app" data-theme-poster="p10">
                 <div class="statusbar"><span>21:51</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;padding:56px 16px 0">
-                  <div class="poster" data-poster="p10"></div><div class="poster" data-poster="p1"></div><div class="poster" data-poster="p16"></div>
-                  <div class="poster" data-poster="p20"></div><div class="poster" data-poster="p6"></div><div class="poster" data-poster="p22"></div>
+                <div class="topbar flat" style="margin-top:36px;padding-right:8px">
+                  <span class="icon-btn"><i class="ms">arrow_back</i></span>
+                  <div class="col grow"><span class="t-tl" style="font-weight:600">电影</span><span class="t-bs c-var">光年影视，筛选出 8 部</span></div>
+                  <span class="icon-btn"><i class="ms">search</i></span><span class="icon-btn"><i class="ms">view_agenda</i></span>
                 </div>
-                <div class="scrim" style="background:rgba(0,0,0,.45)"></div>
-                <div class="sheet haze-thick" style="max-height:none;top:236px;padding-bottom:0">
-                  <div class="handle"></div>
-                  <div class="flex aic px16" style="padding-bottom:6px"><b class="t-tl f1" style="font-weight:600">筛选</b><span class="btn text xs">重置</span></div>
-                  <div class="col g16" style="padding:8px 0 0" data-pin="6" data-pin-pos="in-r">
-                    <div class="col g8"><span class="t-ts c-var px16">类型</span><div class="chips px16"><span class="chip sm">全部</span><span class="chip sm on">剧情</span><span class="chip sm">喜剧</span><span class="chip sm">动作</span><span class="chip sm">爱情</span><span class="chip sm">科幻</span><span class="chip sm">悬疑</span></div></div>
-                    <div class="col g8" data-pin="7" data-pin-pos="in-r"><span class="t-ts c-var px16">地区</span><div class="chips px16"><span class="chip sm on">全部</span><span class="chip sm">大陆</span><span class="chip sm">香港</span><span class="chip sm">台湾</span><span class="chip sm">日本</span><span class="chip sm">韩国</span><span class="chip sm">美国</span></div></div>
-                    <div class="col g8"><span class="t-ts c-var px16">年份</span><div class="chips px16"><span class="chip sm">全部</span><span class="chip sm">2026</span><span class="chip sm on">2025</span><span class="chip sm">2024</span><span class="chip sm">2023</span><span class="chip sm">2022</span><span class="chip sm">更早</span></div></div>
-                    <div class="col g8"><span class="t-ts c-var px16">语言</span><div class="chips px16"><span class="chip sm on">全部</span><span class="chip sm">国语</span><span class="chip sm">粤语</span><span class="chip sm">英语</span><span class="chip sm">日语</span></div></div>
-                    <div class="col g8"><span class="t-ts c-var px16">排序</span><div class="px16"><span class="btn-group"><span class="btn xs on">最新</span><span class="btn xs">最热</span><span class="btn xs">评分</span></span></div></div>
-                  </div>
-                  <div class="r-l bg-c flex aic g12" style="margin:20px 16px 0;padding:12px 14px" data-pin="8" data-pin-pos="tr">
-                    <i class="ms c-pri">bolt</i><div class="col f1"><b class="t-ts">点选即生效</b><span class="t-bs c-var">背后的网格已按「剧情 2025」刷新</span></div>
-                  </div>
-                  <div class="px16" style="position:absolute;left:0;right:0;bottom:30px"><span class="btn m block">完成</span></div>
+                <div class="tabs" style="padding:0 4px"><span class="tab">推荐</span><span class="tab on"><span class="s06-tab-label">电影<span class="s06-tab-count">3</span><i class="ms" style="transform:rotate(180deg)">expand_more</i></span></span><span class="tab">剧集</span><span class="tab">动漫</span><span class="tab">综艺</span><span class="tab">纪录片</span></div>
+                <div class="s06-filter-panel" data-pin="6" data-pin-pos="in-r">
+                  <div class="s06-filter-head"><b>分类筛选</b><span class="reset">重置</span><span class="icon-btn sm"><i class="ms">close</i></span></div>
+                  <div class="s06-filter-group"><b>分类</b><div class="s06-filter-values"><span class="chip">全部-电影</span><span class="chip">强势热播</span><span class="chip">4K超高清</span><span class="chip on"><i class="ms">check</i>动作冒险</span><span class="chip">浪漫爱情</span></div></div>
+                  <div class="s06-filter-group" data-pin="7" data-pin-pos="in-r"><b>年份</b><div class="s06-filter-values"><span class="chip">全部</span><span class="chip">2026</span><span class="chip on"><i class="ms">check</i>2025</span><span class="chip">2024</span><span class="chip">2023</span><span class="chip">2022</span></div></div>
+                  <div class="s06-filter-group"><b>地区</b><div class="s06-filter-values"><span class="chip">全部</span><span class="chip">中国</span><span class="chip on"><i class="ms">check</i>中国大陆</span><span class="chip">中国香港</span><span class="chip">欧美</span></div></div>
+                  <div class="s06-filter-foot" data-pin="8" data-pin-pos="tr"><span>已按「动作冒险 · 2025 · 中国大陆」刷新</span><span class="btn xs">完成</span></div>
                 </div>
-                <div class="gesturebar" style="z-index:70"></div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;padding:2px 16px 0">
+                  <div class="card"><div class="poster" data-poster="p20"><span class="score">8.1</span><span class="remark">HD</span></div><span class="c-title">半山听雨</span></div>
+                  <div class="card"><div class="poster" data-poster="p19"><span class="remark">HD</span></div><span class="c-title">破晓行动</span></div>
+                  <div class="card"><div class="poster" data-poster="p6"><span class="remark">HD</span></div><span class="c-title">第七号站台</span></div>
+                  <div class="card"><div class="poster" data-poster="p17"><span class="remark">4K</span></div><span class="c-title">冰河纪事</span></div>
+                  <div class="card"><div class="poster" data-poster="p9"><span class="remark">HD</span></div><span class="c-title">野火</span></div>
+                  <div class="card"><div class="poster" data-poster="p1"><span class="score">8.7</span><span class="remark">HD</span></div><span class="c-title">长夜将尽</span></div>
+                </div>
+                <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>手机：筛选面板</b>每组单选、横向滑动；分组与选项完全来自站点的 filters</figcaption>
+            <figcaption><b>手机：页面内直接展开</b>分类、年份、地区同时可见；点选即刷新，不用再去底部弹层里找</figcaption>
           </figure>
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
@@ -1816,10 +1816,10 @@
         </div>
 
         <div class="stage" style="margin-top:28px">
-          <figure class="dev" data-dev="tv" style="--disp:740px">
+          <figure class="dev" data-dev="tv" style="--disp:860px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
               <div class="app tv" data-theme-poster="p20">
-                <div class="hero" style="position:absolute;inset:0"><div class="hero-img" data-backdrop="p20" style="opacity:.35"></div></div>
+                <div class="hero" style="position:absolute;inset:0"><div class="hero-img" data-backdrop="p20" style="opacity:.28"></div></div>
                 <div class="abs" style="inset:0;background:linear-gradient(to bottom, color-mix(in srgb, var(--md-surface) 70%, transparent), var(--md-surface) 60%)"></div>
                 <nav class="tv-nav">
                   <span class="tn-src"><span class="tn-src-av"><span class="tn-src-ic" data-shape="cookie4">光</span><i class="tn-src-dot"></i></span></span><i class="tn-div"></i>
@@ -1831,34 +1831,37 @@
                   <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
                 </nav>
                 <div class="abs flex aic" style="left:88px;top:18px;right:32px;z-index:5">
-                  <div class="tabs" style="border:0"><span class="tab">推荐</span><span class="tab on" style="color:var(--md-on-surface)">电影</span><span class="tab">剧集</span><span class="tab">动漫</span><span class="tab">综艺</span><span class="tab">纪录片</span></div>
+                  <div class="tabs" style="border:0"><span class="tab">推荐</span><span class="tab on" style="color:var(--md-on-surface)"><span class="s06-tab-label">电影<span class="s06-tab-count">3</span><i class="ms" style="transform:rotate(180deg)">expand_more</i></span></span><span class="tab">剧集</span><span class="tab">动漫</span><span class="tab">综艺</span><span class="tab">纪录片</span></div>
                   <span class="grow f1"></span>
                   <span class="tv-clock" style="margin-right:8px">21:42</span>
                 </div>
-                <div class="abs flex aic g8" style="left:96px;top:76px;right:40px;z-index:5" data-pin="11">
-                  <span class="chip on" style="height:34px"><i class="ms">tune</i>类型：剧情</span>
-                  <span class="chip" style="height:34px">地区：全部</span>
-                  <span class="chip on" style="height:34px">年份：2025</span>
-                  <span class="chip" style="height:34px">排序：最新</span>
-                  <span class="grow f1"></span>
-                  <span class="t-bs c-var mono-num">1286 部，第 1 / 41 页</span><span class="tv-key" style="margin-left:8px">上</span><span class="t-bs c-var">回到筛选</span>
+                <div class="abs s06-filter-entry tv" style="left:96px;top:70px;right:40px;z-index:5" data-pin="11" data-pin-pos="in-r">
+                  <span class="s06-filter-lead"><i class="ms">tune</i></span>
+                  <span class="s06-filter-copy"><b>分类筛选</b><span>动作冒险 · 2025 · 中国大陆</span></span>
+                  <span class="s06-filter-action"><span class="tv-key">OK</span>收起</span>
                 </div>
-                <div class="abs" style="left:96px;right:0;top:136px;z-index:5">
+                <div class="abs s06-filter-panel tv" style="left:96px;top:122px;right:40px;z-index:5">
+                  <div class="s06-filter-group"><b>分类</b><div class="s06-filter-values"><span class="chip">全部-电影</span><span class="chip">强势热播</span><span class="chip">4K超高清</span><span class="chip on tv-focus" data-pin="12" data-pin-pos="in-r"><i class="ms">check</i>动作冒险</span><span class="chip">浪漫爱情</span><span class="chip">动漫电影</span><span class="chip">恐怖惊悚</span></div></div>
+                  <div class="s06-filter-group"><b>年份</b><div class="s06-filter-values"><span class="chip">全部</span><span class="chip">2026</span><span class="chip on"><i class="ms">check</i>2025</span><span class="chip">2024</span><span class="chip">2023</span><span class="chip">2022</span><span class="chip">2021</span><span class="chip">2020</span></div></div>
+                  <div class="s06-filter-group"><b>地区</b><div class="s06-filter-values"><span class="chip">全部</span><span class="chip">中国</span><span class="chip on"><i class="ms">check</i>中国大陆</span><span class="chip">中国香港</span><span class="chip">中国台湾</span><span class="chip">欧美</span><span class="chip">韩国</span><span class="chip">日本</span></div></div>
+                  <div class="s06-filter-foot"><span><span class="tv-key">OK</span>选择并刷新<span class="tv-key" style="margin-left:10px">下</span>进入海报<span class="tv-key" style="margin-left:10px">返回</span>收起</span><span style="flex:none">已筛选出 8 部</span></div>
+                </div>
+                <div class="abs" style="left:96px;right:0;top:294px;z-index:4">
                   <div class="flex g16" style="align-items:flex-start">
-                    <div class="card" style="width:118px"><div class="poster" data-poster="p10"></div><span class="c-title c-var">风过长安</span></div>
-                    <div class="card" style="width:118px" data-pin="12" data-pin-pos="tr"><div class="poster tv-focus" data-poster="p20"><span class="score">8.1</span></div><span class="c-title" style="transform:translateY(8px);font-weight:700">半山听雨</span></div>
-                    <div class="card" style="width:118px"><div class="poster" data-poster="p16"></div><span class="c-title c-var">无人区来信</span></div>
-                    <div class="card" style="width:118px"><div class="poster" data-poster="p1"></div><span class="c-title c-var">长夜将尽</span></div>
+                    <div class="card" style="width:118px"><div class="poster" data-poster="p20"><span class="score">8.1</span></div><span class="c-title">半山听雨</span></div>
+                    <div class="card" style="width:118px"><div class="poster" data-poster="p19"></div><span class="c-title c-var">破晓行动</span></div>
                     <div class="card" style="width:118px"><div class="poster" data-poster="p6"></div><span class="c-title c-var">第七号站台</span></div>
-                    <div class="card" style="width:118px"><div class="poster" data-poster="p22"></div><span class="c-title c-var">少年与海</span></div>
+                    <div class="card" style="width:118px"><div class="poster" data-poster="p17"></div><span class="c-title c-var">冰河纪事</span></div>
+                    <div class="card" style="width:118px"><div class="poster" data-poster="p9"></div><span class="c-title c-var">野火</span></div>
+                    <div class="card" style="width:118px"><div class="poster" data-poster="p1"></div><span class="c-title c-var">长夜将尽</span></div>
                   </div>
-                  <div class="flex g16" style="margin-top:22px;opacity:.75">
-                    <div class="poster" data-poster="p17" style="width:118px"></div><div class="poster" data-poster="p9" style="width:118px"></div><div class="poster" data-poster="p19" style="width:118px"></div><div class="poster" data-poster="p8" style="width:118px"></div><div class="poster" data-poster="p5" style="width:118px"></div><div class="poster" data-poster="p13" style="width:118px"></div>
+                  <div class="flex g16" style="margin-top:20px;opacity:.55">
+                    <div class="poster" data-poster="p16" style="width:118px"></div><div class="poster" data-poster="p10" style="width:118px"></div><div class="poster" data-poster="p22" style="width:118px"></div><div class="poster" data-poster="p8" style="width:118px"></div><div class="poster" data-poster="p5" style="width:118px"></div><div class="poster" data-poster="p13" style="width:118px"></div>
                   </div>
                 </div>
               </div>
             </div></div></div>
-            <figcaption><b>电视：分类页，焦点在网格</b>筛选折叠成一行下拉 Chip，焦点移上去按确认展开选项列表</figcaption>
+            <figcaption><b>电视：常驻焦点入口，三组直接展开</b>不用再猜「选中电影后按两次 OK」；焦点路径与当前筛选结果都看得见</figcaption>
           </figure>
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
@@ -1888,27 +1891,27 @@
 
         <div class="notes">
           <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
-            <li><b>分类</b>：与首页同一组 Tab，左右滑动切换分类并保留各自的筛选与滚动位置。</li>
-            <li><b>已选筛选</b>：只显示偏离默认值的项；全部清掉后这一行只剩排序与筛选按钮。</li>
-            <li><b>排序</b>：站点筛选里名为「排序」或 key 为 <code>by</code>、<code>sort</code>、<code>order</code> 的一组提出来单独放，其余进筛选面板。</li>
+            <li><b>分类</b>：与首页同一组 Tab，左右滑动切换分类并保留各自的筛选与滚动位置；只有站点允许筛选且当前分类有 filters 时才显示筛选标识。</li>
+            <li><b>常驻入口</b>：入口始终写明「分类筛选」，第二行显示当前条件；即使全部是默认值也不消失，点入口或当前分类标签均可展开。</li>
+            <li><b>状态提示</b>：当前分类用箭头表达可展开，非默认筛选的数量直接标在标签上；收起面板后仍能从摘要看出正在筛什么。</li>
             <li><b>卡片形状</b>：按 <code>style</code> 选择 2:3 海报、16:9 横图、圆形或列表；<code>ratio</code> 直接决定比例和每行列数。</li>
             <li><b>分页</b>：滚到倒数第二行时预取下一页；<code>page &lt; pagecount</code> 才继续，到底显示「已到最后一页」。</li>
-            <li><b>筛选组</b>：顺序、名称、选项全部照搬站点返回；选项超出一行时横向滑动，不折行。</li>
-            <li><b>默认值</b>：每组初始选中 <code>init</code> 对应的项；没有 <code>init</code> 时选中第一项。</li>
-            <li><b>即时生效</b>：每次点选都会重新请求第 1 页，背后网格交叉淡入；「完成」只是收起面板。</li>
+            <li><b>页面内面板</b>：面板在一级分类下直接展开，把海报向下推，不遮内容、不需要先找到弹层；站点有排序组时放在面板最后一组。</li>
+            <li><b>长列表与默认值</b>：选项超出时横向滚动，打开后滚动到当前选中项；每组初始选中 <code>init</code>，没有 <code>init</code> 时选中第一项。</li>
+            <li><b>即时生效</b>：每次点选都会重新请求第 1 页，面板和焦点保持不动；「完成」只是收起面板。</li>
             <li><b>面包屑</b>：进入文件夹时追加一级，点任意一级直接跳回；层级超过 4 级时中间折叠为「…」。</li>
             <li><b>列表样式</b>：文件夹用色块图标，视频用横图缩略；网盘类站点默认列表，可切回网格。</li>
-            <li><b>电视筛选行</b>：每组一个下拉 Chip，按上键从网格回到这一行，左右移动、确认展开。</li>
-            <li><b>电视焦点</b>：放大 + 白描边，标题加粗并下移，网格其余海报保持原样不压暗。</li>
+            <li><b>电视筛选行</b>：摘要条本身可聚焦，OK 展开或收起；从海报按上先回到筛选行，不能只剩下「再按一次当前分类」的隐式手势。</li>
+            <li><b>电视焦点</b>：左右移动选项、上下换组，OK 选择并刷新且焦点不跳；每组记住上次焦点列，返回键先收起面板。</li>
             <li><b>圆形样式</b>：圆形卡用于影人、频道、歌手这类条目；没有图时用主题色渐变与首字。</li>
           </ol></div>
           <div><h5><i class="ms">data_object</i>与规范的对应</h5>
             <table class="map">
               <tr><th>界面</th><th>规范依据</th></tr>
               <tr><td>分类 Tab</td><td><code>homeContent.class[]</code>：<code>type_id</code>、<code>type_name</code>；<code>type_flag</code> 为 <code>"1"</code> 是文件夹型（§4.3.5）</td></tr>
-              <tr><td>筛选面板</td><td><code>filters</code> 的键等于 <code>type_id</code>，每组 <code>key</code>、<code>name</code>、<code>init</code>、<code>value[{n, v}]</code>（§4.3.5）</td></tr>
+              <tr><td>筛选入口与内联面板</td><td><code>filters</code> 的键等于 <code>type_id</code>，每组 <code>key</code>、<code>name</code>、<code>init</code>、<code>value[{n, v}]</code>（§4.3.5）</td></tr>
               <tr><td>请求</td><td>爬虫 <code>categoryContent(tid, pg, filter, extend)</code>，所选 <code>key → v</code> 组成 <code>extend</code>（§4.3.3）；采集站 <code>ac=videolist|detail&amp;t=&amp;pg=</code>，<code>type=1</code> 另带 <code>f=</code>（§3.4）</td></tr>
-              <tr><td>站点开关</td><td><code>filterable</code> 为 0 时不显示筛选按钮（§3.3）</td></tr>
+              <tr><td>站点开关</td><td><code>filterable</code> 为 0 或当前分类没有 filters 时，不显示筛选标识与摘要入口（§3.3）</td></tr>
               <tr><td>分页</td><td>爬虫 <code>page</code>、<code>pagecount</code>、<code>limit</code>、<code>total</code>；XML 的 <code>page</code>、<code>pagecount</code>、<code>pagesize</code>、<code>recordcount</code>（§4.3.5、§4.2.2）</td></tr>
               <tr><td>文件夹</td><td><code>vod_tag = "folder"</code> 的卡片点击进入下一级（§4.3.5）</td></tr>
               <tr><td>卡片样式</td><td><code>style.type</code> 为 rect、oval、list，缺省 rect；<code>ratio</code> 缺省 oval 1.0、其他 0.75，上限 4（§4.3.5）</td></tr>
