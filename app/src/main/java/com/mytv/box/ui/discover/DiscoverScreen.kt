@@ -119,6 +119,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 
@@ -136,6 +137,7 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
     var genre by remember { mutableStateOf<CatalogGenreCard?>(null) }
     var listSection by remember { mutableStateOf<CatalogSection?>(null) }
+    var calendar by remember { mutableStateOf<CatalogSection?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -167,12 +169,14 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
                 ui = ui, vm = vm, onBack = back, onSearch = vm::openSearch, onEdit = { editor = true },
                 onDetail = { detail = it }, onSearchItem = searchInSources,
                 onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster },
+                onCalendar = { calendar = it },
                 onTmdbKey = { open(LibrarySettingsRoute) },
             )
             else -> PhoneDiscover(
                 ui = ui, vm = vm, onBack = back, onSearch = vm::openSearch, onEdit = { editor = true },
                 onDetail = { detail = it }, onSearchItem = searchInSources,
                 onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster },
+                onCalendar = { calendar = it },
                 onTmdbKey = { open(LibrarySettingsRoute) },
             )
         }
@@ -202,6 +206,12 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
             onGenre = { listSection = null; genre = it },
         )
     }
+    calendar?.let { section ->
+        AiringCalendarSheet(
+            section = section, onDismiss = { calendar = null },
+            onDetail = { calendar = null; detail = it },
+        )
+    }
     if (ui.search.open) {
         CatalogSearchSheet(
             state = ui.search, vm = vm,
@@ -227,6 +237,7 @@ private fun PhoneDiscover(
     onGenre: (CatalogGenreCard) -> Unit,
     onMore: (CatalogSection) -> Unit,
     onHero: (CatalogItem) -> Unit,
+    onCalendar: (CatalogSection) -> Unit,
     onTmdbKey: () -> Unit,
 ) {
     val sections = ui.snapshot?.sections.orEmpty().associateBy { it.id }
@@ -260,7 +271,7 @@ private fun PhoneDiscover(
                     if (!section.hasContent) return@forEach
                     item(id) {
                         when (section.layout) {
-                            CatalogLayout.Airing -> AiringRow(section, tv = false, onDetail = onDetail, onMore = { onMore(section) })
+                            CatalogLayout.Airing -> AiringRow(section, tv = false, onDetail = onDetail, onCalendar = { onCalendar(section) })
                             CatalogLayout.Genre -> GenreRow(section, tv = false, onGenre = onGenre, onMore = { onMore(section) })
                             CatalogLayout.Landscape -> LandscapeRow(section, tv = false, onDetail = onDetail, onMore = { onMore(section) })
                             else -> PosterRow(section, tv = false, onDetail = onDetail, onMore = { onMore(section) })
@@ -391,6 +402,7 @@ private fun TvDiscover(
     onGenre: (CatalogGenreCard) -> Unit,
     onMore: (CatalogSection) -> Unit,
     onHero: (CatalogItem) -> Unit,
+    onCalendar: (CatalogSection) -> Unit,
     onTmdbKey: () -> Unit,
 ) {
     val sections = ui.snapshot?.sections.orEmpty().associateBy { it.id }
@@ -494,7 +506,7 @@ private fun TvDiscover(
                         if (!section.hasContent) return@forEach
                         item(id) {
                             when (section.layout) {
-                                CatalogLayout.Airing -> AiringRow(section, tv = true, onDetail = onDetail, onMore = { onMore(section) })
+                                CatalogLayout.Airing -> AiringRow(section, tv = true, onDetail = onDetail, onCalendar = { onCalendar(section) })
                                 CatalogLayout.Genre -> GenreRow(section, tv = true, onGenre = onGenre, onMore = { onMore(section) })
                                 CatalogLayout.Landscape -> LandscapeRow(section, tv = true, onDetail = onDetail, onMore = { onMore(section) })
                                 else -> PosterRow(section, tv = true, onDetail = onDetail, onMore = { onMore(section) })
@@ -560,9 +572,9 @@ private fun TvHeroDots(count: Int, selected: Int, onSelect: (Int) -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onMore: () -> Unit) {
+private fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onCalendar: () -> Unit) {
     Column {
-        SectionHead(section.title, "完整日历", onMore)
+        SectionHead(section.title, "完整日历", onCalendar)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
             contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
@@ -1080,6 +1092,118 @@ private fun CatalogListSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AiringCalendarSheet(
+    section: CatalogSection,
+    onDismiss: () -> Unit,
+    onDetail: (CatalogItem) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    val days = (0..6).map { today.plusDays(it.toLong()) }
+    val byDate = remember(section.items) {
+        section.items.groupBy { item -> item.airDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+    }
+    val undated = byDate[null].orEmpty()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 660.dp).padding(horizontal = 16.dp)) {
+            Text("播出日历", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "目录只给日期或星期；拿不到具体时刻就不显示钟点。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                var any = false
+                days.forEach { day ->
+                    val items = byDate[day].orEmpty()
+                    if (items.isNotEmpty()) {
+                        any = true
+                        item(key = "day:$day") { CalendarDayHead(day) }
+                        rowItems(items, key = { it.id }) { item ->
+                            CalendarRow(item, onClick = { onDetail(item) })
+                        }
+                    }
+                }
+                if (undated.isNotEmpty()) {
+                    any = true
+                    item(key = "day:unknown") { CalendarDayHead(null) }
+                    rowItems(undated, key = { "unknown:${it.id}" }) { item ->
+                        CalendarRow(item, onClick = { onDetail(item) })
+                    }
+                }
+                if (!any) {
+                    item {
+                        Text(
+                            "这一周没有播出日期；片源站点的更新时间不会拿来猜测。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarDayHead(day: LocalDate?) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            day?.let { airDateLabel(it.toString()) } ?: "日期待定",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (day != null) {
+            Text(
+                "${day.monthValue} 月 ${day.dayOfMonth} 日",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarRow(item: CatalogItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).tvFocus(shape, 1.02f).clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            AsyncImage(
+                model = item.backdrop ?: item.poster, contentDescription = item.title,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(item.episodeLabel, airDateLabel(item.airDate), item.ratingSource).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
