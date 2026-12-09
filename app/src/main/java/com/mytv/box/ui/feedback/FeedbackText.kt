@@ -31,6 +31,7 @@ import com.mytv.box.ui.navigation.DownloadsRoute
 import com.mytv.box.ui.navigation.FavoritesRoute
 import com.mytv.box.ui.navigation.FeedbackRoute
 import com.mytv.box.ui.navigation.HistoryRoute
+import com.mytv.box.ui.navigation.DiscoverRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LicenseTextRoute
@@ -86,6 +87,7 @@ private val SETTINGS_GROUPS = mapOf(
  */
 fun crashActivityLabel(key: NavKey): String = when (key) {
     HomeRoute -> "在首页"
+    DiscoverRoute -> "在发现页"
     LiveRoute -> "在直播页"
     SearchRoute -> "在搜索页"
     is SearchQueryRoute -> "在搜索页"

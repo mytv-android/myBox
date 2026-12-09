@@ -106,6 +106,76 @@ class TmdbClient(
     suspend fun search(type: TmdbType, query: String, year: Int? = null, page: Int = 1): TmdbPage<TmdbSearchItem> =
         if (type == TmdbType.Movie) searchMovie(query, year, page) else searchTv(query, year, page)
 
+    // ------------------------------------------------------------------ 目录（S24 发现）
+
+    /** 本周 / 今日趋势。 */
+    suspend fun trending(
+        type: TmdbType,
+        window: String = "week",
+        page: Int = 1,
+        language: String = config.language,
+    ): TmdbPage<TmdbSearchItem> =
+        get(
+            "trending/${type.path}/$window",
+            mapOf("page" to page.toString(), "language" to language, "include_adult" to config.includeAdult.toString()),
+            TmdbPage.serializer(TmdbSearchItem.serializer()),
+        ).let { p -> p.copy(results = p.results.map { it.copy(mediaType = type.path) }) }
+
+    /**
+     * 按题材 / 平台 / 公司筛目录（S24「按题材逛逛」）。[voteCountGte] 过滤掉刚上映、评分人数太少的条目，
+     * 避免榜单被冷门片占满；不需要时传 null。
+     */
+    suspend fun discover(
+        type: TmdbType,
+        genres: String? = null,
+        sortBy: String = "popularity.desc",
+        voteCountGte: Int? = 50,
+        watchProviders: String? = null,
+        watchRegion: String? = null,
+        companies: String? = null,
+        page: Int = 1,
+        language: String = config.language,
+    ): TmdbPage<TmdbSearchItem> =
+        get(
+            "discover/${type.path}",
+            mapOf(
+                "with_genres" to genres,
+                "sort_by" to sortBy,
+                "vote_count.gte" to voteCountGte?.toString(),
+                "watch_region" to watchRegion,
+                "with_watch_providers" to watchProviders,
+                "with_companies" to companies,
+                "page" to page.toString(),
+                "language" to language,
+                "include_adult" to config.includeAdult.toString(),
+            ),
+            TmdbPage.serializer(TmdbSearchItem.serializer()),
+        ).let { p -> p.copy(results = p.results.map { it.copy(mediaType = type.path) }) }
+
+    /** 本周正在播出的剧集（`/tv/on_the_air`）；具体播出日期要再取每部剧的详情。 */
+    suspend fun onTheAir(page: Int = 1, language: String = config.language): TmdbPage<TmdbSearchItem> =
+        get(
+            "tv/on_the_air",
+            mapOf("page" to page.toString(), "language" to language, "include_adult" to config.includeAdult.toString()),
+            TmdbPage.serializer(TmdbSearchItem.serializer()),
+        ).let { p -> p.copy(results = p.results.map { it.copy(mediaType = TmdbType.Tv.path) }) }
+
+    /** 高分榜。 */
+    suspend fun topRated(type: TmdbType, page: Int = 1, language: String = config.language): TmdbPage<TmdbSearchItem> =
+        get(
+            "${type.path}/top_rated",
+            mapOf("page" to page.toString(), "language" to language, "include_adult" to config.includeAdult.toString()),
+            TmdbPage.serializer(TmdbSearchItem.serializer()),
+        ).let { p -> p.copy(results = p.results.map { it.copy(mediaType = type.path) }) }
+
+    /** 题材列表（`genre/{movie|tv}/list`），发现页的题材卡用它拿中文名。 */
+    suspend fun genres(type: TmdbType, language: String = config.language): List<TmdbGenre> =
+        get("genre/${type.path}/list", mapOf("language" to language), TmdbGenres.serializer()).genres
+
+    /** 剧集详情里只关心下一集播出日期时的轻量版本：不带 credits / images。 */
+    suspend fun tvSummary(id: Int, language: String = config.language): TmdbTv =
+        get("tv/$id", mapOf("language" to language), TmdbTv.serializer())
+
     // ------------------------------------------------------------------ 详情
 
     /** 电影详情，附带演职员、图片、外部 id、分级；简介缺失时用备用语言补。 */

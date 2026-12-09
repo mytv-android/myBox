@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Person
@@ -86,6 +88,7 @@ import com.mytv.box.ui.mine.mineEntries
 import com.mytv.box.data.ConfigState
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.navigation.DiscoverRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LivePlayerRoute
@@ -154,9 +157,12 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val isTv = LocalIsTv.current
     val tvNavigation by remember { container.settings.settings.map { it.tvNavigation }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(TvNavLayout.defaults())
+    val discoverEnabled by remember { container.settings.settings.map { it.discover.enabled }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(true)
 
     // 电视用 64dp 自定义图标栏；手机和平板仍由 NavigationSuiteScaffold 选择底部栏或导航轨。
-    val showTvNavigation = isTv && TOP_LEVEL.any { it.key == top }
+    // 发现页不是五个一级页面之一，但电视在发现页仍保留侧栏（设计稿 S24）。
+    val showTvNavigation = isTv && (TOP_LEVEL.any { it.key == top } || top is DiscoverRoute)
     val layoutType = when {
         TOP_LEVEL.none { it.key == top } -> NavigationSuiteType.None
         isTv -> NavigationSuiteType.None
@@ -238,7 +244,13 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         },
     ) {        Row(Modifier.fillMaxSize()) {
             if (showTvNavigation) {
-                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo, container, onSource = { tvSourcePanel = true })
+                TvNavigationRail(
+                    tvNavigation, currentTop, hasUpdate, nav::switchTo, container,
+                    onSource = { tvSourcePanel = true },
+                    discoverEnabled = discoverEnabled,
+                    discoverSelected = top is DiscoverRoute,
+                    onDiscover = { nav.open(DiscoverRoute) },
+                )
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 // 设置 › 外观 › 减少动态效果：页面切换只淡入淡出，不滑动
@@ -298,6 +310,9 @@ private fun TvNavigationRail(
     onClick: (NavKey) -> Unit,
     container: AppContainer,
     onSource: () -> Unit,
+    discoverEnabled: Boolean,
+    discoverSelected: Boolean,
+    onDiscover: () -> Unit,
 ) {
     val sourcesState by container.sources.state.collectAsStateWithLifecycle()
     val activeSiteKey by container.sources.activeSiteKey.collectAsStateWithLifecycle(null)
@@ -330,7 +345,7 @@ private fun TvNavigationRail(
         }
         items.filterNot { it.hidden }.forEach { navItem ->
             val t = TOP_LEVEL.first { it.destination == navItem.destination }
-            val selected = t.key == currentTop
+            val selected = t.key == currentTop && !discoverSelected
             val shape = RoundedCornerShape(16.dp)
             Surface(
                 onClick = { onClick(t.key) },
@@ -347,6 +362,25 @@ private fun TvNavigationRail(
                         BadgedBox(badge = { Badge() }) { icon() }
                     } else {
                         icon()
+                    }
+                }
+            }
+            // 发现（S24）：电视侧栏独立入口，位于首页之后；不是五个一级页面，手机上仍从首页顶栏进入。
+            if (navItem.destination == TvNavDestination.Home && discoverEnabled) {
+                val shape = RoundedCornerShape(16.dp)
+                Surface(
+                    onClick = onDiscover,
+                    shape = shape,
+                    color = if (discoverSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    contentColor = if (discoverSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(48.dp).tvFocus(shape, 1.04f)
+                        .semantics(mergeDescendants = true) { contentDescription = "发现" },
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (discoverSelected) Icons.Rounded.Explore else Icons.Outlined.Explore,
+                            "发现", Modifier.size(24.dp),
+                        )
                     }
                 }
             }

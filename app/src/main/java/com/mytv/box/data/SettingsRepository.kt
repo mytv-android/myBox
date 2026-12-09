@@ -95,6 +95,8 @@ data class AppSettings(
     /** 播放器调试信息（`debug_open`）：画面上显示内核、码率、丢帧和缓冲。 */
     val debugOpen: Boolean = false,
     val network: NetworkSettings = NetworkSettings(),
+    /** 发现页（S24）：入口开关、目录来源与内容区排序。 */
+    val discover: DiscoverPrefs = DiscoverPrefs(),
     /** 最近看的影片封面取出的种子色（ARGB）；主题色来源是「封面取色」时用，启动屏也用它，不会先闪一下品牌色。 */
     val coverSeed: Int? = null,
 ) {
@@ -136,6 +138,10 @@ class SettingsRepository(private val context: Context) {
         val customProxy = stringPreferencesKey("custom_proxy")
         val userAgent = stringPreferencesKey("user_agent")
         val coverSeed = intPreferencesKey("cover_seed")
+        val discoverEnabled = booleanPreferencesKey("discover_enabled")
+        val discoverProviders = stringPreferencesKey("discover_providers")
+        val discoverOrder = stringPreferencesKey("discover_section_order")
+        val discoverHidden = stringPreferencesKey("discover_hidden_sections")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { it.toSettings() }.distinctUntilChanged()
@@ -164,6 +170,25 @@ class SettingsRepository(private val context: Context) {
     suspend fun setInternalLog(enabled: Boolean) = edit { it[Keys.internalLog] = enabled }
     suspend fun setDebugOpen(enabled: Boolean) = edit { it[Keys.debugOpen] = enabled }
     suspend fun setCoverSeed(argb: Int) = edit { it[Keys.coverSeed] = argb }
+
+    suspend fun setDiscoverEnabled(enabled: Boolean) = edit { it[Keys.discoverEnabled] = enabled }
+
+    suspend fun setDiscoverProvider(provider: DiscoverProvider, enabled: Boolean) = edit { p ->
+        val current = DiscoverProviders.parse(p[Keys.discoverProviders]).toMutableSet()
+        if (enabled) current += provider else current -= provider
+        p[Keys.discoverProviders] = DiscoverProviders.format(current)
+    }
+
+    suspend fun updateDiscoverLayout(transform: (DiscoverLayout) -> DiscoverLayout) = edit { p ->
+        val layout = transform(DiscoverLayout.parse(p[Keys.discoverOrder], p[Keys.discoverHidden])).normalized()
+        p[Keys.discoverOrder] = layout.order.joinToString(",")
+        p[Keys.discoverHidden] = layout.hidden.joinToString(",")
+    }
+
+    suspend fun resetDiscoverLayout() = edit { p ->
+        p.remove(Keys.discoverOrder)
+        p.remove(Keys.discoverHidden)
+    }
 
     suspend fun updateTvNavigation(transform: (List<TvNavItem>) -> List<TvNavItem>) = edit { p ->
         val items = transform(TvNavLayout.parse(p[Keys.tvNavOrder], p[Keys.tvNavHidden]))
@@ -194,7 +219,10 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun resetNetwork() = edit { p -> listOf(Keys.dohName, Keys.dohUrl, Keys.useHosts, Keys.proxyMode, Keys.customProxy, Keys.userAgent).forEach { p.remove(it) } }
-    suspend fun resetSourcesGroup() = edit { it.remove(Keys.homeRec) }
+    suspend fun resetSourcesGroup() = edit { p ->
+        p.remove(Keys.homeRec)
+        listOf(Keys.discoverEnabled, Keys.discoverProviders, Keys.discoverOrder, Keys.discoverHidden).forEach { p.remove(it) }
+    }
     suspend fun resetLiveGroup() = edit { it.remove(Keys.startInLive) }
     suspend fun resetDataGroup() = edit { it.remove(Keys.historyLimit) }
     suspend fun resetAboutGroup() = edit { p -> listOf(Keys.updateChannel, Keys.githubMirror, Keys.autoCheckUpdate, Keys.internalLog, Keys.debugOpen).forEach { p.remove(it) } }
@@ -220,6 +248,10 @@ class SettingsRepository(private val context: Context) {
             put("use_hosts", s.network.useHosts.toString())
             put("proxy_mode", s.network.proxyMode.name)
             put("user_agent", s.network.userAgent)
+            put("discover_enabled", s.discover.enabled.toString())
+            put("discover_providers", DiscoverProviders.format(s.discover.providers))
+            put("discover_section_order", s.discover.layout.normalized().order.joinToString(","))
+            put("discover_hidden_sections", s.discover.layout.normalized().hidden.joinToString(","))
         }
     }
 
@@ -239,6 +271,10 @@ class SettingsRepository(private val context: Context) {
         values["use_hosts"]?.toBooleanStrictOrNull()?.let { v -> p[Keys.useHosts] = v }
         values["proxy_mode"]?.let { v -> p[Keys.proxyMode] = v }
         values["user_agent"]?.let { v -> p[Keys.userAgent] = v }
+        values["discover_enabled"]?.toBooleanStrictOrNull()?.let { v -> p[Keys.discoverEnabled] = v }
+        values["discover_providers"]?.let { v -> p[Keys.discoverProviders] = v }
+        values["discover_section_order"]?.let { v -> p[Keys.discoverOrder] = v }
+        values["discover_hidden_sections"]?.let { v -> p[Keys.discoverHidden] = v }
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
@@ -277,6 +313,11 @@ class SettingsRepository(private val context: Context) {
             proxyMode = enumOr(this[Keys.proxyMode], ProxyMode.Config),
             customProxy = this[Keys.customProxy].orEmpty(),
             userAgent = this[Keys.userAgent].orEmpty(),
+        ),
+        discover = DiscoverPrefs(
+            enabled = this[Keys.discoverEnabled] ?: true,
+            providers = DiscoverProviders.parse(this[Keys.discoverProviders]),
+            layout = DiscoverLayout.parse(this[Keys.discoverOrder], this[Keys.discoverHidden]),
         ),
         coverSeed = this[Keys.coverSeed],
     )

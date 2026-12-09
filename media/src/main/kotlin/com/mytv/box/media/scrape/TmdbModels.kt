@@ -64,6 +64,9 @@ data class TmdbPage<T>(
 data class TmdbGenre(val id: Int = 0, val name: String = "")
 
 @Serializable
+data class TmdbGenres(val genres: List<TmdbGenre> = emptyList())
+
+@Serializable
 data class TmdbCompany(val id: Int = 0, val name: String = "", val logoPath: String? = null, val originCountry: String? = null)
 
 @Serializable

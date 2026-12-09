@@ -27,6 +27,7 @@ import com.mytv.box.data.AspectMode
 import com.mytv.box.data.ColorSource
 import com.mytv.box.data.DanmakuArea
 import com.mytv.box.data.DecoderMode
+import com.mytv.box.data.DiscoverProvider
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.GithubMirror
 import com.mytv.box.data.HomeRec
@@ -165,6 +166,23 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                     keywords = "home_rec 豆瓣 热播 推荐",
                 ) { i -> vm.launch { settings.setHomeRec(HomeRec.entries[i]) } },
             )
+            add(SettingSection("sources.discover", "发现"))
+            add(
+                ToggleItem(
+                    "sources.discoverEnabled", "发现页",
+                    "首页顶栏与电视侧栏的发现入口；关闭后不再请求目录，已缓存的榜单保留",
+                    app.discover.enabled, keywords = "S24 发现 discover 目录",
+                ) { v -> vm.launch { settings.setDiscoverEnabled(v) } },
+            )
+            DiscoverProvider.entries.forEach { provider ->
+                add(
+                    ToggleItem(
+                        "sources.discover.${provider.id}", "${provider.label} 目录", provider.description,
+                        app.discover.providerEnabled(provider), enabled = app.discover.enabled,
+                        keywords = "发现 目录 TMDB 豆瓣 数据源 ${provider.id}",
+                    ) { v -> vm.launch { settings.setDiscoverProvider(provider, v) } },
+                )
+            }
             add(SettingSection("sources.live", "直播"))
             add(
                 CustomItem(

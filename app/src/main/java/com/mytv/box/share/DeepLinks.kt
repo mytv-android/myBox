@@ -2,6 +2,7 @@ package com.mytv.box.share
 
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.navigation.DiscoverRoute
 import com.mytv.box.ui.navigation.FeedbackRoute
 import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LiveRoute
@@ -62,6 +63,7 @@ object DeepLinks {
                 val id = q["id"] ?: return null
                 DeepLinkTarget.Stack(listOf(DetailRoute(site, id, q["name"].orEmpty(), q["pic"]?.takeIf { it.isNotBlank() })))
             }
+            "discover" -> DeepLinkTarget.SwitchTo(DiscoverRoute)
             "history" -> DeepLinkTarget.Stack(listOf(HistoryRoute))
             "search" -> q["q"]?.takeIf { it.isNotBlank() }?.let { DeepLinkTarget.Stack(listOf(SearchQueryRoute(it))) }
                 ?: DeepLinkTarget.SwitchTo(SearchRoute)

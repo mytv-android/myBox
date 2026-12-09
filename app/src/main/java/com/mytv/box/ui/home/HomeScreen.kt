@@ -1,6 +1,7 @@
 package com.mytv.box.ui.home
 
 import androidx.compose.material3.Button
+import com.mytv.box.ui.navigation.DiscoverRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
@@ -170,7 +172,9 @@ import com.mytv.box.ui.vod.widthClass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -182,6 +186,8 @@ import kotlin.math.abs
 fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
     val vm: HomeViewModel = viewModel { HomeViewModel(container) }
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val discoverEnabled by remember { container.settings.settings.map { it.discover.enabled }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(true)
     var panel by rememberSaveable { mutableStateOf(false) }
     var panelSpeed by remember { mutableStateOf(false) }
     var push by rememberSaveable { mutableStateOf(false) }
@@ -190,7 +196,7 @@ fun HomeScreen(container: AppContainer, open: (NavKey) -> Unit) {
     val openPanel: (Boolean) -> Unit = { speed -> panelSpeed = speed; panel = true }
 
     when (val cfg = ui.config) {
-        is ConfigState.Ready -> HomeReady(container, ui, vm, open, openPanel)
+        is ConfigState.Ready -> HomeReady(container, ui, vm, open, openPanel, discoverEnabled)
         else -> when {
             !ui.restored -> SplashScreen()
             cfg is ConfigState.Loading -> ConfigLoadingScreen(
@@ -240,7 +246,14 @@ private fun resume(open: (NavKey) -> Unit, r: VodRecord) =
     open(VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex))
 
 @Composable
-private fun HomeReady(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, open: (NavKey) -> Unit, openPanel: (Boolean) -> Unit) {
+private fun HomeReady(
+    container: AppContainer,
+    ui: HomeUiState,
+    vm: HomeViewModel,
+    open: (NavKey) -> Unit,
+    openPanel: (Boolean) -> Unit,
+    showDiscover: Boolean,
+) {
     val snackbar = remember { SnackbarHostState() }
     val tv = LocalIsTv.current
     LaunchedEffect(vm) {
@@ -283,7 +296,7 @@ private fun HomeReady(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
         } else if (tv) {
             TvHome(container, ui, vm, site, open, openPanel)
         } else {
-            PhoneHome(container, ui, vm, site, open, openPanel)
+            PhoneHome(container, ui, vm, site, open, openPanel, showDiscover)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
     }
@@ -292,7 +305,15 @@ private fun HomeReady(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
 // ------------------------------------------------------------------------------------- 手机 / 平板
 
 @Composable
-private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewModel, site: Site, open: (NavKey) -> Unit, openPanel: (Boolean) -> Unit) {
+private fun PhoneHome(
+    container: AppContainer,
+    ui: HomeUiState,
+    vm: HomeViewModel,
+    site: Site,
+    open: (NavKey) -> Unit,
+    openPanel: (Boolean) -> Unit,
+    showDiscover: Boolean,
+) {
     val haze = rememberHazeState()
     val density = LocalDensity.current
     var topHeight by remember { mutableIntStateOf(0) }
@@ -355,15 +376,21 @@ private fun PhoneHome(container: AppContainer, ui: HomeUiState, vm: HomeViewMode
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SourceCapsule(ui, onImage, onClick = { openPanel(false) }, onLongClick = { openPanel(true) }, onSwipe = vm::cycleSite, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.weight(1f))
+                val iconTint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface
+                // 发现（S24）：手机顶栏入口；不增加第六个底部导航，搜索仍保留原来的一级入口。
+                if (showDiscover) {
+                    IconButton(onClick = { open(DiscoverRoute) }) {
+                        Icon(Icons.Rounded.Explore, "发现", tint = iconTint)
+                    }
+                }
                 if (showHero) {
-                    // 设计稿 S03：顶栏右侧是投屏；搜索和「我的」在底部导航（v0.5 的「发现」入口随 S24 上线）
-                    val iconTint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface
+                    // 设计稿 S03：顶栏右侧是投屏；搜索和「我的」在底部导航
                     IconButton(onClick = { open(NearbyTvsRoute()) }) {
                         Icon(Icons.Rounded.Cast, "投屏到电视", tint = iconTint)
                     }
                 } else {
                     IconButton(onClick = { open(SearchRoute) }) {
-                        Icon(Icons.Rounded.Search, "搜索", tint = if (onImage) Color.White else MaterialTheme.colorScheme.onSurface)
+                        Icon(Icons.Rounded.Search, "搜索", tint = iconTint)
                     }
                 }
             }
