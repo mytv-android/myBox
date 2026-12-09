@@ -14,6 +14,7 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import com.debugly.fsplayer.player.FSLibLoader
+import com.debugly.fsplayer.player.FSMeta
 import com.debugly.fsplayer.player.FSPlayer
 import com.debugly.fsplayer.player.IMediaPlayer
 import com.debugly.fsplayer.player.misc.IMediaFormat
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
 // ---------------------------------------------------------------------------------------------
@@ -456,7 +458,11 @@ class FsPlayerEngine(
 
     private fun ITrackInfo.toFormat(index: Int, type: Int): Format {
         val fmt = runCatching { format }.getOrNull()
-        val mime = fmt?.getString(IMediaFormat.KEY_MIME)?.takeIf { '/' in it }
+        // 内核的 stream bundle 没有标准 mime，只有 FFmpeg 的 codec_name（h264/hevc/aac…），按名字映射回来
+        val codec = runCatching { fmt?.getString(FSMeta.IJKM_KEY_CODEC_NAME) }.getOrNull()
+            ?.trim()?.takeIf { it.isNotBlank() && it != "N/A" }
+        val mime = codec?.let(::fsCodecMime)
+            ?: runCatching { fmt?.getString(IMediaFormat.KEY_MIME) }.getOrNull()?.takeIf { '/' in it }
             ?: when (type) {
                 C.TRACK_TYPE_VIDEO -> MimeTypes.VIDEO_UNKNOWN
                 C.TRACK_TYPE_AUDIO -> MimeTypes.AUDIO_UNKNOWN
@@ -465,12 +471,24 @@ class FsPlayerEngine(
         return Format.Builder()
             .setId("fs:$index")
             .setSampleMimeType(mime)
+            .setCodecs(codec)
             .setLanguage(runCatching { language }.getOrNull()?.takeIf { it.isNotBlank() })
             .apply {
-                if (type == C.TRACK_TYPE_VIDEO) {
-                    val w = runCatching { fmt?.getInteger(IMediaFormat.KEY_WIDTH) ?: 0 }.getOrDefault(0)
-                    val h = runCatching { fmt?.getInteger(IMediaFormat.KEY_HEIGHT) ?: 0 }.getOrDefault(0)
-                    if (w > 0 && h > 0) setWidth(w).setHeight(h)
+                val bitrate = runCatching { fmt?.getInteger(FSMeta.IJKM_KEY_BITRATE) ?: 0 }.getOrDefault(0)
+                if (bitrate > 0) setAverageBitrate(bitrate)
+                when (type) {
+                    C.TRACK_TYPE_VIDEO -> {
+                        val w = runCatching { fmt?.getInteger(IMediaFormat.KEY_WIDTH) ?: 0 }.getOrDefault(0)
+                        val h = runCatching { fmt?.getInteger(IMediaFormat.KEY_HEIGHT) ?: 0 }.getOrDefault(0)
+                        if (w > 0 && h > 0) setWidth(w).setHeight(h)
+                        val fpsNum = runCatching { fmt?.getInteger(FSMeta.IJKM_KEY_FPS_NUM) ?: 0 }.getOrDefault(0)
+                        val fpsDen = runCatching { fmt?.getInteger(FSMeta.IJKM_KEY_FPS_DEN) ?: 0 }.getOrDefault(0)
+                        if (fpsNum > 0 && fpsDen > 0) setFrameRate(fpsNum.toFloat() / fpsDen)
+                    }
+                    C.TRACK_TYPE_AUDIO -> {
+                        val sampleRate = runCatching { fmt?.getInteger(FSMeta.IJKM_KEY_SAMPLE_RATE) ?: 0 }.getOrDefault(0)
+                        if (sampleRate > 0) setSampleRate(sampleRate)
+                    }
                 }
             }
             .build()
@@ -538,5 +556,55 @@ class FsPlayerEngine(
         const val PROTOCOL_WHITELIST =
             "async,cache,crypto,file,http,https,ijkhttphook,ijkinject,ijklivehook,ijklongurl," +
                 "ijksegment,ijktcphook,pipe,rtp,tcp,tls,udp,ijkurlhook,data,rtmp,rtsp,socks,socks5"
+
+        /** FFmpeg 的 codec_name → media3 的 MimeTypes；面板用它显示真实编码名。 */
+        val FS_CODEC_MIME = mapOf(
+            "h264" to MimeTypes.VIDEO_H264,
+            "hevc" to MimeTypes.VIDEO_H265,
+            "vvc" to MimeTypes.VIDEO_H266,
+            "av1" to MimeTypes.VIDEO_AV1,
+            "vp8" to MimeTypes.VIDEO_VP8,
+            "vp9" to MimeTypes.VIDEO_VP9,
+            "mpeg4" to MimeTypes.VIDEO_MP4V,
+            "mpeg2video" to MimeTypes.VIDEO_MPEG2,
+            "mpeg1video" to MimeTypes.VIDEO_MPEG,
+            "vc1" to MimeTypes.VIDEO_VC1,
+            "mjpeg" to MimeTypes.VIDEO_MJPEG,
+            "aac" to MimeTypes.AUDIO_AAC,
+            "mp3" to MimeTypes.AUDIO_MPEG,
+            "mp2" to MimeTypes.AUDIO_MPEG_L2,
+            "mp1" to MimeTypes.AUDIO_MPEG_L1,
+            "ac3" to MimeTypes.AUDIO_AC3,
+            "eac3" to MimeTypes.AUDIO_E_AC3,
+            "ac4" to MimeTypes.AUDIO_AC4,
+            "dts" to MimeTypes.AUDIO_DTS,
+            "truehd" to MimeTypes.AUDIO_TRUEHD,
+            "flac" to MimeTypes.AUDIO_FLAC,
+            "opus" to MimeTypes.AUDIO_OPUS,
+            "vorbis" to MimeTypes.AUDIO_VORBIS,
+            "alac" to MimeTypes.AUDIO_ALAC,
+            "amr_nb" to MimeTypes.AUDIO_AMR_NB,
+            "amr_wb" to MimeTypes.AUDIO_AMR_WB,
+            "subrip" to MimeTypes.APPLICATION_SUBRIP,
+            "ass" to MimeTypes.TEXT_SSA,
+            "ssa" to MimeTypes.TEXT_SSA,
+            "webvtt" to MimeTypes.TEXT_VTT,
+            "mov_text" to MimeTypes.APPLICATION_TX3G,
+            "hdmv_pgs_subtitle" to MimeTypes.APPLICATION_PGS,
+            "dvd_subtitle" to MimeTypes.APPLICATION_VOBSUB,
+            "dvb_subtitle" to MimeTypes.APPLICATION_DVBSUBS,
+            "ttml" to MimeTypes.APPLICATION_TTML,
+            "eia_608" to MimeTypes.APPLICATION_CEA608,
+            "eia_708" to MimeTypes.APPLICATION_CEA708,
+        )
+
+        fun fsCodecMime(codec: String): String? {
+            val name = codec.lowercase(Locale.ROOT)
+            return FS_CODEC_MIME[name] ?: when {
+                name.startsWith("pcm_") -> MimeTypes.AUDIO_RAW
+                name.startsWith("wma") -> "audio/x-ms-wma"
+                else -> null
+            }
+        }
     }
 }

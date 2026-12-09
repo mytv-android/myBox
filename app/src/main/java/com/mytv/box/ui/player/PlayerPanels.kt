@@ -381,26 +381,46 @@ private fun languageName(lang: String?): String? {
 }
 
 private fun codecName(f: Format): String? {
-    val mime = f.sampleMimeType ?: return null
+    val mime = f.sampleMimeType ?: return f.codecs?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
     return when (mime) {
         MimeTypes.VIDEO_H264 -> "H.264"
         MimeTypes.VIDEO_H265 -> "H.265"
+        MimeTypes.VIDEO_H266 -> "H.266"
         MimeTypes.VIDEO_AV1 -> "AV1"
+        MimeTypes.VIDEO_VP8 -> "VP8"
         MimeTypes.VIDEO_VP9 -> "VP9"
         MimeTypes.VIDEO_MP4V -> "MPEG-4"
+        MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
+        MimeTypes.VIDEO_VC1 -> "VC-1"
+        MimeTypes.VIDEO_MJPEG -> "MJPEG"
         MimeTypes.VIDEO_DOLBY_VISION -> "杜比视界"
         MimeTypes.AUDIO_AAC -> "AAC"
         MimeTypes.AUDIO_AC3 -> "AC3"
         MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3"
+        MimeTypes.AUDIO_AC4 -> "AC4"
         MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "DTS"
         MimeTypes.AUDIO_TRUEHD -> "TrueHD"
         MimeTypes.AUDIO_MPEG -> "MP3"
+        MimeTypes.AUDIO_MPEG_L2 -> "MP2"
         MimeTypes.AUDIO_OPUS -> "Opus"
         MimeTypes.AUDIO_FLAC -> "FLAC"
+        MimeTypes.AUDIO_VORBIS -> "Vorbis"
+        MimeTypes.AUDIO_ALAC -> "ALAC"
+        MimeTypes.AUDIO_AMR_NB, MimeTypes.AUDIO_AMR_WB -> "AMR"
+        MimeTypes.AUDIO_RAW -> "PCM"
+        "audio/x-ms-wma" -> "WMA"
         MimeTypes.TEXT_SSA -> "ASS"
         MimeTypes.APPLICATION_SUBRIP -> "SRT"
         MimeTypes.TEXT_VTT -> "VTT"
         MimeTypes.APPLICATION_TTML -> "TTML"
+        MimeTypes.APPLICATION_TX3G -> "MOV 文本"
+        MimeTypes.APPLICATION_PGS -> "PGS"
+        MimeTypes.APPLICATION_VOBSUB -> "VobSub"
+        MimeTypes.APPLICATION_DVBSUBS -> "DVB"
+        MimeTypes.APPLICATION_CEA608, MimeTypes.APPLICATION_CEA708 -> "CC"
+        // FSPlayer 这类内核只给 FFmpeg 的编码名，映射不到时直接显示它，别再显示 X-UNKNOWN
+        MimeTypes.VIDEO_UNKNOWN, MimeTypes.AUDIO_UNKNOWN, MimeTypes.TEXT_UNKNOWN ->
+            f.codecs?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
         else -> mime.substringAfter('/').uppercase(Locale.ROOT)
     }
 }
