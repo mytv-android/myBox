@@ -210,13 +210,6 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
 
     private fun playback(): List<SettingNode> = buildList {
         add(SettingSection("playback.player", "播放器"))
-        add(
-            InfoItem(
-                "playback.kernel", "点播播放器",
-                "这个版本只带 Media3 ExoPlayer 内核；配置里指定系统或 IJK 播放器的站点也用它播放",
-                value = "Exo", keywords = "play_type 播放内核 IJK 系统播放器",
-            ),
-        )
         add(InfoItem("playback.liveKernel", "直播播放器", "直播固定用 Media3；点播可在播放器「更多 › 播放内核」里切换", value = "Media3", keywords = "live_play_type"))
         add(
             ChoiceItem(
