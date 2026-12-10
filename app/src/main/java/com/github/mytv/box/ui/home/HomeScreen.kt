@@ -71,7 +71,6 @@ import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.CatalogChannelDef
-import com.github.mytv.box.data.CatalogChannelKind
 import com.github.mytv.box.data.ConfigPreview
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.HomeChannels
@@ -252,34 +251,32 @@ private fun HomeReady(
     val discover by dvm.ui.collectAsStateWithLifecycle()
     val saved by remember { container.settings.settings.map { it.homeChannels }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(HomeChannels.defaults)
-    val channels = buildChannels(saved, discover, ui.classes)
+    val channels = buildChannels(saved, ui.classes)
     val ids = channels.map { it.id }
     var channelId by rememberSaveable { mutableStateOf(HomeChannels.REC) }
     // 当前频道被删掉、或换了站点后没有这个分类：回到推荐
     LaunchedEffect(ids) { if (channelId !in ids) channelId = HomeChannels.REC }
-    // 每个豆瓣频道当前选中的榜单标签
+    // 推荐页每个豆瓣榜单当前选中的标签
     val tags = remember { mutableStateMapOf<String, String>() }
 
-    // 豆瓣频道的榜单：先等发现页快照落地（热门电影 / 剧集的默认榜单随快照一起取回），再补其余的，当前频道优先
-    val wanted = channels.mapNotNull { (it as? HomeChannel.Catalog)?.def?.takeIf { d -> d.kind == CatalogChannelKind.DoubanBoard } }
-        .sortedByDescending { it.id == channelId }
-        .map { it.type to tags.tagOf(it) }
-    LaunchedEffect(wanted, discover.loading, discover.refreshing) {
-        if (discover.loading || discover.refreshing) return@LaunchedEffect
+    // 推荐页上的四个豆瓣榜单：先等发现页快照落地，再取榜单（热门电影 / 剧集的默认榜单随快照一起取回）
+    val wanted = HomeChannels.recBoards.map { it.type to tags.tagOf(it) }
+    LaunchedEffect(wanted, discover.loading, discover.refreshing, discover.prefs.enabled) {
+        if (!discover.prefs.enabled || discover.loading || discover.refreshing) return@LaunchedEffect
         wanted.forEach { (type, tag) -> dvm.loadBoard(type, tag) }
     }
     val onTag: (CatalogChannelDef, String) -> Unit = { def, tag ->
         tags[def.id] = tag
         dvm.loadBoard(def.type, tag)
     }
-    // 推荐页下拉刷新：站点首页、发现页快照一起刷新；之前取不到而被隐藏的豆瓣频道也重试一次
+    // 推荐页下拉刷新：站点首页、发现页快照一起刷新；之前取不到而空着的榜单也重试一次
     val refreshRec: () -> Unit = {
         vm.refresh()
         if (discover.prefs.enabled) {
             dvm.refresh()
-            saved.mapNotNull(HomeChannels::catalogDef).filter { it.kind == CatalogChannelKind.DoubanBoard }.forEach { def ->
-                val tag = def.tags.first()
-                if (discover.boards[boardId(def.type, tag)]?.dead == true) dvm.loadBoard(def.type, tag, force = true)
+            HomeChannels.recBoards.forEach { def ->
+                val tag = tags.tagOf(def)
+                if (discover.boards[boardId(def.type, tag)]?.dead == true) reloadBoard(dvm, def, tag)
             }
         }
     }
@@ -354,7 +351,7 @@ private fun HomeReady(
             }
         } else if (tv) {
             TvHome(
-                container, ui, vm, site, open, openPanel, discover, dvm,
+                container, ui, vm, site, open, openPanel, discover,
                 channels = channels, channelId = channelId, onChannel = { channelId = it },
                 tags = tags, onTag = onTag, actions = actions,
             )

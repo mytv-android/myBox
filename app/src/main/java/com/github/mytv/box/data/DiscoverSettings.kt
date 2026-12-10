@@ -133,17 +133,18 @@ data class CatalogChannelDef(
 
 /**
  * 首页频道条（设计稿 S03）。频道按 id 存成一行一个：
- * - [REC] 推荐，固定第一个，不能删除；[LIB] 片库，当前站点的分类与筛选；
- * - [catalog] 里的目录频道：豆瓣 `db:*`、TMDB 内容区 `sec:*`、TMDB 题材 `genre:*`；
- * - 站点分类频道 `cls:<type_name>`：按分类名跨站点对应，当前站点没有同名分类时暂时隐藏，换回来又出现。
- * 删掉的频道回到频道管理的可添加区，不丢任何数据。
+ * - [REC] 推荐，固定第一个，不能删除：站点推荐、继续观看与豆瓣榜单（热门电影 / 热门剧集 / 综艺 / 动漫）都在这一页；
+ * - [LIB] 片库，当前站点的全部分类、筛选与片源切换，可以隐藏；
+ * - 当前片源的分类频道 `cls:<type_name>` 不再存档，由 [recBoards] 之外的站点分类自动排在推荐后面，随片源变化。
+ * 存档里旧的目录频道（`db:*` / `sec:*` / `genre:*`）在 [normalize] 时丢弃。
  */
 object HomeChannels {
     const val REC = "rec"
     const val LIB = "lib"
     const val CLASS_PREFIX = "cls:"
 
-    val catalog: List<CatalogChannelDef> = listOf(
+    /** 推荐页里的四个豆瓣榜单，顺序就是推荐页上的行序。 */
+    val recBoards: List<CatalogChannelDef> = listOf(
         CatalogChannelDef(
             "db:movie", "热门电影", DiscoverProvider.Douban, CatalogChannelKind.DoubanBoard, type = "movie",
             tags = listOf("热门", "最新", "豆瓣高分", "冷门佳片", "华语", "欧美", "韩国", "日本"),
@@ -153,34 +154,24 @@ object HomeChannels {
             tags = listOf("热门", "国产剧", "美剧", "英剧", "韩剧", "日剧", "港剧"),
         ),
         CatalogChannelDef("db:variety", "综艺", DiscoverProvider.Douban, CatalogChannelKind.DoubanBoard, type = "tv", tags = listOf("综艺")),
-        // 设计稿：动漫频道将来接 Bangumi；现在用豆瓣的「日本动画」榜单
+        // 设计稿：动漫将来接 Bangumi；现在用豆瓣的「日本动画」榜单
         CatalogChannelDef("db:anime", "动漫", DiscoverProvider.Douban, CatalogChannelKind.DoubanBoard, type = "tv", tags = listOf("日本动画")),
-        CatalogChannelDef("db:doc", "纪录片", DiscoverProvider.Douban, CatalogChannelKind.DoubanBoard, type = "tv", tags = listOf("纪录片")),
-        CatalogChannelDef("sec:airing", "播出日历", DiscoverProvider.Tmdb, CatalogChannelKind.Section, ref = DiscoverSections.Airing.id, ranked = false),
-        CatalogChannelDef("sec:top", "高分榜", DiscoverProvider.Tmdb, CatalogChannelKind.Section, ref = DiscoverSections.Top.id),
-        CatalogChannelDef("sec:trending", "本周趋势", DiscoverProvider.Tmdb, CatalogChannelKind.Section, ref = DiscoverSections.Trending.id),
-        CatalogChannelDef("genre:9648", "悬疑推理", DiscoverProvider.Tmdb, CatalogChannelKind.Genre, ref = "9648", ranked = false),
-        CatalogChannelDef("genre:878", "科幻想象", DiscoverProvider.Tmdb, CatalogChannelKind.Genre, ref = "878", ranked = false),
-        CatalogChannelDef("genre:16", "动画世界", DiscoverProvider.Tmdb, CatalogChannelKind.Genre, ref = "16", ranked = false),
     )
 
-    /** 默认顺序（设计稿 S03）：推荐、热门电影、热门剧集、综艺、动漫、片库。 */
-    val defaults: List<String> = listOf(REC, "db:movie", "db:tv", "db:variety", "db:anime", LIB)
+    /** 频道条上固定排在推荐后面的频道：片库（分类频道由当前片源自动排）。 */
+    val defaults: List<String> = listOf(REC, LIB)
 
-    fun catalogDef(id: String): CatalogChannelDef? = catalog.firstOrNull { it.id == id }
+    fun catalogDef(id: String): CatalogChannelDef? = recBoards.firstOrNull { it.id == id }
 
     fun classChannel(typeName: String): String = CLASS_PREFIX + typeName.trim()
 
-    /** `cls:电影` → 「电影」；不是站点分类频道时返回 null。 */
-    fun className(id: String): String? = id.takeIf { it.startsWith(CLASS_PREFIX) }?.removePrefix(CLASS_PREFIX)?.takeIf(String::isNotBlank)
+    fun isKnown(id: String): Boolean = id == REC || id == LIB
 
-    fun isKnown(id: String): Boolean = id == REC || id == LIB || catalogDef(id) != null || className(id) != null
-
-    /** 修正存档：去掉不认识的 id、去重，推荐固定第一个。 */
+    /** 修正存档：去掉不认识的 id（含旧的目录频道与分类频道）、去重，推荐固定第一个。 */
     fun normalize(ids: List<String>): List<String> =
         listOf(REC) + ids.map(String::trim).filter { it != REC && isKnown(it) }.distinct()
 
-    /** 没保存过 = 默认顺序；保存过就按存档（只剩推荐也是用户的选择）。一行一个 id：分类名里可能有逗号。 */
+    /** 没保存过 = 默认（推荐、片库）；保存过就按存档（只剩推荐也是用户的选择）。一行一个 id。 */
     fun parse(value: String?): List<String> = if (value == null) defaults else normalize(value.split('\n'))
 
     fun format(ids: List<String>): String = normalize(ids).joinToString("\n")
@@ -188,39 +179,6 @@ object HomeChannels {
     /** 删除频道；推荐不能删。 */
     fun remove(ids: List<String>, id: String): List<String> = normalize(ids).filterNot { it == id && it != REC }
 
-    /** 添加到末尾；已经在里面时不变。 */
+    /** 打开频道；已经在里面时不变。 */
     fun add(ids: List<String>, id: String): List<String> = normalize(normalize(ids) + id)
-
-    /** 拖动排序：把 [id] 挪到 [target]；推荐固定第一，别的频道也挪不到它前面。 */
-    fun moveTo(ids: List<String>, id: String, target: Int): List<String> {
-        val list = normalize(ids).toMutableList()
-        val from = list.indexOf(id)
-        if (from <= 0) return list
-        val to = target.coerceIn(1, list.lastIndex)
-        if (to == from) return list
-        list.removeAt(from)
-        list.add(to, id)
-        return list
-    }
-
-    /**
-     * 频道条上实际显示的频道：关掉目录（S18）或关掉对应来源时目录频道消失，频道条只剩推荐、片库和站点分类频道；
-     * 站点分类频道只在当前站点有同名分类时出现。
-     */
-    fun visible(ids: List<String>, prefs: DiscoverPrefs, classNames: Collection<String>): List<String> =
-        normalize(ids).filter { id ->
-            when {
-                id == REC || id == LIB -> true
-                className(id) != null -> className(id) in classNames
-                else -> catalogDef(id)?.let { prefs.enabled && it.provider in prefs.providers } == true
-            }
-        }
-
-    /** 频道管理「目录频道」：还没加、来源开着的目录频道。 */
-    fun addableCatalog(ids: List<String>, prefs: DiscoverPrefs): List<CatalogChannelDef> =
-        if (!prefs.enabled) emptyList() else catalog.filter { it.id !in ids && it.provider in prefs.providers }
-
-    /** 频道管理「站点的分类」：当前站点还没做成频道的分类名。 */
-    fun addableClasses(ids: List<String>, classNames: List<String>): List<String> =
-        classNames.map(String::trim).filter { it.isNotEmpty() && classChannel(it) !in ids }.distinct()
 }

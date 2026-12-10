@@ -7,18 +7,18 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 首页频道条的存档与增删排序（设计稿 S03「频道管理」）。 */
+/** 首页频道条的存档（设计稿 S03「频道管理」）：推荐固定，片库可隐藏，片源分类自动排在推荐后面。 */
 class HomeChannelsTest {
 
     @Test
     fun unsavedMeansDefaultOrder() {
-        assertEquals(listOf("rec", "db:movie", "db:tv", "db:variety", "db:anime", "lib"), HomeChannels.parse(null))
+        assertEquals(listOf("rec", "lib"), HomeChannels.parse(null))
     }
 
     @Test
-    fun parseKeepsRecFirstAndDropsUnknownAndDuplicates() {
-        val ids = HomeChannels.parse("lib\nunknown\ndb:tv\nrec\ndb:tv\n cls:电影 \ncls:\n")
-        assertEquals(listOf("rec", "lib", "db:tv", "cls:电影"), ids)
+    fun parseKeepsRecFirstAndDropsOldCatalogAndClassChannels() {
+        val ids = HomeChannels.parse("lib\nunknown\ndb:tv\nrec\nsec:top\n cls:电影 \ncls:\n")
+        assertEquals(listOf("rec", "lib"), ids)
     }
 
     @Test
@@ -27,57 +27,38 @@ class HomeChannelsTest {
     }
 
     @Test
-    fun formatRoundTripsClassNamesWithCommas() {
-        val ids = listOf("rec", "cls:欧美,日韩", "lib")
+    fun formatRoundTrips() {
+        val ids = listOf("rec", "lib")
         assertEquals(ids, HomeChannels.parse(HomeChannels.format(ids)))
+        assertEquals(ids, HomeChannels.parse(HomeChannels.format(listOf("lib", "lib"))))
     }
 
     @Test
-    fun recCannotBeRemovedOthersCan() {
+    fun recCannotBeRemovedLibCan() {
         val ids = HomeChannels.defaults
         assertEquals(ids, HomeChannels.remove(ids, "rec"))
-        assertEquals(listOf("rec", "db:movie", "db:tv", "db:variety", "lib"), HomeChannels.remove(ids, "db:anime"))
+        assertEquals(listOf("rec"), HomeChannels.remove(ids, "lib"))
     }
 
     @Test
     fun addAppendsOnceAndIgnoresUnknown() {
-        val added = HomeChannels.add(listOf("rec", "lib"), "sec:top")
-        assertEquals(listOf("rec", "lib", "sec:top"), added)
-        assertEquals(added, HomeChannels.add(added, "sec:top"))
-        assertEquals(added, HomeChannels.add(added, "nope"))
-        assertEquals(listOf("rec", "lib", "sec:top", "cls:动漫"), HomeChannels.add(added, HomeChannels.classChannel(" 动漫 ")))
+        val added = HomeChannels.add(listOf("rec"), "lib")
+        assertEquals(listOf("rec", "lib"), added)
+        assertEquals(added, HomeChannels.add(added, "lib"))
+        assertEquals(added, HomeChannels.add(added, "db:movie"))
+        assertEquals(added, HomeChannels.add(added, "cls:动漫"))
     }
 
     @Test
-    fun moveNeverPassesRec() {
-        val ids = listOf("rec", "db:movie", "db:tv", "lib")
-        assertEquals(listOf("rec", "lib", "db:movie", "db:tv"), HomeChannels.moveTo(ids, "lib", 0))
-        assertEquals(listOf("rec", "db:tv", "lib", "db:movie"), HomeChannels.moveTo(ids, "db:movie", 99))
-        assertEquals(ids, HomeChannels.moveTo(ids, "rec", 2))
-        assertEquals(ids, HomeChannels.moveTo(ids, "missing", 1))
-    }
-
-    @Test
-    fun visibleFollowsCatalogSwitchesAndSiteClasses() {
-        val ids = listOf("rec", "db:movie", "sec:top", "cls:电影", "cls:纪录片", "lib")
-        val all = DiscoverPrefs()
-        assertEquals(listOf("rec", "db:movie", "sec:top", "cls:电影", "lib"), HomeChannels.visible(ids, all, listOf("电影", "剧集")))
-        // 关掉 TMDB：TMDB 频道消失，豆瓣频道还在
-        val noTmdb = all.copy(providers = setOf(DiscoverProvider.Douban))
-        assertEquals(listOf("rec", "db:movie", "cls:电影", "lib"), HomeChannels.visible(ids, noTmdb, listOf("电影")))
-        // 关掉目录：只剩推荐、片库和站点分类频道
-        assertEquals(listOf("rec", "cls:电影", "lib"), HomeChannels.visible(ids, all.copy(enabled = false), listOf("电影")))
-    }
-
-    @Test
-    fun addableListsSkipWhatIsAlreadyThere() {
-        val ids = HomeChannels.defaults
-        val catalog = HomeChannels.addableCatalog(ids, DiscoverPrefs()).map { it.id }
-        assertTrue("db:doc" in catalog)
-        assertTrue(ids.none { it in catalog })
-        assertTrue(HomeChannels.addableCatalog(ids, DiscoverPrefs(enabled = false)).isEmpty())
-        assertTrue(HomeChannels.addableCatalog(ids, DiscoverPrefs(providers = setOf(DiscoverProvider.Douban))).all { it.provider == DiscoverProvider.Douban })
-        assertEquals(listOf("剧集"), HomeChannels.addableClasses(ids + "cls:电影", listOf("电影", " 剧集 ", "", "剧集")))
+    fun recBoardsAreTheFourRecommendRowsInOrder() {
+        assertEquals(
+            listOf("db:movie", "db:tv", "db:variety", "db:anime"),
+            HomeChannels.recBoards.map { it.id },
+        )
+        assertEquals(listOf("热门电影", "热门剧集", "综艺", "动漫"), HomeChannels.recBoards.map { it.title })
+        assertTrue(HomeChannels.recBoards.all { it.tags.isNotEmpty() })
+        assertEquals(HomeChannels.recBoards.first(), HomeChannels.catalogDef("db:movie"))
+        assertNull(HomeChannels.catalogDef("sec:top"))
     }
 
     @Test

@@ -66,6 +66,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,7 +124,6 @@ import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.CatalogChannelDef
-import com.github.mytv.box.data.CatalogChannelKind
 import com.github.mytv.box.data.ColorSource
 import com.github.mytv.box.data.DiscoverProvider
 import com.github.mytv.box.data.DiscoverSections
@@ -135,6 +136,8 @@ import com.github.mytv.box.tvbox.VodClass
 import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.ui.components.SectionTitle
 import com.github.mytv.box.ui.discover.AiringRow
+import com.github.mytv.box.ui.discover.BoardState
+import com.github.mytv.box.ui.discover.CatalogPosterCard
 import com.github.mytv.box.ui.discover.CatalogRowHead
 import com.github.mytv.box.ui.discover.DiscoverFooter
 import com.github.mytv.box.ui.discover.DiscoverUiState
@@ -170,11 +173,13 @@ import com.github.mytv.box.ui.vod.latencyText
 import com.github.mytv.box.ui.vod.remarksLabel
 import com.github.mytv.box.ui.vod.scoreOf
 import com.github.mytv.box.ui.vod.styleOf
+import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.vod.widthClass
 import com.github.mytv.box.vod.SiteEntry
 import com.github.mytv.box.vod.catalog.CatalogItem
 import com.github.mytv.box.vod.catalog.CatalogLayout
 import com.github.mytv.box.vod.catalog.CatalogSection
+import com.github.mytv.box.vod.catalog.boardId
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -190,33 +195,73 @@ internal val StripHeight = 48.dp
 
 /**
  * 推荐页里的目录内容区（设计稿 S03「每一行标明内容来自站点还是目录」）：按「推荐页内容」里的顺序与显隐，
- * 去掉已经当作 Hero 的今日精选；本周播出没有内容也保留（显示空态），其余没内容的不显示。
+ * 去掉已经当作 Hero 的今日精选；豆瓣热榜换成推荐页上固定的热门电影 / 热门剧集 / 综艺 / 动漫四行；
+ * 本周播出没有内容也保留（显示空态），其余没内容的不显示。
  */
 internal fun recCatalogRows(d: DiscoverUiState, heroIsCatalog: Boolean): List<CatalogSection> {
     if (!d.prefs.enabled) return emptyList()
     val sections = d.snapshot?.sections.orEmpty().associateBy { it.id }
     return d.prefs.layout.visibleOrder.mapNotNull { sections[it] }
         .filterNot { heroIsCatalog && it.id == DiscoverSections.Featured.id }
+        .filterNot { it.id == DiscoverSections.Douban.id }
         .filter { it.hasContent || it.layout == CatalogLayout.Airing }
-}
-
-/** 推荐页目录行对应的目录频道：行尾「完整榜单」直接切到这个频道（频道不在频道条上时打开榜单弹层）。 */
-internal fun channelForSection(sectionId: String): String? = when (sectionId) {
-    DiscoverSections.Douban.id -> "db:tv"
-    else -> HomeChannels.catalog.firstOrNull { it.kind == CatalogChannelKind.Section && it.ref == sectionId }?.id
 }
 
 /** 目录行的来源标签文字（`.row-from`）。 */
 internal fun sectionSource(sectionId: String): String =
     if (sectionId == DiscoverSections.Douban.id) DiscoverProvider.Douban.label else DiscoverProvider.Tmdb.label
 
-/** 目录频道重试 / 下拉刷新：豆瓣频道强制重取当前标签的榜单，TMDB 频道刷新发现页快照。 */
-internal fun reloadCatalog(dvm: DiscoverViewModel, def: CatalogChannelDef, tag: String) {
-    if (def.kind == CatalogChannelKind.DoubanBoard) {
-        dvm.loadBoard(def.type, tag.ifEmpty { def.tags.first() }, force = true)
-    } else {
-        dvm.refresh()
+/**
+ * 推荐页上的豆瓣榜单行（设计稿 S03 热门电影 / 热门剧集 / 综艺 / 动漫）：标题、来源标签、二级标签 Chip、
+ * 海报横排。没有内容时整行不出现；「更多」打开这个标签的完整榜单弹层。
+ */
+@Composable
+internal fun DoubanBoardRow(
+    def: CatalogChannelDef,
+    tag: String,
+    board: BoardState?,
+    tv: Boolean,
+    onTag: (String) -> Unit,
+    onItem: (CatalogItem) -> Unit,
+    onMore: (CatalogSection) -> Unit,
+) {
+    val section = board?.section ?: return
+    if (section.items.isEmpty()) return
+    val row = section.copy(title = def.title)
+    val pad = PaddingValues(horizontal = if (tv) 0.dp else Space.Page)
+    Column {
+        CatalogRowHead(def.title, "更多", { onMore(row) }, tv, tag = { RowSourceTag(def.sourceLabel, catalog = true) })
+        if (def.tags.size > 1) {
+            LazyRow(
+                contentPadding = pad,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 10.dp),
+            ) {
+                items(def.tags, key = { it }) { t -> BoardTagChip(t, t == tag) { onTag(t) } }
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 14.dp), contentPadding = pad) {
+            items(section.items, key = { it.id }) { item ->
+                CatalogPosterCard(item, width = if (tv) 138.dp else 108.dp) { onItem(item) }
+            }
+        }
     }
+}
+
+@Composable
+private fun BoardTagChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected, onClick = onClick,
+        label = { Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) },
+        shape = RoundedCornerShape(50),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.tvFocus(RoundedCornerShape(50), 1.05f),
+    )
+}
+
+/** 榜单重试 / 下拉刷新：强制重取当前标签的榜单。 */
+internal fun reloadBoard(dvm: DiscoverViewModel, def: CatalogChannelDef, tag: String) {
+    dvm.loadBoard(def.type, tag.ifEmpty { def.tags.first() }, force = true)
 }
 
 /** 封面即主题（设计稿 2.1）：取色来源是「封面」时，用这张图算主题种子色。 */
@@ -355,18 +400,12 @@ internal fun PhoneHome(
             HomeChannel.Rec -> ui.refreshing || discover.refreshing
             HomeChannel.Lib -> libClass?.let { ui.category(it.typeId) }?.let { it.loading && it.items.isNotEmpty() } == true
             is HomeChannel.SiteClass -> ui.category(current.cls.typeId).let { it.loading && it.items.isNotEmpty() }
-            is HomeChannel.Catalog -> if (current.def.kind == CatalogChannelKind.DoubanBoard) {
-                catalogFeed(current.def, tags.tagOf(current.def), discover).let { it.loading && it.items.isNotEmpty() }
-            } else {
-                discover.refreshing
-            }
         }
         val onRefresh: () -> Unit = {
             when (current) {
                 HomeChannel.Rec -> onRefreshRec()
                 HomeChannel.Lib -> libClass?.let { vm.loadCategory(it.typeId, reset = true) }
                 is HomeChannel.SiteClass -> vm.loadCategory(current.cls.typeId, reset = true)
-                is HomeChannel.Catalog -> reloadCatalog(dvm, current.def, tags.tagOf(current.def))
             }
         }
 
@@ -394,7 +433,7 @@ internal fun PhoneHome(
                             container, ui, vm, site, open, openPanel, discover,
                             hero = hero, heroHeight = heroHeight, compact = compact, skeleton = skeleton, fullError = fullError,
                             continueList = continueList, catalogRows = catalogRows, dockDp = dockDp, state = recState,
-                            channelIds = ids, onChannel = onChannel, actions = actions,
+                            channelIds = ids, onChannel = onChannel, tags = tags, onTag = onTag, actions = actions,
                         )
                         HomeChannel.Lib -> LibPage(
                             ui, vm, site, open, openPanel, dockDp, gridStates,
@@ -405,17 +444,6 @@ internal fun PhoneHome(
                             ui, vm, site, ch.cls, open, openPanel, dockDp, gridStates,
                             filtersOpen = filtersOpen, onFiltersToggle = { filtersOpen = !filtersOpen },
                         )
-                        is HomeChannel.Catalog -> {
-                            val tag = tags.tagOf(ch.def)
-                            CatalogChannelPage(
-                                def = ch.def, discover = discover, tag = tag,
-                                onTag = { onTag(ch.def, it) },
-                                onRetry = { reloadCatalog(dvm, ch.def, tag) },
-                                onItem = actions.onDetail,
-                                state = gridStates.getOrPut(ch.id) { LazyGridState() },
-                                contentPadding = PaddingValues(top = dockDp, bottom = LocalBottomBarInset.current),
-                            )
-                        }
                     }
                 }
             }
@@ -566,6 +594,8 @@ private fun RecPage(
     state: LazyListState,
     channelIds: List<String>,
     onChannel: (String) -> Unit,
+    tags: Map<String, String>,
+    onTag: (CatalogChannelDef, String) -> Unit,
     actions: CatalogActions,
 ) {
     val width = widthClass()
@@ -661,15 +691,22 @@ private fun RecPage(
                     }
                 }
             }
+            HomeChannels.recBoards.forEach { def ->
+                item("board:${def.id}") {
+                    DoubanBoardRow(
+                        def = def, tag = tags.tagOf(def), board = discover.boards[boardId(def.type, tags.tagOf(def))],
+                        tv = false, onTag = { onTag(def, it) }, onItem = actions.onDetail, onMore = actions.onList,
+                    )
+                }
+            }
             catalogRows.filter { it.hasContent && it.layout != CatalogLayout.Airing && it.layout != CatalogLayout.Genre }.forEach { section ->
                 item("cat:${section.id}") {
-                    val target = channelForSection(section.id)?.takeIf { it in channelIds }
-                    val onMore = { if (target != null) onChannel(target) else actions.onList(section) }
+                    val onMore = { actions.onList(section) }
                     val tag: @Composable () -> Unit = { RowSourceTag(sectionSource(section.id), catalog = true) }
                     if (section.layout == CatalogLayout.Landscape) {
                         LandscapeRow(section, tv = false, onDetail = actions.onDetail, onMore = onMore, tag = tag)
                     } else {
-                        PosterRow(section, tv = false, onDetail = actions.onDetail, onMore = onMore, action = if (target != null) "完整榜单" else "更多", tag = tag)
+                        PosterRow(section, tv = false, onDetail = actions.onDetail, onMore = onMore, tag = tag)
                     }
                 }
             }
@@ -706,7 +743,8 @@ private fun RecPage(
 private fun recMore(ui: HomeUiState, channelIds: List<String>, onChannel: (String) -> Unit, open: (NavKey) -> Unit): Pair<String, () -> Unit>? = when {
     ui.recSource == HomeRec.History -> "全部" to { open(HistoryRoute) }
     ui.recSource == HomeRec.Source && HomeChannels.LIB in channelIds -> "片库" to { onChannel(HomeChannels.LIB) }
-    ui.recSource == HomeRec.Source -> channelIds.firstOrNull { HomeChannels.className(it) != null }?.let { id -> "更多" to { onChannel(id) } }
+    ui.recSource == HomeRec.Source -> channelIds.firstOrNull { it != HomeChannels.REC && it != HomeChannels.LIB }
+        ?.let { id -> "更多" to { onChannel(id) } }
     else -> null
 }
 

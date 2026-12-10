@@ -58,12 +58,12 @@ import coil3.compose.AsyncImage
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.CatalogChannelDef
 import com.github.mytv.box.data.DiscoverProvider
+import com.github.mytv.box.data.HomeChannels
 import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.tvbox.VodClass
 import com.github.mytv.box.ui.discover.AiringRow
 import com.github.mytv.box.ui.discover.DiscoverFooter
 import com.github.mytv.box.ui.discover.DiscoverUiState
-import com.github.mytv.box.ui.discover.DiscoverViewModel
 import com.github.mytv.box.ui.discover.GenreRow
 import com.github.mytv.box.ui.discover.LandscapeRow
 import com.github.mytv.box.ui.discover.PosterRow
@@ -85,7 +85,7 @@ import com.github.mytv.box.ui.vod.styleOf
 import com.github.mytv.box.vod.SiteEntry
 import com.github.mytv.box.vod.catalog.CatalogItem
 import com.github.mytv.box.vod.catalog.CatalogLayout
-import com.github.mytv.box.vod.catalog.updatedAgoLabel
+import com.github.mytv.box.vod.catalog.boardId
 import kotlinx.coroutines.delay
 
 /** 焦点所在条目：背景大图与左上的片名信息跟着它走。 */
@@ -108,7 +108,6 @@ internal fun TvHome(
     open: (NavKey) -> Unit,
     openPanel: (Boolean) -> Unit,
     discover: DiscoverUiState,
-    dvm: DiscoverViewModel,
     channels: List<HomeChannel>,
     channelId: String,
     onChannel: (String) -> Unit,
@@ -135,13 +134,10 @@ internal fun TvHome(
     var firstFocusDone by remember(site.key) { mutableStateOf(false) }
     val continueList = remember(ui.history, ui.ready, ui.hidden) { ui.history.continueWatching(vm::hasSite, ui.hidden) }
     val rec = current == HomeChannel.Rec
-    val catalog = current as? HomeChannel.Catalog
-    val feed = catalog?.let { catalogFeed(it.def, tags.tagOf(it.def), discover) }
     val shown: TvFocus? = when {
         rec -> (backdrop ?: ui.homeItems.firstOrNull()?.let { TvFocus(it.vodName, it.vodPic, listOfNotNull(it.vodRemarks, it.vodYear).joinToString(" · "), null, it.vodContent) })
             ?.let { if (it.pic.isNullOrBlank() && ui.wallpaper != null) it.copy(pic = ui.wallpaper) else it }
             ?: ui.wallpaper?.let { TvFocus("", it, "", null) }
-        feed != null -> backdrop ?: feed.items.firstOrNull()?.tvFocus()
         else -> null
     }
     // 没有 Hero 也没有壁纸时同样用封面取色（优先继续观看的封面），让渐变背景有主题
@@ -186,26 +182,11 @@ internal fun TvHome(
                     ui, vm, site, open, openPanel, discover, continueList,
                     listState = listStates.getOrPut("${site.key}|rec") { LazyListState() },
                     firstFocus = firstFocus,
-                    channelIds = channels.map { it.id },
-                    onChannel = onChannel,
+                    tags = tags,
+                    onTag = onTag,
                     actions = actions,
                     onFocusItem = { focused = it },
                 )
-                is HomeChannel.Catalog -> {
-                    val def = current.def
-                    val tag = tags.tagOf(def)
-                    // 目录频道：Hero 收成一段短简介（焦点海报的片名与信息）
-                    TvCatalogBlurb(shown, def.title, "${def.sourceLabel} · ${updatedAgoLabel(feed?.fetchedAt ?: 0) ?: "正在更新…"}")
-                    CatalogChannelPage(
-                        def = def, discover = discover, tag = tag,
-                        onTag = { onTag(def, it) },
-                        onRetry = { reloadCatalog(dvm, def, tag) },
-                        onItem = actions.onDetail,
-                        state = gridStates.getOrPut(def.id) { LazyGridState() },
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 27.dp),
-                        onFocusItem = { focused = it.tvFocus() },
-                    )
-                }
                 HomeChannel.Lib -> TvLibContent(ui, vm, site, open, openPanel, gridStates, filtersOpen) { filtersOpen = !filtersOpen }
                 is HomeChannel.SiteClass -> TvClassPane(
                     ui, vm, site, current.cls, open, openPanel, gridStates, filtersOpen,
@@ -235,21 +216,6 @@ private fun TvHeroInfo(shown: TvFocus?, modifier: Modifier = Modifier) {
                 Text(shown.desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
             shown.extra?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp)) }
-        }
-    }
-}
-
-/** 目录频道的短简介：焦点海报的片名与信息；还没有焦点时是频道名与更新时间。 */
-@Composable
-private fun TvCatalogBlurb(shown: TvFocus?, title: String, fallback: String) {
-    Column(Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp).height(84.dp).widthIn(max = 640.dp)) {
-        Text(shown?.title ?: title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            shown?.meta?.takeIf(String::isNotBlank) ?: fallback,
-            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-        )
-        shown?.desc?.takeIf(String::isNotBlank)?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -334,7 +300,7 @@ private fun TvPill(selected: Boolean, onClick: () -> Unit, onFocused: (Boolean) 
     }
 }
 
-/** 推荐频道的内容行：继续观看、站点推荐、目录内容行（标明来源）与页脚。 */
+/** 推荐频道的内容行：继续观看、站点推荐、豆瓣榜单（热门电影 / 剧集 / 综艺 / 动漫）、目录内容行与页脚。 */
 @Composable
 private fun TvRecContent(
     ui: HomeUiState,
@@ -346,8 +312,8 @@ private fun TvRecContent(
     continueList: List<com.github.mytv.box.data.db.VodRecord>,
     listState: LazyListState,
     firstFocus: FocusRequester,
-    channelIds: List<String>,
-    onChannel: (String) -> Unit,
+    tags: Map<String, String>,
+    onTag: (CatalogChannelDef, String) -> Unit,
     actions: CatalogActions,
     onFocusItem: (TvFocus) -> Unit,
 ) {
@@ -414,16 +380,23 @@ private fun TvRecContent(
                     }
                 }
             }
+            HomeChannels.recBoards.forEach { def ->
+                item(key = "board:${def.id}") {
+                    DoubanBoardRow(
+                        def = def, tag = tags.tagOf(def), board = discover.boards[boardId(def.type, tags.tagOf(def))],
+                        tv = true, onTag = { onTag(def, it) }, onItem = actions.onDetail, onMore = actions.onList,
+                    )
+                }
+            }
             catalogRows.forEach { section ->
                 item(key = "cat:${section.id}") {
-                    val target = channelForSection(section.id)?.takeIf { it in channelIds }
-                    val onMore = { if (target != null) onChannel(target) else actions.onList(section) }
+                    val onMore = { actions.onList(section) }
                     val tag: @Composable () -> Unit = { RowSourceTag(sectionSource(section.id), catalog = true) }
                     when (section.layout) {
                         CatalogLayout.Airing -> AiringRow(section, tv = true, onDetail = actions.onDetail, onCalendar = { actions.onCalendar(section) })
                         CatalogLayout.Genre -> GenreRow(section, tv = true, onGenre = actions.onGenre, onMore = { actions.onList(section) })
                         CatalogLayout.Landscape -> LandscapeRow(section, tv = true, onDetail = actions.onDetail, onMore = onMore, tag = tag)
-                        else -> PosterRow(section, tv = true, onDetail = actions.onDetail, onMore = onMore, action = if (target != null) "完整榜单" else "更多", tag = tag)
+                        else -> PosterRow(section, tv = true, onDetail = actions.onDetail, onMore = onMore, tag = tag)
                     }
                 }
             }
