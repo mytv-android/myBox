@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,10 +63,12 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,12 +82,13 @@ import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +111,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -127,9 +130,14 @@ import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.cast.CastPanelContent
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.AmbientShade
+import com.mytv.box.ui.theme.GlassLevel
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalOnAmbient
+import com.mytv.box.ui.theme.glassColor
 import com.mytv.box.ui.theme.LocalReduceMotion
-import com.mytv.box.ui.theme.frosted
 import com.mytv.box.ui.vod.ChangeSourceSheet
 import com.mytv.box.ui.vod.DetailSkeleton
 import com.mytv.box.ui.vod.EmptyState
@@ -146,8 +154,6 @@ import com.mytv.box.ui.vod.vodPosterSharedElement
 import com.mytv.box.ui.vod.widthClass
 import com.mytv.box.playback.PlaybackInfo
 import com.mytv.box.vod.TitleMatcher
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -198,23 +204,40 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
         back = back,
     )
 
+    val tv = LocalIsTv.current
+    val wide = widthClass() == WidthClass.Expanded
     Box(Modifier.fillMaxSize()) {
         val d = ui.detail
-        when {
-            d != null -> DetailContent(d, ui, record, collect, grid, vm, actions)
-            ui.loading -> Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
-                DetailSkeleton()
+        if (tv) {
+            // 电视保持原来的不透明版式（设计稿 S08 电视）
+            when {
+                d != null -> TvDetailContent(d, ui, record, collect, grid, vm, actions)
+                ui.loading -> Column(Modifier.fillMaxSize()) {
+                    Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                    IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
+                    DetailSkeleton()
+                }
+                else -> Column(Modifier.fillMaxSize()) {
+                    Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                    IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
+                    DetailErrorState(ui, vm, onChange = { change = true })
+                }
             }
-            else -> Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
-                EmptyState(
-                    Icons.Rounded.CloudOff, "详情没加载出来", ui.error, tone = Tone.Error, shape = MaterialShapes.Cookie6Sided,
-                    primary = if (ui.siteExists) "重试" to { vm.load(refresh = true) } else null,
-                    secondary = "试试其他站点" to { change = true },
-                )
+        } else {
+            // v0.7（设计稿 2.2）：整页铺在这部片封面的氛围底上；加载中也先画大图与片名，海报共享元素从第一帧就有落点
+            CompositionLocalProvider(LocalOnAmbient provides true) {
+                when {
+                    d == null && !ui.loading -> Box(Modifier.fillMaxSize()) {
+                        AmbientBackdrop(route.pic, Modifier.fillMaxSize(), AmbientShade.Deep)
+                        Column(Modifier.fillMaxSize()) {
+                            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                            GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = back, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+                            DetailErrorState(ui, vm, onChange = { change = true })
+                        }
+                    }
+                    wide -> WideDetail(d, ui, route, record, collect, grid, vm, actions)
+                    else -> PhoneDetail(d, ui, route, record, collect, grid, vm, actions)
+                }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
@@ -263,7 +286,14 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
                 ready = true,
             )
             val playback = remember(info) { MutableStateFlow(info) }
-            ModalBottomSheet(onDismissRequest = { cast = false }) {
+            // 投屏面板（设计稿 S17 `.sheet.b7-sheet`）：手机上是 32 dp 圆角的厚玻璃，电视保持默认实心
+            ModalBottomSheet(
+                onDismissRequest = { cast = false },
+                shape = if (tv) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                containerColor = if (tv) BottomSheetDefaults.ContainerColor else glassColor(GlassLevel.Thick),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                scrimColor = if (tv) BottomSheetDefaults.ScrimColor else Color.Black.copy(alpha = .36f),
+            ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                     CastPanelContent(
                         container, playback,
@@ -283,7 +313,17 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
     }
 }
 
-private class DetailActions(
+/** 加载失败（设计稿 S20）：电视与手机共用，手机上外面再垫一层氛围底。 */
+@Composable
+private fun DetailErrorState(ui: DetailUiState, vm: DetailViewModel, onChange: () -> Unit) {
+    EmptyState(
+        Icons.Rounded.CloudOff, "详情没加载出来", ui.error, tone = Tone.Error, shape = MaterialShapes.Cookie6Sided,
+        primary = if (ui.siteExists) "重试" to { vm.load(refresh = true) } else null,
+        secondary = "试试其他站点" to onChange,
+    )
+}
+
+internal class DetailActions(
     val play: (PlayLine, Int, Long?) -> Unit,
     val resume: (VodRecord) -> Unit,
     val favorite: () -> Unit,
@@ -310,78 +350,39 @@ fun cleanContent(text: String?): String =
 fun splitPeople(text: String?): List<String> =
     text.orEmpty().split(Regex("[,，/、|;；\\s]+")).map { it.trim() }.filter { it.isNotEmpty() && it.length <= 20 }.distinct()
 
+/**
+ * 电视详情（设计稿 S08 电视）：左信息右选集，不透明，进入时焦点落在「继续」。
+ * 手机、平板与折叠屏的 v0.7 版式在 DetailGlass.kt。
+ */
 @Composable
-private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, collect: VodCollect?, grid: Boolean, vm: DetailViewModel, a: DetailActions) {
-    val tv = LocalIsTv.current
-    val width = widthClass()
-    val haze = rememberHazeState()
-    val list = rememberLazyListState()
-    val stuck by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+private fun TvDetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, collect: VodCollect?, grid: Boolean, vm: DetailViewModel, a: DetailActions) {
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(tv) { if (tv) runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
     val line = d.lines.getOrNull(ui.line)
-    val sameSiteRecord = record
     // 卡片与封面的 sharedElement 在 NavDisplay 层完成；这里补背景淡入和详情晚到时的封面局部过渡
     val appear = rememberDetailAppear(d.vodId)
-
-    if (width == WidthClass.Expanded || tv) {
-        // 平板横屏 / 折叠屏展开 / 电视：左信息右选集
-        Box(Modifier.fillMaxSize()) {
-            Backdrop(d.vodPic, Modifier.fillMaxSize(), alpha = .35f, appear = appear)
-            Row(Modifier.fillMaxSize().padding(horizontal = if (tv) 48.dp else 24.dp, vertical = if (tv) 27.dp else 0.dp)) {
-                LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp)) {
-                    item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
-                    item { TopActions(a, stuck = false, title = null, onResume = null) }
-                    item { Identity(d, ui, collect, appear) }
-                    item { PlayRow(d, line, record, collect, a, playFocus) }
-                    item { Description(d, ui) }
-                    item { People(d, a.person) }
-                    item { Alternatives(ui, a.change) }
-                    if (ui.recommend.isNotEmpty()) item { RecommendShelf(ui.recommendTitle, ui.recommend, a.openItem) }
-                }
-                Spacer(Modifier.width(24.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .92f),
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.width(if (tv) 520.dp else 440.dp).fillMaxHeight().padding(vertical = 16.dp),
-                ) {
-                    LazyColumn(contentPadding = PaddingValues(16.dp)) {
-                        episodesSection(d, ui, line, sameSiteRecord, grid, vm, a, tv)
-                    }
-                }
-            }
-        }
-        return
-    }
-
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().hazeSource(haze), state = list, contentPadding = PaddingValues(bottom = 48.dp)) {
-            item {
-                Box(Modifier.fillMaxWidth()) {
-                    Backdrop(d.vodPic, Modifier.fillMaxWidth().height(320.dp), alpha = 1f, appear = appear)
-                    Column {
-                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                        TopActions(a, stuck = false, title = null, onResume = null)
-                        Spacer(Modifier.height(96.dp))
-                        Identity(d, ui, collect, appear)
-                    }
-                }
+        Backdrop(d.vodPic, Modifier.fillMaxSize(), alpha = .35f, appear = appear)
+        Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp)) {
+                item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
+                item { TopActions(a, stuck = false, title = null, onResume = null) }
+                item { Identity(d, ui, collect, appear) }
+                item { PlayRow(d, line, record, collect, a, playFocus) }
+                item { Description(d, ui) }
+                item { People(d, a.person) }
+                item { Alternatives(ui, a.change) }
+                if (ui.recommend.isNotEmpty()) item { RecommendShelf(ui.recommendTitle, ui.recommend, a.openItem) }
             }
-            item { PlayRow(d, line, record, collect, a, playFocus) }
-            episodesSection(d, ui, line, sameSiteRecord, grid, vm, a, false)
-            item { Description(d, ui) }
-            item { People(d, a.person) }
-            item { Alternatives(ui, a.change) }
-            if (ui.recommend.isNotEmpty()) item { RecommendShelf(ui.recommendTitle, ui.recommend, a.openItem) }
-        }
-        // 吸顶顶栏：下滑越过播放按钮后换成磨砂，保留片名与「继续」
-        if (stuck) {
-            Column(Modifier.fillMaxWidth().frosted(haze)) {
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                TopActions(a, stuck = true, title = d.vodName + (record?.let { " " + (it.episodeName.ifBlank { "第 ${it.episodeIndex + 1} 集" }) } ?: ""), onResume = {
-                    val r = record
-                    if (r != null) a.resume(r) else line?.let { a.play(it, 0, null) }
-                })
+            Spacer(Modifier.width(24.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .92f),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.width(520.dp).fillMaxHeight().padding(vertical = 16.dp),
+            ) {
+                LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                    episodesSection(d, ui, line, record, grid, vm, a, true)
+                }
             }
         }
     }
@@ -394,7 +395,7 @@ private fun DetailContent(d: VodDetail, ui: DetailUiState, record: VodRecord?, c
  * 或共享元素没有匹配上时，用这里的封面缩放淡入和背景淡入兜底。减少动效时直接落到终态。
  */
 @Composable
-private fun rememberDetailAppear(key: Any?): () -> Float {
+internal fun rememberDetailAppear(key: Any?): () -> Float {
     val reduceMotion = LocalReduceMotion.current
     val anim = remember(key, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
     LaunchedEffect(key, reduceMotion) {
@@ -502,7 +503,6 @@ private fun Identity(d: VodDetail, ui: DetailUiState, collect: VodCollect?, appe
 @Composable
 private fun PlayRow(d: VodDetail, line: PlayLine?, record: VodRecord?, collect: VodCollect?, a: DetailActions, focus: FocusRequester) {
     var menu by remember { mutableStateOf(false) }
-    var linePicker by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
         Box {
             SplitButtonLayout(
@@ -516,14 +516,7 @@ private fun PlayRow(d: VodDetail, line: PlayLine?, record: VodRecord?, collect: 
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null, Modifier.size(SplitButtonDefaults.LeadingIconSize))
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (record != null) {
-                                "继续 " + record.episodeName.ifBlank { "第 ${record.episodeIndex + 1} 集" } + if (record.positionMs > 0) " " + formatClock(record.positionMs) else ""
-                            } else {
-                                "播放 " + (line?.episodes?.firstOrNull()?.name ?: "第 1 集")
-                            },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                        Text(playLabel(record, line, " "), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 trailingButton = {
@@ -532,22 +525,7 @@ private fun PlayRow(d: VodDetail, line: PlayLine?, record: VodRecord?, collect: 
                     }
                 },
             )
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                val l = line
-                if (record != null) {
-                    val recLine = d.lines.firstOrNull { it.flag == record.flag } ?: l
-                    if (recLine != null) {
-                        DropdownMenuItem(text = { Text("从头播放这一集") }, onClick = { menu = false; a.play(recLine, record.episodeIndex, 0) })
-                        if (record.episodeIndex + 1 < recLine.episodes.size) {
-                            DropdownMenuItem(text = { Text("播放下一集") }, onClick = { menu = false; a.play(recLine, record.episodeIndex + 1, 0) })
-                        }
-                    }
-                }
-                if (d.lines.size > 1) {
-                    DropdownMenuItem(text = { Text("选择线路") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) }, onClick = { menu = false; linePicker = true })
-                }
-                if (l != null) DropdownMenuItem(text = { Text("从第 1 集播放（${l.flag}）") }, onClick = { menu = false; a.play(l, 0, 0) })
-            }
+            PlayMenu(menu, onDismiss = { menu = false }, d, line, record, a)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -556,6 +534,39 @@ private fun PlayRow(d: VodDetail, line: PlayLine?, record: VodRecord?, collect: 
             SecondaryAction(Icons.Rounded.Download, "缓存", false, a.download, Modifier.weight(1f))
             SecondaryAction(Icons.Rounded.Cast, "投屏", false, a.cast, Modifier.weight(1f))
         }
+    }
+}
+
+/** 分体按钮的文案：有记录时「继续 第 7 集 18:42」，没有时「播放 第 1 集」；[sep] 是集名与进度之间的分隔。 */
+internal fun playLabel(record: VodRecord?, line: PlayLine?, sep: String): String =
+    if (record != null) {
+        "继续 " + record.episodeName.ifBlank { "第 ${record.episodeIndex + 1} 集" } + if (record.positionMs > 0) sep + formatClock(record.positionMs) else ""
+    } else {
+        "播放 " + (line?.episodes?.firstOrNull()?.name ?: "第 1 集")
+    }
+
+/**
+ * 分体按钮右侧展开的菜单（设计稿 S08 标注 2）：从头播放这一集、播放下一集、选择线路、从第 1 集播放。
+ * 「选择线路」的对话框挂在这里，菜单收起后仍能弹出。
+ */
+@Composable
+internal fun PlayMenu(expanded: Boolean, onDismiss: () -> Unit, d: VodDetail, line: PlayLine?, record: VodRecord?, a: DetailActions) {
+    var linePicker by remember { mutableStateOf(false) }
+    DropdownMenu(expanded, onDismissRequest = onDismiss) {
+        val l = line
+        if (record != null) {
+            val recLine = d.lines.firstOrNull { it.flag == record.flag } ?: l
+            if (recLine != null) {
+                DropdownMenuItem(text = { Text("从头播放这一集") }, onClick = { onDismiss(); a.play(recLine, record.episodeIndex, 0) })
+                if (record.episodeIndex + 1 < recLine.episodes.size) {
+                    DropdownMenuItem(text = { Text("播放下一集") }, onClick = { onDismiss(); a.play(recLine, record.episodeIndex + 1, 0) })
+                }
+            }
+        }
+        if (d.lines.size > 1) {
+            DropdownMenuItem(text = { Text("选择线路") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) }, onClick = { onDismiss(); linePicker = true })
+        }
+        if (l != null) DropdownMenuItem(text = { Text("从第 1 集播放（${l.flag}）") }, onClick = { onDismiss(); a.play(l, 0, 0) })
     }
     if (linePicker) {
         LinePickerDialog(d, line?.flag, onDismiss = { linePicker = false }) { i, picked ->
@@ -668,15 +679,19 @@ private fun LazyListScope.episodesSection(
     }
 }
 
-private fun isSerial(d: VodDetail): Boolean {
+internal fun isSerial(d: VodDetail): Boolean {
     val r = d.vodRemarks.orEmpty()
     return r.contains("更新") || r.contains("连载") || r.contains("更至")
 }
 
-/** 选集网格：已看的降低对比加下划线，正在看的变成胶囊；超过 50 集（电视 10 集）分段。 */
+/**
+ * 选集网格：已看的降低对比加下划线，正在看的变成胶囊；超过 50 集（电视 10 集）分段。
+ * [v7] 是 v0.7 的玻璃选集面板（设计稿 S08 `.app.v7 .ep`）：格子 50 dp 高、16 dp 圆角、半透明底，
+ * 正在看的一集是主色实心胶囊，间距 10 dp；面板自己留边距，这里不再加。电视传 false，保持原样。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeGrid(line: PlayLine, reverse: Boolean, grid: Boolean, record: VodRecord?, serial: Boolean, tv: Boolean, onPlay: (Int) -> Unit) {
+internal fun EpisodeGrid(line: PlayLine, reverse: Boolean, grid: Boolean, record: VodRecord?, serial: Boolean, tv: Boolean, v7: Boolean = false, onPlay: (Int) -> Unit) {
     val segmentSize = if (tv) 10 else 50
     val total = line.episodes.size
     val segments = (total + segmentSize - 1) / segmentSize
@@ -688,29 +703,48 @@ private fun EpisodeGrid(line: PlayLine, reverse: Boolean, grid: Boolean, record:
     val c = MaterialTheme.colorScheme
     val current = remember { FocusRequester() }
     LaunchedEffect(tv, line.flag) { if (tv && record != null) runCatching { current.requestFocus() } }
-    Column(Modifier.padding(horizontal = 16.dp)) {
+    val gap = if (v7) 10.dp else 8.dp
+    val cellHeight = if (v7) 50.dp else 44.dp
+    Column(Modifier.padding(horizontal = if (v7) 0.dp else 16.dp)) {
         if (segments > 1) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(if (v7) 8.dp else 6.dp), contentPadding = PaddingValues(top = 6.dp, bottom = if (v7) 12.dp else 6.dp)) {
                 items(segments) { s ->
                     val part = indices.drop(s * segmentSize).take(segmentSize)
-                    FilterChip(
-                        selected = s == segment, onClick = { segment = s },
-                        label = { Text("${part.first() + 1}–${part.last() + 1}") },
-                        modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
-                    )
+                    if (v7) {
+                        // 玻璃胶囊（设计稿 `.chip.gl`）：选中是 secondaryContainer 实心
+                        FilterChip(
+                            selected = s == segment, onClick = { segment = s },
+                            label = { Text("${part.first() + 1}–${part.last() + 1}", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) },
+                            shape = RoundedCornerShape(50),
+                            border = null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = c.surfaceContainerHighest.copy(alpha = .42f),
+                                labelColor = c.onSurface,
+                                selectedContainerColor = c.secondaryContainer,
+                                selectedLabelColor = c.onSecondaryContainer,
+                            ),
+                            modifier = Modifier.height(34.dp).tvFocus(RoundedCornerShape(50)),
+                        )
+                    } else {
+                        FilterChip(
+                            selected = s == segment, onClick = { segment = s },
+                            label = { Text("${part.first() + 1}–${part.last() + 1}") },
+                            modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                        )
+                    }
                 }
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cell = if (grid && short) 58.dp else if (grid) 150.dp else maxWidth
-            val columns = (maxWidth / (cell + 8.dp)).toInt().coerceAtLeast(1)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val columns = (maxWidth / (cell + gap)).toInt().coerceAtLeast(1)
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 val cells: List<Int?> = shown + if (serial && (!reverse && segment == segments - 1 || reverse && segment == 0)) listOf(null) else emptyList()
                 cells.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         row.forEach { i ->
                             if (i == null) {
-                                Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.weight(1f).height(cellHeight), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Rounded.Schedule, "还在连载", tint = c.outline)
                                 }
                                 return@forEach
@@ -718,12 +752,23 @@ private fun EpisodeGrid(line: PlayLine, reverse: Boolean, grid: Boolean, record:
                             val ep = line.episodes[i]
                             val isCurrent = record?.episodeIndex == i
                             val watched = record != null && i < record.episodeIndex
-                            val shape = if (isCurrent) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
+                            val shape = if (isCurrent) RoundedCornerShape(50) else RoundedCornerShape(if (v7) 16.dp else 12.dp)
+                            val color = when {
+                                isCurrent && v7 -> c.primary
+                                isCurrent -> c.primaryContainer
+                                v7 -> c.surfaceContainerHighest.copy(alpha = .55f)
+                                else -> c.surfaceContainerHigh
+                            }
                             Surface(
                                 onClick = { onPlay(i) },
                                 shape = shape,
-                                color = if (isCurrent) c.primaryContainer else c.surfaceContainerHigh,
-                                modifier = Modifier.weight(1f).height(44.dp)
+                                color = color,
+                                contentColor = when {
+                                    !v7 -> contentColorFor(color)
+                                    isCurrent -> c.onPrimary
+                                    else -> c.onSurface
+                                },
+                                modifier = Modifier.weight(1f).height(cellHeight)
                                     .then(if (isCurrent) Modifier.focusRequester(current) else Modifier)
                                     .tvFocus(shape)
                                     .alpha(if (watched) .55f else 1f),
@@ -731,8 +776,13 @@ private fun EpisodeGrid(line: PlayLine, reverse: Boolean, grid: Boolean, record:
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(
                                         ep.name.ifBlank { "第 ${i + 1} 集" },
-                                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                        style = if (v7) MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp) else MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        fontWeight = when {
+                                            isCurrent -> FontWeight.Bold
+                                            v7 -> FontWeight.Medium
+                                            else -> FontWeight.Normal
+                                        },
                                         textDecoration = if (watched) TextDecoration.Underline else null,
                                     )
                                 }
