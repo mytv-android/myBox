@@ -27,7 +27,7 @@
 ## 下载
 
 每次推送到 `main` 都由 GitHub Actions 构建并发布到 [Releases](https://github.com/mytv-android/myBox/releases)：
-四个单 ABI 包 `myBox-1.0.<构建号>-<ABI>.apk`（`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`，不再出通用包），包名都是 `com.mytv.box`：
+四个单 ABI 包 `myBox-1.0.<构建号>-<ABI>.apk`（`arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64`，不再出通用包），包名都是 `com.github.mytv.box`：
 多数手机选 `arm64-v8a`，32 位系统的电视盒子选 `armeabi-v7a`。`dev` 分支的构建发布为预发布版本。
 应用内「我的 → 关于 myBox」可以检查更新：按正在运行的 ABI 下载对应的包，校验 SHA-256 后交给系统安装。
 
@@ -81,7 +81,7 @@ docs/images/          README 用的横幅、图标与 TCL 卡片预览
 
 ```bash
 ./gradlew test                                 # 全部模块的单元测试
-./gradlew :app:assembleDebug                   # 调试包（包名 com.mytv.box.debug，可与正式版共存）
+./gradlew :app:assembleDebug                   # 调试包（包名 com.github.mytv.box.debug，可与正式版共存）
 ./gradlew :app:assembleRelease                 # 发布包；没有 signing.properties 时用 debug 签名
 ./gradlew :components:python:assembleArm64Release   # 某个运行组件的某个 ABI（flavor：armv7 / arm64 / x86 / x86_64）
 ```

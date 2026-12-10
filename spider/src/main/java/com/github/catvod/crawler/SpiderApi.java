@@ -15,7 +15,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import com.mytv.box.tvbox.LocalEndpoint;
+import com.github.mytv.box.tvbox.LocalEndpoint;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

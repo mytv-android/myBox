@@ -5,7 +5,7 @@ plugins {
 
 // 磁力 / BT / 迅雷链接播放（设计稿 S11，规范 §5.10）：libtorrent4j 顺序下载，经本地服务按 Range 边下边播。
 android {
-    namespace = "com.mytv.box.torrent"
+    namespace = "com.github.mytv.box.torrent"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()

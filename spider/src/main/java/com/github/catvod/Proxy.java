@@ -1,6 +1,6 @@
 package com.github.catvod;
 
-import com.mytv.box.tvbox.LocalEndpoint;
+import com.github.mytv.box.tvbox.LocalEndpoint;
 
 /**
  * 本地代理地址（FongMi / M3 同名类，签名一致）。端口默认取 {@link LocalEndpoint#getPort()}，

@@ -1,0 +1,132 @@
+package com.github.mytv.box
+
+import android.content.Intent
+import android.app.UiModeManager
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.github.mytv.box.data.AppSettings
+import com.github.mytv.box.share.ShareInbox
+import com.github.mytv.box.data.ThemeMode
+import com.github.mytv.box.ui.MyBoxApp
+import com.github.mytv.box.ui.theme.LayoutOrientation
+import com.github.mytv.box.ui.theme.orientationFor
+import com.github.mytv.box.ui.theme.MyBoxTheme
+import com.github.mytv.box.ui.theme.appColorScheme
+import com.github.mytv.box.ui.theme.useDarkTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+class MainActivity : ComponentActivity() {
+    /** 外观设置读到了没有。读失败、超时也算读到（fail-open），不能把人卡在启动屏上。 */
+    @Volatile private var settingsReady = false
+
+    /** 启动时读到的外观设置：Compose 首帧就用它，和接管后的窗口底色一致，不会先按默认值画一帧再跳色。 */
+    private val startSettings = mutableStateOf<AppSettings?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // 启动屏背景是颜色资源里的默认外观 surface；设置读到后换成用户实际外观的 surface 再放行
+        val splash = installSplashScreen()
+        // 系统栏透明，界面画到边缘；深浅色图标由 Compose 主题决定
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+        // 三键导航时系统默认在导航条下垫一层对比度遮罩；底部导航本身是磨砂层（设计稿 2.2），一直铺到屏幕底边
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { !settingsReady }
+        val container = appContainer
+        if (savedInstanceState == null) {
+            container.updates.checkOnLaunch()
+            // 分享、「用 myBox 打开」、桌面小组件和长按图标的深链接（设计稿 S23）
+            container.inbox.offer(ShareInbox.parse(this, intent))
+        }
+        val coldStart = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+
+        lifecycleScope.launch {
+            var settings = AppSettings()
+            try {
+                settings = withTimeoutOrNull(SETTINGS_TIMEOUT_MS) { container.settings.settings.first() } ?: settings
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("MainActivity", "读取外观设置失败，按默认外观启动", e)
+            } finally {
+                runCatching { setWindowSurface(settings) }
+                startSettings.value = settings
+                settingsReady = true
+            }
+        }
+
+        setContent {
+            val start = startSettings.value ?: return@setContent
+            val settings by container.settings.settings.collectAsStateWithLifecycle(start)
+            // 布局模式：手动选了手机 / 平板 / 电视时锁定方向；播放页临时改方向后恢复到这里
+            LaunchedEffect(settings.layoutMode) {
+                val orientation = orientationFor(settings.layoutMode)
+                if (requestedOrientation == LayoutOrientation.base) requestedOrientation = orientation
+                LayoutOrientation.base = orientation
+            }
+            LaunchedEffect(settings.themeMode) { syncAppNightMode(settings.themeMode) }
+            MyBoxTheme(settings) {
+                // 之后在设置里换了外观，窗口底色跟着换（转场、键盘弹出时露出来的就是它）
+                val surface = MaterialTheme.colorScheme.surface
+                LaunchedEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
+                MyBoxApp(container, startInLive = coldStart && start.startInLive)
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 切到后台：桌面小组件、长按图标、电视「继续观看」行立刻换成最新的观看进度
+        appContainer.systemEntries.refreshNow()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        appContainer.inbox.offer(ShareInbox.parse(this, intent))
+    }
+
+    /** 按用户实际外观算 surface（与 [MyBoxTheme] 同一套逻辑），盖掉主题里的默认值。 */
+    private fun setWindowSurface(settings: AppSettings) {
+        val scheme = appColorScheme(this, settings, useDarkTheme(settings))
+        window.setBackgroundDrawable(ColorDrawable(scheme.surface.toArgb()))
+    }
+
+    /**
+     * 把应用自己的深浅色告诉系统（Android 12+ 按应用保存）：下次冷启动系统画启动屏时就按它取 values / values-night
+     * 的颜色，「应用设成深色、系统是浅色」这类自定义外观也不会先亮一下再变暗。跟随系统 = MODE_NIGHT_AUTO。
+     */
+    private fun syncAppNightMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val target = when (mode) {
+            ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
+        }
+        runCatching { getSystemService(UiModeManager::class.java)?.setApplicationNightMode(target) }
+            .onFailure { Log.w("MainActivity", "设置应用深浅色失败", it) }
+    }
+
+    private companion object {
+        const val SETTINGS_TIMEOUT_MS = 1_500L
+    }
+}

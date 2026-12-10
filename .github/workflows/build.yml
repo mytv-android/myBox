@@ -124,7 +124,7 @@ jobs:
           min_sdk=$(jq -r '.minSdkVersionForDexing // 24' "$metadata")
           # versionName 固定为 1.0，标签带上 versionCode（运行号）：v1.0.131，每次构建的发布互不覆盖
           tag="v${version}.${code}"
-          pkg="com.mytv.box"
+          pkg="com.github.mytv.box"
           mkdir -p dist
           asset_base="myBox-${version}.${code}"
           for abi in armeabi-v7a arm64-v8a x86 x86_64; do

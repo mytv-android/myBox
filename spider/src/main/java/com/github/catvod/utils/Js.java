@@ -1,6 +1,6 @@
 package com.github.catvod.utils;
 
-import com.mytv.box.spider.js.JsSandbox;
+import com.github.mytv.box.spider.js.JsSandbox;
 
 import java.util.ArrayList;
 import java.util.HashSet;

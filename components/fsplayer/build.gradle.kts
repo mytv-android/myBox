@@ -89,7 +89,7 @@ val fetchFsPlayerLibs = tasks.register("fetchFsPlayerLibs") {
 }
 
 android {
-    namespace = "com.mytv.box.component.fsplayer"
+    namespace = "com.github.mytv.box.component.fsplayer"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
@@ -98,7 +98,7 @@ android {
     buildToolsVersion = libs.versions.buildTools.get()
 
     defaultConfig {
-        applicationId = "com.mytv.box.component.fsplayer"
+        applicationId = "com.github.mytv.box.component.fsplayer"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = component.getValue("revision").toInt()

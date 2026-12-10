@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mytv.box.spider"
+    namespace = "com.github.mytv.box.spider"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()

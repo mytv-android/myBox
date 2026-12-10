@@ -15,7 +15,7 @@ from importlib.machinery import SourceFileLoader
 from base.localProxy import Proxy
 
 try:
-    from com.mytv.box.spider.py import PyHost as _PyHost
+    from com.github.mytv.box.spider.py import PyHost as _PyHost
 except Exception:  # 脱离宿主（本机调试）时没有 Java 桥
     _PyHost = None
 

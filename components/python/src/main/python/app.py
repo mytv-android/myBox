@@ -3,7 +3,7 @@
 # 宿主（Kotlin `PythonSpider`）通过 `app.callAttr("<函数名>", ...)` 调用这里的函数（规范 §7.13.9.4）。
 # myBox 改动：
 # - 插件由宿主用 OkHttp 下载好再交给 `registerPlugin`（失败时沿用旧缓存），依赖插件同理；
-# - HTTPS → Java HTTP 兜底（§7.13.7）改走 `com.mytv.box.spider.py.PyHost.request`；
+# - HTTPS → Java HTTP 兜底（§7.13.7）改走 `com.github.mytv.box.spider.py.PyHost.request`；
 # - 补 `searchContentPage`（三参分页搜索）、`isVideoFormat` / `manualVideoCheck` / `action` 转发、`proxy` 别名。
 import os
 import requests
@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 # Java HTTP client when an HTTPS endpoint rejects the embedded transport.
 _session_request = requests.sessions.Session.request
 try:
-    from com.mytv.box.spider.py import PyHost as _PythonHttp
+    from com.github.mytv.box.spider.py import PyHost as _PythonHttp
 except Exception:
     _PythonHttp = None
 

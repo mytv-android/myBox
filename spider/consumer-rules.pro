@@ -22,8 +22,8 @@
 }
 
 # 宿主的 JS / Python 桥接入口（被 JS 回调、被 Python 反射调用）
--keep class com.mytv.box.spider.js.** { *; }
--keep class com.mytv.box.spider.py.** { *; }
+-keep class com.github.mytv.box.spider.js.** { *; }
+-keep class com.github.mytv.box.spider.py.** { *; }
 
 -dontwarn com.google.re2j.**
 -dontwarn org.jspecify.annotations.**

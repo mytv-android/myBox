@@ -32,7 +32,7 @@ val appVersionName = "1.0"
 val abis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 
 android {
-    namespace = "com.mytv.box"
+    namespace = "com.github.mytv.box"
     // material3 1.6 alpha、Coil 3.7 要求按 Android 37.2（次版本 API）编译
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
@@ -42,7 +42,7 @@ android {
     buildToolsVersion = libs.versions.buildTools.get()
 
     defaultConfig {
-        applicationId = "com.mytv.box"
+        applicationId = "com.github.mytv.box"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()

@@ -13,7 +13,7 @@ val component = (rootProject.extra["runtimeComponents"] as Map<String, Map<Strin
 val componentAbis = rootProject.extra["componentAbis"] as Map<String, String>
 
 android {
-    namespace = "com.mytv.box.component.quickjs"
+    namespace = "com.github.mytv.box.component.quickjs"
     compileSdk {
         version = release(libs.versions.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
@@ -22,7 +22,7 @@ android {
     buildToolsVersion = libs.versions.buildTools.get()
 
     defaultConfig {
-        applicationId = "com.mytv.box.component.quickjs"
+        applicationId = "com.github.mytv.box.component.quickjs"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = component.getValue("revision").toInt()
