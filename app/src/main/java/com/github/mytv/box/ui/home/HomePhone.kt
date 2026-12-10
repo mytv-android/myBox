@@ -125,6 +125,7 @@ import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.tvbox.VodClass
 import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.ui.components.SectionTitle
+import com.github.mytv.box.ui.components.heroImageUrl
 import com.github.mytv.box.ui.discover.AiringRow
 import com.github.mytv.box.ui.discover.BoardState
 import com.github.mytv.box.ui.discover.CatalogPosterCard
@@ -793,14 +794,15 @@ private fun <T> HeroCarousel(
 @Composable
 private fun BoxScope.HeroBackdrop(picture: String?, title: String, compact: Boolean, haze: HazeState) {
     val surface = MaterialTheme.colorScheme.surface
+    val hero = heroImageUrl(picture)
     Box(Modifier.matchParentSize().hazeSource(haze)) {
-        if (!picture.isNullOrBlank()) {
+        if (!hero.isNullOrBlank()) {
             if (compact) {
-                AsyncImage(picture, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(hero, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                AsyncImage(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(surface), alpha = .35f)
+                AsyncImage(hero, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(surface), alpha = .35f)
                 AsyncImage(
-                    picture, title, contentScale = ContentScale.Crop,
+                    hero, title, contentScale = ContentScale.Crop,
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp, top = 40.dp, bottom = StripHeight + 16.dp)
                         .fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(20.dp)),
                 )

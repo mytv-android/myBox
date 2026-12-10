@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.github.mytv.box.AppContainer
+import com.github.mytv.box.ui.components.heroImageUrl
 import com.github.mytv.box.ui.navigation.SearchQueryRoute
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.vod.catalog.CatalogItem
@@ -134,7 +135,7 @@ fun CatalogDetailScreen(container: AppContainer, item: CatalogItem, open: (NavKe
 @Composable
 private fun CatalogDetailBackdrop(item: CatalogItem) {
     val surface = MaterialTheme.colorScheme.surface
-    val image = item.backdrop ?: item.poster
+    val image = heroImageUrl(item.backdrop ?: item.poster)
     if (!image.isNullOrBlank()) {
         AsyncImage(
             model = image,

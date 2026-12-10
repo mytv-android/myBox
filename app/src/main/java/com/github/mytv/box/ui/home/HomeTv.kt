@@ -59,6 +59,7 @@ import com.github.mytv.box.data.DiscoverProvider
 import com.github.mytv.box.data.HomeChannels
 import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.tvbox.VodClass
+import com.github.mytv.box.ui.components.heroImageUrl
 import com.github.mytv.box.ui.discover.AiringRow
 import com.github.mytv.box.ui.discover.DiscoverFooter
 import com.github.mytv.box.ui.discover.DiscoverUiState
@@ -143,7 +144,7 @@ internal fun TvHome(
     Box(Modifier.fillMaxSize().background(surface)) {
         if (shown?.pic != null) {
             // 设计稿 S03 电视：背景大图铺满全屏，左下两层渐变压暗，内容区不压控件
-            AsyncImage(shown.pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(heroImageUrl(shown.pic), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to surface.copy(alpha = .92f), 0.45f to surface.copy(alpha = .4f), 0.75f to Color.Transparent)))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 0.6f to surface.copy(alpha = .8f), 1f to surface)))
         } else if (rec) {
