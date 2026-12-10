@@ -25,7 +25,7 @@
 <nav class="toc" aria-label="目录">
   <a class="brand" href="#top">
     <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
-    <span><b>myBox</b><small>UI 设计稿 v0.6 征求意见</small></span>
+    <span><b>myBox</b><small>UI 设计稿 v0.7 征求意见</small></span>
   </a>
   <button class="icon-btn toc-close" data-toc-toggle aria-label="关闭目录"><i class="ms">close</i></button>
   <h6>开场</h6>
@@ -85,7 +85,7 @@
           <h1>myBox</h1>
         </div>
         <p class="lede">一个兼容 <strong>TVBox 配置协议</strong>的影视聚合播放器，同时接入 <strong>Emby / Jellyfin</strong>、SMB 共享与 WebDAV 网盘。这份设计稿画出了它在<strong>手机、平板、电视、折叠屏和双屏设备</strong>上的每一个界面。</p>
-        <p class="stamp">征求意见稿 v0.6，2026 年 12 月 10 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
+        <p class="stamp">征求意见稿 v0.7，2026 年 12 月 10 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
         <div class="ctas">
           <a class="dbtn" href="#s03"><i class="ms">play_arrow</i>从首页开始看</a>
           <a class="dbtn tonal" href="https://github.com/mytv-android/myBox/issues/new?title=%5B%E6%95%B4%E4%BD%93%5D%20&body=%E8%AE%BE%E5%A4%87%EF%BC%9A%0A%E7%95%8C%E9%9D%A2%E7%BC%96%E5%8F%B7%EF%BC%9A%0A%E6%84%8F%E8%A7%81%EF%BC%9A%0A" target="_blank" rel="noopener"><i class="ms">rate_review</i>提意见</a>
@@ -152,7 +152,9 @@
       <div class="grid-2">
         <div class="panel"><h5>海报是主角，界面是幕布</h5><p class="hint" style="margin:0">默认深色，像放映厅一样把光留给画面。每一屏的主题色从当前封面中提取，按钮、进度条和容器都染上影片自己的颜色；没有封面的页面才使用品牌色「丝绒红」。</p></div>
         <div class="panel"><h5>首页看内容，切源归「我的」</h5><p class="hint" style="margin:0">首页由两路内容组成：豆瓣、TMDB、Bangumi 的目录频道不依赖任何片源，打开就有东西看；当前片源的内容收在「片库」频道。切换仓库、线路和站点是设置性质的操作，集中放在「我的 › 片源」，首页海报上不放任何控件。播放失败时，界面仍就地给出同名影片在其他站点的结果。</p></div>
-        <div class="panel"><h5>玻璃只给浮在内容上的层</h5><p class="hint" style="margin:0">顶栏、底栏、播放控件、面板这些悬浮层用 Haze 模糊材质，让下层的封面色透上来；内容本身保持不透明。没有实时模糊能力的设备（Android 7.0–11、低端电视盒）自动换成不透明着色层，版式不变。</p></div>
+        <div class="panel"><h5>幕布、玻璃、浮层</h5><p class="hint" style="margin:0">每一页背后铺一张放大、强模糊的封面，整页像一块有颜色的幕布，而不是一张灰底；内容分组放在半透明的玻璃面板上，封面色从下面透上来；顶栏、底栏、播放控件、面板这些浮层用 Haze 模糊材质。没有实时模糊能力的设备（Android 7.0–11、低端电视盒）保留幕布，玻璃和浮层换成着色层，版式不变。</p></div>
+        <div class="panel"><h5>大气：少放、放大、放稳</h5><p class="hint" style="margin:0">一屏只有一个焦点：一个大标题、一张大图或一个主按钮。页边距 24 dp，分区之间至少 24 dp，列表行 60 dp 起，正文不小于 13 sp。层级靠尺寸和留白拉开，而不是再加一个框；重复的标签、次要的元数据和一整排装饰性的筛选片，能删就删。</p></div>
+        <div class="panel"><h5>不脱离 Material 3 Expressive</h5><p class="hint" style="margin:0">玻璃只换材质，不换组件：按钮、分体按钮、按钮组、标签页、列表、底部面板都是 M3 的原件。形状照 Expressive 的做法放大，面板圆角 28–32 dp，按钮全圆角，主动作用 56 dp 的 M 号按钮；头像和站点图标用形变形状；大标题是 Large flexible top app bar，动效仍是物理弹簧。</p></div>
         <div class="panel"><h5>一套组件，五种姿态</h5><p class="hint" style="margin:0">按窗口宽度而不是设备类型来排版：紧凑宽度用底部导航，中等宽度换成侧导航轨和双栏，电视使用以焦点为中心的 10 英尺界面。折叠屏的半开与双屏的铰链都被当成布局的分界线。</p></div>
       </div>
 
@@ -172,7 +174,7 @@
   <!-- ============================== 2 设计系统 ============================== -->
   <section class="chapter" id="system">
     <div class="wrap">
-      <div class="chapter-head"><span class="num">2</span><h2>设计系统</h2><p>以 Material 3 Expressive 为骨架：更大胆的形状与弹簧动效、强调型字号、按钮组与悬浮工具栏。在此之上加两层 myBox 自己的东西：Haze 模糊材质，以及从封面中提取的动态配色。</p></div>
+      <div class="chapter-head"><span class="num">2</span><h2>设计系统</h2><p>以 Material 3 Expressive 为骨架：更大胆的形状与弹簧动效、强调型字号、按钮组与悬浮工具栏。在此之上加 myBox 自己的东西：从封面中提取的动态配色，以及「氛围底、玻璃面板、Haze 浮层」三层材质。</p></div>
 
       <h4 class="sub" id="color">2.1 封面取色</h4>
       <div class="prose"><p>取色统一交给 <a href="https://github.com/jordond/MaterialKolor" target="_blank" rel="noopener">MaterialKolor</a> 6.0：封面经过下面四步得到一个种子色，再由种子色生成整套 Material 配色角色。这一节的取色是<strong>在你的浏览器里实时计算的</strong>，逐步照搬 MaterialKolor 的流程——kmpalette 量化、material-color-utilities 的 Score 评分、2025 版配色规范——所以这里看到的颜色就是 App 里会出现的颜色。</p></div>
@@ -245,7 +247,34 @@
       </div>
 
       <h4 class="sub" id="haze">2.2 Haze 模糊材质</h4>
-      <div class="prose"><p>模糊层使用 <code>dev.chrisbanes.haze</code> 的 <code>HazeMaterials</code>。五档材质的模糊半径相同（24 dp），区别在着色层的不透明度：越厚，越像一块实心的面板。着色层颜色取自当前配色的 <code>surfaceContainer</code>，所以玻璃本身也带着封面的色调。下面这面海报墙在缓慢滚动，可以看到每一档的透出程度。底部工具栏可以关掉模糊，看看低端设备上的退化效果。</p></div>
+      <div class="prose"><p>v0.7 起，界面从下往上分三层。最底下是<b>氛围底</b>：当前封面放大、强模糊，越往下越沉进表面色；没有封面的工具页（设置、源管理）用品牌色的网格渐变。中间是<b>玻璃面板</b>：片源卡片、列表分组、选集、设置分组这些内容不再放在不透明的卡片上，而是放在 44% 着色的玻璃上。最上面是<b>浮层</b>：顶栏、底栏、播放控件、面板和对话框，用下面五档 Haze 材质，清晰的内容从下面滚过时被模糊。下面三块跟随上面选中的影片。</p></div>
+      <div class="layer-demo">
+        <div class="ld app" data-follow="hero">
+          <div class="amb" data-follow-bd data-backdrop="p10"></div><div class="amb-shade"></div>
+          <div class="ld-cap"><b>① 氛围底</b><span>当前封面放大、强模糊，越往下越沉进表面色</span></div>
+        </div>
+        <div class="ld app v7" data-follow="hero">
+          <div class="amb" data-follow-bd data-backdrop="p10"></div><div class="amb-shade"></div>
+          <div class="ld-cap"><b>② 玻璃面板</b><span>内容分组，着色 44%，封面色从下面透上来</span></div>
+          <div class="group-card glass ld-body">
+            <div class="li"><i class="ms li-lead">history</i><span class="li-body"><span class="li-h">观看历史</span></span><span class="li-trail">128 条<i class="ms s20">chevron_right</i></span></div>
+            <div class="li"><i class="ms li-lead">bookmarks</i><span class="li-body"><span class="li-h">收藏</span></span><span class="li-trail">46<i class="ms s20">chevron_right</i></span></div>
+            <div class="li"><i class="ms li-lead">download</i><span class="li-body"><span class="li-h">下载</span></span><span class="li-trail">2 个进行中<i class="ms s20">chevron_right</i></span></div>
+          </div>
+        </div>
+        <div class="ld app v7" data-follow="hero">
+          <div class="amb" data-follow-bd data-backdrop="p10"></div><div class="amb-shade"></div>
+          <div class="ld-cap"><b>③ 浮层</b><span>顶栏、底栏、控件、面板，清晰的内容从下面滚过</span></div>
+          <div class="ld-wall"><i data-poster="p3"></i><i data-poster="p7"></i><i data-poster="p12"></i><i data-poster="p5"></i><i data-poster="p16"></i><i data-poster="p9"></i></div>
+          <nav class="navbar haze-thin">
+            <span class="nav-item on"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
+            <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
+            <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
+            <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+          </nav>
+        </div>
+      </div>
+      <div class="prose" style="margin-top:20px"><p>浮层使用 <code>dev.chrisbanes.haze</code> 的 <code>HazeMaterials</code>。五档材质的模糊半径相同（24 dp），区别在着色层的不透明度：越厚，越像一块实心的面板。着色层颜色取自当前配色的 <code>surfaceContainer</code>，所以玻璃本身也带着封面的色调。下面这面海报墙在缓慢滚动，可以看到每一档的透出程度。底部工具栏可以关掉模糊，看看低端设备上的退化效果。</p></div>
       <div class="haze-demo app" style="margin-top:20px">
         <div class="wall">
           <i data-poster="p1"></i><i data-poster="p2"></i><i data-poster="p3"></i><i data-poster="p4"></i><i data-poster="p5"></i><i data-poster="p6"></i><i data-poster="p7"></i><i data-poster="p8"></i>
@@ -265,6 +294,9 @@
         <div><h5><i class="ms">layers</i>用在哪里</h5>
           <table class="map">
             <tr><th>界面层</th><th>材质</th><th>说明</th></tr>
+            <tr><td>氛围底</td><td>不用 Haze</td><td>封面先解码成 32 px 宽的小图，再放大铺满，叠一层向下加深的表面色渐变。缩放本身就是模糊，不依赖 RenderEffect，所有 Android 版本效果一致；只在换封面时算一次</td></tr>
+            <tr><td>内容玻璃面板</td><td>glass：着色 44%，模糊 28 dp</td><td>片源卡片、列表分组、选集面板、设置分组。压在氛围底上时，下面本来就是糊的，只画着色层，不占模糊名额；压在清晰大图上时才挂 <code>hazeEffect</code></td></tr>
+            <tr><td>大标题顶栏</td><td>无 → thin</td><td>展开时透明，34 sp 的大标题直接落在氛围底上；滚动折叠成 64 dp 的小标题栏后铺 thin</td></tr>
             <tr><td>首页状态栏区域</td><td>无 → 渐进模糊</td><td>首页没有顶栏，Hero 上不画任何东西；频道条吸顶后，状态栏区域用 <code>HazeProgressive.verticalGradient</code>，上沿最糊、向下接到频道条</td></tr>
             <tr><td>底部导航栏</td><td>thin</td><td>内容滚到下面时透出颜色</td></tr>
             <tr><td>频道条</td><td>无 / thin</td><td>贴在 Hero 底边时没有底色；吸顶后与状态栏一起铺 thin</td></tr>
@@ -279,7 +311,8 @@
             <li><b>实时模糊只在 Android 12（API 31）以上启用</b>，依赖 RenderEffect。myBox 的 minSdk 是 24，Android 7.0–11 上 Haze 默认不模糊、只画一层半透明遮罩；我们把每种材质的 <code>fallbackColorEffect</code> 设成对应的着色层，效果就是本稿「模糊」开关关掉时的样子，所有界面在这种状态下仍然成立。</li>
             <li><b>旧版本的 RenderScript 模糊不开。</b>Haze 可以在 API 24–30 上用 RenderScript 做模糊，但官方标注为实验性：比 Android 12 慢，在后台线程计算并会丢帧，模糊会跟不上内容变化。滚动列表上的顶栏和播放控件都不适合，见附录 Q11。</li>
             <li><b>电视默认关闭模糊。</b>大量电视盒子停留在 Android 9 到 11，且 GPU 弱；电视界面从一开始就按「不透明着色层 + 渐变」设计，模糊只是锦上添花，可在设置中手动开启。</li>
-            <li><b>同一屏最多三个模糊区域</b>，并且模糊源（<code>hazeSource</code>）只挂在 Hero 图和列表容器上，不挂在每张卡片上。</li>
+            <li><b>同一屏最多三个模糊区域</b>，并且模糊源（<code>hazeSource</code>）只挂在 Hero 图和列表容器上，不挂在每张卡片上。压在氛围底上的玻璃面板只是着色层，不计入。</li>
+            <li><b>退化时保留氛围底。</b>它是一张静态的小图，低端设备也画得动；玻璃面板加厚到 72% 着色，浮层换成实心着色层，文字对比度不变。</li>
             <li><b>系统「减少透明度」</b>或省电模式开启时，强制使用退化样式。</li>
             <li>着色层上叠一层 7% 的噪点纹理，避免大面积模糊出现色带。</li>
           </ul>
@@ -314,9 +347,11 @@
       </div>
 
       <h4 class="sub" id="type">2.4 字体</h4>
-      <div class="prose"><p>片名用思源宋体 Heavy，取电影片头字幕的气质；其余所有文字用无衬线：拉丁字母与数字用 Roboto Flex（可变字宽，配合 M3 Expressive 的强调字号），中文跟随系统（PingFang、HarmonyOS Sans、MiSans、思源黑体）。宋体只出现在片名、Hero 标题和人物首字上。</p></div>
+      <div class="prose"><p>片名用思源宋体 Heavy，取电影片头字幕的气质；其余所有文字用无衬线：拉丁字母与数字用 Roboto Flex（可变字宽，配合 M3 Expressive 的强调字号），中文跟随系统（PingFang、HarmonyOS Sans、MiSans、思源黑体）。宋体只出现在片名、Hero 标题和人物首字上。v0.7 把字号整体放大：一级页面用 34 sp 的大标题，详情片名 46 sp，手机正文不小于 13 sp、标签不小于 12 sp；每屏只有一个最大的字。</p></div>
       <div class="panel" style="margin-top:20px">
         <div class="type-row"><span class="tk">片名 Display<br>宋体 900 / 57</span><span class="t-film" style="font-size:57px;line-height:1.1">山河故梦</span></div>
+        <div class="type-row"><span class="tk">片名 详情页<br>宋体 900 / 46</span><span class="t-film" style="font-size:46px;line-height:1.1">长夜将尽</span></div>
+        <div class="type-row"><span class="tk">页面大标题<br>黑体 700 / 34</span><span style="font:700 34px/42px var(--font-sans);letter-spacing:-.6px">我的</span></div>
         <div class="type-row"><span class="tk">片名 Headline<br>宋体 900 / 32</span><span class="t-film" style="font-size:32px;line-height:1.25">潮汐之城</span></div>
         <div class="type-row"><span class="tk">Headline Small 强调<br>黑体 700 / 24</span><span style="font:700 24px/32px var(--font-sans)">继续观看</span></div>
         <div class="type-row"><span class="tk">Title Medium<br>黑体 500 / 16</span><span class="t-tm">光年影视，更新至 12 集</span></div>
@@ -353,12 +388,31 @@
       <h4 class="sub" id="components">2.6 组件</h4>
       <div class="prose"><p>下面是 myBox 在 M3 组件之上新增或改造的部分，颜色跟随当前选中的海报。</p></div>
       <div class="gallery" style="margin-top:20px">
-        <div class="gi"><div class="app">
-          <div class="src-card"><div class="sc-top"><span class="sc-av" data-shape="cookie4">光</span><span class="sc-body"><small>片源 · 点播</small><b>光年影视</b><span><span class="dot-ok"></span>星河仓 · 线路一 · 86 ms</span></span><span class="btn tonal xs"><i class="ms">swap_horiz</i>切换</span></div><div class="sc-recent"><small>最近</small><span class="sc-chip on"><i data-shape="cookie4">光</i>光年影视</span><span class="sc-chip"><i data-shape="cookie9">网</i>网盘聚合</span><span class="sc-chip"><i data-shape="clover4">J</i>客厅 Jellyfin</span></div></div>
+        <div class="gi"><div class="app v7 gi-amb">
+          <div class="amb" data-backdrop="p1"></div><div class="amb-shade"></div>
+          <span class="lt-title">我的</span>
+          <div class="group-card glass">
+            <div class="li"><i class="ms li-lead">notifications_active</i><span class="li-body"><span class="li-h">追更</span></span><span class="li-trail"><span class="badge err">3 部有更新</span><i class="ms s20">chevron_right</i></span></div>
+            <div class="li"><i class="ms li-lead">hub</i><span class="li-body"><span class="li-h">源中心</span></span><span class="li-trail">9 个来源<i class="ms s20">chevron_right</i></span></div>
+          </div>
+        </div><div class="gl"><b>大标题与玻璃面板</b>v0.7 起，一级页面用 M3 Expressive 的大标题顶栏（34 sp），展开时透明，折叠后铺 thin。内容分组放在玻璃面板上：圆角 28 dp、着色 44%，行高 60 dp 起。</div></div>
+        <div class="gi"><div class="app v7 gi-amb" data-theme-poster="p1">
+          <div class="amb" data-backdrop="p1"></div><div class="amb-shade deep"></div>
+          <div class="col g4"><span class="eyebrow" style="color:#fff;opacity:.85">光年影视 · 更新至 12 集</span><span class="film-xl" style="font-size:40px">长夜将尽</span></div>
+          <div class="gbtn-row">
+            <span class="gbtn glass on"><i class="ms fill">bookmark</i>已收藏</span>
+            <span class="gbtn glass"><i class="ms">swap_horiz</i>换源</span>
+            <span class="gbtn glass"><i class="ms">download</i>缓存</span>
+            <span class="gbtn glass"><i class="ms">cast</i>投屏</span>
+          </div>
+        </div><div class="gl"><b>片名与玻璃按钮组</b>详情的片名用宋体 900，40–48 sp，直接压在大图与氛围底的交界处。次要动作排成一组玻璃按钮，图标在上、字在下，选中项换成 secondaryContainer 的实心色。</div></div>
+        <div class="gi"><div class="app v7 gi-amb" data-theme-poster="p1">
+          <div class="amb" data-backdrop="p1"></div><div class="amb-shade"></div>
+          <div class="src-card glass"><div class="sc-top"><span class="sc-av" data-shape="cookie4">光</span><span class="sc-body"><small>片源 · 点播</small><b>光年影视</b><span><span class="dot-ok"></span>星河仓 · 线路一 · 86 ms</span></span><span class="btn tonal xs"><i class="ms">swap_horiz</i>切换</span></div><div class="sc-recent"><small>最近</small><span class="sc-chip on"><i data-shape="cookie4">光</i>光年影视</span><span class="sc-chip"><i data-shape="cookie9">网</i>网盘聚合</span><span class="sc-chip"><i data-shape="clover4">J</i>客厅 Jellyfin</span></div></div>
         </div><div class="gl"><b>片源卡片</b>v0.6 起取代首页的源胶囊，放在「我的」最上方：当前站点、仓库与线路、延迟；「切换」打开切源面板，最近站点点一下就换。源胶囊组件留给直播、媒体服务器和文件浏览，在页内切换各自的来源。</div></div>
         <div class="gi"><div class="app">
           <div class="home-tabs docked" style="position:relative;border-radius:16px;background:var(--md-surface-container)"><div class="ht-track"><span class="ht on">推荐</span><span class="ht">热门电影</span><span class="ht">热门剧集</span><span class="ht">综艺</span><span class="ht">动漫</span><span class="ht"><i class="ht-av" data-shape="cookie4">光</i>片库</span></div><span class="ht-more"><i class="ms">grid_view</i></span></div>
-        </div><div class="gl"><b>频道条</b>首页 Hero 下方的一排频道：选中项加粗放大，下方一道主色短条；右端固定「频道管理」，溢出部分渐隐。吸顶后与顶栏合成一条 thin 材质。</div></div>
+        </div><div class="gl"><b>频道条</b>首页 Hero 下方的一排频道：选中项加粗放大，下方一道主色短条；右端固定「频道管理」，溢出部分渐隐。吸顶后与状态栏一起铺 thin 材质。</div></div>
         <div class="gi"><div class="app">
           <div class="flex g8 aic wrap"><span class="btn xs">超小</span><span class="btn">小</span><span class="btn m">中号</span><span class="btn m sq tonal">方形</span></div>
           <div class="flex g8 aic wrap"><span class="split-btn"><span class="btn"><i class="ms fill">play_arrow</i>播放</span><span class="btn"><i class="ms">expand_more</i></span></span><span class="btn-group"><span class="btn on">1080P</span><span class="btn">720P</span><span class="btn">自动</span></span></div>
@@ -461,7 +515,7 @@
 
   <footer class="end">
     <div class="wrap">
-      <div>myBox UI 设计稿 v0.6。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
+      <div>myBox UI 设计稿 v0.7。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
       <div><a href="https://github.com/mytv-android/myBox" target="_blank" rel="noopener">github.com/mytv-android/myBox</a></div>
     </div>
   </footer>

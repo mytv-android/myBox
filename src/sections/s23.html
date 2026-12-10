@@ -8,13 +8,14 @@
         <div class="stage">
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p4">
-                <div class="statusbar"><span>08:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px;opacity:.5"><div class="hero-img" data-backdrop="p1"></div><div class="hero-shade"></div></div>
+              <div class="app v7" data-theme-poster="p4">
+                <div class="amb" data-backdrop="p4"></div><div class="amb-shade"></div>
+                <div class="hero-bd" data-backdrop="p4" style="height:420px"></div>
+                <div class="statusbar on-media"><span>08:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
                 <div class="scrim"></div>
-                <div class="dialog" style="width:372px;gap:12px;padding:24px 22px 18px">
-                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-error-container);color:var(--md-on-error-container)"><i class="ms s28">bug_report</i></span>
-                  <h5 style="text-align:center;font-size:22px">myBox 上次意外退出了</h5>
+                <div class="dialog glass thick" style="width:372px;gap:14px">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:56px;height:56px;align-self:center;background:var(--md-error-container);color:var(--md-on-error-container)"><i class="ms s28">bug_report</i></span>
+                  <h5 style="text-align:center">myBox 上次意外退出了</h5>
                   <p data-pin="1" data-pin-pos="tr">昨天 22:14，在播放「霓虹不眠」第 3 集时退出。报告只存在这台手机上，不会自动上传。</p>
                   <div class="crash-box" data-pin="2" data-pin-pos="tr">
                     <span class="c-var">myBox 1.0 (128) · Android 15 · arm64-v8a</span>
@@ -24,7 +25,10 @@
                     <span class="c-var">GET http://星河仓.example/api?wd=…&amp;token=<i>&lt;redacted&gt;</i></span>
                     <span class="c-var">Cookie: <i>&lt;redacted&gt;</i></span>
                   </div>
-                  <div class="d-actions" style="margin-top:4px"><span class="btn text">关闭</span><span class="btn tonal"><i class="ms">content_copy</i>复制</span><span class="btn" data-pin="3" data-pin-pos="tr"><i class="ms">open_in_new</i>去 GitHub 反馈</span></div>
+                  <div class="col g8" style="margin-top:6px">
+                    <span class="btn m block" style="height:52px;font-weight:600" data-pin="3" data-pin-pos="tr"><i class="ms">open_in_new</i>去 GitHub 反馈</span>
+                    <div class="flex aic jcb"><span class="btn text">关闭</span><span class="btn text"><i class="ms">content_copy</i>复制报告</span></div>
+                  </div>
                 </div>
                 <div class="gesturebar"></div>
               </div>
@@ -34,26 +38,27 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>08:14</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">问题反馈</span></div>
-                  <p class="t-bs c-var" style="margin:0;padding:0 24px 12px">遇到问题时，把下面这些附在反馈里，能更快找到原因。它们都只存在本机，发不发由你决定。</p>
-                  <div class="set-card" style="margin:0 16px">
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span></div>
+                <div class="c7-head"><span class="lt-title">问题反馈</span><span class="c7-note" style="font-size:14px;line-height:20px">把下面这些附在反馈里，能更快找到原因。它们都只存在本机，发不发由你决定。</span></div>
+                <div class="abs col g12" style="top:214px;left:16px;right:16px">
+                  <div class="set-card glass">
                     <div class="set-row" data-pin="4" data-pin-pos="in-r"><span class="sr-b"><b>上次崩溃报告</b><span>昨天 22:14，播放时；已去掉 Cookie 和令牌</span></span><i class="ms c-var s20">chevron_right</i></div>
                     <div class="set-row" data-pin="5" data-pin-pos="in-r"><span class="sr-b"><b>运行日志</b><span>只留最近 500 条，不写网址参数和账号</span></span><span class="switch on"></span></div>
                     <div class="set-row"><span class="sr-b"><b>播放器调试信息</b><span>在画面上显示内核、码率、丢帧和缓冲</span></span><span class="switch"></span></div>
                   </div>
-                  <div class="set-card" style="margin:12px 16px 0" data-pin="6" data-pin-pos="tr">
+                  <div class="set-card glass" data-pin="6" data-pin-pos="tr">
                     <div class="sc-t">诊断包</div>
                     <div class="chk-row"><span class="check on"></span><span class="f1">设备与系统</span><span class="t-bs c-var">型号、Android 版本、ABI</span></div>
                     <div class="chk-row"><span class="check on"></span><span class="f1">当前配置摘要</span><span class="t-bs c-var">站点名和域名</span></div>
                     <div class="chk-row"><span class="check on"></span><span class="f1">最近日志</span><span class="t-bs c-var">500 条</span></div>
                     <div class="chk-row"><span class="check on"></span><span class="f1">上次崩溃报告</span><span class="t-bs c-var">1 份</span></div>
                     <div class="chk-row"><span class="check"></span><span class="f1">各站点测速结果</span><span class="t-bs c-var">12 个站点</span></div>
-                    <div class="flex g8" style="padding:10px 16px 8px"><span class="btn tonal f1"><i class="ms">folder_zip</i>导出 zip</span><span class="btn tonal f1"><i class="ms">share</i>分享</span></div>
+                    <div class="flex g8" style="padding:10px 16px 12px"><span class="btn tonal f1" style="height:44px;border-radius:22px"><i class="ms">folder_zip</i>导出 zip</span><span class="btn tonal f1" style="height:44px;border-radius:22px"><i class="ms">share</i>分享</span></div>
                   </div>
-                  <div class="set-card" style="margin:12px 16px 0">
+                  <div class="set-card glass">
                     <div class="set-row" data-pin="7" data-pin-pos="in-r"><span class="sr-b"><b>到 GitHub 提问</b><span>标题里自动带上版本、系统和 ABI</span></span><i class="ms c-var s20">open_in_new</i></div>
                   </div>
                 </div>
@@ -65,17 +70,19 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>21:56</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
-                  <div class="sync-acct" style="margin:0 16px" data-pin="8" data-pin-pos="tr">
-                    <div class="flex aic g12"><span class="f-ic dir" data-shape="cookie4" style="border-radius:0;width:44px;height:44px"><i class="ms">cloud</i></span><span class="col f1" style="min-width:0"><b class="t-tm">坚果云 WebDAV</b><span class="t-bs ellip" style="opacity:.8">dav.jianguoyun.com/dav/myBox/</span></span><span class="dot-ok"></span></div>
-                    <span class="t-bs" style="opacity:.85">21:52 同步过，没有需要处理的事</span>
-                    <div class="flex g8"><span class="btn f1"><i class="ms">sync</i>立即同步</span><span class="btn text" style="color:inherit">更换</span></div>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span></div>
+                <div class="c7-head"><span class="lt-title">同步</span></div>
+                <div class="abs col g12" style="top:166px;left:16px;right:16px">
+                  <div class="sync-acct glass pri" data-pin="8" data-pin-pos="tr">
+                    <div class="flex aic g14" style="gap:14px"><span class="f-ic dir" data-shape="cookie4" style="border-radius:0;width:48px;height:48px"><i class="ms">cloud</i></span><span class="col f1" style="min-width:0"><b style="font:600 18px/24px var(--font-sans)">坚果云 WebDAV</b><span class="ellip" style="font-size:13px;opacity:.8">dav.jianguoyun.com/dav/myBox/</span></span><span class="dot-ok"></span></div>
+                    <span style="font:400 14px/20px var(--font-sans)">21:52 同步过，没有需要处理的事</span>
+                    <div class="flex aic g8" style="font-size:13px;line-height:18px;opacity:.85" data-pin="9" data-pin-pos="tr"><i class="ms s18">devices</i><span class="f1">这台手机、客厅电视（21:30）、书房平板（3 天前）</span></div>
+                    <div class="flex aic g8" style="margin-top:2px"><span class="btn f1" style="height:44px;border-radius:22px"><i class="ms">sync</i>立即同步</span><span class="btn text" style="color:inherit">更换</span></div>
                   </div>
-                  <div class="flex aic g8 t-bs c-var" style="padding:12px 40px 0 24px" data-pin="9" data-pin-pos="in-r"><i class="ms s18">devices</i><span class="f1">这台手机、客厅电视（21:30）、书房平板（3 天前）</span></div>
-                  <div class="set-card" style="margin:12px 16px 0" data-pin="10" data-pin-pos="tr">
+                  <div class="set-card glass" data-pin="10" data-pin-pos="tr">
                     <div class="sc-t">同步哪些</div>
                     <div class="set-row sm"><span class="sr-b"><b>收藏</b><span>86 部</span></span><span class="switch on"></span></div>
                     <div class="set-row sm"><span class="sr-b"><b>观看历史和进度</b><span>100 条</span></span><span class="switch on"></span></div>
@@ -83,11 +90,11 @@
                     <div class="set-row sm"><span class="sr-b"><b>刮削的选择和规则</b><span>24 处手动选择，3 条规则</span></span><span class="switch on"></span></div>
                     <div class="set-row sm"><span class="sr-b"><b>设置</b><span>不含播放器、解码这类跟设备有关的</span></span><span class="switch"></span></div>
                   </div>
-                  <div class="set-card" style="margin:12px 16px 0">
+                  <div class="flex g8 c7-note" style="padding:0 40px 0 10px" data-pin="11" data-pin-pos="in-r"><i class="ms s18">key_off</i><span class="f1">NAS、Emby 的密码和这个同步账号本身不会上传。新设备第一次打开那个位置时再输入密码。</span></div>
+                  <div class="set-card glass">
                     <div class="set-row sm"><span class="sr-b"><b>自动同步</b><span>打开应用时，以及改动后 30 秒</span></span><span class="switch on"></span></div>
                     <div class="set-row sm"><span class="sr-b"><b>只用 Wi-Fi</b></span><span class="switch"></span></div>
                   </div>
-                  <div class="flex g8 t-bs c-var" style="padding:12px 40px 0 24px" data-pin="11" data-pin-pos="in-r"><i class="ms s18">key_off</i><span class="f1">NAS、Emby 的密码和这个同步账号本身不会上传。新设备第一次打开那个位置时再输入密码。</span></div>
                 </div>
                 <div class="gesturebar"></div>
               </div>
@@ -99,15 +106,15 @@
         <div class="stage">
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>21:48</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0;opacity:.5">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
-                </div>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span></div>
+                <div class="c7-head"><span class="lt-title">同步</span></div>
                 <div class="scrim"></div>
-                <div class="dialog" style="width:372px;gap:14px;padding:24px 22px 18px">
-                  <span class="flex aic jcc" data-shape="cookie9" style="width:52px;height:52px;align-self:center;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s28">cloud_sync</i></span>
-                  <h5 style="text-align:center;font-size:22px">云端已经有数据了</h5>
+                <div class="dialog glass thick" style="width:372px;gap:14px">
+                  <span class="flex aic jcc" data-shape="cookie9" style="width:56px;height:56px;align-self:center;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s28">cloud_sync</i></span>
+                  <h5 style="text-align:center">云端已经有数据了</h5>
                   <p>这个目录里有「客厅电视」12 月 6 日上传的数据。要怎么和这台手机上的合在一起？</p>
                   <div class="cmp-tbl" data-pin="12" data-pin-pos="tr">
                     <span></span><b>这台手机</b><b>云端</b>
@@ -116,7 +123,7 @@
                     <span>配置地址</span><span>3</span><span>2</span>
                     <span>刮削选择</span><span>0</span><span>24</span>
                   </div>
-                  <div class="col g2" data-pin="13" data-pin-pos="tr">
+                  <div class="col g6" data-pin="13" data-pin-pos="tr">
                     <div class="opt-row on"><span class="radio on"></span><span class="col f1"><b>两边合在一起</b><span>同一部片保留更新的进度，两边都收藏的只算一次</span></span></div>
                     <div class="opt-row"><span class="radio"></span><span class="col f1"><b>用云端的替换这台手机</b><span>这台手机上的 86 部收藏会被替换</span></span></div>
                     <div class="opt-row"><span class="radio"></span><span class="col f1"><b>用这台手机的覆盖云端</b><span>电视下次同步时也会变成这样</span></span></div>
@@ -131,23 +138,23 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>20:40</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0;opacity:.5">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">同步</span></div>
-                  <div class="sync-acct warn" style="margin:0 16px"><span class="t-tm">有 1 处需要你决定</span><span class="t-bs">处理前不会上传这台手机的改动</span></div>
-                </div>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span></div>
+                <div class="c7-head"><span class="lt-title">同步</span></div>
+                <div class="abs sync-acct warn glass" style="top:166px;left:16px;right:16px"><span style="font:600 17px/24px var(--font-sans)">有 1 处需要你决定</span><span style="font-size:13px;opacity:.85">处理前不会上传这台手机的改动</span></div>
                 <div class="scrim"></div>
-                <div class="sheet bg-cl" style="height:560px">
+                <div class="sheet haze-regular">
                   <span class="handle"></span>
-                  <div class="col g4" style="padding:4px 24px 14px"><span class="t-tl" style="font-weight:600">两台设备改了同一个配置</span><span class="t-bs c-var">其余的收藏、进度都已经合好了，只差这一处。</span></div>
-                  <div class="r-l bg-c flex aic g12" style="margin:0 16px;padding:12px 14px"><span class="flex aic jcc" data-shape="cookie4" style="width:40px;height:40px;flex:none;background:var(--md-primary);color:var(--md-on-primary);font:700 15px/1 var(--font-sans)">星</span><span class="col f1" style="min-width:0"><b class="t-ts">星河仓 线路二</b><span class="t-bs c-var">点播配置</span></span></div>
-                  <div class="conf-grid" style="margin:12px 16px 0" data-pin="14" data-pin-pos="tr">
+                  <div class="col g8" style="padding:6px 24px 18px"><span class="sheet-t">两台设备改了同一个配置</span><span class="c7-note" style="font-size:14px;line-height:20px">其余的收藏、进度都已经合好了，只差这一处。</span></div>
+                  <div class="flex aic g14 glass" style="gap:14px;margin:0 16px;padding:14px 18px;border-radius:22px"><span class="flex aic jcc" data-shape="cookie4" style="width:44px;height:44px;flex:none;background:var(--md-primary);color:var(--md-on-primary);font:700 16px/1 var(--font-sans)">星</span><span class="col f1" style="min-width:0"><b style="font:600 16px/22px var(--font-sans)">星河仓 线路二</b><span class="c7-note">点播配置</span></span></div>
+                  <div class="conf-grid" style="margin:10px 16px 0;gap:10px" data-pin="14" data-pin-pos="tr">
                     <div class="conf-side"><span class="t-ls c-var">这台手机，20:14</span><b><i class="ms s18">delete</i>删除了这个配置</b></div>
                     <div class="conf-side"><span class="t-ls c-var">客厅电视，20:31</span><b><i class="ms s18">edit</i>改了地址</b><span class="mono-s">…/tvbox/v2.json</span></div>
                   </div>
-                  <div class="col g8" style="padding:16px 16px 0">
-                    <span class="btn m block tonal" data-pin="15" data-pin-pos="tr"><i class="ms">restore</i>保留，用电视改过的地址</span>
+                  <div class="col g10" style="padding:22px 16px 8px">
+                    <span class="btn m block" style="font-weight:600" data-pin="15" data-pin-pos="tr"><i class="ms">restore</i>保留，用电视改过的地址</span>
                     <span class="btn m block outlined"><i class="ms">delete</i>删除</span>
                   </div>
                 </div>
@@ -159,25 +166,26 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>22:03</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs col g10" style="top:52px;left:16px;right:16px;opacity:.5">
-                  <div class="searchbar" style="height:44px"><i class="ms">lock</i><span class="sb-text" style="font-size:14px">pan.example.cn/s/8kQ2</span></div>
-                  <div class="r-l bg-c" style="height:180px"></div>
-                  <div class="r-l bg-c" style="height:90px"></div>
+                <div class="abs col g12" style="top:52px;left:16px;right:16px">
+                  <div class="searchbar" style="height:48px;border-radius:24px"><i class="ms">lock</i><span class="sb-text" style="font-size:14px">pan.example.cn/s/8kQ2</span></div>
+                  <div class="glass" style="height:180px;border-radius:24px"></div>
+                  <div class="glass" style="height:90px;border-radius:24px"></div>
                 </div>
                 <div class="scrim"></div>
-                <div class="sheet bg-cl" style="height:600px">
+                <div class="sheet haze-regular">
                   <span class="handle"></span>
-                  <div class="col g4" style="padding:4px 24px 12px"><span class="t-tl" style="font-weight:600">收到一个链接</span><span class="mono-s ellip">https://pan.example.cn/d/影视/星河仓.json</span></div>
-                  <div class="flex aic g8 t-bs" style="padding:0 40px 12px 24px;color:var(--md-primary)" data-pin="16" data-pin-pos="in-r"><i class="ms s18">check_circle</i><span>看了一下内容：TVBox 点播配置，12 个站点，2 个解析</span></div>
-                  <div class="list" style="padding:0 12px;gap:2px">
-                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><span class="f-ic dir"><i class="ms">add_link</i></span><span class="li-body"><span class="li-h">添加为点播配置</span><span class="li-s" style="color:inherit;opacity:.8">加入 <a href="#s04">S04</a> 的配置列表并切换过去</span></span></div>
-                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px"><span class="f-ic oth"><i class="ms">live_tv</i></span><span class="li-body"><span class="li-h">添加为直播源</span><span class="li-s">内容是频道列表时用这个</span></span></div>
-                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px"><span class="f-ic oth"><i class="ms">play_circle</i></span><span class="li-body"><span class="li-h">直接播放</span><span class="li-s">链接本身是视频或 m3u8 时可用</span></span></div>
-                    <div class="li rounded" style="min-height:64px;padding:6px 12px;gap:14px" data-pin="17" data-pin-pos="in-r"><span class="f-ic oth"><i class="ms">cast</i></span><span class="li-body"><span class="li-h">交给客厅电视</span><span class="li-s">电视上同样问一遍要做什么</span></span></div>
+                  <div class="col g6" style="padding:6px 24px 12px"><span class="sheet-t">收到一个链接</span><span class="mono-s ellip">https://pan.example.cn/d/影视/星河仓.json</span></div>
+                  <div class="flex aic g8" style="padding:0 44px 14px 24px;font:500 14px/20px var(--font-sans);color:var(--md-primary)" data-pin="16" data-pin-pos="in-r"><i class="ms s20">check_circle</i><span style="text-wrap:balance">看了一下内容：TVBox 点播配置，12 个站点，2 个解析</span></div>
+                  <div class="col g8" style="padding:0 16px">
+                    <div class="li c7-pick on"><span class="f-ic dir"><i class="ms">add_link</i></span><span class="li-body"><span class="li-h">添加为点播配置</span><span class="li-s">加入 <a href="#s04">S04</a> 的配置列表并切换过去</span></span></div>
+                    <div class="li c7-pick"><span class="f-ic oth"><i class="ms">live_tv</i></span><span class="li-body"><span class="li-h">添加为直播源</span><span class="li-s">内容是频道列表时用这个</span></span></div>
+                    <div class="li c7-pick"><span class="f-ic oth"><i class="ms">play_circle</i></span><span class="li-body"><span class="li-h">直接播放</span><span class="li-s">链接本身是视频或 m3u8 时可用</span></span></div>
+                    <div class="li c7-pick" data-pin="17" data-pin-pos="in-r"><span class="f-ic oth"><i class="ms">cast</i></span><span class="li-body"><span class="li-h">交给客厅电视</span><span class="li-s">电视上同样问一遍要做什么</span></span></div>
                   </div>
-                  <div class="t-bs c-var" style="padding:14px 44px 0 24px" data-pin="18" data-pin-pos="in-r">也可以在文件管理器里点视频、字幕、.m3u 和 .json 文件，选「用 myBox 打开」。</div>
+                  <div class="c7-note" style="padding:14px 48px 6px 24px" data-pin="18" data-pin-pos="in-r">也可以在文件管理器里点视频、字幕、.m3u 和 .json 文件，选「用 myBox 打开」。</div>
                 </div>
                 <div class="gesturebar"></div>
               </div>

@@ -1,1 +1,137 @@
-/* v0.7 大气、通透改版：第 a 组界面的局部样式（共用部分在 v07.css） */
+/* v0.7 大气、通透改版：第 a 组界面的局部样式（共用部分在 v07.css）
+   只用 a7- 前缀的类名，或在已有组件上加 .a7 / .gl 修饰，不改别组的界面。 */
+
+/* ---------- 通用 ---------- */
+/* 玻璃分组上方的小标题 */
+.app .a7-h { font: 600 14px/20px var(--font-sans); letter-spacing: .3px; color: var(--md-primary); padding: 0 24px; margin: 0 0 10px; }
+.app .a7-h.c-var { color: var(--md-on-surface-variant); }
+/* 内容面板：玻璃 + 28 圆角 */
+.app .a7-panel { border-radius: 28px; padding: 18px 20px; }
+.app .a7-body { font: 400 15px/23px var(--font-sans); color: var(--md-on-surface-variant); }
+.app .a7-note { font: 400 13px/19px var(--font-sans); color: var(--md-on-surface-variant); }
+.app .a7-t2 { font: 700 26px/32px var(--font-sans); letter-spacing: -.3px; }
+.app .a7-t3 { font: 600 19px/26px var(--font-sans); }
+/* 品牌字标 */
+.app .a7-word { font: 800 44px/1 'Roboto Flex', var(--font-sans); font-stretch: 125%; letter-spacing: -.03em; }
+
+/* 形状头像（站点 / 仓库 / 服务器），沿用 .sico 的配色 */
+.app .sico.lg { width: 48px; height: 48px; font-size: 18px; }
+.app .sico.md { width: 44px; height: 44px; font-size: 16px; }
+.app .sico.gl { background: color-mix(in srgb, var(--md-surface-container-highest) 60%, transparent); }
+.app .sico.err { background: var(--md-error-container); color: var(--md-on-error-container); }
+
+/* 玻璃 Chip（胶囊形，比 .chip.sm 大一号） */
+.app .chip.gl { height: 34px; padding: 0 15px; border-radius: 17px; font-size: 13px; box-shadow: none; color: var(--md-on-surface);
+  background: color-mix(in srgb, var(--md-surface-container-highest) 42%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+.app .chip.gl.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.app .chip.gl .ms { font-size: 18px; }
+
+/* 玻璃搜索框 */
+.app .searchbar.gl { background: color-mix(in srgb, var(--md-surface-container-highest) 46%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+
+/* 玻璃输入框：M3 filled 文本框，标签在框内上方 */
+.app .a7-field { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 18px; border-radius: 20px; }
+.app .a7-field .af-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.app .a7-field .af-l { font: 500 12px/16px var(--font-sans); color: var(--md-on-surface-variant); }
+.app .a7-field .af-v { font: 400 16px/24px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .a7-field.focus { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.app .a7-field.focus .af-l { color: var(--md-primary); }
+.app .a7-field .ms { color: var(--md-on-surface-variant); }
+
+/* 浮层：Snackbar / 对话框 / 底部面板 / 遮罩，全部走 Haze */
+.app .snackbar.a7 { left: 16px; right: 16px; min-height: 56px; border-radius: 20px; padding: 8px 8px 8px 20px; font-size: 15px; color: var(--md-on-surface);
+  background-color: color-mix(in srgb, var(--md-surface-container-highest) 80%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.4); }
+.app .snackbar.a7 .btn.text { color: var(--md-primary); }
+.app .dialog.a7 { border-radius: 32px; padding: 28px 24px 20px; gap: 16px;
+  background-color: color-mix(in srgb, var(--md-surface-container-high) 82%, transparent);
+  -webkit-backdrop-filter: blur(32px) saturate(1.7); backdrop-filter: blur(32px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.5); }
+.app .dialog.a7 h5 { font: 700 24px/32px var(--font-sans); letter-spacing: -.2px; }
+.app .dialog.a7 p { font-size: 15px; line-height: 23px; }
+.app .sheet.a7 { border-radius: 32px 32px 0 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.app .sheet.a7 > * { flex: none; }
+.app .scrim.a7 { background: rgba(0,0,0,.36); }
+.no-blur .app .snackbar.a7, .no-blur .app .dialog.a7 { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: var(--md-surface-container-high) !important; }
+
+/* 大号空状态形状 */
+.app .a7-shape { display: grid; place-items: center; flex: none; }
+.app .a7-shape .ms { font-size: 56px; }
+
+/* ---------- S01 启动与配置加载 ---------- */
+.app .a7-steps .ls { min-height: 42px; font-size: 15px; gap: 14px; }
+.app .a7-steps .ls .ls-r { font-size: 13px; }
+.app .a7-code { overflow: hidden; }
+.app .a7-code .code-snip { background: transparent; border-radius: 0; padding: 0 0 10px; font-size: 13px; line-height: 20px; }
+
+/* ---------- S02 添加源 ---------- */
+.app.v7 .tabs.pills.a7-pills { gap: 8px; }
+.app.v7 .tabs.pills.a7-pills .tab { padding: 9px 18px; border-radius: 20px; background: color-mix(in srgb, var(--md-surface-container-highest) 42%, transparent); color: var(--md-on-surface); }
+.app.v7 .tabs.pills.a7-pills .tab.on { background: var(--md-on-surface); color: var(--md-surface); }
+.app .a7-code6 span { width: 50px; height: 68px; border-radius: 18px; display: grid; place-items: center; font: 700 30px/1 'Roboto Flex', var(--font-sans); font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--md-surface-container-highest) 62%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+/* 面板里的列表：不再叠一层模糊，只用浅色托底 */
+.app .group-card.a7-inset { background: color-mix(in srgb, var(--md-surface-container-highest) 40%, transparent); }
+
+/* ---------- S04 切源面板 ---------- */
+.app .a7-repo { width: 124px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 14px 14px 12px; border-radius: 22px; background: color-mix(in srgb, var(--md-surface-container-highest) 40%, transparent); }
+.app .a7-repo .sico { width: 34px; height: 34px; font-size: 14px; margin-bottom: 4px; }
+.app .a7-repo b { font: 600 15px/20px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .a7-repo > span:not(.sico) { font: 400 12px/16px var(--font-sans); color: var(--md-on-surface-variant); }
+.app .a7-repo.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.app .a7-repo.on > span:not(.sico) { color: inherit; opacity: .8; }
+.app .a7-repo.add { width: 64px; align-items: center; justify-content: center; background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant); color: var(--md-on-surface-variant); }
+/* 平板站点格：半透明，不再是不透明灰卡 */
+.app .a7-tcard { border-radius: 20px; background: color-mix(in srgb, var(--md-surface-container-highest) 34%, transparent); }
+.app .a7-tcard.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+
+/* ---------- S05 源中心 ---------- */
+.app.v7 .a7-sites .li { padding: 8px 12px 8px 8px; gap: 12px; }
+.app.v7 .a7-sites .li + .li::before { left: 76px; right: 16px; }
+.app .a7-drag { margin-right: -4px; opacity: .7; }
+
+/* ---------- S08 详情（下滑后 / 平板） ---------- */
+.app .a7-sec { margin: 0; font: 700 21px/28px var(--font-sans); letter-spacing: -.2px; }
+.app .seg.a7-seg { height: 36px; border-radius: 18px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-outline) 60%, transparent); }
+.app .seg.a7-seg > span { padding: 0 14px; border-left-color: color-mix(in srgb, var(--md-outline) 60%, transparent); }
+.app .cast.a7-cast { gap: 14px; }
+.app .cast.a7-cast .person { width: 66px; font-size: 12px; line-height: 16px; }
+.app .cast.a7-cast .ph { width: 62px; height: 62px; font-size: 21px; background: color-mix(in srgb, var(--md-surface-container-highest) 55%, transparent); }
+.app .cast.a7-cast b { font-size: 13px; line-height: 18px; }
+
+/* ---------- S11 解析与嗅探：横屏播放器 ---------- */
+.app.a7-pl .pl-li { min-height: 48px; padding: 6px 14px; border-radius: 16px; }
+.app.a7-pl .pl-li.on { border-radius: 24px; }
+.app.a7-pl .pl-li .pl-li-b { font-size: 15px; line-height: 20px; }
+.app.a7-pl .pl-li .pl-li-s { font-size: 12px; line-height: 16px; }
+.app.a7-pl .pl-li .pl-li-t { font-size: 13px; }
+.app.a7-pl .a7-pl-t { font: 700 30px/38px var(--font-sans); }
+.app.a7-pl .a7-pl-b { font: 400 15px/22px var(--font-sans); opacity: .78; }
+.app.a7-pl .a7-pl-n { font: 400 13px/19px var(--font-sans); }
+.app.a7-pl .a7-plopt { padding: 14px 18px; border-radius: 24px; background: rgba(255,255,255,.12); backdrop-filter: blur(24px) saturate(1.3); -webkit-backdrop-filter: blur(24px) saturate(1.3); }
+.app.a7-pl .a7-plopt .t-ts { font-size: 15px; }
+
+/* ---------- S22 应用内更新 ---------- */
+#s22 .app.v7 .set-card { border-radius: 28px; padding: 4px 0; }
+#s22 .app.v7 .set-row { padding: 8px 22px; }
+#s22 .app.v7 .set-row + .set-row::before { left: 22px; right: 22px; opacity: .28; }
+#s22 .app.v7 .set-row .sr-b b { font: 500 16px/22px var(--font-sans); }
+#s22 .app.v7 .set-row .sr-b span { font-size: 13px; line-height: 18px; margin-top: 1px; }
+#s22 .app.v7 .upd-notes { font-size: 15px; line-height: 22px; gap: 2px; }
+#s22 .app.v7 .li.route { min-height: 64px; padding: 8px 14px; border-radius: 20px; }
+#s22 .app.v7 .li.route .li-s { font-size: 13px; }
+#s22 .app.v7 .path-box { border-radius: 16px; padding: 12px 14px; background: color-mix(in srgb, var(--md-surface-container-highest) 70%, transparent); }
+.app .upd-pill.a7 { border-radius: 24px; padding: 12px 10px 12px 12px;
+  background-color: color-mix(in srgb, var(--md-surface-container-highest) 80%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.4); }
+.app .upd-pill.a7.rel { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.24); }
+.app .upd-pill.a7.err { background-color: color-mix(in srgb, var(--md-error-container) 86%, transparent); }
+.app .upd-perm.a7 { border-radius: 24px; padding: 16px 16px 10px; gap: 12px;
+  background-color: color-mix(in srgb, var(--md-surface-container-highest) 80%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.24); }
+.upd-states > .app.v7 { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-outline-variant) 40%, transparent); }
+.no-blur .app .upd-pill.a7, .no-blur .app .upd-perm.a7 { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: var(--md-surface-container-highest) !important; }

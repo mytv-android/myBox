@@ -48,7 +48,8 @@
 .app .glass.thin { background-color: color-mix(in srgb, var(--md-surface-container-high) 28%, transparent); }
 .app .glass.thick { background-color: color-mix(in srgb, var(--md-surface-container-high) 72%, transparent); }
 .app .glass.pri { background-color: color-mix(in srgb, var(--md-primary-container) 50%, transparent); color: var(--md-on-primary-container); }
-.no-blur .app .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: color-mix(in srgb, var(--md-surface-container-high) 94%, transparent) !important; }
+/* 退化：氛围底是静态小图照常画；玻璃不模糊，加厚到 72% 着色 */
+.no-blur .app .glass, .no-blur .app .icon-btn.gl { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: color-mix(in srgb, var(--md-surface-container-high) 72%, transparent) !important; }
 
 /* 玻璃按钮：动作行用它代替一排 tonal 按钮，图标在上、字在下，像一组按钮组 */
 .app .gbtn-row { display: flex; gap: 10px; }
@@ -97,3 +98,28 @@
 .app.v7 .src-card .sc-chip { height: 34px; background: color-mix(in srgb, var(--md-surface-container-highest) 50%, transparent); }
 .app.v7 .meta-line { font-size: 14px; line-height: 20px; gap: 8px; }
 .app.v7 .navbar { border-top: 1px solid rgba(255,255,255,.05); }
+
+/* ---------- 设计稿：2.2 三层示意、2.6 组件陈列 ---------- */
+.layer-demo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; }
+.layer-demo .ld { height: 400px; border-radius: 28px; }
+.layer-demo .ld-cap { position: absolute; left: 22px; right: 22px; top: 20px; display: flex; flex-direction: column; gap: 2px; z-index: 2; }
+.layer-demo .ld-cap b { font: 700 17px/24px var(--font-sans); }
+.layer-demo .ld-cap span { font: 400 13px/18px var(--font-sans); color: var(--md-on-surface-variant); }
+.layer-demo .ld-body { position: absolute; left: 14px; right: 14px; top: 98px; }
+.layer-demo .ld-wall { position: absolute; left: 18px; right: 18px; top: 96px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.layer-demo .ld-wall i { aspect-ratio: 2/3; border-radius: 14px; background: center/cover; }
+.layer-demo .navbar .nav-item { flex: 1; }
+@media (max-width: 900px) { .layer-demo { grid-template-columns: 1fr; } }
+.gallery .gi .app.gi-amb { min-height: 200px; gap: 16px; }
+.gallery .gi .app.gi-amb .group-card { margin: 0 -6px; }
+
+/* Chrome 里 backdrop-filter 的图层不受祖先 overflow:hidden + border-radius 裁剪，
+   Haze 顶栏、底栏会在屏幕圆角外露出方角；用 clip-path 按屏幕圆角再裁一次 */
+.dev[data-dev="phone"] .dev-screen, .dev[data-dev="phone-land"] .dev-screen { clip-path: inset(0 round 44px); }
+.dev[data-dev="tablet"] .dev-screen, .dev[data-dev="tablet-port"] .dev-screen { clip-path: inset(0 round 26px); }
+.dev[data-dev="fold"] .dev-screen { clip-path: inset(0 round 28px); }
+.dev[data-dev="dual"] .dev-screen { clip-path: inset(0 round 20px); }
+.dev[data-dev="fold-table"] .ft-half.top .dev-screen { clip-path: inset(0 round 26px 26px 0 0); }
+.dev[data-dev="fold-table"] .ft-half.bot .dev-screen { clip-path: inset(0 round 0 0 26px 26px); }
+/* 列表标题为了省略号设了 overflow:hidden，会把挂在标题上的标注针脚裁掉 */
+.app .li .li-h:has([data-pin]) { overflow: visible; }

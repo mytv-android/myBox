@@ -44,51 +44,55 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar" style="background:#202124;color:#e8eaed"><span>21:42</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
                 <div class="browser-bar"><i class="ms">home</i><span class="url"><i class="ms">info</i>192.168.1.8:9978</span><span class="tabs-n">2</span><i class="ms">more_vert</i></div>
                 <div class="abs" style="top:92px;left:0;right:0">
-                  <div class="web-head"><span class="logo" data-shape="cookie9">m</span><span class="col f1"><span class="t-tm">myBox 远程管理</span><span class="t-bs c-var">客厅电视，192.168.1.8</span></span><span class="flex aic g6 t-ls c-var"><span class="dot-ok"></span>在线</span></div>
-                  <div class="tabs" style="padding:0 8px"><span class="tab on">推送</span><span class="tab">文件</span></div>
-                  <div class="subhead" style="padding-top:14px">发给电视的是</div>
-                  <div class="flex wrap g8" style="padding:0 16px" data-pin="5" data-pin-pos="tr"><span class="chip sm"><i class="ms">search</i>搜索词</span><span class="chip sm on"><i class="ms">link</i>播放链接</span><span class="chip sm"><i class="ms">hub</i>点播配置</span><span class="chip sm"><i class="ms">live_tv</i>直播源</span><span class="chip sm"><i class="ms">chat</i>弹幕源</span></div>
-                  <div style="padding:20px 16px 0" data-pin="6" data-pin-pos="tr">
-                    <div class="field area focus"><span class="f-label">播放链接</span><span class="f-val">https://v.lin-studio.cn/north/index.m3u8|Referer=https://v.lin-studio.cn/<span class="caret"></span></span></div>
-                    <div class="t-bs c-var" style="padding:6px 16px 0">需要请求头时，在链接后面用 | 接上，例如 |Referer=…</div>
+                  <div class="web-head b7-web"><span class="logo" data-shape="cookie9">m</span><span class="col f1"><b>myBox 远程管理</b><span class="t-bm c-var">客厅电视 · 192.168.1.8</span></span><span class="flex aic g6 b7-cap"><span class="dot-ok"></span>在线</span></div>
+                  <div style="padding:2px 24px 0"><span class="b7-seg glass"><span class="on">推送</span><span>文件</span></span></div>
+                  <div class="b7-cap" style="padding:20px 24px 10px">发给电视的是</div>
+                  <div class="flex wrap" style="margin:0 24px;gap:8px" data-pin="5" data-pin-pos="tr"><span class="chip v7 gl"><i class="ms">search</i>搜索词</span><span class="chip v7 gl on"><i class="ms">link</i>播放链接</span><span class="chip v7 gl"><i class="ms">hub</i>点播配置</span><span class="chip v7 gl"><i class="ms">live_tv</i>直播源</span><span class="chip v7 gl"><i class="ms">chat</i>弹幕源</span></div>
+                  <div style="margin:18px 14px 0" data-pin="6" data-pin-pos="tr">
+                    <div class="glass b7-area"><span class="b7-cap c-pri">播放链接</span><span class="b7-area-v">https://v.lin-studio.cn/north/index.m3u8|Referer=https://v.lin-studio.cn/<span class="caret"></span></span></div>
+                    <div class="b7-cap" style="padding:8px 12px 0;font-weight:400">需要请求头时，在链接后面用 | 接上，例如 |Referer=…</div>
                   </div>
-                  <div style="padding:16px 16px 0"><span class="btn m block"><i class="ms">send_to_mobile</i>推送到客厅电视</span></div>
-                  <div class="flex aic g8 r-l" style="margin:12px 16px 0;padding:10px 14px;background:color-mix(in srgb, #6fdc8c 14%, transparent)" data-pin="7" data-pin-pos="tr"><i class="ms s20" style="color:#6fdc8c">check_circle</i><span class="t-bm">电视已收到</span></div>
-                  <div class="subhead" style="padding-top:20px">最近推送</div>
-                  <div class="log-row" style="padding:0 16px"><i class="ms">search</i><span class="lr-b">搜索词「长夜将尽」</span><i class="ms s20 c-var">replay</i></div>
-                  <div class="log-row" style="padding:0 16px"><i class="ms">live_tv</i><span class="lr-b">直播源 bililive.m3u</span><i class="ms s20 c-var">replay</i></div>
-                  <div class="log-row" style="padding:0 16px"><i class="ms">hub</i><span class="lr-b">点播配置 星河仓.json</span><i class="ms s20 c-var">replay</i></div>
-                  <div class="t-bs c-var" style="padding:14px 16px 0">电视上关掉「允许局域网设备管理」后，这个页面会打不开。</div>
+                  <div style="padding:16px 24px 0"><span class="btn m block"><i class="ms">send_to_mobile</i>推送到客厅电视</span></div>
+                  <div class="flex aic g12 b7-ok" style="margin:12px 24px 0" data-pin="7" data-pin-pos="tr"><i class="ms fill">check_circle</i><span>电视已收到</span></div>
+                  <div class="b7-cap" style="padding:16px 24px 8px">最近推送</div>
+                  <div class="group-card glass" style="margin:0 12px">
+                    <div class="log-row"><i class="ms">search</i><span class="lr-b">搜索词「长夜将尽」</span><i class="ms s20 c-var">replay</i></div>
+                    <div class="log-row"><i class="ms">live_tv</i><span class="lr-b">直播源 bililive.m3u</span><i class="ms s20 c-var">replay</i></div>
+                    <div class="log-row"><i class="ms">hub</i><span class="lr-b">点播配置 星河仓.json</span><i class="ms s20 c-var">replay</i></div>
+                  </div>
+                  <div class="b7-cap" style="padding:10px 24px 0;font-weight:400">电视上关掉「允许局域网设备管理」后，这个页面会打不开。</div>
                 </div>
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>手机浏览器里的管理页</b>由电视上的 myBox 提供，不用装应用。</figcaption>
+            <figcaption><b>手机浏览器里的管理页</b>由电视上的 myBox 提供，不用装应用；网页沿用同一套玻璃与大字号</figcaption>
           </figure>
         </div>
 
         <div class="stage">
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar" style="background:#202124;color:#e8eaed"><span>21:45</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
                 <div class="browser-bar"><i class="ms">home</i><span class="url"><i class="ms">info</i>192.168.1.8:9978</span><span class="tabs-n">2</span><i class="ms">more_vert</i></div>
                 <div class="abs" style="top:92px;left:0;right:0">
-                  <div class="web-head"><span class="logo" data-shape="cookie9">m</span><span class="col f1"><span class="t-tm">myBox 远程管理</span><span class="t-bs c-var">客厅电视，192.168.1.8</span></span><span class="flex aic g6 t-ls c-var"><span class="dot-ok"></span>在线</span></div>
-                  <div class="tabs" style="padding:0 8px"><span class="tab">推送</span><span class="tab on">文件</span></div>
-                  <div class="crumbs" style="padding:12px 8px 0" data-pin="8" data-pin-pos="in-r"><span><i class="ms s18" style="margin-right:6px">storage</i>存储</span><i class="ms">chevron_right</i><span class="cur">Download</span></div>
-                  <div class="flex aic g8" style="padding:12px 16px 4px;width:max-content" data-pin="9" data-pin-pos="tr"><span class="btn tonal"><i class="ms">upload</i>上传</span><span class="btn outlined"><i class="ms">create_new_folder</i>新建文件夹</span></div>
-                  <div class="list" style="padding:4px 8px 0;gap:2px">
-                    <div class="li f rounded bg-c" style="padding:8px 10px" data-pin="10" data-pin-pos="in-r"><span class="f-ic sub"><i class="ms">subtitles</i></span><span class="li-body"><span class="li-h">北纬零度.zh-CN.ass</span><span class="li-s">上传中，53 KB / 86 KB</span><span class="lin-prog" style="margin-top:6px"><i style="width:62%"></i></span></span></div>
-                    <div class="li f rounded" style="padding:8px 10px"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">安装包</span><span class="li-s">文件夹</span></span><i class="ms c-var s20">more_vert</i></div>
-                    <div class="li f rounded" style="padding:8px 10px"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">字幕</span><span class="li-s">文件夹</span></span><i class="ms c-var s20">more_vert</i></div>
-                    <div class="li f rounded" style="padding:8px 10px"><span class="f-ic oth" data-pin="11" data-pin-pos="tr"><i class="ms">data_object</i></span><span class="li-body"><span class="li-h">家用精选.json</span><span class="li-s">12 KB，可作为配置地址</span></span><span class="btn text xs" style="padding:0 8px">设为配置</span></div>
-                    <div class="li f rounded" style="padding:8px 10px"><span class="f-ic oth"><i class="ms">playlist_play</i></span><span class="li-body"><span class="li-h">iptv.m3u</span><span class="li-s">186 KB</span></span><span class="btn text xs" style="padding:0 8px">设为直播源</span></div>
-                    <div class="li f rounded" style="padding:8px 10px"><span class="f-ic vid"><i class="ms">movie</i></span><span class="li-body"><span class="li-h">家庭录像 2026-10-01.mp4</span><span class="li-s">1.3 GB</span></span><i class="ms c-var s20">delete</i></div>
+                  <div class="web-head b7-web"><span class="logo" data-shape="cookie9">m</span><span class="col f1"><b>myBox 远程管理</b><span class="t-bm c-var">客厅电视 · 192.168.1.8</span></span><span class="flex aic g6 b7-cap"><span class="dot-ok"></span>在线</span></div>
+                  <div style="padding:2px 24px 0"><span class="b7-seg glass"><span>推送</span><span class="on">文件</span></span></div>
+                  <div class="crumbs b7-crumbs" style="padding:18px 16px 0" data-pin="8" data-pin-pos="in-r"><span class="cr"><i class="ms" style="margin-right:6px">storage</i>存储</span><i class="ms">chevron_right</i><span class="cr on">Download</span></div>
+                  <div class="flex aic g8" style="padding:14px 24px 0;width:max-content" data-pin="9" data-pin-pos="tr"><span class="btn tonal" style="height:44px;padding:0 20px;border-radius:22px"><i class="ms">upload</i>上传</span><span class="btn glass b7-gbtn" style="height:44px;padding:0 20px;border-radius:22px"><i class="ms">create_new_folder</i>新建文件夹</span></div>
+                  <div class="group-card glass" style="margin:18px 12px 0;padding:6px 0">
+                    <div class="li f b7-file" data-pin="10" data-pin-pos="in-r"><span class="f-ic sub"><i class="ms">subtitles</i></span><span class="li-body"><span class="li-h">北纬零度.zh-CN.ass</span><span class="li-s">上传中，53 KB / 86 KB</span><span class="lin-prog" style="margin-top:8px"><i style="width:62%"></i></span></span></div>
+                    <div class="li f b7-file"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">安装包</span><span class="li-s">文件夹</span></span><i class="ms c-var s20">more_vert</i></div>
+                    <div class="li f b7-file"><span class="f-ic dir"><i class="ms fill">folder</i></span><span class="li-body"><span class="li-h">字幕</span><span class="li-s">文件夹</span></span><i class="ms c-var s20">more_vert</i></div>
+                    <div class="li f b7-file"><span class="f-ic oth" data-pin="11" data-pin-pos="tr"><i class="ms">data_object</i></span><span class="li-body"><span class="li-h">家用精选.json</span><span class="li-s">12 KB，可作为配置地址</span></span><span class="btn tonal xs">设为配置</span></div>
+                    <div class="li f b7-file"><span class="f-ic oth"><i class="ms">playlist_play</i></span><span class="li-body"><span class="li-h">iptv.m3u</span><span class="li-s">186 KB</span></span><span class="btn tonal xs">设为直播源</span></div>
+                    <div class="li f b7-file"><span class="f-ic vid"><i class="ms">movie</i></span><span class="li-body"><span class="li-h">家庭录像 2026-10-01.mp4</span><span class="li-s">1.3 GB</span></span><i class="ms c-var s20">delete</i></div>
                   </div>
                 </div>
                 <div class="gesturebar"></div>
@@ -99,27 +103,27 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>21:50</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">附近的电视</span><span class="icon-btn"><i class="ms">refresh</i></span></div>
-                  <div class="bg-c r-xl" style="margin:4px 16px 0;padding:16px" data-pin="12" data-pin-pos="tr">
-                    <div class="flex aic g12"><span class="loading-ind contained" style="width:44px;height:44px"></span><span class="col f1"><span class="t-ts">正在扫描 192.168.1.1 到 255</span><span class="t-bs c-var">已检查 186 台，找到 3 台</span></span></div>
-                    <div class="lin-prog" style="margin-top:14px"><i style="width:73%"></i></div>
-                  </div>
-                  <div class="subhead" style="padding-top:20px">找到的设备</div>
-                  <div class="group-card" style="margin:0 16px">
-                    <div class="li two"><span class="srv-ic" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="li-body"><span class="li-h">客厅电视</span><span class="li-s">myBox 1.0（128），192.168.1.8:9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                    <div class="li two"><span class="srv-ic" style="background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)"><i class="ms">tv</i></span><span class="li-body" data-pin="13" data-pin-pos="tr"><span class="li-h">192.168.1.23</span><span class="li-s">TVBox 类应用，端口 9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                    <div class="li two"><span class="srv-ic" style="background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)"><i class="ms">videocam</i></span><span class="li-body"><span class="li-h">192.168.1.31</span><span class="li-s">TVBox 类应用，端口 9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                  </div>
-                  <div class="subhead" style="padding-top:20px">以前连过</div>
-                  <div class="group-card" style="margin:0 16px">
-                    <div class="li two dim"><span class="srv-ic" style="background:var(--md-surface-container-highest);color:var(--md-on-surface-variant)"><i class="ms">tv</i></span><span class="li-body"><span class="li-h">卧室投影</span><span class="li-s">192.168.1.40，没有响应</span></span><span class="li-trail">11月10日</span></div>
-                  </div>
-                  <div style="padding:16px 16px 0"><div class="field"><span class="f-label">手动输入 IP</span><span class="f-val f-ph">例如 192.168.1.8</span><i class="ms c-var">add</i></div></div>
-                  <div class="t-bs c-var" style="padding:16px 24px 0">这里找的是开着管理服务的 TVBox 类应用，和 DLNA 投屏不是一回事；DLNA 设备在<span class="c-pri">「投屏」</span>里。</div>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span><span class="grow"></span><span class="icon-btn gl"><i class="ms">refresh</i></span></div>
+                <div class="b7-head" style="top:104px"><span class="lt-title">附近的电视</span><span class="lt-sub">同一个 Wi-Fi 里开着管理服务的设备</span></div>
+                <div class="abs glass b7-scan" style="top:196px;left:12px;right:12px" data-pin="12" data-pin-pos="tr">
+                  <div class="flex aic g16"><span class="loading-ind contained" style="width:52px;height:52px"></span><span class="col f1"><b class="b7-t">正在扫描 192.168.1.1 到 255</b><span class="t-bm c-var">已检查 186 台，找到 3 台</span></span></div>
+                  <div class="lin-prog b7-lp" style="margin-top:18px"><i style="width:73%"></i></div>
                 </div>
+                <div class="abs b7-cap" style="top:330px;left:24px">找到的设备</div>
+                <div class="abs group-card glass" style="top:358px;left:12px;right:12px">
+                  <div class="li two"><span class="srv-ic b7-srv" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="li-body"><span class="li-h">客厅电视</span><span class="li-s">myBox 1.0（128），192.168.1.8:9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
+                  <div class="li two"><span class="srv-ic b7-srv"><i class="ms">tv</i></span><span class="li-body" data-pin="13" data-pin-pos="tr"><span class="li-h">192.168.1.23</span><span class="li-s">TVBox 类应用，端口 9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
+                  <div class="li two"><span class="srv-ic b7-srv"><i class="ms">videocam</i></span><span class="li-body"><span class="li-h">192.168.1.31</span><span class="li-s">TVBox 类应用，端口 9978</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
+                </div>
+                <div class="abs b7-cap" style="top:594px;left:24px">以前连过</div>
+                <div class="abs group-card glass" style="top:622px;left:12px;right:12px">
+                  <div class="li two dim"><span class="srv-ic b7-srv"><i class="ms">tv</i></span><span class="li-body"><span class="li-h">卧室投影</span><span class="li-s">192.168.1.40，没有响应</span></span><span class="li-trail">11月10日</span></div>
+                </div>
+                <div class="abs glass b7-input" style="top:722px;left:12px;right:12px"><i class="ms c-var">add_link</i><span class="f1 c-var">手动输入 IP，例如 192.168.1.8</span><span class="icon-btn tonal"><i class="ms">add</i></span></div>
+                <div class="abs b7-cap" style="top:800px;left:24px;right:24px;font-weight:400">这里找的是开着管理服务的 TVBox 类应用，和 DLNA 投屏不是一回事；DLNA 设备在<span class="c-pri">「投屏」</span>里。</div>
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
@@ -128,32 +132,32 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p1">
+              <div class="app v7" data-theme-poster="p1">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>21:51</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">附近的电视</span></div>
-                </div>
-                <div class="scrim"></div>
-                <div class="sheet bg-cl" style="padding:0 8px 34px" data-pin="14" data-pin-pos="in">
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span><span class="grow"></span><span class="icon-btn gl"><i class="ms">refresh</i></span></div>
+                <div class="b7-head" style="top:104px"><span class="lt-title">附近的电视</span><span class="lt-sub">同一个 Wi-Fi 里开着管理服务的设备</span></div>
+                <div class="scrim" style="background:rgba(0,0,0,.32)"></div>
+                <div class="sheet glass thick b7-sheet" style="top:232px" data-pin="14" data-pin-pos="in">
                   <div class="handle"></div>
-                  <div class="flex aic g12" style="padding:8px 16px 16px"><span class="srv-ic" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms">tv</i></span><span class="col f1"><span class="t-tl">客厅电视</span><span class="t-bs c-var">myBox 1.0（128），192.168.1.8:9978</span></span></div>
-                  <div class="flex g12 bg-c r-xl" style="margin:0 8px 8px;padding:12px" data-pin="15" data-pin-pos="tr">
-                    <div class="poster land" data-backdrop="p1" style="width:112px;border-radius:12px"></div>
-                    <div class="col f1" style="min-width:0;justify-content:center"><span class="t-ts ellip">推送正在看的这一集</span><span class="t-bs c-var ellip">长夜将尽 第 7 集，18:42</span><span class="btn xs" style="margin-top:8px;align-self:flex-start"><i class="ms">send_to_mobile</i>推送</span></div>
+                  <div class="flex aic g16" style="padding:6px 24px 16px"><span class="srv-ic b7-srv lg" style="background:var(--md-primary);color:var(--md-on-primary)"><i class="ms s28">tv</i></span><span class="col f1" style="min-width:0"><span class="b7-sh-t">客厅电视</span><span class="t-bm c-var ellip">myBox 1.0（128），192.168.1.8:9978</span></span></div>
+                  <div class="b7-gcard flex" style="padding:12px;flex-direction:row;align-items:center;gap:16px" data-pin="15" data-pin-pos="tr">
+                    <div class="poster land" data-backdrop="p1" style="width:128px;border-radius:18px"></div>
+                    <div class="col f1 g4" style="min-width:0"><b class="b7-t ellip">推送正在看的这一集</b><span class="t-bm c-var ellip">长夜将尽 第 7 集，18:42</span><span class="btn" style="margin-top:6px;align-self:flex-start"><i class="ms">send_to_mobile</i>推送</span></div>
                   </div>
-                  <div class="list">
-                    <div class="li" style="min-height:52px"><span class="li-lead"><i class="ms">search</i></span><span class="li-body"><span class="li-h">发送搜索词</span></span></div>
-                    <div class="li" style="min-height:52px"><span class="li-lead"><i class="ms">hub</i></span><span class="li-body"><span class="li-h">把我的点播配置发过去</span><span class="li-s">星河仓 线路一</span></span></div>
-                    <div class="li" style="min-height:52px"><span class="li-lead"><i class="ms">live_tv</i></span><span class="li-body"><span class="li-h">把我的直播源发过去</span><span class="li-s">IPTV 组播</span></span></div>
-                    <div class="li" style="min-height:52px"><span class="li-lead"><i class="ms">chat</i></span><span class="li-body"><span class="li-h">设置弹幕源</span></span></div>
-                    <div class="li" style="min-height:52px"><span class="li-lead"><i class="ms">gamepad</i></span><span class="li-body"><span class="li-h">打开遥控器</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                    <div class="li" style="min-height:52px"><span class="li-lead"><i class="ms">open_in_browser</i></span><span class="li-body"><span class="li-h">在浏览器里管理文件</span></span><span class="li-trail"><i class="ms">open_in_new</i></span></div>
+                  <div class="list" style="padding:10px 0 0">
+                    <div class="li b7-sli2"><span class="li-lead"><i class="ms">search</i></span><span class="li-body"><span class="li-h">发送搜索词</span></span></div>
+                    <div class="li b7-sli2"><span class="li-lead"><i class="ms">hub</i></span><span class="li-body"><span class="li-h">把我的点播配置发过去</span><span class="li-s">星河仓 线路一</span></span></div>
+                    <div class="li b7-sli2"><span class="li-lead"><i class="ms">live_tv</i></span><span class="li-body"><span class="li-h">把我的直播源发过去</span><span class="li-s">IPTV 组播</span></span></div>
+                    <div class="li b7-sli2"><span class="li-lead"><i class="ms">chat</i></span><span class="li-body"><span class="li-h">设置弹幕源</span></span></div>
+                    <div class="li b7-sli2"><span class="li-lead"><i class="ms">gamepad</i></span><span class="li-body"><span class="li-h">打开遥控器</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
+                    <div class="li b7-sli2"><span class="li-lead"><i class="ms">open_in_browser</i></span><span class="li-body"><span class="li-h">在浏览器里管理文件</span></span><span class="li-trail"><i class="ms">open_in_new</i></span></div>
                   </div>
                 </div>
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>选中一台电视之后</b>最常用的「推送正在看的」放在最上面。</figcaption>
+            <figcaption><b>选中一台电视之后</b>最常用的「推送正在看的」放在最上面，面板是 Haze 材质。</figcaption>
           </figure>
         </div>
 

@@ -8,12 +8,13 @@
         <div class="stage">
           <figure class="dev" data-dev="tablet" style="--disp:1100px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand" data-mode="light">
+              <div class="app v7" data-theme-poster="brand" data-mode="light">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>22:30</span><span class="sb-ic"><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs col" style="left:0;top:36px;width:412px;bottom:0;padding:4px 16px 0">
-                  <div class="flex aic g8" style="height:60px"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="t-hm">设置</span></div>
-                  <div class="searchbar" style="height:48px;margin:4px 0 10px" data-pin="1" data-pin-pos="tr"><i class="ms">search</i><span class="sb-text" style="font-size:15px">搜索设置，比如「超时」</span></div>
-                  <div class="col g2" data-pin="2">
+                <div class="abs col c7-tnav" style="left:16px;top:40px;width:372px;bottom:16px">
+                  <div class="flex aic g12" style="height:64px;padding-left:4px"><span class="icon-btn gl"><i class="ms">arrow_back</i></span><span class="lt-title" style="font-size:32px;line-height:40px">设置</span></div>
+                  <div class="searchbar" style="height:52px;margin:6px 0 14px;border-radius:26px" data-pin="1" data-pin-pos="tr"><i class="ms">search</i><span class="sb-text" style="font-size:15px">搜索设置，比如「超时」</span></div>
+                  <div data-pin="2"><div class="group-card glass col g2" style="padding:8px">
                     <div class="set-li"><i class="ms">hub</i><span class="sl-b"><b>源与配置</b><span>星河仓 线路一；直播 IPTV 组播</span></span></div>
                     <div class="set-li on"><i class="ms fill">play_circle</i><span class="sl-b"><b>播放</b><span>Exo，硬解码，TextureView</span></span></div>
                     <div class="set-li"><i class="ms">travel_explore</i><span class="sl-b"><b>解析</b><span>默认「极速解析」，系统 WebView</span></span></div>
@@ -24,33 +25,35 @@
                     <div class="set-li"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b><span>缩略图，12 个站点参与</span></span></div>
                     <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；同步到坚果云</span></span></div>
                     <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b><span>myBox 1.0（构建 128）</span></span></div>
-                  </div>
+                  </div></div>
                 </div>
-                <div class="abs bg-cl r-xl" style="left:424px;right:12px;top:44px;bottom:12px;padding:24px 24px 20px">
-                  <div class="col g4" style="padding:0 4px 18px"><span class="t-hm">播放</span><span class="t-bm c-var">播放内核、解码和画面。站点可以单独指定播放器，优先于这里的设置。</span></div>
+                <div class="abs col" style="left:412px;right:20px;top:44px;bottom:16px">
+                  <div class="col g6" style="padding:12px 8px 22px"><span class="lt-title">播放</span><span class="c7-note" style="font-size:14px;line-height:20px">播放内核、解码和画面。站点可以单独指定播放器，优先于这里的设置。</span></div>
                   <div class="flex g16" style="align-items:flex-start">
-                    <div class="set-card f1">
-                      <div class="sc-t">播放器</div>
-                      <div class="set-row stack" data-pin="3" data-pin-pos="in-r"><span class="sr-b"><b>点播播放器</b><span>站点没有指定时使用</span></span><span class="btn-group sm"><span class="btn">系统</span><span class="btn">IJK</span><span class="btn on">Exo</span></span></div>
-                      <div class="set-row stack"><span class="sr-b"><b>直播播放器</b><span>直播单独设置，不跟随点播切换</span></span><span class="btn-group sm"><span class="btn on">跟随点播</span><span class="btn">IJK</span><span class="btn">Exo</span></span></div>
-                      <div class="set-row stack" data-pin="4" data-pin-pos="in-r"><span class="sr-b"><b>解码</b><span>来自配置的解码选项组，仅 IJK 生效</span></span><span class="seg" style="align-self:flex-start"><span class="on"><i class="ms">memory</i>硬解码</span><span>软解码</span></span></div>
-                      <div class="set-row stack"><span class="sr-b"><b>渲染方式</b><span>黑屏或画面闪烁时换一种试试</span></span><span class="seg" style="align-self:flex-start"><span class="on">TextureView</span><span>SurfaceView</span></span></div>
+                    <div class="col g16 f1">
+                      <div class="set-card glass">
+                        <div class="sc-t">播放器</div>
+                        <div class="set-row stack" data-pin="3" data-pin-pos="in-r"><span class="sr-b"><b>点播播放器</b><span>站点没有指定时使用</span></span><span class="btn-group sm" style="align-self:flex-start"><span class="btn">系统</span><span class="btn">IJK</span><span class="btn on">Exo</span></span></div>
+                        <div class="set-row stack"><span class="sr-b"><b>直播播放器</b><span>直播单独设置，不跟随点播切换</span></span><span class="btn-group sm" style="align-self:flex-start"><span class="btn on">跟随点播</span><span class="btn">IJK</span><span class="btn">Exo</span></span></div>
+                        <div class="set-row stack" data-pin="4" data-pin-pos="in-r"><span class="sr-b"><b>解码</b><span>来自配置的解码选项组，仅 IJK 生效</span></span><span class="seg sm" style="align-self:flex-start"><span class="on"><i class="ms">memory</i>硬解码</span><span>软解码</span></span></div>
+                        <div class="set-row stack"><span class="sr-b"><b>渲染方式</b><span>黑屏或画面闪烁时换一种试试</span></span><span class="seg sm" style="align-self:flex-start"><span class="on">TextureView</span><span>SurfaceView</span></span></div>
+                      </div>
+                      <div class="set-card glass">
+                        <div class="sc-t">站点单独指定</div>
+                        <div class="set-row"><span class="sr-b"><b>3 个站点用自己的播放器</b><span>「华影」「蓝光库」用 IJK，「短剧」用系统</span></span><span class="sr-v">查看<i class="ms">chevron_right</i></span></div>
+                      </div>
                     </div>
                     <div class="col g16 f1">
-                      <div class="set-card">
+                      <div class="set-card glass">
                         <div class="sc-t">画面与操作</div>
                         <div class="set-row stack" data-pin="5" data-pin-pos="in-r"><span class="sr-b"><b>画面比例</b></span><div class="flex wrap g8"><span class="chip sm on">默认</span><span class="chip sm">16:9</span><span class="chip sm">4:3</span><span class="chip sm">填充</span><span class="chip sm">裁剪</span><span class="chip sm">原始尺寸</span></div></div>
                         <div class="set-row stack"><span class="flex aic"><span class="sr-b"><b>快进步长</b><span>遥控器左右键、双击屏幕一次跳过的时长</span></span><span class="sr-v">10 秒</span></span><div class="slider" style="flex:none;height:32px"><span class="sl-trk"></span><span class="sl-act" style="width:25%"></span><span class="sl-thumb" style="left:25%;height:32px"></span></div></div>
                         <div class="set-row"><span class="sr-b"><b>音频直通</b><span>杜比、DTS 原样交给功放解码</span></span><span class="switch on"></span></div>
                       </div>
-                      <div class="set-card" data-pin="6" data-pin-pos="in-r">
+                      <div class="set-card glass" data-pin="6" data-pin-pos="in-r">
                         <div class="sc-t">出错时</div>
                         <div class="set-row"><span class="sr-b"><b>自动换源</b><span>当前线路失败，按 S09 的顺序换下一个同名片源</span></span><span class="switch on"></span></div>
                         <div class="set-row"><span class="sr-b"><b>外部播放器</b><span>长按播放按钮时使用</span></span><span class="sr-v">VLC<i class="ms">chevron_right</i></span></div>
-                      </div>
-                      <div class="set-card">
-                        <div class="sc-t">站点单独指定</div>
-                        <div class="set-row"><span class="sr-b"><b>3 个站点用自己的播放器</b><span>「华影」「蓝光库」用 IJK，「短剧」用系统</span></span><span class="sr-v">查看<i class="ms">chevron_right</i></span></div>
                       </div>
                     </div>
                   </div>
@@ -64,27 +67,29 @@
         <div class="stage">
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>22:31</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">设置</span><span class="icon-btn"><i class="ms">search</i></span></div>
-                  <div class="flex aic g12 bg-pc r-xl" style="margin:4px 16px 10px;padding:14px 14px 14px 16px" data-pin="7" data-pin-pos="tr">
-                    <span class="sp-icon" style="width:40px;height:40px;display:grid;place-items:center;background:var(--md-primary);color:var(--md-on-primary);font:700 14px/1 var(--font-sans)" data-shape="cookie4">星</span>
-                    <span class="col f1" style="min-width:0"><span class="t-tm ellip">星河仓 线路一</span><span class="t-bs ellip" style="opacity:.8">点播 32 个站点，直播 IPTV 组播</span></span>
-                    <span class="btn xs" style="background:var(--md-on-primary-container);color:var(--md-primary-container)">切换</span>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span><span class="grow"></span><span class="icon-btn gl" style="margin-right:8px"><i class="ms">search</i></span></div>
+                <div class="c7-head"><span class="lt-title">设置</span></div>
+                <div class="abs src-card glass pri" style="top:166px;left:16px;right:16px" data-pin="7" data-pin-pos="tr">
+                  <div class="sc-top">
+                    <span class="sc-av" data-shape="cookie4">星</span>
+                    <span class="sc-body"><small>当前配置</small><b>星河仓 线路一</b><span>点播 32 个站点，直播 IPTV 组播</span></span>
+                    <span class="btn tonal xs" style="height:40px;padding:0 16px;border-radius:20px"><i class="ms">swap_horiz</i>切换</span>
                   </div>
-                  <div class="col g2" style="padding:0 8px">
-                    <div class="set-li"><i class="ms">hub</i><span class="sl-b"><b>源与配置</b><span>配置地址、直播地址、EPG、首页推荐</span></span></div>
-                    <div class="set-li"><i class="ms">play_circle</i><span class="sl-b"><b>播放</b><span>Exo，硬解码，TextureView</span></span></div>
-                    <div class="set-li"><i class="ms">travel_explore</i><span class="sl-b"><b>解析</b><span>默认「极速解析」，系统 WebView</span></span></div>
-                    <div class="set-li"><i class="ms">live_tv</i><span class="sl-b"><b>直播</b><span>超时 10 秒，显示网速和时间</span></span></div>
-                    <div class="set-li"><i class="ms">subtitles</i><span class="sl-b"><b>字幕与弹幕</b><span>字号 20；弹幕最多 3 行</span></span></div>
-                    <div class="set-li"><i class="ms">lan</i><span class="sl-b"><b>网络</b><span>DoH 腾讯；hosts 2 条；不走代理</span></span></div>
-                    <div class="set-li"><i class="ms">palette</i><span class="sl-b"><b>外观</b><span>封面取色，跟随系统深浅色</span></span></div>
-                    <div class="set-li"><i class="ms">manage_search</i><span class="sl-b"><b>搜索</b><span>缩略图，12 个站点参与</span></span></div>
-                    <div class="set-li"><i class="ms">database</i><span class="sl-b"><b>数据</b><span>保留 100 条历史；同步到坚果云</span></span></div>
-                    <div class="set-li"><i class="ms">info</i><span class="sl-b"><b>关于与更新</b><span>1.0（构建 128），有新版本</span></span></div>
-                  </div>
+                </div>
+                <div class="abs group-card glass c7-set" style="top:276px;left:16px;right:16px">
+                  <div class="li"><i class="ms li-lead">hub</i><span class="li-body"><span class="li-h">源与配置</span><span class="li-s">配置地址、直播地址、EPG、首页推荐</span></span></div>
+                  <div class="li"><i class="ms li-lead">play_circle</i><span class="li-body"><span class="li-h">播放</span><span class="li-s">Exo，硬解码，TextureView</span></span></div>
+                  <div class="li"><i class="ms li-lead">travel_explore</i><span class="li-body"><span class="li-h">解析</span><span class="li-s">默认「极速解析」，系统 WebView</span></span></div>
+                  <div class="li"><i class="ms li-lead">live_tv</i><span class="li-body"><span class="li-h">直播</span><span class="li-s">超时 10 秒，显示网速和时间</span></span></div>
+                  <div class="li"><i class="ms li-lead">subtitles</i><span class="li-body"><span class="li-h">字幕与弹幕</span><span class="li-s">字号 20；弹幕最多 3 行</span></span></div>
+                  <div class="li"><i class="ms li-lead">lan</i><span class="li-body"><span class="li-h">网络</span><span class="li-s">DoH 腾讯；hosts 2 条；不走代理</span></span></div>
+                  <div class="li"><i class="ms li-lead">palette</i><span class="li-body"><span class="li-h">外观</span><span class="li-s">封面取色，跟随系统深浅色</span></span></div>
+                  <div class="li"><i class="ms li-lead">manage_search</i><span class="li-body"><span class="li-h">搜索</span><span class="li-s">缩略图，12 个站点参与</span></span></div>
+                  <div class="li"><i class="ms li-lead">database</i><span class="li-body"><span class="li-h">数据</span><span class="li-s">保留 100 条历史；同步到坚果云</span></span></div>
+                  <div class="li"><i class="ms li-lead">info</i><span class="li-body"><span class="li-h">关于与更新</span><span class="li-s">1.0（构建 128），有新版本</span></span></div>
                 </div>
                 <div class="gesturebar"></div>
               </div>
@@ -94,25 +99,27 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p13">
-                <div class="statusbar"><span>22:32</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">外观</span></div>
-                  <div class="subhead" style="padding-top:4px"><span data-pin="8" data-pin-pos="tr" style="padding-right:26px;display:inline-block">主题色从哪里来</span></div>
-                  <div class="flex g8" style="padding:0 16px">
+              <div class="app v7" data-theme-poster="p13">
+                <div class="amb" data-backdrop="p13"></div><div class="amb-shade"></div>
+                <div class="statusbar on-media"><span>22:32</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span></div>
+                <div class="c7-head"><span class="lt-title">外观</span></div>
+                <div class="abs" style="top:170px;left:0;right:0">
+                  <div class="c7-h"><span class="pin-pad" data-pin="8" data-pin-pos="tr">主题色从哪里来</span></div>
+                  <div class="flex g10" style="padding:12px 16px 0;gap:10px">
                     <div class="theme-opt on"><span class="swatch"><i style="background:#1d1450"></i><i style="background:#5b2bb5"></i><i style="background:#ffd23f"></i><i style="background:#ff8fab"></i></span>封面取色<small>跟随正在看的影片</small></div>
                     <div class="theme-opt"><span class="swatch"><i style="background:#3b0809"></i><i style="background:#9c2c2c"></i><i style="background:#e7bdba"></i><i style="background:#ffdad8"></i></span>品牌色<small>丝绒红</small></div>
                     <div class="theme-opt"><span class="swatch"><i style="background:#22333f"></i><i style="background:#4f7894"></i><i style="background:#bcd4e6"></i><i style="background:#eef4fb"></i></span>系统取色<small>跟随桌面壁纸</small></div>
                   </div>
-                  <div class="subhead" style="padding-top:20px"><span data-pin="9" data-pin-pos="tr" style="padding-right:26px;display:inline-block">深浅色</span></div>
-                  <div style="padding:0 16px"><span class="btn-group" style="display:flex"><span class="btn on f1">跟随系统</span><span class="btn f1">浅色</span><span class="btn f1">深色</span></span></div>
-                  <div class="set-card" style="margin:20px 16px 0">
+                  <div class="c7-h" style="margin-top:26px"><span class="pin-pad" data-pin="9" data-pin-pos="tr">深浅色</span></div>
+                  <div style="padding:12px 16px 0"><span class="btn-group" style="display:flex"><span class="btn m on f1">跟随系统</span><span class="btn m f1">浅色</span><span class="btn m f1">深色</span></span></div>
+                  <div class="set-card glass" style="margin:24px 16px 0">
                     <div class="set-row"><span class="sr-b"><b>纯黑背景</b><span>深色时用纯黑，OLED 屏更省电</span></span><span class="switch"></span></div>
                     <div class="set-row" data-pin="10" data-pin-pos="in-r"><span class="sr-b"><b>模糊材质</b><span>关闭后改用不透明底色；电视默认关闭</span></span><span class="switch on"></span></div>
                     <div class="set-row"><span class="sr-b"><b>取色风格</b><span>封面颜色在界面里占多大比重</span></span><span class="sr-v">忠于封面<i class="ms">chevron_right</i></span></div>
                     <div class="set-row"><span class="sr-b"><b>首页壁纸</b><span>没有推荐海报时，用配置自带的壁纸</span></span><span class="switch on"></span></div>
                   </div>
-                  <div class="set-card" style="margin:12px 16px 0">
+                  <div class="set-card glass" style="margin:12px 16px 0">
                     <div class="set-row"><span class="sr-b"><b>界面大小</b><span>文字和卡片一起缩放</span></span><span class="sr-v">标准<i class="ms">chevron_right</i></span></div>
                     <div class="set-row"><span class="sr-b"><b>布局模式</b><span>盒子把自己报成手机时，在这里改成电视</span></span><span class="sr-v">自动<i class="ms">chevron_right</i></span></div>
                     <div class="set-row"><span class="sr-b"><b>减少动效</b><span>关掉形变和弹性动画，只保留淡入淡出</span></span><span class="switch"></span></div>
@@ -126,27 +133,30 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p4">
-                <div class="statusbar"><span>22:33</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs" style="top:36px;left:0;right:0">
-                  <div class="topbar flat"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">字幕与弹幕</span></div>
-                  <div class="poster land" data-backdrop="p4" style="margin:0 16px;width:auto;border-radius:20px" data-pin="11" data-pin-pos="in">
-                    <div class="danmaku-layer" style="inset:10px 0 auto 0;height:60%"><span style="left:30%;top:0">司机快跑</span><span style="left:8%;top:24px;color:#ffd23f">这个电话太吓人了</span><span style="left:58%;top:48px">前方高能</span></div>
-                    <div class="subtitle-line" style="bottom:12px;font-size:15px;line-height:20px">电话那头报出了他的名字。</div>
+              <div class="app v7" data-theme-poster="p4">
+                <div class="amb" data-backdrop="p4"></div><div class="amb-shade"></div>
+                <div class="statusbar on-media"><span>22:33</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="lt-bar"><span class="icon-btn gl"><i class="ms">arrow_back</i></span></div>
+                <div class="c7-head"><span class="lt-title">字幕与弹幕</span></div>
+                <div class="abs" style="top:162px;left:16px;right:16px;height:200px" data-pin="11" data-pin-pos="in">
+                  <div class="poster land" data-backdrop="p4" style="width:100%;height:100%;border-radius:28px;box-shadow:0 18px 40px rgba(0,0,0,.35)">
+                    <div class="danmaku-layer" style="inset:16px 0 auto 0;height:60%"><span style="left:30%;top:0">司机快跑</span><span style="left:8%;top:26px;color:#ffd23f">这个电话太吓人了</span><span style="left:58%;top:52px">前方高能</span></div>
+                    <div class="subtitle-line" style="bottom:16px;font-size:16px;line-height:22px">电话那头报出了他的名字。</div>
                   </div>
-                  <div class="set-card" style="margin:12px 16px 0">
-                    <div class="sc-t" style="padding-top:8px">字幕</div>
-                    <div class="set-row stack" style="padding-top:4px;gap:4px"><span class="flex aic"><span class="sr-b"><b>字号</b></span><span class="sr-v">20</span></span><div class="slider" style="flex:none;height:28px"><span class="sl-trk"></span><span class="sl-act" style="width:40%"></span><span class="sl-thumb" style="left:40%;height:28px"></span></div></div>
-                    <div class="set-row"><span class="sr-b"><b><span data-pin="12" data-pin-pos="tr" style="padding-right:26px;display:inline-block;font:inherit;color:inherit">时间偏移</span></b><span>字幕早了往正调</span></span><span class="stepper"><span class="icon-btn"><i class="ms">remove</i></span><b>-0.5 秒</b><span class="icon-btn"><i class="ms">add</i></span></span></div>
+                </div>
+                <div class="abs col g12" style="top:378px;left:16px;right:16px">
+                  <div class="set-card glass">
+                    <div class="sc-t">字幕</div>
+                    <div class="set-row stack" style="padding-top:6px;gap:6px"><span class="flex aic"><span class="sr-b"><b>字号</b></span><span class="sr-v">20</span></span><div class="slider" style="flex:none;height:28px"><span class="sl-trk"></span><span class="sl-act" style="width:40%"></span><span class="sl-thumb" style="left:40%;height:28px"></span></div></div>
+                    <div class="set-row"><span class="sr-b"><b><span class="pin-pad" data-pin="12" data-pin-pos="tr" style="font:inherit;color:inherit">时间偏移</span></b><span>字幕早了往正调</span></span><span class="stepper"><span class="icon-btn"><i class="ms">remove</i></span><b>-0.5 秒</b><span class="icon-btn"><i class="ms">add</i></span></span></div>
                   </div>
-                  <div class="set-card" style="margin:12px 16px 0">
-                    <div class="sc-t" style="padding-top:8px">弹幕</div>
-                    <div class="set-row" style="min-height:50px"><span class="sr-b"><b>显示弹幕</b></span><span class="switch on"></span></div>
-                    <div class="set-row" style="min-height:50px"><span class="sr-b"><b>最多行数</b></span><span class="stepper"><span class="icon-btn"><i class="ms">remove</i></span><b>3 行</b><span class="icon-btn"><i class="ms">add</i></span></span></div>
-                    <div class="set-row" style="min-height:50px"><span class="sr-b"><b>不透明度</b></span><span class="sr-v">80%<i class="ms">chevron_right</i></span></div>
-                    <div class="set-row" style="min-height:50px"><span class="sr-b"><b>速度与字号</b></span><span class="sr-v">中等，1.0 倍<i class="ms">chevron_right</i></span></div>
-                    <div class="set-row" style="min-height:50px"><span class="sr-b"><b>随机颜色</b></span><span class="switch"></span></div>
-                    <div class="set-row" style="min-height:50px"><span class="sr-b"><b><span data-pin="13" data-pin-pos="tr" style="padding-right:26px;display:inline-block;font:inherit;color:inherit">弹幕源</span></b><span>可从手机推送</span></span><span class="sr-v">未设置<i class="ms">chevron_right</i></span></div>
+                  <div class="set-card glass c7-dm">
+                    <div class="set-row c7-main"><span class="sr-b"><b>显示弹幕</b></span><span class="switch on"></span></div>
+                    <div class="set-row"><span class="sr-b"><b><span class="pin-pad" data-pin="13" data-pin-pos="tr" style="font:inherit;color:inherit">弹幕源</span></b><span>可以从手机推送</span></span><span class="sr-v">未设置<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row"><span class="sr-b"><b>最多行数</b></span><span class="stepper"><span class="icon-btn"><i class="ms">remove</i></span><b>3 行</b><span class="icon-btn"><i class="ms">add</i></span></span></div>
+                    <div class="set-row"><span class="sr-b"><b>不透明度</b></span><span class="sr-v">80%<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row"><span class="sr-b"><b>速度与字号</b></span><span class="sr-v">中等，1.0 倍<i class="ms">chevron_right</i></span></div>
+                    <div class="set-row"><span class="sr-b"><b>随机颜色</b></span><span class="switch"></span></div>
                   </div>
                 </div>
                 <div class="gesturebar"></div>

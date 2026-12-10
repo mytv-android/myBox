@@ -7,65 +7,69 @@
         <div class="stage">
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
-                <div class="abs" style="top:0;left:0;right:0;height:300px;overflow:hidden">
-                  <div style="display:grid;grid-template-columns:repeat(5,92px);gap:10px;transform:rotate(-9deg) translate(-46px,-70px);opacity:.8">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
+                <div class="abs" style="top:0;left:0;right:0;height:380px;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 22%,transparent 86%);mask-image:linear-gradient(to bottom,#000 22%,transparent 86%)">
+                  <div style="display:grid;grid-template-columns:repeat(5,100px);gap:12px;transform:rotate(-9deg) translate(-58px,-74px);opacity:.92">
                     <div class="poster" data-poster="p1"></div><div class="poster" data-poster="p4"></div><div class="poster" data-poster="p10"></div><div class="poster" data-poster="p8"></div><div class="poster" data-poster="p13"></div>
                     <div class="poster" data-poster="p3"></div><div class="poster" data-poster="p21"></div><div class="poster" data-poster="p5"></div><div class="poster" data-poster="p15"></div><div class="poster" data-poster="p18"></div>
                     <div class="poster" data-poster="p11"></div><div class="poster" data-poster="p2"></div><div class="poster" data-poster="p20"></div><div class="poster" data-poster="p7"></div><div class="poster" data-poster="p22"></div>
                   </div>
-                  <div class="abs" style="inset:0;background:linear-gradient(to bottom, color-mix(in srgb, var(--md-surface) 25%, transparent), color-mix(in srgb, var(--md-surface) 75%, transparent) 55%, var(--md-surface) 96%)"></div>
+                  <div class="abs" style="inset:0;background:linear-gradient(to bottom, color-mix(in srgb, var(--md-surface) 18%, transparent), color-mix(in srgb, var(--md-surface) 70%, transparent) 62%, var(--md-surface))"></div>
                 </div>
-                <div class="statusbar"><span>21:28</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs col g12" style="top:150px;left:20px;right:20px" data-pin="1" data-pin-pos="tr">
+                <div class="statusbar on-media"><span>21:28</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
+                <div class="abs col" style="top:252px;left:24px;right:24px;gap:10px" data-pin="1" data-pin-pos="tr">
                   <div class="flex aic g12">
-                    <svg viewBox="0 0 100 100" style="width:52px;height:52px" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
-                    <span style="font:800 30px/1 'Roboto Flex',var(--font-sans);font-stretch:125%;letter-spacing:-.03em">myBox</span>
+                    <svg viewBox="0 0 100 100" style="width:44px;height:44px" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
+                    <span class="a7-word" style="font-size:28px">myBox</span>
                   </div>
-                  <div class="t-film" style="font-size:30px;line-height:38px;margin-top:6px">把你的片源装进来</div>
-                  <div class="t-bm c-var">myBox 是播放器，本身不提供任何影视内容。添加你有权使用的配置地址或媒体服务器后就能开始看。</div>
+                  <div class="t-film" style="font-size:38px;line-height:48px;margin-top:6px">把你的片源装进来</div>
+                  <div class="a7-body">myBox 是播放器，本身不提供任何影视内容。添加你有权使用的配置地址或媒体服务器后就能开始看。</div>
                 </div>
-                <div class="abs" style="top:336px;left:16px;right:16px" data-pin="2" data-pin-pos="tr"><div class="group-card">
-                  <div class="li two" style="min-height:66px"><span class="li-lead" data-shape="cookie4" style="width:40px;height:40px;background:var(--md-primary);color:var(--md-on-primary)"><i class="ms s20">link</i></span><span class="li-body"><span class="li-h t-ts">输入配置地址</span><span class="li-s">TVBox 格式，支持多仓与加密配置</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                  <div class="li two" style="min-height:66px"><span class="li-lead" data-shape="cookie9" style="width:40px;height:40px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s20">qr_code_scanner</i></span><span class="li-body"><span class="li-h t-ts">扫码</span><span class="li-s">扫配置二维码，或扫电视上的推送码</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                  <div class="li two" style="min-height:66px"><span class="li-lead" data-shape="pill" style="width:40px;height:40px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s20">devices</i></span><span class="li-body"><span class="li-h t-ts">从电脑推送</span><span class="li-s">同一 Wi-Fi 下用浏览器粘贴地址</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                  <div class="li two" style="min-height:66px"><span class="li-lead" data-shape="clover4" style="width:40px;height:40px;background:#3b2f70;color:#dcd4ff"><i class="ms s20">dns</i></span><span class="li-body"><span class="li-h t-ts">连接 Emby / Jellyfin</span><span class="li-s">自动发现局域网里的服务器</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                  <div class="li two" style="min-height:66px"><span class="li-lead" data-shape="arch" style="width:40px;height:40px;background:#2e4f57;color:#c9f2fb"><i class="ms s20">cloud</i></span><span class="li-body"><span class="li-h t-ts">添加 NAS 或网盘</span><span class="li-s">SMB 共享、WebDAV、AList，直接播放</span></span><span class="li-trail"><i class="ms">chevron_right</i></span></div>
-                </div></div>
-                <div class="abs flex jcc" style="bottom:28px;left:0;right:0"><span class="btn text"><i class="ms">settings_backup_restore</i>从备份恢复</span></div>
+                <div class="abs group-card glass" style="top:444px;left:16px;right:16px" data-pin="2" data-pin-pos="tr">
+                  <div class="li"><span class="li-lead" data-shape="cookie4" style="width:44px;height:44px;background:var(--md-primary);color:var(--md-on-primary)"><i class="ms s20">link</i></span><span class="li-body"><span class="li-h">输入配置地址</span><span class="li-s">TVBox 格式，支持多仓与加密配置</span></span><i class="ms c-var s20">chevron_right</i></div>
+                  <div class="li"><span class="li-lead" data-shape="cookie9" style="width:44px;height:44px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s20">qr_code_scanner</i></span><span class="li-body"><span class="li-h">扫码</span><span class="li-s">扫配置二维码，或扫电视上的推送码</span></span><i class="ms c-var s20">chevron_right</i></div>
+                  <div class="li"><span class="li-lead" data-shape="pill" style="width:44px;height:44px;background:var(--md-secondary-container);color:var(--md-on-secondary-container)"><i class="ms s20">devices</i></span><span class="li-body"><span class="li-h">从电脑推送</span><span class="li-s">同一 Wi-Fi 下用浏览器粘贴地址</span></span><i class="ms c-var s20">chevron_right</i></div>
+                  <div class="li"><span class="li-lead" data-shape="clover4" style="width:44px;height:44px;background:#3b2f70;color:#dcd4ff"><i class="ms s20">dns</i></span><span class="li-body"><span class="li-h">连接 Emby / Jellyfin</span><span class="li-s">自动发现局域网里的服务器</span></span><i class="ms c-var s20">chevron_right</i></div>
+                  <div class="li"><span class="li-lead" data-shape="arch" style="width:44px;height:44px;background:#2e4f57;color:#c9f2fb"><i class="ms s20">cloud</i></span><span class="li-body"><span class="li-h">添加 NAS 或网盘</span><span class="li-s">SMB 共享、WebDAV、AList，直接播放</span></span><i class="ms c-var s20">chevron_right</i></div>
+                </div>
+                <div class="abs flex jcc" style="bottom:26px;left:0;right:0"><span class="btn text" style="height:48px"><i class="ms">settings_backup_restore</i>从备份恢复</span></div>
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>手机：欢迎</b>海报墙是自带示意图，不来自任何源</figcaption>
+            <figcaption><b>手机：欢迎</b>海报墙是自带示意图，不来自任何源；五种方式放在一块 Haze 面板上</figcaption>
           </figure>
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>21:29</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar flat" style="margin-top:36px"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">添加仓库</span><span class="icon-btn"><i class="ms">qr_code_scanner</i></span></div>
-                <div class="col g16" style="padding:12px 16px 0">
-                  <div class="col g6" data-pin="3" data-pin-pos="tr">
-                    <div class="field focus"><span class="f-label">配置地址</span><span class="f-val">xinghe.example/tv.json;pk;mb2026<span class="caret"></span></span><i class="ms c-var">content_paste</i></div>
-                    <div class="flex aic g6 t-bs c-var" style="padding:0 16px"><i class="ms s16 c-pri">key</i>识别到 ;pk; 密钥，下载后自动用 AES 解密</div>
+                <div class="lt-bar"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="grow"></span><span class="icon-btn"><i class="ms">qr_code_scanner</i></span></div>
+                <div class="abs" style="top:104px;left:24px;right:24px"><div class="lt-title">添加仓库</div></div>
+                <div class="abs col g12" style="top:170px;left:16px;right:16px">
+                  <div class="col g8" data-pin="3" data-pin-pos="tr">
+                    <div class="a7-field glass focus"><span class="af-b"><span class="af-l">配置地址</span><span class="af-v">xinghe.example/tv.json;pk;mb2026<span class="caret"></span></span></span><i class="ms">content_paste</i></div>
+                    <div class="flex aic g6 a7-note" style="padding:0 18px"><i class="ms s18 c-pri">key</i>识别到 ;pk; 密钥，下载后自动用 AES 解密</div>
                   </div>
-                  <div class="field"><span class="f-label">名称</span><span class="f-val">星河仓</span><span class="t-bs c-var">来自配置</span></div>
-                  <div class="r-l bg-c col g8" style="padding:12px 14px" data-pin="5" data-pin-pos="tr">
-                    <div class="flex aic g8"><span class="dot-ok"></span><b class="t-ts f1">预检通过</b><span class="t-bs c-var mono-num">0.6 s</span></div>
-                    <div class="flex aic g8 t-bs"><i class="ms s16 c-var">alt_route</i><span class="f1">多仓订阅，3 条线路</span><span class="c-var">默认线路一</span></div>
-                    <div class="flex aic g8 t-bs"><i class="ms s16 c-var">apps</i><span class="f1">64 个站点，3 个直播源，6 个解析</span></div>
-                    <div class="flex aic g8 t-bs"><i class="ms s16 c-var">extension</i><span class="f1">需要爬虫包 jinenge.jar</span><span class="c-var">2.1 MB</span></div>
-                  </div>
-                  <div data-pin="4" data-pin-pos="tr">
-                    <div class="flex aic jcb" style="padding:4px 0 6px"><span class="t-ts c-var">最近用过</span><span class="btn text xs">清空</span></div>
-                    <div class="group-card">
-                      <div class="li" style="min-height:56px"><i class="ms li-lead s20">history</i><span class="li-body"><span class="li-h t-bm">jiayong.example/tv.json</span><span class="li-s">家用精选，昨天</span></span><span class="li-trail"><i class="ms s20">close</i></span></div>
-                      <div class="li" style="min-height:56px"><i class="ms li-lead s20">history</i><span class="li-body"><span class="li-h t-bm">clan://localhost/tvbox/my.json</span><span class="li-s">本机存储，上周</span></span><span class="li-trail"><i class="ms s20">close</i></span></div>
-                      <div class="li" style="min-height:56px"><i class="ms li-lead s20">history</i><span class="li-body"><span class="li-h t-bm">fan.example/tv</span><span class="li-s">10 月 28 日</span></span><span class="li-trail"><i class="ms s20">close</i></span></div>
-                    </div>
+                  <div class="a7-field glass"><span class="af-b"><span class="af-l">名称</span><span class="af-v">星河仓</span></span><span class="a7-note">来自配置</span></div>
+                </div>
+                <div class="abs glass a7-panel col g12" style="top:362px;left:16px;right:16px" data-pin="5" data-pin-pos="tr">
+                  <div class="flex aic g8"><span class="dot-ok"></span><b class="t-tm f1">预检通过</b><span class="a7-note mono-num">0.6 s</span></div>
+                  <div class="flex" style="gap:26px"><div class="stat-xl"><b>64</b><span>站点</span></div><div class="stat-xl"><b>3</b><span>直播源</span></div><div class="stat-xl"><b>6</b><span>解析</span></div><div class="stat-xl"><b>3</b><span>线路</span></div></div>
+                  <div class="col g6 a7-note" style="color:var(--md-on-surface)">
+                    <span class="flex aic g8"><i class="ms s18 c-var">alt_route</i><span class="f1">多仓订阅，默认线路一</span></span>
+                    <span class="flex aic g8"><i class="ms s18 c-var">extension</i><span class="f1">需要爬虫包 jinenge.jar</span><span class="c-var">2.1 MB</span></span>
                   </div>
                 </div>
-                <div class="abs col g8" style="left:16px;right:16px;bottom:30px">
+                <div class="abs" style="top:604px;left:0;right:0" data-pin="4" data-pin-pos="tr">
+                  <div class="flex aic jcb" style="padding:0 16px 0 24px;margin-bottom:6px"><span class="a7-h c-var" style="padding:0;margin:0">最近用过</span><span class="btn text xs">清空</span></div>
+                  <div class="group-card glass" style="margin:0 16px">
+                    <div class="li" style="min-height:56px;padding:6px 12px 6px 20px"><i class="ms li-lead s20">history</i><span class="li-body"><span class="li-h" style="font-size:15px">jiayong.example/tv.json</span><span class="li-s">家用精选，昨天</span></span><span class="icon-btn sm"><i class="ms">close</i></span></div>
+                    <div class="li" style="min-height:56px;padding:6px 12px 6px 20px"><i class="ms li-lead s20">history</i><span class="li-body"><span class="li-h" style="font-size:15px">clan://localhost/tvbox/my.json</span><span class="li-s">本机存储，上周</span></span><span class="icon-btn sm"><i class="ms">close</i></span></div>
+                  </div>
+                </div>
+                <div class="abs" style="left:24px;right:24px;bottom:30px">
                   <span class="btn m block"><i class="ms">download</i>添加并加载</span>
                 </div>
                 <div class="gesturebar"></div>
@@ -76,24 +80,30 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p13">
+              <div class="app v7" data-theme-poster="p13">
+                <div class="amb brand"></div>
                 <div class="statusbar"><span>21:33</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar flat" style="margin-top:36px"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">连接媒体服务器</span></div>
-                <div class="px16"><div class="tabs pills"><span class="tab on">Emby / Jellyfin</span><span class="tab">NAS 与网盘</span></div></div>
-                <div class="flex aic g8" style="padding:18px 16px 8px"><span class="t-ts c-var f1"><span class="pin-pad" data-pin="6" data-pin-pos="tr">在局域网里找到 2 台</span></span><span class="loading-ind sm"></span><span class="t-bs c-var">仍在搜索</span></div>
-                <div class="list" style="padding:0 8px">
-                  <div class="li on rounded" style="padding:8px 12px"><span class="li-lead" data-shape="clover4" style="width:40px;height:40px;background:#3b2f70;color:#dcd4ff;font:700 15px/1 var(--font-sans)">J</span><span class="li-body"><span class="li-h t-ts">客厅 Jellyfin</span><span class="li-s">192.168.1.20:8096，10.10.3</span></span><span class="kind k-jf">Jellyfin</span></div>
-                  <div class="li rounded" style="padding:8px 12px"><span class="li-lead" data-shape="clover4" style="width:40px;height:40px;background:#2d5e2a;color:#d4ffcc;font:700 15px/1 var(--font-sans)">E</span><span class="li-body"><span class="li-h t-ts">书房 Emby</span><span class="li-s">192.168.1.31:8096，4.8.10</span></span><span class="kind k-emby">Emby</span></div>
-                  <div class="li rounded" style="padding:8px 12px"><span class="li-lead" style="width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--md-outline-variant)"><i class="ms s20">add_link</i></span><span class="li-body"><span class="li-h t-ts">手动输入地址</span><span class="li-s">外网或其他网段，例如公司 Emby</span></span></div>
+                <div class="lt-bar"><span class="icon-btn"><i class="ms">arrow_back</i></span></div>
+                <div class="abs col g14" style="top:104px;left:24px;right:24px;gap:16px">
+                  <div class="lt-title">连接媒体服务器</div>
+                  <div class="tabs pills a7-pills"><span class="tab on">Emby / Jellyfin</span><span class="tab">NAS 与网盘</span></div>
                 </div>
-                <div class="abs r-xl bg-c col g12" style="left:12px;right:12px;bottom:28px;padding:18px 18px 16px" data-pin="7" data-pin-pos="tr">
-                  <div class="flex aic g8"><b class="t-tm f1">登录到 客厅 Jellyfin</b><span class="icon-btn sm"><i class="ms">close</i></span></div>
-                  <div class="seg" style="height:36px;align-self:flex-start"><span class="on"><i class="ms">bolt</i>快速连接</span><span>密码</span><span>选用户</span></div>
-                  <div class="flex jcb" style="margin:4px 0">
-                    <span class="r-m bg-ch t-hs mono-num" style="width:44px;height:52px;display:grid;place-items:center;font-weight:700">4</span><span class="r-m bg-ch t-hs mono-num" style="width:44px;height:52px;display:grid;place-items:center;font-weight:700">8</span><span class="r-m bg-ch t-hs mono-num" style="width:44px;height:52px;display:grid;place-items:center;font-weight:700">2</span><span class="r-m bg-ch t-hs mono-num" style="width:44px;height:52px;display:grid;place-items:center;font-weight:700">9</span><span class="r-m bg-ch t-hs mono-num" style="width:44px;height:52px;display:grid;place-items:center;font-weight:700">1</span><span class="r-m bg-ch t-hs mono-num" style="width:44px;height:52px;display:grid;place-items:center;font-weight:700">7</span>
+                <div class="abs" style="top:246px;left:0;right:0">
+                  <div class="flex aic g8" style="padding:0 24px;margin-bottom:10px"><span class="a7-h c-var f1" style="padding:0;margin:0"><span class="pin-pad" data-pin="6" data-pin-pos="tr">在局域网里找到 2 台</span></span><span class="loading-ind sm"></span><span class="a7-note">仍在搜索</span></div>
+                  <div class="group-card glass" style="margin:0 16px">
+                    <div class="li on"><span class="sico jf md" data-shape="clover4">J</span><span class="li-body"><span class="li-h">客厅 Jellyfin</span><span class="li-s">192.168.1.20:8096，10.10.3</span></span><span class="kind k-jf">Jellyfin</span></div>
+                    <div class="li"><span class="sico emby md" data-shape="clover4">E</span><span class="li-body"><span class="li-h">书房 Emby</span><span class="li-s">192.168.1.31:8096，4.8.10</span></span><span class="kind k-emby">Emby</span></div>
+                    <div class="li"><span class="li-lead" style="width:44px;height:44px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--md-outline-variant)"><i class="ms s20">add_link</i></span><span class="li-body"><span class="li-h">手动输入地址</span><span class="li-s">外网或其他网段，例如公司 Emby</span></span></div>
                   </div>
-                  <div class="t-bs c-var">在已登录的 Jellyfin 网页或 App 里打开「快速连接」，输入这 6 位码。授权后这里自动继续。</div>
-                  <div class="flex aic g8"><span class="loading-ind sm"></span><span class="t-bs c-var f1">等待授权，剩余 4:41</span><span class="btn text xs">换一个码</span></div>
+                </div>
+                <div class="abs glass thick col g14" style="left:12px;right:12px;bottom:24px;padding:22px 20px 18px;border-radius:32px;gap:14px" data-pin="7" data-pin-pos="tr">
+                  <div class="flex aic g8"><span class="a7-t3 f1" style="font-weight:700">登录到 客厅 Jellyfin</span><span class="icon-btn sm"><i class="ms">close</i></span></div>
+                  <div class="btn-group" style="align-self:flex-start"><span class="btn on"><i class="ms">bolt</i>快速连接</span><span class="btn">密码</span><span class="btn">选用户</span></div>
+                  <div class="flex jcb a7-code6">
+                    <span>4</span><span>8</span><span>2</span><span>9</span><span>1</span><span>7</span>
+                  </div>
+                  <div class="a7-note">在已登录的 Jellyfin 网页或 App 里打开「快速连接」，输入这 6 位码。授权后这里自动继续。</div>
+                  <div class="flex aic g8"><span class="loading-ind sm"></span><span class="a7-note f1" style="color:var(--md-on-surface)">等待授权，剩余 4:41</span><span class="btn text xs">换一个码</span></div>
                 </div>
                 <div class="gesturebar"></div>
               </div>
@@ -148,27 +158,27 @@
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="brand">
+              <div class="app v7" data-theme-poster="brand">
                 <div class="viewfinder" style="position:absolute;inset:0;border-radius:0">
                   <div class="vf-cam" data-backdrop="p6"></div>
                   <div class="vf-box" style="top:36%"><div style="position:absolute;inset:26px;transform:perspective(500px) rotateY(-14deg) rotateX(6deg);opacity:.92"><div class="qr-card" style="padding:6px;border-radius:10px;box-shadow:none"><svg class="qr" viewBox="-2 -2 29 29" shape-rendering="crispEdges"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM15 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM11 2h1v1h-1zM15 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM15 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM9 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM0 9h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM5 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM24 9h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM14 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM5 11h1v1h-1zM10 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM16 11h1v1h-1zM18 11h1v1h-1zM19 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM21 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM1 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM10 13h1v1h-1zM11 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM24 13h1v1h-1zM0 14h1v1h-1zM3 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM16 14h1v1h-1zM19 14h1v1h-1zM22 14h1v1h-1zM24 14h1v1h-1zM1 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM21 15h1v1h-1zM23 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM8 17h1v1h-1zM10 17h1v1h-1zM13 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM13 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM21 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM23 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM20 21h1v1h-1zM22 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM17 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM16 23h1v1h-1zM21 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1z" fill="#111"/></svg></div></div></div>
                   <div class="vf-line"></div>
                 </div>
                 <div class="statusbar on-media"><span>21:35</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar" style="z-index:5"><span class="icon-btn glass"><i class="ms">close</i></span><span class="grow"></span><span class="icon-btn glass"><i class="ms">flashlight_on</i></span><span class="icon-btn glass"><i class="ms">image</i></span></div>
-                <div class="sheet haze-thick" style="max-height:none;padding-bottom:28px">
+                <div class="lt-bar"><span class="icon-btn gl" style="color:#fff"><i class="ms">close</i></span><span class="grow"></span><span class="icon-btn gl" style="color:#fff"><i class="ms">flashlight_on</i></span><span class="icon-btn gl" style="color:#fff;margin-left:8px"><i class="ms">image</i></span></div>
+                <div class="sheet a7 haze-regular" style="max-height:none;padding-bottom:30px">
                   <div class="handle"></div>
-                  <div class="flex aic g12 px16" style="padding-top:4px" data-pin="10" data-pin-pos="in-r">
-                    <span data-shape="cookie4" style="width:44px;height:44px;display:grid;place-items:center;background:var(--md-primary-container);color:var(--md-on-primary-container)"><i class="ms">tv</i></span>
-                    <div class="col f1"><b class="t-tm">客厅的 myBox</b><span class="t-bs c-var mono-num">192.168.1.8:9978，在等待推送</span></div>
+                  <div class="flex aic g16" style="padding:6px 24px 0" data-pin="10" data-pin-pos="in-r">
+                    <span data-shape="cookie4" style="width:56px;height:56px;display:grid;place-items:center;flex:none;background:var(--md-primary-container);color:var(--md-on-primary-container)"><i class="ms s28">tv</i></span>
+                    <div class="col f1"><b class="a7-t3" style="font-weight:700">客厅的 myBox</b><span class="a7-note mono-num">192.168.1.8:9978，在等待推送</span></div>
                   </div>
-                  <div class="t-ts c-var px16" style="margin:16px 0 6px">把这个手机上的源推给它</div>
-                  <div class="list" style="padding:0 8px">
-                    <div class="li rounded on" style="min-height:52px;padding:6px 12px"><span class="radio on"></span><span class="li-body"><span class="li-h t-ts">星河仓</span><span class="li-s">线路一，64 个站点</span></span></div>
-                    <div class="li rounded" style="min-height:52px;padding:6px 12px"><span class="radio"></span><span class="li-body"><span class="li-h t-ts">家用精选</span><span class="li-s">18 个站点</span></span></div>
-                    <div class="li rounded" style="min-height:52px;padding:6px 12px"><span class="radio"></span><span class="li-body"><span class="li-h t-ts">IPTV 组播</span><span class="li-s">直播源</span></span></div>
+                  <div class="a7-h c-var" style="margin:22px 0 10px">把这个手机上的源推给它</div>
+                  <div class="group-card a7-inset" style="margin:0 16px">
+                    <div class="li on"><span class="radio on"></span><span class="li-body"><span class="li-h">星河仓</span><span class="li-s">线路一，64 个站点</span></span></div>
+                    <div class="li"><span class="radio"></span><span class="li-body"><span class="li-h">家用精选</span><span class="li-s">18 个站点</span></span></div>
+                    <div class="li"><span class="radio"></span><span class="li-body"><span class="li-h">IPTV 组播</span><span class="li-s">直播源</span></span></div>
                   </div>
-                  <div class="flex g8 px16" style="margin-top:14px"><span class="btn tonal f1">打开网页版</span><span class="btn f1"><i class="ms">send_to_mobile</i>推送</span></div>
+                  <div class="flex g8" style="margin-top:18px;padding:0 24px"><span class="btn m tonal f1" style="padding:0 16px">打开网页版</span><span class="btn m f1" style="padding:0 16px"><i class="ms">send_to_mobile</i>推送</span></div>
                 </div>
               </div>
             </div></div></div>
