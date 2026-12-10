@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,16 +24,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mytv.box.sync.InitialPrompt
 import com.mytv.box.sync.InitialStrategy
 import com.mytv.box.sync.LocalNetworkAccess
@@ -56,8 +55,12 @@ import com.mytv.box.sync.SyncCounts
 import com.mytv.box.sync.SyncSetupTheme
 import com.mytv.box.sync.SyncStatus
 import com.mytv.box.sync.SyncText
-import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.glassFieldColors
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.vod.tvFocus
 import java.util.Locale
 
@@ -65,8 +68,9 @@ import java.util.Locale
 internal val WIDE_BREAKPOINT = 840.dp
 
 /**
- * 同步各页的外框：手机单列、内容最宽 720dp；平板和电视更宽，[content] 拿到 wide = true 时自己分两列。
- * 电视四周留出 48×27dp 的安全区。
+ * 同步各页的外框（设计稿 S23 v0.7）：品牌色网格氛围底、34 sp 大标题；手机单列、内容最宽 720dp；
+ * 平板和电视更宽，[content] 拿到 wide = true 时自己分两列。电视四周留出 48×27dp 的安全区。
+ * 上下留白放在滚动内容里，内容能滚到折叠的标题栏下面。
  */
 @Composable
 internal fun SyncScaffold(
@@ -75,16 +79,15 @@ internal fun SyncScaffold(
     content: @Composable ColumnScope.(wide: Boolean) -> Unit,
 ) {
     val tv = LocalIsTv.current
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) }) },
-    ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+    AmbientScaffold(title = title, back = onBack) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val wide = maxWidth >= WIDE_BREAKPOINT
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (tv) 48.dp else 16.dp, vertical = if (tv) 27.dp else 16.dp)
+                    .padding(top = padding.calculateTopPadding() + if (tv) 27.dp else 8.dp, bottom = padding.calculateBottomPadding() + if (tv) 27.dp else 32.dp)
+                    .padding(horizontal = if (tv) 48.dp else 16.dp)
                     .widthIn(max = if (wide) 1100.dp else 720.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) { content(wide) }
@@ -109,7 +112,7 @@ internal fun SyncStatusDot(status: SyncStatus, modifier: Modifier = Modifier) {
     Box(modifier.size(10.dp).background(color, CircleShape))
 }
 
-/** 一行开关：整行可以点、电视上整行获得焦点，按确认键切换。 */
+/** 一行开关（设计稿 `.set-row`：60 dp 起，标题 500 / 16 sp，说明 13 sp）：整行可以点、电视上整行获得焦点，按确认键切换。 */
 @Composable
 internal fun SyncSwitchRow(
     title: String,
@@ -118,18 +121,23 @@ internal fun SyncSwitchRow(
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
+    val c = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
-            .tvFocus(RoundedCornerShape(16.dp), scale = 1.03f)
+            .tvFocus(RoundedCornerShape(20.dp), scale = 1.02f)
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = Space.RowMin)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp), fontWeight = FontWeight.Medium,
+                color = if (enabled) c.onSurface else c.onSurface.copy(alpha = .38f),
+            )
             if (!supporting.isNullOrBlank()) {
-                Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(supporting, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp), color = c.onSurfaceVariant)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -194,7 +202,7 @@ internal fun InitialMergeDialog(
     val now = System.currentTimeMillis()
     val who = "「${prompt.remoteDevice}」"
     val whenText = if (prompt.remoteAt > 0) SyncText.date(prompt.remoteAt, now) else ""
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onCancel,
         title = { Text("云端已经有数据了") },
         text = {
@@ -248,7 +256,7 @@ private fun CountsTable(selfLabel: String, local: SyncCounts, remote: SyncCounts
         "刮削选择" to (local.choices to remote.choices),
     )
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp)).padding(12.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(20.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row {
@@ -270,15 +278,16 @@ private fun CountsTable(selfLabel: String, local: SyncCounts, remote: SyncCounts
 @Composable
 internal fun DeviceNameDialog(current: String, placeholder: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(current) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("这台设备的名字") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("别的设备在同步页上看到的名字，比如「客厅电视」「书房平板」。", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                TextField(
                     text, { text = it.take(40) }, singleLine = true,
                     placeholder = { Text(placeholder) },
+                    shape = GlassFieldShape, colors = glassFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text("留空就用型号：$placeholder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -286,5 +295,15 @@ internal fun DeviceNameDialog(current: String, placeholder: String, onSave: (Str
         },
         confirmButton = { TextButton(onClick = { onSave(text) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("取消") } },
+    )
+}
+
+/** 玻璃卡片里的小标题（设计稿 `.set-card > .sc-t`：14 sp 半粗，主色）。 */
+@Composable
+internal fun SyncCardTitle(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp), fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
     )
 }

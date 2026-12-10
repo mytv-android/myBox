@@ -16,18 +16,18 @@ import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +52,8 @@ import com.mytv.box.sync.SyncCredentials
 import com.mytv.box.sync.extractRemoteId
 import com.mytv.box.sync.normalizeDirectory
 import com.mytv.box.sync.normalizeWebDavUrl
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.glassFieldColors
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.tvFocus
@@ -199,7 +201,7 @@ fun SyncAccountScreen(container: AppContainer, nav: Navigator, kind: String) {
                         )
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     url, { url = it; result = null }, label = { Text("服务器地址") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     supportingText = if (url.trim().startsWith("http://", ignoreCase = true)) {
@@ -207,17 +209,20 @@ fun SyncAccountScreen(container: AppContainer, nav: Navigator, kind: String) {
                     } else {
                         null
                     },
+                    shape = GlassFieldShape, colors = glassFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                TextField(
                     username, { username = it; result = null }, label = { Text("用户名") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), shape = GlassFieldShape, colors = glassFieldColors(),
+                                                                                   modifier = Modifier.fillMaxWidth(),
                 )
                 SecretField(password, { password = it; result = null }, "密码", reveal) { reveal = !reveal }
                 Text(preset.help + " 密码只加密保存在这台设备上，不会写进同步文件。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
+                TextField(
                     directory, { directory = it; result = null }, label = { Text("目录") }, singleLine = true,
                     supportingText = { Text("同步文件 mybox-sync.json 放在这个目录里，没有会自动建。") },
+                    shape = GlassFieldShape, colors = glassFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
@@ -240,9 +245,10 @@ fun SyncAccountScreen(container: AppContainer, nav: Navigator, kind: String) {
                         Text(if (gist) "去 GitHub 生成令牌" else "去 Gitee 生成令牌")
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     remote, { remote = it; result = null }, label = { Text(if (gist) "Gist ID（可选）" else "代码片段 ID（可选）") }, singleLine = true,
                     supportingText = { Text("留空会先找已有的 mybox-sync.json，找不到就新建一个私密的。也可以粘贴网址。") },
+                    shape = GlassFieldShape, colors = glassFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -280,7 +286,7 @@ fun SyncAccountScreen(container: AppContainer, nav: Navigator, kind: String) {
 
 @Composable
 private fun SecretField(value: String, onChange: (String) -> Unit, label: String, reveal: Boolean, onToggle: () -> Unit) {
-    OutlinedTextField(
+    TextField(
         value, onChange, label = { Text(label) }, singleLine = true,
         visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
@@ -289,6 +295,7 @@ private fun SecretField(value: String, onChange: (String) -> Unit, label: String
             }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        shape = GlassFieldShape, colors = glassFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 }

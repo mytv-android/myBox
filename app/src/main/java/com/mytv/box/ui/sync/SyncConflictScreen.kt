@@ -16,8 +16,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +39,8 @@ import com.mytv.box.sync.SyncConflictUi
 import com.mytv.box.sync.SyncLocalData
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.tvFocus
 
@@ -94,7 +94,8 @@ fun SyncConflictScreen(container: AppContainer, nav: Navigator) {
 
 @Composable
 private fun ConflictCard(c: SyncConflictUi, focus: FocusRequester?, modifier: Modifier, onResolve: (SyncConflictUi, Boolean) -> Unit) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    // 设计稿 S23 v0.7：每处冲突是一张玻璃卡片（电视上是实心面板）
+    Column(modifier.glass(PanelShape)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SiteAvatar(c.title, c.id, size = 44.dp)
@@ -104,7 +105,7 @@ private fun ConflictCard(c: SyncConflictUi, focus: FocusRequester?, modifier: Mo
                     Text(c.section.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
             Side(c.localWho, c.localWhat, c.localDeleted)
             Side(c.remoteWho, c.remoteWhat, c.remoteDeleted)
             // 「保留」排第一（设计稿：保留，用电视改过的地址 / 删除）；两边都改了时这台设备的排第一
