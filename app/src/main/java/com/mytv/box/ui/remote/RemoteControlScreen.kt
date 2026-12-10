@@ -11,6 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.Color
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.library.common.GlassSegmented
+import com.mytv.box.ui.library.common.heroTitleStyle
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.AmbientShade
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -154,8 +164,25 @@ fun RemoteControlScreen(container: AppContainer, route: RemoteControlRoute, open
         }
     }
 
-    Scaffold(
-        topBar = {
+    val tv = LocalIsTv.current
+    val moreMenu: @Composable () -> Unit = {
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("在浏览器里管理文件") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
+                onClick = {
+                    menu = false
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://${device.address}/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { message("没有可用的浏览器") }
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("换一台电视") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
+                onClick = { menu = false; open(NearbyTvsRoute()) },
+            )
+        }
+    }
+    val topBar: @Composable () -> Unit = {
+        if (tv) {
             TopAppBar(
                 navigationIcon = { IconButton(back) { Icon(Icons.Rounded.KeyboardArrowDown, "收起") } },
                 title = {
@@ -168,34 +195,38 @@ fun RemoteControlScreen(container: AppContainer, route: RemoteControlRoute, open
                 actions = {
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("在浏览器里管理文件") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
-                                onClick = {
-                                    menu = false
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://${device.address}/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                        .onFailure { message("没有可用的浏览器") }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("换一台电视") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
-                                onClick = { menu = false; open(NearbyTvsRoute()) },
-                            )
-                        }
+                        moreMenu()
                     }
                 },
             )
-        },
+        } else {
+            // 手机（设计稿 S17 遥控页）：左边收起、中间「遥控 / 推送」玻璃分段、右边更多，都是压在氛围底上的玻璃件
+            Box(Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 12.dp)) {
+                GlassIconButton(Icons.Rounded.KeyboardArrowDown, "收起", onClick = back, modifier = Modifier.align(Alignment.CenterStart))
+                GlassSegmented(listOf("遥控", "推送"), tab, { tab = it }, Modifier.align(Alignment.Center))
+                Box(Modifier.align(Alignment.CenterEnd)) {
+                    GlassIconButton(Icons.Rounded.MoreVert, "更多", onClick = { menu = true })
+                    moreMenu()
+                }
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+    // 手机：电视上正在放的那部的封面铺成氛围底
+    if (!tv) AmbientBackdrop(now?.pic, Modifier.fillMaxSize(), AmbientShade.Deep)
+    Scaffold(
+        topBar = topBar,
         snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = if (tv) MaterialTheme.colorScheme.background else Color.Transparent,
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = if (tv) 16.dp else Space.Page, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (tab == 0) {
                 if (probed && !device.isMyBox) {
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    RemoteCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("「$name」是 TVBox 类应用", style = MaterialTheme.typography.titleMedium)
                             Text("它只能接收推送（搜索词、配置、播放链接），不能用方向键遥控。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -209,9 +240,15 @@ fun RemoteControlScreen(container: AppContainer, route: RemoteControlRoute, open
                     QuickActions(::control)
                 }
             } else {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                RemoteCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Tv, null, tint = MaterialTheme.colorScheme.primary)
+                        if (tv) {
+                            Icon(Icons.Rounded.Tv, null, tint = MaterialTheme.colorScheme.primary)
+                        } else {
+                            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Tv, null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
                             Text(
@@ -226,6 +263,7 @@ fun RemoteControlScreen(container: AppContainer, route: RemoteControlRoute, open
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
     }
 }
 
@@ -243,9 +281,17 @@ private fun NowPlayingCard(deviceName: String, now: NowPlaying?, onSeek: (Long) 
             shown = (base + System.currentTimeMillis() - start).coerceAtMost(n.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
         }
     }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (now != null) "正在${deviceName}上播放" else "$deviceName 现在没有在播放", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val tv = LocalIsTv.current
+    val body: @Composable () -> Unit = {
+        Column(Modifier.padding(if (tv) 16.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 手机（设计稿 S17）：绿点 +「正在客厅电视上播放」
+                if (!tv && now != null) {
+                    Box(Modifier.size(8.dp).background(Color(0xFF2E9D5B), CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(if (now != null) "正在${deviceName}上播放" else "$deviceName 现在没有在播放", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (now == null) {
                 Text("推一部片过去，或者用下面的方向键在电视上选。", style = MaterialTheme.typography.bodyMedium)
                 return@Column
@@ -256,7 +302,11 @@ private fun NowPlayingCard(deviceName: String, now: NowPlaying?, onSeek: (Long) 
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(now.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // 手机：片名放大成宋体大标题，直接压在封面氛围底上
+                    Text(
+                        now.title, style = if (tv) MaterialTheme.typography.titleMedium else heroTitleStyle(),
+                        fontWeight = if (tv) FontWeight.SemiBold else null, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
                     now.subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
@@ -280,6 +330,11 @@ private fun NowPlayingCard(deviceName: String, now: NowPlaying?, onSeek: (Long) 
                 }
             }
         }
+    }
+    if (tv) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { body() }
+    } else {
+        Box(Modifier.fillMaxWidth()) { body() }
     }
 }
 
@@ -321,12 +376,15 @@ private fun DPadArea(onKey: (RemoteKey) -> Unit) {
 
 @Composable
 private fun SideKey(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick, Modifier.size(52.dp)) { Icon(icon, label) }
+    // 手机：玻璃圆钮
+    if (LocalIsTv.current) FilledTonalIconButton(onClick, Modifier.size(52.dp)) { Icon(icon, label) }
+    else GlassIconButton(icon, label, onClick = onClick, size = 52.dp)
 }
 
 @Composable
 private fun DPad(onKey: (RemoteKey) -> Unit, size: Dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    // 手机（设计稿 S17）：方向盘是一整块玻璃圆盘
+    Box(Modifier.size(size).clip(CircleShape).then(if (LocalIsTv.current) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier.glass(CircleShape))) {
         val arrow = Modifier.size(64.dp)
         IconButton({ onKey(RemoteKey.UP) }, arrow.align(Alignment.TopCenter)) { Icon(Icons.Rounded.KeyboardArrowUp, "上", Modifier.size(36.dp)) }
         IconButton({ onKey(RemoteKey.DOWN) }, arrow.align(Alignment.BottomCenter)) { Icon(Icons.Rounded.KeyboardArrowDown, "下", Modifier.size(36.dp)) }
@@ -342,16 +400,19 @@ private fun DPad(onKey: (RemoteKey) -> Unit, size: Dp) {
 /** 选集、换源、字幕、停止（停止是红色描边）。窄屏上四个并排放不下「图标 + 文字」，图标放在文字上面。 */
 @Composable
 private fun QuickActions(onCommand: (String, Long?) -> Unit) {
+    val tv = LocalIsTv.current
     val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp)
-    val shape = RoundedCornerShape(16.dp)
+    // 手机（设计稿 `.gbtn`）：20 dp 圆角、半透明底的按钮，停止仍是红色描边
+    val shape = RoundedCornerShape(if (tv) 16.dp else 20.dp)
+    val tonal = if (tv) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .42f))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton({ onCommand(RemoteCommands.EPISODES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding) {
+        FilledTonalButton({ onCommand(RemoteCommands.EPISODES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding, colors = tonal) {
             QuickLabel(Icons.AutoMirrored.Rounded.PlaylistPlay, "选集")
         }
-        FilledTonalButton({ onCommand(RemoteCommands.SOURCES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding) {
+        FilledTonalButton({ onCommand(RemoteCommands.SOURCES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding, colors = tonal) {
             QuickLabel(Icons.Rounded.SwapHoriz, "换源")
         }
-        FilledTonalButton({ onCommand(RemoteCommands.SUBTITLES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding) {
+        FilledTonalButton({ onCommand(RemoteCommands.SUBTITLES, null) }, Modifier.weight(1f), shape = shape, contentPadding = padding, colors = tonal) {
             QuickLabel(Icons.Rounded.Subtitles, "字幕")
         }
         OutlinedButton(

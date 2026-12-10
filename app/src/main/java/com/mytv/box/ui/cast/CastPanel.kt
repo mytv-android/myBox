@@ -4,7 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -28,7 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +65,13 @@ import com.mytv.box.playback.PlaybackInfo
 import com.mytv.box.remote.control.PushResult
 import com.mytv.box.remote.control.RemoteDevice
 import com.mytv.box.remote.dlna.DlnaDevice
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.library.common.LibTextField
+import com.mytv.box.ui.library.common.glassAssistChipBorder
+import com.mytv.box.ui.library.common.glassAssistChipColors
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.player.ExternalPlayers
 import com.mytv.box.ui.player.formatTime
 import com.mytv.box.ui.remote.RemoteControlRoute
@@ -102,6 +116,7 @@ fun CastPanelContent(
     val dim = LocalContentColor.current.copy(alpha = .7f)
     val installed = remember { ExternalPlayers.installed(context) }
     val position = info?.positionMs?.takeIf { it > 0 && !info.live }?.let(::formatTime)
+    val tv = LocalIsTv.current
 
     // 下拉重新搜索：从标题区向下拖过阈值就重开一轮发现（面板内容在外部滚动容器里，只在标题区接管手势，避免误触发）
     val pullThreshold = with(LocalDensity.current) { 72.dp.toPx() }
@@ -176,21 +191,40 @@ fun CastPanelContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("投放到", style = MaterialTheme.typography.labelLarge, color = dim)
-                Text(
-                    info?.let { listOfNotNull(it.fullTitle, position).joinToString("，") } ?: "现在没有在播放",
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+                if (tv) {
+                    Text("投放到", style = MaterialTheme.typography.labelLarge, color = dim)
+                    Text(
+                        info?.let { listOfNotNull(it.fullTitle, position).joinToString("，") } ?: "现在没有在播放",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    // 手机（设计稿 S17 `.sheet-t`）：「投放到」是 24 sp 粗体标题，下面一行写正在放的片名与进度
+                    Text("投放到", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold))
+                    Text(
+                        info?.let { listOfNotNull(it.fullTitle, position).joinToString(" · ") } ?: "现在没有在播放",
+                        style = MaterialTheme.typography.bodyMedium, color = dim, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     if (state.searching) "正在搜索，10 秒后停止" else "下拉或点右上角重新搜索",
                     style = MaterialTheme.typography.bodySmall, color = dim,
                 )
             }
             if (state.searching) {
-                LoadingIndicator(Modifier.size(28.dp))
-                Text("搜索中", style = MaterialTheme.typography.labelLarge, color = dim, modifier = Modifier.padding(start = 4.dp))
-            } else {
+                if (tv) {
+                    LoadingIndicator(Modifier.size(28.dp))
+                    Text("搜索中", style = MaterialTheme.typography.labelLarge, color = dim, modifier = Modifier.padding(start = 4.dp))
+                } else {
+                    // 手机：右上角一枚「搜索中」玻璃小胶囊
+                    Row(Modifier.glass(RoundedCornerShape(20.dp)).padding(start = 6.dp, end = 12.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LoadingIndicator(Modifier.size(24.dp))
+                        Text("搜索中", style = MaterialTheme.typography.labelLarge, color = dim, modifier = Modifier.padding(start = 2.dp))
+                    }
+                }
+            } else if (tv) {
                 IconButton({ round++ }, Modifier.tvFocus(RoundedCornerShape(50))) { Icon(Icons.Rounded.Refresh, "重新搜索") }
+            } else {
+                GlassIconButton(Icons.Rounded.Refresh, "重新搜索", onClick = { round++ })
             }
         }
         if (state.lanIp == null) {
@@ -198,68 +232,80 @@ fun CastPanelContent(
         }
 
         Group("myBox 与 TVBox", "整部片交过去，换集和续播都在电视上", dim)
-        if (state.boxes.isEmpty()) {
-            Text(
-                if (state.searching) "正在扫描局域网（${state.checked}/${state.total.coerceAtLeast(254)}）……" else "没有找到开着的 myBox / TVBox",
-                style = MaterialTheme.typography.bodyMedium, color = dim,
-            )
-        }
-        val firstBox = state.boxes.firstOrNull { it.isMyBox }?.address
-        state.boxes.forEach { d ->
-            TargetRow(
-                Icons.Rounded.Tv,
-                d.displayName + if (d.isMyBox) " myBox" else "",
-                if (d.isMyBox) d.host else "TVBox 类应用，${d.host}，会从头播放",
-                badge = if (d.address == firstBox) "推荐" else null,
-                busy = busy == d.address, error = errors[d.address], enabled = info != null && busy == null,
-            ) { castBox(d) }
+        GroupCard {
+            if (state.boxes.isEmpty()) {
+                Text(
+                    if (state.searching) "正在扫描局域网（${state.checked}/${state.total.coerceAtLeast(254)}）……" else "没有找到开着的 myBox / TVBox",
+                    style = MaterialTheme.typography.bodyMedium, color = dim, modifier = Modifier.padding(horizontal = phoneDp(14.dp), vertical = phoneDp(14.dp)),
+                )
+            }
+            val firstBox = state.boxes.firstOrNull { it.isMyBox }?.address
+            state.boxes.forEach { d ->
+                TargetRow(
+                    Icons.Rounded.Tv,
+                    d.displayName + if (d.isMyBox) " myBox" else "",
+                    if (d.isMyBox) d.host else "TVBox 类应用，${d.host}，会从头播放",
+                    badge = if (d.address == firstBox) "推荐" else null,
+                    busy = busy == d.address, error = errors[d.address], enabled = info != null && busy == null,
+                ) { castBox(d) }
+            }
         }
 
         Group("DLNA 投屏", "只投当前地址，换集要回手机上操作", dim)
         val dlna = state.dlnaOnly
-        if (dlna.isEmpty()) {
-            Text(if (state.searching) "正在搜索 DLNA 设备……" else "没有找到 DLNA 设备", style = MaterialTheme.typography.bodyMedium, color = dim)
-        }
-        dlna.forEach { d ->
-            val seek = state.seek[d.udn]
-            TargetRow(
-                Icons.Rounded.Cast, d.friendlyName,
-                when {
-                    position == null -> listOfNotNull(d.manufacturer, d.modelName).joinToString(" ").ifBlank { d.host.orEmpty() }
-                    seek == false -> "可能不支持跳转，会从头播放"
-                    else -> "支持跳到 $position 继续"
-                },
-                busy = busy == d.udn, error = errors[d.udn], enabled = info?.url != null && busy == null,
-            ) { castDlna(d) }
+        GroupCard {
+            if (dlna.isEmpty()) {
+                Text(
+                    if (state.searching) "正在搜索 DLNA 设备……" else "没有找到 DLNA 设备", style = MaterialTheme.typography.bodyMedium, color = dim,
+                    modifier = Modifier.padding(horizontal = phoneDp(14.dp), vertical = phoneDp(14.dp)),
+                )
+            }
+            dlna.forEach { d ->
+                val seek = state.seek[d.udn]
+                TargetRow(
+                    Icons.Rounded.Cast, d.friendlyName,
+                    when {
+                        position == null -> listOfNotNull(d.manufacturer, d.modelName).joinToString(" ").ifBlank { d.host.orEmpty() }
+                        seek == false -> "可能不支持跳转，会从头播放"
+                        else -> "支持跳到 $position 继续"
+                    },
+                    busy = busy == d.udn, error = errors[d.udn], enabled = info?.url != null && busy == null,
+                ) { castDlna(d) }
+            }
         }
 
         Group("用其它播放器打开", null, dim)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(ExternalPlayer.MX, ExternalPlayer.Kodi, ExternalPlayer.Reex, ExternalPlayer.VLC).forEach { p ->
                 val has = p in installed
+                // 手机（设计稿 `.chip`）：半透明底、没有描边的胶囊
                 AssistChip(
                     onClick = { onExternal(p) },
                     label = { Text(if (has) p.label else "${p.label}（未安装）") },
                     enabled = has && info?.url != null,
                     leadingIcon = if (p == ExternalPlayer.VLC && info?.headers?.isNotEmpty() == true) ({ Icon(Icons.Rounded.WarningAmber, null, Modifier.size(AssistChipDefaults.IconSize)) }) else null,
                     modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                    shape = if (tv) AssistChipDefaults.shape else RoundedCornerShape(20.dp),
+                    colors = glassAssistChipColors(), border = glassAssistChipBorder(has && info?.url != null),
                 )
             }
             AssistChip(
                 onClick = { onExternal(null) }, label = { Text("其它应用…") }, enabled = info?.url != null,
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(AssistChipDefaults.IconSize)) },
                 modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                shape = if (tv) AssistChipDefaults.shape else RoundedCornerShape(20.dp),
+                colors = glassAssistChipColors(), border = glassAssistChipBorder(info?.url != null),
             )
         }
         Text("VLC 不能带请求头，需要鉴权的线路可能打不开。", style = MaterialTheme.typography.bodySmall, color = dim)
 
         Group("手动输入 IP", "手机与电视要在同一个 Wi-Fi", dim)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            LibTextField(
                 manual, { manual = it }, Modifier.weight(1f), placeholder = { Text("例如 192.168.1.8") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { connect() }),
-                shape = RoundedCornerShape(28.dp),
+                tvShape = RoundedCornerShape(28.dp),
             )
             Button(::connect, Modifier.padding(start = 8.dp).tvFocus(RoundedCornerShape(50)), enabled = manual.isNotBlank() && busy == null && info != null) {
                 if (busy == "manual") LoadingIndicator(Modifier.size(20.dp)) else Text("投放")
@@ -269,9 +315,26 @@ fun CastPanelContent(
     }
 }
 
+/**
+ * 一组设备（设计稿 `.b7-gcard`）：手机上是 26 dp 圆角、36% 半透明底的卡片，里面的行紧挨着；
+ * 电视直接放进外面的 Column，和原来一样。
+ */
+@Composable
+private fun ColumnScope.GroupCard(content: @Composable ColumnScope.() -> Unit) {
+    if (LocalIsTv.current) {
+        content()
+    } else {
+        Column(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .36f), RoundedCornerShape(26.dp)).padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            content = content,
+        )
+    }
+}
+
 @Composable
 private fun Group(title: String, caption: String?, dim: androidx.compose.ui.graphics.Color) {
-    Column(Modifier.padding(top = 8.dp)) {
+    Column(Modifier.padding(top = 8.dp, start = phoneDp(8.dp))) {
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = dim) }
     }
@@ -289,12 +352,30 @@ private fun TargetRow(
     onClick: () -> Unit,
 ) {
     val dim = LocalContentColor.current.copy(alpha = .7f)
+    val tv = LocalIsTv.current
+    // 手机（设计稿 `.li.b7-dev`）：62 dp 高、22 dp 圆角，推荐的那台用 secondaryContainer 标出来；图标放在 42 dp 的圆底里
+    val shape = RoundedCornerShape(if (tv) 14.dp else 22.dp)
     Row(
-        Modifier.fillMaxWidth().rowFocus(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick)
-            .background(LocalContentColor.current.copy(alpha = .06f), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().rowFocus(shape).then(if (tv) Modifier else Modifier.clip(shape)).clickable(enabled = enabled, onClick = onClick)
+            .background(
+                when {
+                    tv -> LocalContentColor.current.copy(alpha = .06f)
+                    badge != null -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> Color.Transparent
+                },
+                shape,
+            )
+            .then(if (tv) Modifier else Modifier.heightIn(min = 62.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        if (tv) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        } else {
+            Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
+        }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

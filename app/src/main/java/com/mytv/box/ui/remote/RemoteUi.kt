@@ -6,6 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.library.common.LibTextField
+import com.mytv.box.ui.library.common.ListIcon
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,13 +30,13 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Textsms
-import androidx.compose.material3.AlertDialog
+
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,11 +102,30 @@ fun ReceivedKind.icon(): ImageVector = when (this) {
     ReceivedKind.File -> Icons.Rounded.Description
 }
 
+/** 行首图标：电视是主色图标；手机（设计稿 `.f-ic`）放进 44 dp、14 dp 圆角的淡主色底。 */
+@Composable
+private fun RowIcon(icon: ImageVector) {
+    if (LocalIsTv.current) Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+    else ListIcon(icon, content = MaterialTheme.colorScheme.primary)
+}
+
+/**
+ * 一组设置行的卡片：电视是 surfaceContainerLow 的卡片；手机（设计稿 S19 `.b7-devcard`）是 28 dp 圆角的玻璃面板。
+ */
+@Composable
+fun RemoteCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalIsTv.current) {
+        Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), content = content)
+    } else {
+        GlassPanel(modifier, content = content)
+    }
+}
+
 /** 「最近收到」里的一条：图标、文字、时间；能再来一次的可以点。 */
 @Composable
 fun ReceivedRow(entry: ReceivedEntry, onClick: (() -> Unit)?) {
     ListItem(
-        leadingContent = { Icon(entry.kind.icon(), null, tint = MaterialTheme.colorScheme.primary) },
+        leadingContent = { RowIcon(entry.kind.icon()) },
         headlineContent = { Text(entry.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = when (entry.kind) {
             ReceivedKind.Push, ReceivedKind.Vod, ReceivedKind.Dlna -> ({ Text(entry.content, maxLines = 1, overflow = TextOverflow.Ellipsis) })
@@ -114,7 +142,7 @@ fun ReceivedRow(entry: ReceivedEntry, onClick: (() -> Unit)?) {
 @Composable
 fun SwitchRow(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
     ListItem(
-        leadingContent = icon?.let { { Icon(it, null, tint = MaterialTheme.colorScheme.primary) } },
+        leadingContent = icon?.let { { RowIcon(it) } },
         headlineContent = { Text(title) },
         supportingContent = subtitle?.let { { Text(it) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
@@ -133,7 +161,7 @@ fun InfoRow(
     onClick: (() -> Unit)? = null,
 ) {
     ListItem(
-        leadingContent = icon?.let { { Icon(it, null, tint = MaterialTheme.colorScheme.primary) } },
+        leadingContent = icon?.let { { RowIcon(it) } },
         headlineContent = { Text(title) },
         supportingContent = subtitle?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         trailingContent = trailing,
@@ -159,18 +187,18 @@ fun InputDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
     var extra by rememberSaveable { mutableStateOf(extraInitial) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                LibTextField(
                     text, { text = it }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = singleLine, maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = if (extraLabel == null) ImeAction.Done else ImeAction.Next),
                     keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onConfirm(text.trim(), extra.trim()) }),
                 )
                 if (extraLabel != null) {
-                    OutlinedTextField(extra, { extra = it }, Modifier.fillMaxWidth(), label = { Text(extraLabel) }, placeholder = { Text("Referer=https://…&User-Agent=…") }, maxLines = 3)
+                    LibTextField(extra, { extra = it }, Modifier.fillMaxWidth(), label = { Text(extraLabel) }, placeholder = { Text("Referer=https://…&User-Agent=…") }, maxLines = 3)
                 }
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -184,9 +212,17 @@ fun InputDialog(
 /** 分组标题。 */
 @Composable
 fun GroupTitle(text: String, caption: String? = null, trailing: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val tv = LocalIsTv.current
+    // 手机（设计稿 v0.7 `.c7-h`）：600 / 15 sp 的小标题，左边对齐 24 dp 页边距，下面留 8 dp 再接玻璃面板
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (tv) 4.dp else 8.dp, top = if (tv) 8.dp else 14.dp, bottom = if (tv) 0.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
-            Text(text, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text,
+                style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+            )
             caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         trailing?.invoke()

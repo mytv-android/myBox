@@ -95,7 +95,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.text.font.FontWeight
 import com.mytv.box.AppContainer
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.theme.GlassLevel
+import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.navigation.UrlPlayerRoute
@@ -122,6 +128,7 @@ fun QrScanScreen(container: AppContainer, nav: Navigator) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val tv = LocalIsTv.current
     val snackbar = remember { SnackbarHostState() }
     var granted by remember { mutableStateOf(hasCamera(context)) }
     var asked by remember { mutableStateOf(false) }
@@ -197,14 +204,27 @@ fun QrScanScreen(container: AppContainer, nav: Navigator) {
             )
         }
         // 顶栏：返回、标题、手电筒
-        Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(nav::back, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回")
+        // 手机（设计稿 v0.7）：返回和手电筒是压在取景画面上的玻璃圆钮
+        Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(if (tv) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (tv) {
+                IconButton(nav::back, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回")
+                }
+            } else {
+                GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = nav::back)
             }
-            Text("扫码", color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text(
+                "扫码", color = Color.White,
+                style = if (tv) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.weight(1f).padding(start = if (tv) 4.dp else 14.dp),
+            )
             if (granted && camera?.cameraInfo?.hasFlashUnit() == true) {
-                IconButton({ torch = !torch }, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
-                    Icon(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, if (torch) "关闭手电筒" else "打开手电筒")
+                if (tv) {
+                    IconButton({ torch = !torch }, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
+                        Icon(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, if (torch) "关闭手电筒" else "打开手电筒")
+                    }
+                } else {
+                    GlassIconButton(if (torch) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, if (torch) "关闭手电筒" else "打开手电筒", onClick = { torch = !torch })
                 }
             }
         }
@@ -224,13 +244,16 @@ fun QrScanScreen(container: AppContainer, nav: Navigator) {
                         modifier = Modifier.padding(top = 4.dp).widthIn(max = 420.dp),
                     )
                     Spacer(Modifier.height(16.dp))
-                    FilledTonalButton({ pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    FilledTonalButton(
+                        { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        modifier = if (tv) Modifier else Modifier.height(52.dp),
+                    ) {
                         Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("从相册选图")
                     }
                 }
-                is ScanStage.Connecting -> Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                is ScanStage.Connecting -> ScanCard {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(40.dp))
                         Column(Modifier.padding(start = 12.dp)) {
@@ -257,7 +280,7 @@ fun QrScanScreen(container: AppContainer, nav: Navigator) {
 
 @Composable
 private fun UnknownCard(text: String, onCopy: () -> Unit, onAsConfig: () -> Unit, onAgain: () -> Unit) {
-    Card(Modifier.widthIn(max = 520.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    ScanCard(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text("扫到的不是配置地址或推送码", style = MaterialTheme.typography.titleSmall)
             Text(
@@ -275,6 +298,13 @@ private fun UnknownCard(text: String, onCopy: () -> Unit, onAsConfig: () -> Unit
             }
         }
     }
+}
+
+/** 取景画面上的结果卡片：电视是实心卡片；手机（设计稿 v0.7 浮层）是厚一档的玻璃面板。 */
+@Composable
+private fun ScanCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalIsTv.current) Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh), content = content)
+    else GlassPanel(modifier, level = GlassLevel.Thick, content = content)
 }
 
 @Composable

@@ -2,7 +2,22 @@ package com.mytv.box.ui.remote
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.unit.sp
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassBottomSheet
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.library.common.LibGroupItem
+import com.mytv.box.ui.library.common.LibTextField
+import com.mytv.box.ui.library.common.ListIcon
+import com.mytv.box.ui.library.common.pageInset
+import com.mytv.box.ui.library.common.pagePadding
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.glass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +30,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,8 +59,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -130,21 +143,22 @@ fun NearbyTvsScreen(container: AppContainer, route: NearbyTvsRoute, open: (NavKe
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("附近的电视") },
-                navigationIcon = { BackButton(back) },
-                actions = { IconButton({ round++ }, enabled = !state.searching) { Icon(Icons.Rounded.Refresh, "重新扫描") } },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val tv = LocalIsTv.current
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
+        // 手机（设计稿 S19「附近的电视」）：内容从大标题下面穿过；同一组设备拼成一张玻璃面板，行之间不留缝
+        LazyColumn(
+            Modifier.fillMaxSize().pageInset(padding),
+            contentPadding = pagePadding(padding, PaddingValues(16.dp)),
+            verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 0.dp),
+        ) {
             item { ScanStatus(state) }
             pushUrl?.let { url ->
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Card(
+                        Modifier.padding(top = phoneDp(10.dp)),
+                        shape = if (tv) CardDefaults.shape else RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    ) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Link, null)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -161,19 +175,20 @@ fun NearbyTvsScreen(container: AppContainer, route: NearbyTvsRoute, open: (NavKe
                 item {
                     Text(
                         if (state.searching) "正在找……" else "没有找到。确认电视上的 myBox / TVBox 开着，并且和手机连的是同一个 Wi-Fi。",
-                        Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Modifier.padding(horizontal = if (tv) 4.dp else 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            items(state.boxes, key = { it.address }) { d ->
-                DeviceRow(Icons.Rounded.Tv, d.displayName, KnownDevices.describe(d), busy = connecting == d.address) { pick(d) }
+            itemsIndexed(state.boxes, key = { _, d -> d.address }) { i, d ->
+                DeviceRow(Icons.Rounded.Tv, d.displayName, KnownDevices.describe(d), i, state.boxes.size, busy = connecting == d.address) { pick(d) }
             }
             if (state.missing.isNotEmpty()) {
                 item { GroupTitle("以前连过") }
-                items(state.missing, key = { "k" + it.address }) { k ->
+                itemsIndexed(state.missing, key = { _, k -> "k" + k.address }) { i, k ->
                     DeviceRow(
                         Icons.Rounded.TvOff, k.displayName,
                         "${k.host}，" + (if (state.searching) "正在试" else "没有响应") + (if (k.lastSeen > 0) " ${shortDate(k.lastSeen)}" else ""),
+                        i, state.missing.size,
                         busy = connecting == k.address,
                         trailing = { IconButton({ scope.launch { hub.settings.forget(k) } }) { Icon(Icons.Rounded.Close, "忘掉这台") } },
                     ) { connect(k.address) }
@@ -182,11 +197,11 @@ fun NearbyTvsScreen(container: AppContainer, route: NearbyTvsRoute, open: (NavKe
             item {
                 GroupTitle("手动输入 IP")
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    LibTextField(
                         manual, { manual = it }, Modifier.weight(1f), placeholder = { Text("例如 192.168.1.8") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { connect(manual) }),
-                        shape = RoundedCornerShape(28.dp),
+                        tvShape = RoundedCornerShape(28.dp),
                     )
                     FilledIconButton({ connect(manual) }, Modifier.padding(start = 8.dp), enabled = manual.isNotBlank() && connecting == null) {
                         Icon(Icons.Rounded.Add, "连接")
@@ -196,10 +211,32 @@ fun NearbyTvsScreen(container: AppContainer, route: NearbyTvsRoute, open: (NavKe
             item {
                 Text(
                     "这里找的是开着管理服务的 TVBox 类应用，和 DLNA 投屏不是一回事；DLNA 设备在播放页的「投屏」里。",
-                    Modifier.padding(4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Modifier.padding(horizontal = if (tv) 4.dp else 8.dp, vertical = if (tv) 4.dp else 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+    }
+    if (tv) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("附近的电视") },
+                    navigationIcon = { BackButton(back) },
+                    actions = { IconButton({ round++ }, enabled = !state.searching) { Icon(Icons.Rounded.Refresh, "重新扫描") } },
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+            content = body,
+        )
+    } else {
+        AmbientScaffold(
+            title = "附近的电视",
+            subtitle = "同一个 Wi-Fi 里开着管理服务的设备",
+            back = back,
+            actions = { PageAction(Icons.Rounded.Refresh, "重新扫描", onClick = { if (!state.searching) round++ }) },
+            snackbarHost = { SnackbarHost(snackbar) },
+            content = body,
+        )
     }
 
     selected?.let { d ->
@@ -209,7 +246,7 @@ fun NearbyTvsScreen(container: AppContainer, route: NearbyTvsRoute, open: (NavKe
 
 @Composable
 private fun ScanStatus(state: CastDiscovery) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    RemoteCard {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val lan = state.lanIp
             val prefix = lan?.substringBeforeLast('.')
@@ -238,13 +275,19 @@ private fun DeviceRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
+    index: Int,
+    count: Int,
     busy: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    val tv = LocalIsTv.current
+    val row: @Composable () -> Unit = {
         ListItem(
-            leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+            leadingContent = {
+                if (tv) Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                else ListIcon(icon, content = MaterialTheme.colorScheme.primary)
+            },
             headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
             supportingContent = { Text(subtitle) },
             trailingContent = {
@@ -255,6 +298,9 @@ private fun DeviceRow(
             modifier = Modifier.rowFocus().clickable(enabled = !busy, onClick = onClick),
         )
     }
+    // 电视：每台一张卡片；手机：同一组的设备拼成一张玻璃面板
+    if (tv) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { row() }
+    else LibGroupItem(index, count) { row() }
 }
 
 /**
@@ -274,17 +320,30 @@ fun DeviceSheet(container: AppContainer, device: RemoteDevice, onDismiss: () -> 
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(device.address) { sources = pushSources(container) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val tv = LocalIsTv.current
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                if (tv) {
+                    Icon(Icons.Rounded.Tv, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                } else {
+                    // 手机（设计稿 S19 设备面板）：56 dp 的圆角图标底 + 24 sp 粗体设备名
+                    Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .14f), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Tv, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(device.displayName, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        device.displayName,
+                        style = if (tv) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+                    )
                     Text(KnownDevices.describe(device), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(8.dp))
             watching?.takeIf { it.title.isNotBlank() && !it.url.isNullOrBlank() }?.let { info ->
+                // 手机：「推送正在看的这一集」最常用，放在最上面一张玻璃卡片里
+                Box(if (tv) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 6.dp).glass(RoundedCornerShape(24.dp))) {
                 ListItem(
                     headlineContent = { Text("推送正在看的这一集") },
                     supportingContent = {
@@ -306,6 +365,7 @@ fun DeviceSheet(container: AppContainer, device: RemoteDevice, onDismiss: () -> 
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+                }
             }
             InfoRow("发送搜索词", "比在电视上用遥控器打字快得多", Icons.Rounded.Search) { dialog = PushDialog.Search }
             InfoRow("把我的点播配置发过去", sources.vodLabel ?: "手机上还没有点播配置", Icons.Rounded.Inventory2) { dialog = PushDialog.Api }

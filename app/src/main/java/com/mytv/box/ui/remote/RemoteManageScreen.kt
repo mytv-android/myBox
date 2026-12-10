@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.library.common.LibGroupItem
+import com.mytv.box.ui.library.common.pageInset
+import com.mytv.box.ui.library.common.pagePadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -77,7 +83,7 @@ fun RemoteManageScreen(container: AppContainer, open: (NavKey) -> Unit, back: ()
     val isTv = LocalIsTv.current
     val received by hub.settings.received.collectAsStateWithLifecycle(emptyList())
     val wide = isTv || widthClass() == WidthClass.Expanded
-    Scaffold(topBar = { TopAppBar(title = { Text("远程管理") }, navigationIcon = { if (!isTv) BackButton(back) }) }) { padding ->
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         val outer = Modifier.fillMaxSize().padding(padding).then(if (isTv) Modifier.padding(horizontal = 48.dp, vertical = 12.dp) else Modifier)
         if (wide) {
             Row(outer, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -89,11 +95,18 @@ fun RemoteManageScreen(container: AppContainer, open: (NavKey) -> Unit, back: ()
                 }
             }
         } else {
-            LazyColumn(outer, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 手机单栏：内容从大标题下面穿过
+            LazyColumn(Modifier.fillMaxSize().pageInset(padding), contentPadding = pagePadding(padding, PaddingValues(16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { ManagePanel(container, open) }
                 item { ReceivedPanel(received, onAll = { open(ReceivedLogRoute) }, onReplay = hub::replay) }
             }
         }
+    }
+    if (isTv) {
+        Scaffold(topBar = { TopAppBar(title = { Text("远程管理") }, navigationIcon = { if (!isTv) BackButton(back) }) }, content = body)
+    } else {
+        // 手机（设计稿 v0.7）：氛围底 + 大标题
+        AmbientScaffold(title = "远程管理", back = back, content = body)
     }
 }
 
@@ -116,10 +129,13 @@ private fun ManagePanel(container: AppContainer, open: (NavKey) -> Unit) {
     }
     var editName by remember { mutableStateOf(false) }
 
-    Text("手机连同一个 Wi-Fi，扫码或输入下面的地址。", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        "手机连同一个 Wi-Fi，扫码或输入下面的地址。", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = if (isTv) Modifier else Modifier.padding(horizontal = 8.dp),
+    )
 
     // 状态 + 二维码
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    RemoteCard {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             val off = address == null || !config.lanAccess
             Box(Modifier.size(if (isTv) 180.dp else 140.dp), contentAlignment = Alignment.Center) {
@@ -146,7 +162,7 @@ private fun ManagePanel(container: AppContainer, open: (NavKey) -> Unit) {
         }
     }
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    RemoteCard {
         InfoRow("本机名称", config.deviceName, Icons.Rounded.Badge, trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }) { editName = true }
         InfoRow("端口", "$port", Icons.Rounded.Numbers)
         SwitchRow(
@@ -179,7 +195,7 @@ private fun ManagePanel(container: AppContainer, open: (NavKey) -> Unit) {
     }
 
     if (!isTv) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        RemoteCard {
             InfoRow("附近的电视", "找到同一 Wi-Fi 里的 myBox / TVBox，遥控和推送", Icons.Rounded.Devices, trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }) {
                 open(NearbyTvsRoute())
             }
@@ -218,7 +234,7 @@ private fun StatusChip(text: String, ok: Boolean) {
 @Composable
 private fun ReceivedPanel(received: List<ReceivedEntry>, onAll: () -> Unit, onReplay: (ReceivedEntry) -> Unit) {
     GroupTitle("最近收到", trailing = if (received.size > RECENT) ({ TextButton(onAll, Modifier.tvFocus(RoundedCornerShape(50))) { Text("全部 ${received.size} 条") } }) else null)
-    Card(Modifier.padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    RemoteCard(Modifier.padding(top = 8.dp)) {
         if (received.isEmpty()) {
             Text(
                 "还没有收到过推送。手机上打开 myBox 的「附近的电视」，或者用浏览器打开左边的地址。",
@@ -238,28 +254,47 @@ fun ReceivedLogScreen(container: AppContainer, back: () -> Unit) {
     val isTv = LocalIsTv.current
     val scope = rememberCoroutineScope()
     val received by hub.settings.received.collectAsStateWithLifecycle(emptyList())
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("最近收到") },
-                navigationIcon = { if (!isTv) BackButton(back) },
-                actions = {
-                    if (received.isNotEmpty()) IconButton({ scope.launch { hub.settings.clearReceived() } }, Modifier.tvFocus(CircleShape)) {
-                        Icon(Icons.Rounded.DeleteSweep, "清空")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = if (isTv) PaddingValues(horizontal = 48.dp, vertical = 12.dp) else PaddingValues(vertical = 8.dp),
-        ) {
-            if (received.isEmpty()) item {
-                Text("还没有收到过推送。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (isTv) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("最近收到") },
+                    navigationIcon = { if (!isTv) BackButton(back) },
+                    actions = {
+                        if (received.isNotEmpty()) IconButton({ scope.launch { hub.settings.clearReceived() } }, Modifier.tvFocus(CircleShape)) {
+                            Icon(Icons.Rounded.DeleteSweep, "清空")
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = if (isTv) PaddingValues(horizontal = 48.dp, vertical = 12.dp) else PaddingValues(vertical = 8.dp),
+            ) {
+                if (received.isEmpty()) item {
+                    Text("还没有收到过推送。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(received, key = { it.id }) { e ->
+                    ReceivedRow(e, if (MyBoxReceiver.canReplay(e)) ({ hub.replay(e) }) else null)
+                }
             }
-            items(received, key = { it.id }) { e ->
-                ReceivedRow(e, if (MyBoxReceiver.canReplay(e)) ({ hub.replay(e) }) else null)
+        }
+    } else {
+        // 手机（设计稿 v0.7）：氛围底 + 大标题，记录拼成一张玻璃面板
+        AmbientScaffold(
+            title = "最近收到", back = back,
+            actions = { if (received.isNotEmpty()) PageAction(Icons.Rounded.DeleteSweep, "清空", onClick = { scope.launch { hub.settings.clearReceived() } }) },
+        ) { padding ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(padding, PaddingValues(vertical = 8.dp))) {
+                if (received.isEmpty()) item {
+                    Text("还没有收到过推送。", Modifier.padding(horizontal = 8.dp, vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                itemsIndexed(received, key = { _, e -> e.id }) { i, e ->
+                    LibGroupItem(i, received.size) {
+                        ReceivedRow(e, if (MyBoxReceiver.canReplay(e)) ({ hub.replay(e) }) else null)
+                    }
+                }
             }
         }
     }

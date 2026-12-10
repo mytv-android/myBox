@@ -27,7 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +52,9 @@ import com.mytv.box.remote.control.RemoteDevice
 import com.mytv.box.ui.cast.ClipKind
 import com.mytv.box.ui.cast.ClipLink
 import com.mytv.box.ui.cast.ClipboardAccess
+import com.mytv.box.ui.library.common.LibTextField
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -126,9 +129,9 @@ fun PushPanel(container: AppContainer, device: RemoteDevice, onResult: (String) 
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GroupTitle("在电视上搜索")
-        OutlinedTextField(
+        LibTextField(
             word, { word = it }, Modifier.fillMaxWidth(), placeholder = { Text("要搜的片名") }, singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            tvShape = RoundedCornerShape(28.dp),
             trailingIcon = {
                 IconButton(::sendWord, enabled = word.isNotBlank()) {
                     Icon(Icons.AutoMirrored.Rounded.Send, "发送")
@@ -137,10 +140,14 @@ fun PushPanel(container: AppContainer, device: RemoteDevice, onResult: (String) 
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { sendWord() }),
         )
-        Text("比在电视上用遥控器打字快得多。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "比在电视上用遥控器打字快得多。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = phoneDp(8.dp)),
+        )
 
         clip?.let { c ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            // 手机（设计稿 `.b7-clip`）：28 dp 圆角
+            Card(shape = if (LocalIsTv.current) CardDefaults.shape else RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.ContentPaste, null, Modifier.size(22.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -159,7 +166,7 @@ fun PushPanel(container: AppContainer, device: RemoteDevice, onResult: (String) 
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        RemoteCard {
             PushRow(Icons.Rounded.Inventory2, "推送点播配置", sources.vodLabel?.let { "把手机上的「$it」给电视" } ?: "手机上还没有点播配置，可以手动填地址") { dialog = PushDialog.Api }
             PushRow(Icons.Rounded.LiveTv, "推送直播源", "电视上的直播源会被替换") { dialog = PushDialog.Live }
             PushRow(Icons.Rounded.Textsms, "推送弹幕源", "对方是 myBox 或新版 TVBox 才支持") { dialog = PushDialog.Danmaku }
@@ -168,7 +175,7 @@ fun PushPanel(container: AppContainer, device: RemoteDevice, onResult: (String) 
 
         if (sent.isNotEmpty()) {
             GroupTitle("最近推送")
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            RemoteCard {
                 sent.take(8).forEach { s ->
                     ListItem(
                         headlineContent = { Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },

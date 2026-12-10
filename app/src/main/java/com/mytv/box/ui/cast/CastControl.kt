@@ -2,6 +2,7 @@ package com.mytv.box.ui.cast
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
+import com.mytv.box.ui.components.AmbientScaffold
 import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.player.formatTime
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.launch
@@ -108,10 +113,17 @@ fun CastControlScreen(container: AppContainer, back: () -> Unit) {
     val isTv = LocalIsTv.current
     var dragging by remember { mutableStateOf<Float?>(null) }
     var volumeDrag by remember { mutableStateOf<Float?>(null) }
-    Scaffold(topBar = { TopAppBar(title = { Text("投屏") }, navigationIcon = { if (!isTv) BackButton(back) }) }) { padding ->
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         val c = state
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+            if (isTv) {
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp)
+            } else {
+                // 手机：内容从大标题下面穿过，左右对齐 24 dp 页边距
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())
+                    .padding(horizontal = Space.Page, vertical = 12.dp)
+            },
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (c == null) {
@@ -120,19 +132,13 @@ fun CastControlScreen(container: AppContainer, back: () -> Unit) {
                 Button(back) { Text("返回") }
                 return@Column
             }
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!c.pic.isNullOrBlank()) {
-                        AsyncImage(c.pic, null, Modifier.width(64.dp).height(90.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
-                        Spacer(Modifier.width(14.dp))
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("正在 ${c.device.friendlyName} 上播放", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(c.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(c.stateLabel(), style = MaterialTheme.typography.bodyMedium, color = if (c.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                        if (!c.resumed) Text("这台设备没有跳到续播位置，是从头播放的。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            if (isTv) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    NowCasting(c)
                 }
+            } else {
+                // 手机（设计稿 S17 v0.7）：正在播放的卡片是一张玻璃面板
+                GlassPanel { NowCasting(c) }
             }
 
             if (c.durationMs > 0) {
@@ -165,7 +171,10 @@ fun CastControlScreen(container: AppContainer, back: () -> Unit) {
             }
 
             c.volume?.let { v ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().then(if (isTv) Modifier else Modifier.glass(RoundedCornerShape(28.dp)).padding(horizontal = 16.dp, vertical = 4.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(Icons.AutoMirrored.Rounded.VolumeDown, null)
                     Slider(
                         value = volumeDrag ?: (v / 100f), onValueChange = { volumeDrag = it },
@@ -187,10 +196,33 @@ fun CastControlScreen(container: AppContainer, back: () -> Unit) {
                         back()
                     }
                 },
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().then(if (isTv) Modifier else Modifier.height(56.dp)),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
             ) { Text("停止投放，回到手机上接着看") }
             TextButton({ cast.dlnaDetach(); back() }) { Text("断开（电视继续播放）") }
+        }
+    }
+    if (isTv) {
+        Scaffold(topBar = { TopAppBar(title = { Text("投屏") }, navigationIcon = { if (!isTv) BackButton(back) }) }, content = body)
+    } else {
+        // 手机：氛围底取这部的封面，大标题「投屏」
+        AmbientScaffold(title = "投屏", back = back, ambient = state?.pic, content = body)
+    }
+}
+
+/** 控制页顶上的「正在 xx 上播放」：封面、片名、状态。 */
+@Composable
+private fun NowCasting(c: DlnaCast) {
+    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!c.pic.isNullOrBlank()) {
+            AsyncImage(c.pic, null, Modifier.width(64.dp).height(90.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("正在 ${c.device.friendlyName} 上播放", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(c.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(c.stateLabel(), style = MaterialTheme.typography.bodyMedium, color = if (c.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            if (!c.resumed) Text("这台设备没有跳到续播位置，是从头播放的。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
