@@ -5,8 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,14 +26,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -40,7 +44,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -56,25 +59,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -97,12 +93,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
+import com.mytv.box.spider.SpiderSpecs
 import com.mytv.box.tvbox.TvBoxConfig
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassGroupItem
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.components.PanelDivider
+import com.mytv.box.ui.mine.GlassSearchField
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
+import com.mytv.box.ui.theme.glassPrimary
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.vod.ConfigDetailRoute
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.KindBadge
@@ -112,15 +122,14 @@ import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.Tone
 import com.mytv.box.ui.vod.latencyText
 import com.mytv.box.ui.vod.tvFocus
-import com.mytv.box.spider.SpiderSpecs
 import com.mytv.box.vod.SiteEntry
 import com.mytv.box.vod.SiteSort
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 仓库详情（设计稿 S05）：站点（两个开关：参与搜索、在切源面板显示；排序与测速）、解析、直播、爬虫包与壁纸、原始配置。
@@ -134,22 +143,19 @@ fun ConfigDetailScreen(container: AppContainer, route: ConfigDetailRoute, open: 
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(route.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
-                actions = {
-                    IconButton(onClick = {
-                        val sub = subs.firstOrNull { it.url == route.url } ?: return@IconButton
-                        scope.launch {
-                            val r = container.sources.refresh(sub)
-                            snackbar.showSnackbar(if (r.isSuccess) "已刷新" else "刷新失败：${r.exceptionOrNull()?.message}")
-                        }
-                    }) { Icon(Icons.Rounded.Refresh, "刷新") }
-                    IconButton(onClick = { open(RawConfigRoute(ready?.url ?: route.url, route.name)) }) { Icon(Icons.Rounded.DataObject, "原始配置") }
-                },
-            )
+    AmbientScaffold(
+        title = route.name,
+        back = back,
+        actions = {
+            PageAction(Icons.Rounded.Refresh, "刷新", onClick = {
+                val sub = subs.firstOrNull { it.url == route.url } ?: return@PageAction
+                scope.launch {
+                    val r = container.sources.refresh(sub)
+                    snackbar.showSnackbar(if (r.isSuccess) "已刷新" else "刷新失败：${r.exceptionOrNull()?.message}")
+                }
+            })
+            PageAction(Icons.Rounded.DataObject, "原始配置", onClick = { open(RawConfigRoute(ready?.url ?: route.url, route.name)) })
+            Spacer(Modifier.width(8.dp))
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -201,7 +207,7 @@ fun ConfigDetailBody(
         // 设计稿 S05：多仓订阅的线路就地切换，失败按顺序回退
         if (ready.lines.size > 1 && sub != null) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -223,7 +229,7 @@ fun ConfigDetailBody(
                 )
             }
         }
-        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
+        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = Color.Transparent, divider = {}) {
             Tab(tab == 0, { tab = 0 }, text = { Text("站点 ${config.sites.size}") })
             Tab(tab == 1, { tab = 1 }, text = { Text("解析 ${config.parses.size}") })
             Tab(tab == 2, { tab = 2 }, text = { Text("直播 ${config.lives.size}") })
@@ -312,7 +318,7 @@ private fun SitesTab(
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     AssistChip(onClick = { sortMenu = true }, label = { Text(sort.label) }, leadingIcon = { Icon(Icons.Rounded.Sort, null, Modifier.size(18.dp)) }, trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) })
                     DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -325,17 +331,18 @@ private fun SitesTab(
                 AssistChip(onClick = { onSpeed(entries.filter { it.supported }) }, label = { Text("测速") }, leadingIcon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) })
             }
         }
-        itemsIndexed(working, key = { _, e -> e.key }) { _, e ->
+        itemsIndexed(working, key = { _, e -> e.key }) { i, e ->
             var menu by remember { mutableStateOf(false) }
-            Box {
+            GlassGroupItem(i, working.size, Modifier.padding(horizontal = 16.dp), inset = false) { Box {
                 Row(
-                    Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(12.dp), 1.02f)
+                    Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(20.dp), 1.02f)
                         .combinedClickable(onClick = { menu = true }, onLongClick = { menu = true })
                         .graphicsLayer {
                             translationY = if (dragKey == e.key) dragDelta else 0f
                             alpha = if (e.hidden) .55f else 1f
                         }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .heightIn(min = 68.dp)
+                        .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 长按拖动排序：落到自定义顺序（设计稿 S05）
@@ -365,7 +372,7 @@ private fun SitesTab(
                     ) { Icon(Icons.Rounded.DragIndicator, "长按拖动排序", tint = if (dragKey == e.key) c.primary else c.outline) }
                     Spacer(Modifier.width(4.dp))
                     SiteAvatar(
-                        name = e.site.name, key = e.key, size = 36.dp,
+                        name = e.site.name, key = e.key, size = 40.dp,
                         health = when {
                             e.latencyMs != null -> true
                             e.failed -> false
@@ -376,7 +383,7 @@ private fun SitesTab(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(e.site.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(e.site.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             if (e.pinned) Icon(Icons.Rounded.PushPin, null, Modifier.padding(start = 4.dp).size(14.dp), tint = c.primary)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -416,12 +423,12 @@ private fun SitesTab(
                     DropdownMenuItem(text = { Text("下移") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = { menu = false; onMove(e, 1) })
                     DropdownMenuItem(text = { Text("测速") }, leadingIcon = { Icon(Icons.Rounded.Speed, null) }, onClick = { menu = false; onSpeed(listOf(e)) })
                 }
-            }
+            } }
         }
         item {
             Text(
                 "排序会作用到首页、切源面板和搜索结果。放大镜控制是否参与聚合搜索，眼睛控制是否在切源面板与首页出现。",
-                style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(16.dp),
+                style = NoteStyle, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.Page, vertical = 14.dp),
             )
         }
     }
@@ -448,36 +455,33 @@ private fun ParsesTab(config: TvBoxConfig, defaultName: String, onDefault: (Stri
     val chosen = defaultName.takeIf { name -> config.parses.any { it.name == name } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         if (config.parses.isEmpty()) {
-            item { Text("这份配置没有解析。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text("这份配置没有解析。", modifier = Modifier.padding(Space.Page), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
+            val n = config.parses.size + 1
             item {
-                ListItem(
-                    leadingContent = { RadioButton(selected = chosen == null, onClick = { onDefault("自动") }) },
-                    headlineContent = { Text("自动") },
-                    supportingContent = { Text("按顺序逐个尝试下面的解析，先拿到地址的就用") },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                GlassGroupItem(0, n, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                    DetailRow("自动", "按顺序逐个尝试下面的解析，先拿到地址的就用", onClick = { onDefault("自动") }, leading = {
+                        RadioButton(selected = chosen == null, onClick = null)
+                    })
+                }
             }
-            items(config.parses) { p ->
-                ListItem(
-                    leadingContent = { RadioButton(selected = chosen == p.name, onClick = { onDefault(p.name) }) },
-                    headlineContent = { Text(p.name.ifBlank { "未命名" }) },
-                    supportingContent = { Text(p.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingContent = { Text(parseType(p.type), style = MaterialTheme.typography.labelMedium) },
-                    modifier = Modifier.combinedClickable(onClick = { onDefault(p.name) }, onLongClick = { onDefault(p.name) }),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+            itemsIndexed(config.parses) { i, p ->
+                GlassGroupItem(i + 1, n, Modifier.padding(horizontal = 16.dp)) {
+                    DetailRow(p.name.ifBlank { "未命名" }, p.url, value = parseType(p.type), onClick = { onDefault(p.name) }, leading = {
+                        RadioButton(selected = chosen == p.name, onClick = null)
+                    })
+                }
             }
             item {
                 Text(
                     "默认解析只影响起播时先试哪个；播放器里还能对单部片临时换。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Space.Page, vertical = 14.dp),
                 )
             }
         }
         if (config.flags.isNotEmpty()) item {
-            Text("VIP 标志：${config.flags.joinToString("、")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            Text("VIP 标志：${config.flags.joinToString("、")}", style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.Page))
         }
     }
 }
@@ -485,14 +489,11 @@ private fun ParsesTab(config: TvBoxConfig, defaultName: String, onDefault: (Stri
 @Composable
 private fun LivesTab(config: TvBoxConfig) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        if (config.lives.isEmpty()) item { Text("这份配置没有直播源。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(config.lives) { l ->
-            ListItem(
-                headlineContent = { Text(l.name.ifBlank { "直播" }) },
-                supportingContent = { Text(l.url.ifBlank { l.api.orEmpty() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                trailingContent = { Text(if (l.type == 0) "txt / m3u" else "type ${l.type}", style = MaterialTheme.typography.labelMedium) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
+        if (config.lives.isEmpty()) item { Text("这份配置没有直播源。", modifier = Modifier.padding(Space.Page), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        itemsIndexed(config.lives) { i, l ->
+            GlassGroupItem(i, config.lives.size, Modifier.padding(horizontal = 16.dp).padding(top = if (i == 0) 8.dp else 0.dp), inset = false) {
+                DetailRow(l.name.ifBlank { "直播" }, l.url.ifBlank { l.api.orEmpty() }, value = if (l.type == 0) "txt / m3u" else "type ${l.type}")
+            }
         }
     }
 }
@@ -506,10 +507,10 @@ private fun ExtrasTab(
     onWallpaper: (Boolean) -> Unit,
 ) {
     val jars = config.sites.mapNotNull { s -> s.jar?.takeIf(String::isNotBlank)?.let { it to s.name } }.groupBy({ it.first }, { it.second })
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("爬虫包", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("爬虫包", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 // 设计稿 S05：全部重下，清掉缓存后下次打开时重新下载
                 TextButton(onClick = onRedownload) { Text("全部重下") }
             }
@@ -517,35 +518,31 @@ private fun ExtrasTab(
         if (config.spider == null && jars.isEmpty()) item { Text("没有爬虫包。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         config.spider?.let { sp -> item { JarRow(sp, "顶层 spider", jarVersion) } }
         jars.forEach { (jar, names) -> item { JarRow(jar, "${names.size} 个站点：${names.take(3).joinToString("、")}", jarVersion) } }
-        item { Text("md5 一致时用缓存；无 md5 的缓存满一周后自动重新下载。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        item { Text("md5 一致时用缓存；无 md5 的缓存满一周后自动重新下载。", style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp)) }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("壁纸", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                // 设计稿 S05：可以关掉配置壁纸，改用封面取色的渐变背景
-                Switch(checked = wallpaperOn, onCheckedChange = onWallpaper)
+            // 设计稿 S05：可以关掉配置壁纸，改用封面取色的渐变背景
+            val walls = config.wallpapers.ifEmpty { listOfNotNull(config.wallpaper) }
+            GlassPanel(Modifier.padding(top = 14.dp)) {
+                DetailRow(
+                    "壁纸",
+                    if (wallpaperOn) "首页没有推荐海报时，用配置里的壁纸铺底。" else "已关闭配置壁纸，首页改用封面取色的渐变背景。",
+                    onClick = { onWallpaper(!wallpaperOn) },
+                    trailing = { Switch(checked = wallpaperOn, onCheckedChange = null) },
+                )
+                if (walls.isEmpty()) {
+                    PanelDivider(inset = false)
+                    DetailRow("配置里没有壁纸", null)
+                }
+                walls.forEach { w ->
+                    PanelDivider(inset = false)
+                    DetailRow(w, null, leading = { Icon(Icons.Rounded.Image, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) })
+                }
             }
         }
-        item {
-            Text(
-                if (wallpaperOn) "首页没有推荐海报时，用配置里的壁纸铺底。" else "已关闭配置壁纸，首页改用封面取色的渐变背景。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        val walls = config.wallpapers.ifEmpty { listOfNotNull(config.wallpaper) }
-        if (walls.isEmpty()) item { Text("配置里没有壁纸。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(walls) { w ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Image, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(w, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item {
             Text(
                 "规则 ${config.rules.size} 条，广告过滤 ${config.ads.size} 条，hosts ${config.hosts.size} 条，DoH ${config.doh.size} 个",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
     }
@@ -579,12 +576,12 @@ private fun JarRow(spec: String, sub: String, version: Int) {
     }
     val bad = status.md5Matched == false || (status.md5.isEmpty() && status.days >= 7)
     val c = MaterialTheme.colorScheme
-    Surface(color = c.surfaceContainerLow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.fillMaxWidth().then(if (LocalIsTv.current) Modifier.background(c.surfaceContainerLow, RoundedCornerShape(12.dp)) else Modifier.glass(RoundedCornerShape(22.dp)))) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (bad) Icons.Rounded.Error else Icons.Rounded.CheckCircle, null, tint = if (bad) c.error else c.primary)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(spec.substringBefore(";md5;").substringAfterLast('/').ifBlank { spec }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(spec.substringBefore(";md5;").substringAfterLast('/').ifBlank { spec }, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
                 val md5Text = when {
                     !status.cached -> "未缓存，下次加载时下载"
@@ -644,31 +641,19 @@ fun RawConfigScreen(container: AppContainer, route: RawConfigRoute, back: () -> 
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    if (searching) {
-                        OutlinedTextField(query, { query = it; matchIndex = 0 }, singleLine = true, placeholder = { Text("搜索") }, modifier = Modifier.fillMaxWidth())
-                    } else {
-                        Text("原始配置")
-                    }
-                },
-                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
-                actions = {
-                    if (searching && matches.isNotEmpty()) {
-                        Text("${matchIndex + 1}/${matches.size}", style = MaterialTheme.typography.labelMedium)
-                        IconButton(onClick = { matchIndex = (matchIndex + 1) % matches.size }) { Icon(Icons.Rounded.ArrowDownward, "下一个") }
-                    }
-                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "搜索") }
-                    IconButton(onClick = { text?.let { clipboard.setText(AnnotatedString(it)); scope.launch { snackbar.showSnackbar("已复制 ${it.length} 个字符") } } }) { Icon(Icons.Rounded.ContentCopy, "复制") }
-                    IconButton(onClick = {
-                        val t = text ?: return@IconButton
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t.take(100_000)).putExtra(Intent.EXTRA_SUBJECT, route.name)
-                        runCatching { context.startActivity(Intent.createChooser(send, "发给源作者")) }
-                    }) { Icon(Icons.Rounded.Share, "分享") }
-                },
-            )
+    AmbientScaffold(
+        title = "原始配置",
+        subtitle = route.name,
+        back = back,
+        actions = {
+            PageAction(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "搜索", onClick = { searching = !searching; if (!searching) query = "" })
+            PageAction(Icons.Rounded.ContentCopy, "复制", onClick = { text?.let { clipboard.setText(AnnotatedString(it)); scope.launch { snackbar.showSnackbar("已复制 ${it.length} 个字符") } } })
+            PageAction(Icons.Rounded.Share, "分享", onClick = {
+                val t = text ?: return@PageAction
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t.take(100_000)).putExtra(Intent.EXTRA_SUBJECT, route.name)
+                runCatching { context.startActivity(Intent.createChooser(send, "发给源作者")) }
+            })
+            Spacer(Modifier.width(8.dp))
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -680,9 +665,18 @@ fun RawConfigScreen(container: AppContainer, route: RawConfigRoute, back: () -> 
             }
             else -> LazyColumn(Modifier.fillMaxSize().padding(padding), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                 item {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (searching) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GlassSearchField(query, { query = it; matchIndex = 0 }, "搜索", Modifier.weight(1f))
+                                if (matches.isNotEmpty()) {
+                                    Text("${matchIndex + 1}/${matches.size}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp))
+                                    PageAction(Icons.Rounded.ArrowDownward, "下一个", onClick = { matchIndex = (matchIndex + 1) % matches.size })
+                                }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().then(if (LocalIsTv.current) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp)) else Modifier.glassPrimary(RoundedCornerShape(22.dp)))) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.LockOpen, null)
                                 Spacer(Modifier.width(10.dp))
                                 Text(
@@ -708,7 +702,12 @@ fun RawConfigScreen(container: AppContainer, route: RawConfigRoute, back: () -> 
                 }
                 itemsIndexed(lines) { i, line ->
                     val hit = matches.getOrNull(matchIndex) == i
-                    Row(Modifier.fillMaxWidth().background(if (hit) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent).padding(horizontal = 8.dp)) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                            .then(if (LocalIsTv.current) Modifier else Modifier.glassSegment(i, lines.size))
+                            .background(if (hit) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent)
+                            .padding(horizontal = 8.dp, vertical = if (i == 0 || i == lines.lastIndex) 6.dp else 0.dp),
+                    ) {
                         Text(
                             (i + 1).toString().padStart(4), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.outline, modifier = Modifier.width(40.dp),
@@ -718,5 +717,36 @@ fun RawConfigScreen(container: AppContainer, route: RawConfigRoute, back: () -> 
                 }
             }
         }
+    }
+}
+
+private val NoteStyle @Composable get() = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp)
+
+/** 仓库详情里的一行（设计稿 `.app.v7 .li`）：60 dp 起，标题 500 / 16 sp、说明 13 sp、右侧取值。 */
+@Composable
+private fun DetailRow(
+    title: String,
+    subtitle: String?,
+    value: String? = null,
+    onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.tvFocus(RoundedCornerShape(20.dp), 1.02f).clickable(onClick = onClick) else Modifier)
+            .heightIn(min = Space.RowMin)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, style = NoteStyle, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        value?.let { Text(it, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = c.onSurfaceVariant) }
+        trailing?.invoke()
     }
 }

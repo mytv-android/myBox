@@ -3,8 +3,11 @@ package com.mytv.box.ui.sources
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,20 +28,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -46,37 +52,40 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -97,23 +106,36 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.Subscription
 import com.mytv.box.tvbox.Depot
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.components.PanelDivider
+import com.mytv.box.ui.components.PanelRow
+import com.mytv.box.ui.components.StatXl
 import com.mytv.box.ui.home.PushDialog
 import com.mytv.box.ui.home.relativeDay
 import com.mytv.box.ui.home.relativeTime
-import com.mytv.box.ui.scan.QrScanRoute
+import com.mytv.box.ui.mine.GlassChip
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LiveRoute
+import com.mytv.box.ui.scan.QrScanRoute
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
+import com.mytv.box.ui.theme.glassPrimary
 import com.mytv.box.ui.vod.ConfigDetailRoute
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.RawConfigRoute
 import com.mytv.box.ui.vod.SiteAvatar
+import com.mytv.box.ui.vod.SiteAvatarShapes
 import com.mytv.box.ui.vod.importLocalConfig
 import com.mytv.box.ui.vod.latencyText
 import com.mytv.box.ui.vod.tvFocus
@@ -127,6 +149,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.glassFieldColors
+import com.mytv.box.ui.components.GlassFieldShape
 
 @Serializable
 private data class SourceExport(val app: String = "myBox", val kind: String = "sources", val sources: List<Subscription> = emptyList())
@@ -138,15 +163,22 @@ private enum class SourceFilter(val label: String) {
     All("全部"), Repos("仓库"), Servers("服务器"), Drives("网盘"), Live("直播"),
 }
 
+/** 状态点颜色（设计稿 `.dot-ok / .dot-bad`）。 */
+private val DotOk = Color(0xFF3FB26B)
+
 /**
- * 源中心（设计稿 S05）：仓库卡片（状态、更新时间、四个数字）、线路就地切换、刷新失败保留缓存、
- * FAB 菜单与首次添加的入口一致；「更多」里导出 / 导入全部来源。
+ * 源中心（设计稿 S05，v0.7）：品牌色网格氛围底，大标题「源中心」与「9 个来源，星河仓为默认」；
+ * 来源分类是玻璃 Chip；仓库是玻璃片源卡片（默认仓库用主色玻璃），写状态点、更新时间与四个大数字，
+ * 多仓订阅的线路是连接式按钮组，就地切换；刷新失败保留缓存并给出原因与重试；
+ * 媒体服务器、网盘、直播源各自一张玻璃面板。FAB 菜单与首次添加的入口一致；「更多」里导出 / 导入全部来源。
+ * 平板与电视上列表与详情并排（左栏是玻璃面板，右栏是仓库详情）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> Unit) {
     val repo = container.sources
     val context = LocalContext.current
+    val tv = LocalIsTv.current
     val subs by repo.subscriptions.collectAsState(emptyList())
     val state by repo.state.collectAsState()
     val activeSub by repo.activeSubscription.collectAsState(null)
@@ -234,35 +266,54 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             snackbar.showSnackbar(if (r.isSuccess) "「${sub.name}」已刷新" else "「${sub.name}」刷新失败：${r.exceptionOrNull()?.message ?: "未知原因"}")
         }
     }
+    fun rawOf(sub: Subscription) {
+        val isActive = sub.url == current
+        val url = (if (isActive) ready?.url else metas[sub.url]?.activeLine) ?: sub.url
+        open(RawConfigRoute(url, sub.name))
+    }
+    /** 仓库的「更多」菜单动作：卡片和平板右栏的页头共用一套（设计稿 S05）。 */
+    fun actionsOf(sub: Subscription) = RepoActions(
+        onUse = { repo.select(sub) },
+        onRefresh = { refresh(sub) },
+        onEdit = { editing = sub },
+        onRaw = { rawOf(sub) },
+        onClearCache = { scope.launch { repo.clearCache(sub); snackbar.showSnackbar("已清除「${sub.name}」的缓存") } },
+        onMove = { delta -> moveInOrder(sub.url, delta); persistOrder() },
+        onDelete = { removing = sub },
+    )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("源中心") },
-                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
-                actions = {
-                    IconButton(onClick = {
-                        scope.launch {
-                            snackbar.showSnackbar("正在测速…")
-                            ready?.lines?.takeIf { it.isNotEmpty() }?.let { repo.testLines(it) }
-                            val dir = container.sites.value
-                            dir.configKey?.let { k -> container.siteDirectory.speedTest(k, dir.entries.filter { it.supported }.map { it.site }) }
-                            snackbar.showSnackbar("测速完成")
-                        }
-                    }) { Icon(Icons.Rounded.Speed, "全部测速") }
-                    Box {
-                        IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
-                        DropdownMenu(more, onDismissRequest = { more = false }) {
-                            DropdownMenuItem(text = { Text("导出全部来源") }, leadingIcon = { Icon(Icons.Rounded.FileDownload, null) }, onClick = { more = false; exporter.launch("mybox-sources.json") })
-                            DropdownMenuItem(text = { Text("从文件导入") }, leadingIcon = { Icon(Icons.Rounded.FileUpload, null) }, onClick = { more = false; importer.launch(arrayOf("*/*")) })
-                        }
-                    }
-                },
-            )
+    val configLives = ready?.config?.lives.orEmpty()
+    val liveCount = configLives.size + userLives.size + if (liveApiUrl != null) 1 else 0
+    val total = subs.size + emby.size + drives.size + liveCount
+    val defaultName = subs.firstOrNull { it.url == current }?.name
+
+    AmbientScaffold(
+        title = "源中心",
+        subtitle = if (total > 0) "$total 个来源" + (defaultName?.let { "，${it}为默认" } ?: "") else null,
+        back = back,
+        actions = {
+            BarIcon(Icons.Rounded.Speed, "全部测速") {
+                scope.launch {
+                    snackbar.showSnackbar("正在测速…")
+                    ready?.lines?.takeIf { it.isNotEmpty() }?.let { repo.testLines(it) }
+                    val dir = container.sites.value
+                    dir.configKey?.let { k -> container.siteDirectory.speedTest(k, dir.entries.filter { it.supported }.map { it.site }) }
+                    snackbar.showSnackbar("测速完成")
+                }
+            }
+            if (!tv) Spacer(Modifier.width(8.dp))
+            Box(Modifier.padding(end = if (tv) 0.dp else 12.dp)) {
+                BarIcon(Icons.Rounded.MoreVert, "更多") { more = true }
+                DropdownMenu(more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(text = { Text("导出全部来源") }, leadingIcon = { Icon(Icons.Rounded.FileDownload, null) }, onClick = { more = false; exporter.launch("mybox-sources.json") })
+                    DropdownMenuItem(text = { Text("从文件导入") }, leadingIcon = { Icon(Icons.Rounded.FileUpload, null) }, onClick = { more = false; importer.launch(arrayOf("*/*")) })
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (!LocalIsTv.current) {
+            if (!tv) {
+                // 设计稿 S05 标注 5：Expressive 的 FAB 展开为胶囊菜单，与首次添加（S02）的入口一致
                 FloatingActionButtonMenu(
                     expanded = fab,
                     button = {
@@ -284,9 +335,6 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             }
         },
     ) { padding ->
-        val configLives = ready?.config?.lives.orEmpty()
-        val liveCount = configLives.size + userLives.size + if (liveApiUrl != null) 1 else 0
-        val total = subs.size + emby.size + drives.size + liveCount
         if (total == 0) {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 EmptyState(
@@ -295,223 +343,230 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                     primary = "添加配置地址" to { open(AddSourceRoute()) }, secondary = "从文件导入" to { importer.launch(arrayOf("*/*")) },
                 )
             }
-            return@Scaffold
+            return@AmbientScaffold
+        }
+        fun countOf(f: SourceFilter) = when (f) {
+            SourceFilter.All -> total
+            SourceFilter.Repos -> subs.size
+            SourceFilter.Servers -> emby.size
+            SourceFilter.Drives -> drives.size
+            SourceFilter.Live -> liveCount
         }
         // 设计稿 S05：平板 / 电视上列表与详情并排（电视的第三栏是导航轨）
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-        val wide = maxWidth >= 840.dp
-        if (wide) {
-            val target = subs.firstOrNull { it.url == (paneUrl ?: current) } ?: subs.firstOrNull()
-            Row(Modifier.fillMaxSize()) {
-                LazyColumn(
-                    Modifier.width(320.dp).fillMaxHeight(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(SourceFilter.entries.toList(), key = { it.name }) { f ->
-                                val n = when (f) {
-                                    SourceFilter.All -> total
-                                    SourceFilter.Repos -> subs.size
-                                    SourceFilter.Servers -> emby.size
-                                    SourceFilter.Drives -> drives.size
-                                    SourceFilter.Live -> liveCount
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 840.dp
+            if (wide) {
+                val target = subs.firstOrNull { it.url == (paneUrl ?: current) } ?: subs.firstOrNull()
+                Row(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                    // 左栏：所有来源放在一张玻璃面板上（设计稿 S05 平板 `.abs.col.glass`）
+                    Box(
+                        Modifier.width(340.dp).fillMaxHeight()
+                            .padding(start = 16.dp, end = 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)
+                            .then(if (tv) Modifier else Modifier.glass(PanelShape)),
+                    ) {
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 88.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            item {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
+                                    items(SourceFilter.entries.toList(), key = { it.name }) { f ->
+                                        GlassChip(selected = sourceFilter == f, onClick = { sourceFilter = f }, label = "${f.label} ${countOf(f)}")
+                                    }
                                 }
-                                FilterChip(
-                                    selected = sourceFilter == f, onClick = { sourceFilter = f },
-                                    label = { Text("${f.label} $n") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                            }
+                            if (sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Repos) {
+                                items(order, key = { "wide#${it.url}" }) { sub ->
+                                    val meta = metas[sub.url]
+                                    val failing = meta != null && meta.lastErrorAt > meta.lastSuccess
+                                    WideRow(
+                                        title = sub.name,
+                                        text = meta?.takeIf { !failing }?.let { "${it.siteCount} 站点" + if (it.liveCount > 0) "，${it.liveCount} 直播" else "" }
+                                            ?: if (failing) "解析失败，用缓存" else ConfigUrls.short(sub.url),
+                                        error = failing,
+                                        selected = target?.url == sub.url,
+                                        badge = if (sub.url == current) "默认" else null,
+                                        avatar = { SiteAvatar(sub.name, sub.url, 40.dp) },
+                                        onClick = { paneUrl = sub.url },
+                                    )
+                                }
+                            }
+                            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Servers) && emby.isNotEmpty()) {
+                                item { PaneLabel("媒体服务器 ${emby.size}") }
+                                items(emby, key = { "wemby#${it.id}" }) { account ->
+                                    WideRow(
+                                        account.server.name, "已登录 ${account.userName}",
+                                        avatar = { SiteAvatar(account.server.name, account.id, 40.dp, shape = SiteAvatarShapes.Emby) },
+                                    ) { open(LibraryRoute) }
+                                }
+                            }
+                            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Drives) && drives.isNotEmpty()) {
+                                item { PaneLabel("网盘与 NAS ${drives.size}") }
+                                items(drives, key = { "wdrive#${it.id}" }) { drive ->
+                                    WideRow(
+                                        drive.name, listOf(drive.type.label, drive.summary).filter(String::isNotBlank).joinToString("，"),
+                                        avatar = { SiteAvatar(drive.name, drive.id, 40.dp, shape = SiteAvatarShapes.Drive) },
+                                    ) { open(LibraryRoute) }
+                                }
+                            }
+                            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Live) && liveCount > 0) {
+                                item { PaneLabel("直播源 $liveCount") }
+                                items(configLives, key = { "wlive#${it.name}#${it.url}" }) { live ->
+                                    val name = live.name.ifBlank { "直播源" }
+                                    WideRow(name, live.url.ifBlank { live.api.orEmpty() }, avatar = { SiteAvatar(name, live.url + name, 40.dp, shape = SiteAvatarShapes.Live) }) { open(LiveRoute) }
+                                }
+                                items(userLives, key = { "wulive#${it.url}" }) { live ->
+                                    val name = live.name.ifBlank { "直播源" }
+                                    WideRow(name, live.url, avatar = { SiteAvatar(name, live.url, 40.dp, shape = SiteAvatarShapes.Live) }) { open(LiveRoute) }
+                                }
+                                if (liveApiUrl != null) item {
+                                    WideRow("单独设置的直播地址", liveApiUrl.orEmpty(), avatar = { SiteAvatar("直播", liveApiUrl.orEmpty(), 40.dp, shape = SiteAvatarShapes.Live) }) { open(LiveRoute) }
+                                }
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (target != null) {
+                            val isActive = target.url == current
+                            DetailHeader(
+                                sub = target, meta = metas[target.url], active = isActive,
+                                loading = isActive && state is ConfigState.Loading || target.url in refreshing,
+                                actions = actionsOf(target),
+                            )
+                            ConfigDetailBody(
+                                container, ConfigDetailRoute(target.url, target.name), open, snackbar,
+                                Modifier.weight(1f).fillMaxWidth().padding(bottom = padding.calculateBottomPadding()),
+                            )
+                        } else {
+                            EmptyState(
+                                Icons.Rounded.Inventory2, "选一个来源",
+                                "左边选择一个仓库；媒体服务器、网盘与直播源点开进入对应的管理页。",
+                            )
+                        }
+                    }
+                }
+                return@BoxWithConstraints
+            }
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp,
+                    top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 120.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 设计稿 S05 标注 1：来源分类玻璃 Chip，数量写在 Chip 上
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(SourceFilter.entries.toList(), key = { it.name }) { f ->
+                            GlassChip(selected = sourceFilter == f, onClick = { sourceFilter = f }, label = "${f.label} ${countOf(f)}")
+                        }
+                    }
+                }
+                if (sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Repos) {
+                    item {
+                        // 设计稿 S05：拖动调整顺序；电视上仍然用菜单里的上移 / 下移
+                        GroupHead("仓库 ${subs.size}", hint = if (!tv) "拖动左侧手柄排序" else null)
+                    }
+                    itemsIndexed(order, key = { _, s -> s.url }) { _, sub ->
+                        val isActive = sub.url == current
+                        RepoCard(
+                            sub = sub, meta = metas[sub.url], active = isActive, loading = isActive && state is ConfigState.Loading || sub.url in refreshing,
+                            dragging = dragging == sub.url,
+                            lines = if (isActive) ready?.lines.orEmpty() else repo.decodeLines(metas[sub.url]?.linesJson ?: "[]"),
+                            currentLine = if (isActive) ready?.url else metas[sub.url]?.activeLine,
+                            lineHealth = lineHealth,
+                            actions = actionsOf(sub),
+                            onOpen = { open(ConfigDetailRoute(sub.url, sub.name)) },
+                            onLine = { line -> repo.selectLine(sub, line) },
+                            onReason = { reason = sub.name to (metas[sub.url]?.lastError ?: "未知原因") },
+                            onDragStart = { dragging = sub.url },
+                            onDragMove = { steps -> moveInOrder(sub.url, steps) },
+                            onDragEnd = { dragging = null; persistOrder() },
+                            onDragCancel = {
+                                dragging = null
+                                order.clear()
+                                order.addAll(subs)
+                            },
+                        )
+                    }
+                }
+                if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Servers) && emby.isNotEmpty()) {
+                    item { GroupHead("媒体服务器 ${emby.size}") }
+                    item {
+                        GlassPanel {
+                            emby.forEachIndexed { i, account ->
+                                if (i > 0) PanelDivider()
+                                SourceLi(
+                                    avatar = { SiteAvatar(account.server.name, account.id, 40.dp, shape = SiteAvatarShapes.Emby) },
+                                    title = account.server.name,
+                                    text = "已登录 ${account.userName}，${account.server.kind.name}",
+                                    onClick = { open(LibraryRoute) },
                                 )
                             }
                         }
                     }
-                    if (sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Repos) {
-                        items(order, key = { "wide#${it.url}" }) { sub ->
-                            val meta = metas[sub.url]
-                            val isActive = sub.url == current
-                            val selected = target?.url == sub.url
-                            val failing = meta != null && meta.lastErrorAt > meta.lastSuccess
-                            Surface(
-                                onClick = { paneUrl = sub.url },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(16.dp), 1.01f),
-                            ) {
-                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SiteAvatar(
-                                        sub.name, sub.url, 36.dp,
-                                        health = when {
-                                            failing -> false
-                                            meta?.lastSuccess?.let { it > 0 } == true -> true
-                                            else -> null
-                                        },
-                                    )
-                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                        Text(sub.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            meta?.let { "${it.siteCount} 站点" + if (it.liveCount > 0) "，${it.liveCount} 直播" else "" }
-                                                ?: if (failing) "解析失败，用缓存" else ConfigUrls.short(sub.url),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (isActive) {
-                                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
-                                            Text("默认", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-                                        }
-                                    }
-                                }
+                }
+                if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Drives) && drives.isNotEmpty()) {
+                    item { GroupHead("网盘与 NAS ${drives.size}") }
+                    item {
+                        GlassPanel {
+                            drives.forEachIndexed { i, drive ->
+                                if (i > 0) PanelDivider()
+                                SourceLi(
+                                    avatar = { SiteAvatar(drive.name, drive.id, 40.dp, shape = SiteAvatarShapes.Drive) },
+                                    title = drive.name,
+                                    text = listOf(drive.type.label, drive.summary).filter(String::isNotBlank).joinToString("，"),
+                                    onClick = { open(LibraryRoute) },
+                                )
                             }
                         }
                     }
-                    if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Servers) && emby.isNotEmpty()) {
-                        item { SectionLine("媒体服务器 ${emby.size}") }
-                        items(emby, key = { "wemby#${it.id}" }) { account ->
-                            WideRow(account.server.name, "已登录 ${account.userName}") { open(LibraryRoute) }
-                        }
-                    }
-                    if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Drives) && drives.isNotEmpty()) {
-                        item { SectionLine("网盘与 NAS ${drives.size}") }
-                        items(drives, key = { "wdrive#${it.id}" }) { drive ->
-                            WideRow(drive.name, listOf(drive.type.label, drive.summary).filter(String::isNotBlank).joinToString("，")) { open(LibraryRoute) }
-                        }
-                    }
-                    if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Live) && liveCount > 0) {
-                        item { SectionLine("直播源 $liveCount") }
-                        items(configLives, key = { "wlive#${it.name}#${it.url}" }) { live ->
-                            WideRow(live.name.ifBlank { "直播源" }, live.url.ifBlank { live.api.orEmpty() }) { open(LiveRoute) }
-                        }
-                        items(userLives, key = { "wulive#${it.url}" }) { live ->
-                            WideRow(live.name.ifBlank { "直播源" }, live.url) { open(LiveRoute) }
-                        }
-                        if (liveApiUrl != null) item { WideRow("单独设置的直播地址", liveApiUrl.orEmpty()) { open(LiveRoute) } }
-                    }
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (target != null) {
-                        ConfigDetailBody(container, ConfigDetailRoute(target.url, target.name), open, snackbar, Modifier.fillMaxSize())
-                    } else {
-                        EmptyState(
-                            Icons.Rounded.Inventory2, "选一个来源",
-                            "左边选择一个仓库；媒体服务器、网盘与直播源点开进入对应的管理页。",
-                        )
-                    }
-                }
-            }
-            return@BoxWithConstraints
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 设计稿 S05：来源分类 Chip，数量写在 Chip 上
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(SourceFilter.entries.toList(), key = { it.name }) { f ->
-                        val n = when (f) {
-                            SourceFilter.All -> total
-                            SourceFilter.Repos -> subs.size
-                            SourceFilter.Servers -> emby.size
-                            SourceFilter.Drives -> drives.size
-                            SourceFilter.Live -> liveCount
-                        }
-                        FilterChip(
-                            selected = sourceFilter == f, onClick = { sourceFilter = f },
-                            label = { Text("${f.label} $n") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
-                        )
-                    }
-                }
-            }
-            if (sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Repos) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("仓库 ${subs.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        // 设计稿 S05：拖动调整顺序；电视上仍然用菜单里的上移 / 下移
-                        if (!LocalIsTv.current) {
-                            Text("拖动左侧手柄排序", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Live) && liveCount > 0) {
+                    item { GroupHead("直播源 $liveCount") }
+                    item {
+                        val lives = configLives.map { it.name.ifBlank { "直播源" } to it.url.ifBlank { it.api.orEmpty() } } +
+                            userLives.map { it.name.ifBlank { "直播源" } to it.url } +
+                            listOfNotNull(liveApiUrl?.let { "单独设置的直播地址" to it })
+                        GlassPanel {
+                            lives.forEachIndexed { i, (name, url) ->
+                                if (i > 0) PanelDivider()
+                                SourceLi(
+                                    avatar = { SiteAvatar(name, url + name, 40.dp, shape = SiteAvatarShapes.Live) },
+                                    title = name, text = url, onClick = { open(LiveRoute) },
+                                )
+                            }
                         }
                     }
                 }
-                itemsIndexed(order, key = { _, s -> s.url }) { _, sub ->
-                    val isActive = sub.url == current
-                    RepoCard(
-                        sub = sub, meta = metas[sub.url], active = isActive, loading = isActive && state is ConfigState.Loading || sub.url in refreshing,
-                        dragging = dragging == sub.url,
-                        lines = if (isActive) ready?.lines.orEmpty() else repo.decodeLines(metas[sub.url]?.linesJson ?: "[]"),
-                        currentLine = if (isActive) ready?.url else metas[sub.url]?.activeLine,
-                        lineHealth = lineHealth,
-                        onOpen = { open(ConfigDetailRoute(sub.url, sub.name)) },
-                        onUse = { repo.select(sub) },
-                        onLine = { line -> repo.selectLine(sub, line) },
-                        onRefresh = { refresh(sub) },
-                        onEdit = { editing = sub },
-                        onRaw = {
-                            val url = (if (isActive) ready?.url else metas[sub.url]?.activeLine) ?: sub.url
-                            open(RawConfigRoute(url, sub.name))
-                        },
-                        onClearCache = { scope.launch { repo.clearCache(sub); snackbar.showSnackbar("已清除「${sub.name}」的缓存") } },
-                        onDelete = { removing = sub },
-                        onReason = { reason = sub.name to (metas[sub.url]?.lastError ?: "未知原因") },
-                        onMove = { delta -> moveInOrder(sub.url, delta); persistOrder() },
-                        onDragStart = { dragging = sub.url },
-                        onDragMove = { steps -> moveInOrder(sub.url, steps) },
-                        onDragEnd = { dragging = null; persistOrder() },
-                        onDragCancel = {
-                            dragging = null
-                            order.clear()
-                            order.addAll(subs)
-                        },
-                    )
+                if (sourceFilter == SourceFilter.All) {
+                    item { GroupHead("其他来源") }
+                    item {
+                        GlassPanel {
+                            PanelRow(
+                                "媒体服务器与网盘", icon = Icons.Rounded.Dns,
+                                subtitle = "Emby、Jellyfin、SMB、WebDAV、AList 在「媒体库」里管理",
+                                onClick = { open(LibraryRoute) },
+                            )
+                            PanelDivider()
+                            PanelRow(
+                                "直播源", icon = Icons.Rounded.LiveTv,
+                                subtitle = "配置里的 lives[] 与单独添加的直播地址",
+                                onClick = { open(LiveRoute) },
+                            )
+                        }
+                    }
                 }
             }
-            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Servers) && emby.isNotEmpty()) {
-                item { SectionLine("媒体服务器 ${emby.size}") }
-                items(emby, key = { "emby#${it.id}" }) { account ->
-                    SourceRow(
-                        icon = Icons.Rounded.Dns, title = account.server.name,
-                        text = "已登录 ${account.userName}，${account.server.kind.name}",
-                        onClick = { open(LibraryRoute) },
-                    )
-                }
-            }
-            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Drives) && drives.isNotEmpty()) {
-                item { SectionLine("网盘与 NAS ${drives.size}") }
-                items(drives, key = { "drive#${it.id}" }) { drive ->
-                    SourceRow(
-                        icon = Icons.Rounded.Cloud, title = drive.name,
-                        text = listOf(drive.type.label, drive.summary).filter(String::isNotBlank).joinToString("，"),
-                        onClick = { open(LibraryRoute) },
-                    )
-                }
-            }
-            if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Live) && liveCount > 0) {
-                item { SectionLine("直播源 $liveCount") }
-                items(configLives, key = { "live#${it.name}#${it.url}" }) { live ->
-                    SourceRow(Icons.Rounded.LiveTv, live.name.ifBlank { "直播源" }, live.url.ifBlank { live.api.orEmpty() }, onClick = { open(LiveRoute) })
-                }
-                items(userLives, key = { "ulive#${it.url}" }) { live ->
-                    SourceRow(Icons.Rounded.LiveTv, live.name.ifBlank { "直播源" }, live.url, onClick = { open(LiveRoute) })
-                }
-                if (liveApiUrl != null) item {
-                    SourceRow(Icons.Rounded.LiveTv, "单独设置的直播地址", liveApiUrl.orEmpty(), onClick = { open(LiveRoute) })
-                }
-            }
-            if (sourceFilter == SourceFilter.All) item {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text("其他来源", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (sourceFilter == SourceFilter.All) item { OtherSource(Icons.Rounded.Dns, "媒体服务器与网盘", "Emby、Jellyfin、SMB、WebDAV、AList 在「媒体库」里管理") { open(LibraryRoute) } }
-            if (sourceFilter == SourceFilter.All) item { OtherSource(Icons.Rounded.LiveTv, "直播源", "配置里的 lives[] 与单独添加的直播地址") { open(LiveRoute) } }
-        }
         }
     }
     if (push) PushDialog { push = false }
 
     editing?.let { sub -> EditDialog(sub, onDismiss = { editing = null }) { name, url -> editing = null; scope.launch { repo.updateSubscription(sub, name, url) } } }
     removing?.let { sub ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("删除仓库") },
             text = { Text("删除「${sub.name}」？只从列表里移除并清掉它的缓存，不影响配置本身。") },
@@ -520,7 +575,7 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
         )
     }
     reason?.let { (name, text) ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { reason = null },
             title = { Text("「$name」刷新失败") },
             text = { Text(text) },
@@ -529,7 +584,67 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
     }
 }
 
-/** 仓库卡：状态点 + 更新时间 + 四个数字（站点、直播、解析、爬虫包）；多仓订阅的线路就地切换。 */
+/** 顶栏的图标按钮：手机 / 平板是玻璃圆钮（设计稿 `.icon-btn.gl`），电视保持原来的普通图标按钮。 */
+@Composable
+internal fun BarIcon(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    if (LocalIsTv.current) {
+        IconButton(onClick = onClick) { Icon(icon, contentDescription) }
+    } else {
+        GlassIconButton(icon, contentDescription, onClick = onClick)
+    }
+}
+
+/** 仓库「更多」菜单里的动作（设计稿 S05）：使用、刷新、编辑、原始配置、清缓存、上移 / 下移、删除。 */
+private class RepoActions(
+    val onUse: () -> Unit,
+    val onRefresh: () -> Unit,
+    val onEdit: () -> Unit,
+    val onRaw: () -> Unit,
+    val onClearCache: () -> Unit,
+    val onMove: (Int) -> Unit,
+    val onDelete: () -> Unit,
+)
+
+@Composable
+private fun RepoMenu(expanded: Boolean, active: Boolean, actions: RepoActions, onDismiss: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    DropdownMenu(expanded, onDismissRequest = onDismiss) {
+        if (!active) DropdownMenuItem(text = { Text("使用这个仓库") }, leadingIcon = { Icon(Icons.Rounded.PlayCircle, null) }, onClick = { onDismiss(); actions.onUse() })
+        DropdownMenuItem(text = { Text("刷新") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { onDismiss(); actions.onRefresh() })
+        DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { onDismiss(); actions.onEdit() })
+        DropdownMenuItem(text = { Text("原始配置") }, leadingIcon = { Icon(Icons.Rounded.DataObject, null) }, onClick = { onDismiss(); actions.onRaw() })
+        DropdownMenuItem(text = { Text("清除缓存") }, leadingIcon = { Icon(Icons.Rounded.CleaningServices, null) }, onClick = { onDismiss(); actions.onClearCache() })
+        DropdownMenuItem(text = { Text("上移") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = { onDismiss(); actions.onMove(-1) })
+        DropdownMenuItem(text = { Text("下移") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = { onDismiss(); actions.onMove(1) })
+        DropdownMenuItem(text = { Text("删除", color = c.error) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = c.error) }, onClick = { onDismiss(); actions.onDelete() })
+    }
+}
+
+/** 「默认」徽标（设计稿 `.badge.pri`）。 */
+@Composable
+private fun DefaultBadge() {
+    val c = MaterialTheme.colorScheme
+    Surface(color = c.primary, contentColor = c.onPrimary, shape = RoundedCornerShape(8.dp)) {
+        Text("默认", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+/** 仓库状态一句话：「今天 20:14 更新，多仓订阅」或「刷新失败，正在用昨天的缓存」。 */
+private fun repoStatus(meta: ConfigMeta?, multi: Boolean): String {
+    val failing = meta != null && meta.lastErrorAt > meta.lastSuccess
+    return when {
+        failing && meta!!.lastSuccess > 0 -> "刷新失败，正在用${relativeDay(meta.lastSuccess)}的缓存"
+        failing -> "加载失败"
+        meta != null && meta.lastSuccess > 0 -> "${relativeTime(meta.lastSuccess)} 更新" + if (multi) "，多仓订阅" else ""
+        else -> "还没加载过"
+    }
+}
+
+/**
+ * 仓库卡（设计稿 S05 标注 2 / 3 / 4，`.a7-panel.glass`）：曲奇 4 头像 52 dp、19 sp 名称与「默认」徽标、
+ * 状态点 + 更新时间；下面是站点 / 直播 / 解析 / 爬虫包四个大数字；多仓订阅的线路是连接式按钮组，就地切换。
+ * 默认仓库用主色玻璃。刷新失败时保留缓存，卡片写明原因，给「查看原因」与「重试」。长按或「更多」打开菜单。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RepoCard(
@@ -542,22 +657,17 @@ private fun RepoCard(
     lines: List<Depot>,
     currentLine: String?,
     lineHealth: Map<String, Health>,
+    actions: RepoActions,
     onOpen: () -> Unit,
-    onUse: () -> Unit,
     onLine: (Depot) -> Unit,
-    onRefresh: () -> Unit,
-    onEdit: () -> Unit,
-    onRaw: () -> Unit,
-    onClearCache: () -> Unit,
-    onDelete: () -> Unit,
     onReason: () -> Unit,
-    onMove: (Int) -> Unit,
     onDragStart: () -> Unit,
     onDragMove: (Int) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    val tv = LocalIsTv.current
     var menu by remember { mutableStateOf(false) }
     // 拖动排序：每跨过约 64 dp 触发一次上移 / 下移（设计稿 S05）
     var dragAccum by remember { mutableStateOf(0f) }
@@ -567,18 +677,23 @@ private fun RepoCard(
     val endDrag by rememberUpdatedState(onDragEnd)
     val cancelDrag by rememberUpdatedState(onDragCancel)
     val failing = meta != null && meta.lastErrorAt > meta.lastSuccess
-    val shape = RoundedCornerShape(20.dp)
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = if (active) c.secondaryContainer.copy(alpha = .55f) else c.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth().tvFocus(shape, 1.02f).combinedClickable(onClick = onOpen, onLongClick = { menu = true }),
-    ) {
-        Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 4.dp, bottom = 12.dp)) {
+    val content = if (active) c.onPrimaryContainer else c.onSurface
+    val note = if (active) c.onPrimaryContainer.copy(alpha = .78f) else c.onSurfaceVariant
+    val noteStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp)
+    CompositionLocalProvider(LocalContentColor provides content) {
+        Column(
+            Modifier.fillMaxWidth()
+                .tvFocus(PanelShape, 1.02f)
+                .then(if (active) Modifier.glassPrimary(PanelShape) else Modifier.glass(PanelShape))
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true })
+                .padding(start = if (tv) 18.dp else 8.dp, end = 6.dp, top = 16.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 设计稿 S05：拖动左侧手柄调整来源顺序，松手后写回（首页 / 切源面板 / 搜索都按它）
-                if (!LocalIsTv.current) {
+                if (!tv) {
                     Box(
-                        Modifier.size(26.dp).pointerInput(Unit) {
+                        Modifier.size(width = 28.dp, height = 52.dp).pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
                                     dragAccum = 0f
@@ -604,172 +719,304 @@ private fun RepoCard(
                         },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Rounded.DragIndicator, "拖动排序",
-                            tint = if (dragging) c.primary else c.outline,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Icon(Icons.Rounded.DragIndicator, "拖动排序", tint = if (dragging) c.primary else note, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(2.dp))
                 }
-                SiteAvatar(sub.name, sub.url, 44.dp, health = when {
-                    failing -> false
-                    meta?.lastSuccess?.let { it > 0 } == true -> true
-                    else -> null
-                })
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+                SiteAvatar(sub.name, sub.url, 52.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(sub.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(
+                            sub.name, style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 26.sp),
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                        )
                         if (active) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(color = c.primary, shape = RoundedCornerShape(6.dp)) {
-                                Text("正在用", color = c.onPrimary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-                            }
+                            Spacer(Modifier.width(8.dp))
+                            DefaultBadge()
                         }
                     }
-                    Text(
-                        when {
-                            failing && meta.lastSuccess > 0 -> "刷新失败，正在用${relativeDay(meta.lastSuccess)}的缓存"
-                            failing -> "加载失败"
-                            meta != null && meta.lastSuccess > 0 -> "${relativeTime(meta.lastSuccess)} 更新" + if (lines.isNotEmpty()) "，多仓订阅" else ""
-                            else -> "还没加载过"
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = if (failing) c.error else c.onSurfaceVariant, maxLines = 1,
-                    )
-                    Text(ConfigUrls.short(sub.url), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 设计稿 `.dot-ok / .dot-bad`：状态点放在更新时间前
+                        val dot = when {
+                            failing -> c.error
+                            meta?.lastSuccess?.let { it > 0 } == true -> DotOk
+                            else -> null
+                        }
+                        if (dot != null) {
+                            Box(Modifier.size(8.dp).background(dot, CircleShape))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(repoStatus(meta, lines.isNotEmpty()), style = noteStyle, color = if (failing) c.error else note, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(ConfigUrls.short(sub.url), style = noteStyle, color = note, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (loading) LoadingIndicator(Modifier.size(32.dp))
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        if (!active) DropdownMenuItem(text = { Text("使用这个仓库") }, leadingIcon = { Icon(Icons.Rounded.PlayCircle, null) }, onClick = { menu = false; onUse() })
-                        DropdownMenuItem(text = { Text("刷新") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { menu = false; onRefresh() })
-                        DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                        DropdownMenuItem(text = { Text("原始配置") }, leadingIcon = { Icon(Icons.Rounded.DataObject, null) }, onClick = { menu = false; onRaw() })
-                        DropdownMenuItem(text = { Text("清除缓存") }, leadingIcon = { Icon(Icons.Rounded.CleaningServices, null) }, onClick = { menu = false; onClearCache() })
-                        DropdownMenuItem(text = { Text("上移") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) }, onClick = { menu = false; onMove(-1) })
-                        DropdownMenuItem(text = { Text("下移") }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) }, onClick = { menu = false; onMove(1) })
-                        DropdownMenuItem(text = { Text("删除", color = c.error) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = c.error) }, onClick = { menu = false; onDelete() })
-                    }
+                    IconButton(onClick = { menu = true }, modifier = Modifier.tvFocus(CircleShape)) { Icon(Icons.Rounded.MoreVert, "更多") }
+                    RepoMenu(menu, active, actions) { menu = false }
                 }
             }
-            if (meta != null && meta.lastSuccess > 0) {
-                Row(Modifier.padding(top = 10.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Stat(meta.siteCount, "站点")
-                    Stat(meta.liveCount, "直播")
-                    Stat(meta.parseCount, "解析")
+            val bodyStart = if (tv) 0.dp else 10.dp
+            if (failing) {
+                // 设计稿 S05 标注 4：失败也能用，写明还剩什么，给原因与重试
+                Row(Modifier.fillMaxWidth().padding(start = bodyStart, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        meta?.takeIf { it.lastSuccess > 0 }?.let { "${it.siteCount} 站点，${it.liveCount} 直播，${it.parseCount} 解析" } ?: "没有可用的缓存",
+                        style = noteStyle, color = note, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = onReason, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("查看原因") }
+                    FilledTonalButton(onClick = actions.onRefresh, modifier = Modifier.height(36.dp).tvFocus(RoundedCornerShape(50)), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("重试") }
+                }
+            } else if (meta != null && meta.lastSuccess > 0) {
+                // 设计稿 S05 标注 2：四个大数字（站点、直播、解析、爬虫包）
+                Row(Modifier.fillMaxWidth().padding(start = bodyStart, end = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    StatXl(meta.siteCount.toString(), "站点")
+                    StatXl(meta.liveCount.toString(), "直播")
+                    StatXl(meta.parseCount.toString(), "解析")
                     if (meta.hasSpider) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Verified, null, Modifier.size(16.dp), tint = c.primary)
-                            Spacer(Modifier.width(4.dp))
-                            Text("爬虫包", style = MaterialTheme.typography.bodySmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.height(34.dp), contentAlignment = Alignment.CenterStart) {
+                                Icon(Icons.Rounded.Verified, "爬虫包已就绪", Modifier.size(28.dp), tint = c.primary)
+                            }
+                            Text("爬虫包", style = noteStyle, color = c.onSurfaceVariant)
                         }
                     }
                 }
             }
-            if (failing) {
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onReason) { Text("查看原因") }
-                    TextButton(onClick = onRefresh) { Text("重试") }
-                }
-            }
             if (lines.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 8.dp, end = 12.dp)) {
-                    items(lines, key = { it.url }) { line ->
-                        val h = lineHealth[line.url]
-                        val failed = h != null && !h.ok
-                        FilterChip(
-                            selected = line.url == currentLine, onClick = { onLine(line) },
-                            label = {
-                                Text(line.name)
-                                if (h != null) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(latencyText(h.latencyMs, failed), style = MaterialTheme.typography.labelSmall, color = if (failed) c.error else c.onSurfaceVariant)
-                                }
-                            },
-                            leadingIcon = if (line.url == currentLine) ({ Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }) else null,
-                            modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
-                        )
-                    }
+                // 设计稿 S05 标注 3：多仓订阅的线路就地切换，不必进详情
+                LineGroup(lines, currentLine, lineHealth, onLine, Modifier.padding(start = bodyStart, end = 12.dp))
+            }
+        }
+    }
+}
+
+/**
+ * 线路的连接式按钮组（设计稿 `.btn-group` 「线路一 86ms」）：横向滚动，选中项是主色实心。
+ * 电视上保持原来的 FilterChip。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun LineGroup(
+    lines: List<Depot>,
+    current: String?,
+    health: Map<String, Health>,
+    onSelect: (Depot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = MaterialTheme.colorScheme
+    if (LocalIsTv.current) {
+        LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(lines, key = { it.url }) { line ->
+                val h = health[line.url]
+                val failed = h != null && !h.ok
+                FilterChip(
+                    selected = line.url == current, onClick = { onSelect(line) },
+                    label = {
+                        Text(line.name)
+                        if (h != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(latencyText(h.latencyMs, failed), style = MaterialTheme.typography.labelSmall, color = if (failed) c.error else c.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = if (line.url == current) ({ Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }) else null,
+                    modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                )
+            }
+        }
+        return
+    }
+    val colors = ToggleButtonDefaults.colors(
+        containerColor = c.surfaceContainerHighest.copy(alpha = .5f),
+        contentColor = c.onSurface,
+        checkedContainerColor = c.primary,
+        checkedContentColor = c.onPrimary,
+    )
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        lines.forEachIndexed { i, line ->
+            if (i > 0) Spacer(Modifier.width(ButtonGroupDefaults.ConnectedSpaceBetween))
+            val h = health[line.url]
+            val failed = h != null && !h.ok
+            val checked = line.url == current
+            ToggleButton(
+                checked = checked, onCheckedChange = { if (!checked) onSelect(line) },
+                shapes = connectedShapes(i, lines.size), colors = colors,
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(line.name, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), maxLines = 1)
+                if (h != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        latencyText(h.latencyMs, failed), style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        color = when {
+                            checked -> c.onPrimary.copy(alpha = .8f)
+                            failed -> c.error
+                            else -> c.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
                 }
             }
         }
     }
 }
 
-/** 并排布局左栏的一行（媒体服务器 / 网盘 / 直播）：紧凑显示名称和说明。 */
+/** 连接式按钮组里第 [i] 个按钮的形状：首尾外侧全圆，中间小圆角。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WideRow(title: String, text: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick, shape = RoundedCornerShape(14.dp), color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(14.dp), 1.01f),
+private fun connectedShapes(i: Int, n: Int): ToggleButtonShapes = when {
+    n == 1 -> ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight)
+    i == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+    i == n - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+}
+
+/**
+ * 平板 / 电视右栏的仓库页头（设计稿 S05 平板）：头像、名称与「默认」、地址与更新时间，
+ * 右边「刷新」「原始配置」和「更多」菜单（编辑、清缓存、排序、删除也能在这里做）。
+ */
+@Composable
+private fun DetailHeader(sub: Subscription, meta: ConfigMeta?, active: Boolean, loading: Boolean, actions: RepoActions) {
+    val c = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = Space.Page, end = 16.dp, top = 4.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SiteAvatar(sub.name, sub.url, 52.dp)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    sub.name, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (active) {
+                    Spacer(Modifier.width(8.dp))
+                    DefaultBadge()
+                }
+            }
+            Text(
+                ConfigUrls.masked(sub.url) + "，" + repoStatus(meta, false),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (loading) LoadingIndicator(Modifier.size(32.dp))
+        FilledTonalButton(onClick = actions.onRefresh, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("刷新")
+        }
+        OutlinedButton(onClick = actions.onRaw, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+            Icon(Icons.Rounded.DataObject, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("原始配置")
+        }
+        Box {
+            IconButton(onClick = { menu = true }, modifier = Modifier.tvFocus(CircleShape)) { Icon(Icons.Rounded.MoreVert, "更多") }
+            RepoMenu(menu, active, actions) { menu = false }
         }
     }
 }
 
+/** 并排布局左栏的一行（设计稿 S05 平板 `.li.rounded`）：头像、名称与说明；选中项是 secondaryContainer。 */
 @Composable
-private fun SectionLine(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-}
-
-/** 媒体服务器 / 网盘 / 直播源的一行：与仓库卡同级，点开进入对应管理页。 */
-@Composable
-private fun SourceRow(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
+private fun WideRow(
+    title: String,
+    text: String,
+    error: Boolean = false,
+    selected: Boolean = false,
+    badge: String? = null,
+    avatar: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(16.dp), 1.02f),
+        onClick = onClick, shape = shape,
+        color = if (selected) c.secondaryContainer else Color.Transparent,
+        contentColor = if (selected) c.onSecondaryContainer else c.onSurface,
+        modifier = Modifier.fillMaxWidth().tvFocus(shape, 1.01f),
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            avatar()
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (text.isNotBlank()) {
+                    Text(
+                        text, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        color = if (error) c.error else c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (badge != null) {
+                Spacer(Modifier.width(8.dp))
+                DefaultBadge()
             }
         }
     }
 }
 
+/** 左栏里的分组小标题（设计稿 S05 平板「直播」）。 */
 @Composable
-private fun Stat(n: Int, label: String) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(n.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(3.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 2.dp))
+private fun PaneLabel(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp),
+    )
+}
+
+/** 玻璃分组上方的小标题（同「我的 › 片源」的 `.a7-h`：14 sp 半粗、主色），右侧可带一句提示。 */
+@Composable
+private fun GroupHead(text: String, hint: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = .3.sp),
+            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
+        )
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/**
+ * 媒体服务器 / 网盘 / 直播源在玻璃面板里的一行（设计稿 S05 `.group-card.glass .li`）：形状头像（四叶 / 拱形 / 胶囊）、
+ * 名称与说明，60 dp 起；点开进入对应管理页。
+ */
 @Composable
-private fun OtherSource(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(16.dp), 1.02f)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+private fun SourceLi(avatar: @Composable () -> Unit, title: String, text: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(20.dp), 1.02f).clickable(onClick = onClick)
+            .heightIn(min = Space.RowMin).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        avatar()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
+/** 编辑仓库的名称与地址（设计稿 S05）：厚玻璃对话框里两个玻璃输入框，地址下面实时给出识别提示。 */
 @Composable
 fun EditDialog(sub: Subscription, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var name by remember { mutableStateOf(sub.name) }
     var url by remember { mutableStateOf(sub.url) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("编辑仓库") },
         text = {
-            Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(url, { url = it }, label = { Text("配置地址") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                ConfigUrls.hints(url).forEach { Text(it.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextField(
+                    name, { name = it }, label = { Text("名称") }, singleLine = true,
+                    shape = GlassFieldShape, colors = glassFieldColors(), modifier = Modifier.fillMaxWidth(),
+                )
+                TextField(
+                    url, { url = it }, label = { Text("配置地址") }, singleLine = true,
+                    shape = GlassFieldShape, colors = glassFieldColors(), modifier = Modifier.fillMaxWidth(),
+                )
+                ConfigUrls.hints(url).forEach { Text(it.text, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.primary) }
                 Spacer(Modifier.height(4.dp))
             }
         },
