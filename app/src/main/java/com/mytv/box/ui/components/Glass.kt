@@ -1,0 +1,322 @@
+package com.mytv.box.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.AmbientShade
+import com.mytv.box.ui.theme.FrostLevel
+import com.mytv.box.ui.theme.GlassLevel
+import com.mytv.box.ui.theme.LargeTitleStyle
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.LocalOnAmbient
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.SectionTitleStyle
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.frosted
+import com.mytv.box.ui.theme.glass
+import com.mytv.box.ui.vod.tvFocus
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+
+/**
+ * v0.7 的一级 / 工具页骨架（设计稿 2.2、2.6「大标题与玻璃面板」）：
+ * 背后铺氛围底（[ambient] 是封面地址，空的时候用品牌色网格），顶上是 M3 Expressive 的大标题栏，
+ * 展开时透明、34 sp 大标题直接落在氛围底上，滚动折叠成小标题栏后铺 thin 磨砂。
+ * 电视上保持原来的不透明小标题栏。[topBar] 不为空时整个替换顶栏（例如多选态）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AmbientScaffold(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    back: (() -> Unit)? = null,
+    ambient: String? = null,
+    shade: AmbientShade = AmbientShade.Normal,
+    actions: @Composable RowScope.() -> Unit = {},
+    topBar: (@Composable () -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val tv = LocalIsTv.current
+    val haze = rememberHazeState()
+    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Box(modifier.fillMaxSize()) {
+        AmbientBackdrop(ambient, Modifier.fillMaxSize(), shade)
+        CompositionLocalProvider(LocalOnAmbient provides !tv) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.nestedScroll(behavior.nestedScrollConnection)),
+                containerColor = Color.Transparent,
+                topBar = topBar ?: {
+                    if (tv) {
+                        TopAppBar(
+                            title = { Text(title) },
+                            navigationIcon = { if (back != null) BackButton(back) },
+                            actions = actions,
+                        )
+                    } else {
+                        LargeTitleBar(title, behavior, haze, subtitle = subtitle, back = back, actions = actions)
+                    }
+                },
+                bottomBar = bottomBar,
+                snackbarHost = snackbarHost,
+                floatingActionButton = floatingActionButton,
+            ) { padding ->
+                Box(Modifier.fillMaxSize().hazeSource(haze)) { content(padding) }
+            }
+        }
+    }
+}
+
+/**
+ * 大标题栏（M3 Expressive Large flexible top app bar）：标题 34 sp 黑体，副标题 15 sp；
+ * 返回与操作按钮是玻璃圆钮。折叠进度越大，背后的 thin 磨砂越实。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun LargeTitleBar(
+    title: String,
+    behavior: TopAppBarScrollBehavior,
+    haze: HazeState?,
+    subtitle: String? = null,
+    back: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Box {
+        if (haze != null) {
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = behavior.state.collapsedFraction }.frosted(haze, FrostLevel.Thin))
+        }
+        // LargeFlexibleTopAppBar 的展开标题取 displaySmall；本应用的 display 是片名宋体，这里换成黑体大标题
+        MaterialTheme(typography = MaterialTheme.typography.copy(displaySmall = LargeTitleStyle)) {
+            LargeFlexibleTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                navigationIcon = {
+                    if (back != null) GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = back, modifier = Modifier.padding(start = 4.dp))
+                },
+                actions = actions,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                scrollBehavior = behavior,
+            )
+        }
+    }
+}
+
+/** 玻璃圆钮（设计稿 `.icon-btn.gl`）：大标题栏、氛围底上的图标按钮。[badge] 右上角红点。 */
+@Composable
+fun GlassIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    badge: Boolean = false,
+) {
+    IconButton(onClick = onClick, modifier = modifier.tvFocus(CircleShape).size(size).glass(CircleShape, GlassLevel.Regular)) {
+        if (badge) {
+            BadgedBox(badge = { Badge() }) { Icon(icon, contentDescription) }
+        } else {
+            Icon(icon, contentDescription)
+        }
+    }
+}
+
+/** 玻璃面板（设计稿 `.group-card.glass`）：圆角 28 dp，内容分组放在上面。 */
+@Composable
+fun GlassPanel(
+    modifier: Modifier = Modifier,
+    level: GlassLevel = GlassLevel.Regular,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(modifier.fillMaxWidth().glass(PanelShape, level), content = content)
+    }
+}
+
+/**
+ * 玻璃面板里的一行（设计稿 `.app.v7 .li`）：60 dp 起，左边图标、中间标题与说明、右边数值与箭头。
+ * [badge] 是右侧的红色徽标文字（例如「3 部有更新」）。
+ */
+@Composable
+fun PanelRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    subtitle: String? = null,
+    value: String? = null,
+    badge: String? = null,
+    chevron: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.tvFocus(RoundedCornerShape(20.dp), 1.02f).clickable(onClick = onClick) else Modifier)
+            .heightIn(min = Space.RowMin)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = c.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (badge != null) {
+            Badge(containerColor = c.error, contentColor = c.onError) { Text(badge, modifier = Modifier.padding(horizontal = 4.dp)) }
+        }
+        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.onSurfaceVariant, maxLines = 1)
+        trailing?.invoke()
+        if (chevron && onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
+    }
+}
+
+/** 面板里两行之间的分隔线：有图标的行从文字起头处开始（62 dp），35% 透明。 */
+@Composable
+fun PanelDivider(inset: Boolean = true) {
+    HorizontalDivider(
+        Modifier.padding(start = if (inset) 62.dp else 20.dp, end = 20.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f),
+    )
+}
+
+/** 分区标题（设计稿 `.app.v7 .row-head`）：21 sp 粗体，右侧可带「全部 ›」。 */
+@Composable
+fun SectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(start = Space.Page, end = 12.dp, top = 22.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = SectionTitleStyle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        trailing?.invoke(this)
+        if (action != null && onAction != null) {
+            TextButton(onClick = onAction, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+                Text(action, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** 玻璃按钮组（设计稿 `.gbtn-row`）：次要动作排成一行，代替一排 tonal 按钮。 */
+@Composable
+fun GlassActionRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
+}
+
+/** 玻璃按钮（设计稿 `.gbtn`）：64 dp 高，图标在上、字在下；选中项换成 secondaryContainer 实心色。 */
+@Composable
+fun RowScope.GlassAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val c = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = shape,
+        color = if (selected) c.secondaryContainer else Color.Transparent,
+        contentColor = if (selected) c.onSecondaryContainer else c.onSurface,
+        modifier = modifier.weight(1f).height(64.dp).tvFocus(shape, 1.05f).then(if (selected) Modifier else Modifier.glass(shape)),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, null, Modifier.size(22.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 大号统计数字（设计稿 `.stat-xl`）：30 sp 数字 + 13 sp 说明，「我的」页头用。 */
+@Composable
+fun StatXl(value: String, label: String, modifier: Modifier = Modifier, unit: String? = null, onClick: (() -> Unit)? = null) {
+    Column(
+        modifier.then(if (onClick != null) Modifier.tvFocus(RoundedCornerShape(12.dp)).clickable(onClick = onClick) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.5).sp), fontWeight = FontWeight.SemiBold)
+            if (unit != null) {
+                Spacer(Modifier.width(2.dp))
+                Text(unit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+            }
+        }
+        Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
