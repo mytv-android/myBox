@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -70,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -100,6 +102,8 @@ import com.mytv.box.library.drive.MediaStoreFileSystem
 import com.mytv.box.library.drive.MediaStoreSummary
 import com.mytv.box.library.drive.SmbDevice
 import com.mytv.box.library.drive.SmbDeviceKind
+import com.mytv.box.library.drive.SmbFillRoute
+import com.mytv.box.library.drive.SmbFillSession
 import com.mytv.box.media.MediaErrorKind
 import com.mytv.box.media.MediaException
 import com.mytv.box.media.smb.SmbLocation
@@ -116,8 +120,11 @@ import com.mytv.box.ui.library.common.LibraryPage
 import com.mytv.box.ui.library.common.SectionTitle
 import com.mytv.box.ui.library.common.horizontalGutter
 import com.mytv.box.ui.library.emby.backToLibrary
+import com.mytv.box.tvbox.LocalEndpoint
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.vod.QrCode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 fun DriveType.icon(): ImageVector = when (this) {
@@ -126,6 +133,7 @@ fun DriveType.icon(): ImageVector = when (this) {
     DriveType.AList -> Icons.Rounded.Cloud
     DriveType.Saf -> Icons.Rounded.FolderOpen
     DriveType.MediaStore -> Icons.Rounded.Smartphone
+    DriveType.Local -> Icons.Rounded.FolderOpen
 }
 
 fun DriveType.tag(): String = when (this) {
@@ -134,6 +142,7 @@ fun DriveType.tag(): String = when (this) {
     DriveType.AList -> "AList"
     DriveType.Saf -> "本机"
     DriveType.MediaStore -> "本机"
+    DriveType.Local -> "本机"
 }
 
 @Composable
@@ -491,8 +500,8 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
                     )
                     EncodingPicker(smb1Encoding) { smb1Encoding = it }
                     Text(
-                        "SMB2 起文件名统一用 Unicode，不用选编码。myBox 当前版本不含 SMB1 的 jcifs 组件，" +
-                            "继续连接时会说明具体原因；编码选项会保存下来。",
+                        "SMB2 起文件名统一用 Unicode，不用选编码。继续连接会改用 SMB1 组件（jcifs-ng），" +
+                            "445 不通时自动回落 139；这个位置会一直带着「SMB1」标签。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -538,6 +547,7 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
         domain = domain.trim(),
         guest = guest,
         encoding = encoding,
+        smb1 = route.smb1,
     )
 
     fun connect() {
@@ -580,6 +590,37 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                 }
             }.onFailure { error = smbError(it) }
             busy = false
+        }
+    }
+
+    // 设计稿 S16：电视上选设备后，账号可以用手机扫码填写，遥控器输入作为备选
+    val tv = LocalIsTv.current
+    val fillRoute = remember { SmbFillRoute() }
+    var fillSession by remember { mutableStateOf<SmbFillSession?>(null) }
+    if (tv) {
+        DisposableEffect(Unit) {
+            container.server.register(fillRoute)
+            fillSession = fillRoute.start(route.host, route.name ?: route.host)
+            onDispose {
+                container.server.unregister(fillRoute)
+                fillRoute.stop(fillSession)
+            }
+        }
+        LaunchedEffect(fillSession) {
+            val s = fillSession ?: return@LaunchedEffect
+            while (true) {
+                val creds = s.take()
+                if (creds != null) {
+                    guest = creds.guest
+                    username = creds.username
+                    password = creds.password
+                    domain = creds.domain
+                    if (creds.encoding.isNotBlank()) encoding = creds.encoding
+                    connect()
+                    break
+                }
+                delay(600)
+            }
         }
     }
 
@@ -632,10 +673,29 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                         Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
                         if (route.smb1) {
                             Text(
-                                "如果提示「只支持 SMB1」：当前版本没有内置 SMB1（jcifs）组件，无法建立连接。" +
-                                    "请把设备后台的 SMB 版本改成 SMB2 或更高；编码选项已经保存，加入 SMB1 支持后会生效。",
+                                "SMB1 连接失败时，优先确认设备后台的 SMB1 开关已打开、和手机在同一网段；" +
+                                    "中文文件名乱码就换一个编码再连。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                    if (tv && result == null) {
+                        // 设计稿 S16：电视上账号由手机扫码填写，遥控器输入作为备选
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                QrCode(
+                                    SmbFillRoute.qrUrl(LocalEndpoint.baseUrl(local = false), fillSession?.token.orEmpty()),
+                                    Modifier.size(132.dp),
+                                )
+                                Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("用手机扫码填写", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "手机打开后输入账号密码，连接和列共享都由电视完成；遥控器输入作为备选。",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(SmbFillRoute.displayUrl(LocalEndpoint.baseUrl(local = false)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                     }
                     if (result == null) {
@@ -722,9 +782,9 @@ fun DriveFormScreen(container: AppContainer, nav: Navigator, route: DriveFormRou
         var u = url.trim()
         if (u.isEmpty()) return u
         if (!u.contains("://")) u = "http://$u"
-        // 不写端口时用 5244（§4.9）
+        // 不写端口时用 5244（§4.9）：IP、主机名、mDNS 名字都一样；https 保持 443
         val parsed = runCatching { Uri.parse(u) }.getOrNull()
-        if (parsed != null && parsed.port == -1 && parsed.scheme == "http" && type == DriveType.WebDav && parsed.host?.let { h -> h.firstOrNull()?.isDigit() == true || !h.contains('.') } == true) {
+        if (parsed != null && parsed.port == -1 && parsed.scheme == "http" && type == DriveType.WebDav && !parsed.host.isNullOrBlank()) {
             u = u.replaceFirst(parsed.host!!, parsed.host + ":5244")
         }
         return u

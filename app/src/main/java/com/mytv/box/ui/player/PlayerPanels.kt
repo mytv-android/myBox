@@ -500,6 +500,10 @@ fun trackOptions(tracks: Tracks, type: Int): List<TrackOption> = buildList {
     }
 }
 
+/** 功能按钮上显示的当前值（设计稿 S10：按钮直接显示当前值，如字幕选的是「国语」）。 */
+fun currentTrackLabel(tracks: Tracks, type: Int, fallback: String): String =
+    trackOptions(tracks, type).firstOrNull { it.selected }?.label?.take(12)?.takeIf { it.isNotBlank() } ?: fallback
+
 fun selectTrack(player: KernelPlayer, option: TrackOption) = player.selectTrack(option)
 
 /** 清掉手动指定，交回给「自动」（自适应 / 语言偏好）。 */

@@ -24,6 +24,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.SkipNext
@@ -124,6 +127,8 @@ import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.PlaybackKernel
 import com.mytv.box.data.PlayerSettings
 import com.mytv.box.diag.AppLog
+import com.mytv.box.vod.CandidateOrder
+import com.mytv.box.vod.CandidateSort
 import com.mytv.box.vod.TitleMatcher
 import com.mytv.box.playback.PlaybackControl
 import com.mytv.box.playback.PlaybackInfo
@@ -133,6 +138,7 @@ import com.mytv.box.ui.cast.CastMiniBar
 import com.mytv.box.ui.cast.CastPanelContent
 import com.mytv.box.ui.feedback.PlayerDebugOverlay
 import com.mytv.box.ui.navigation.DetailRoute
+import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
 import com.mytv.box.ui.player.danmaku.DanmakuOverlay
@@ -140,6 +146,11 @@ import com.mytv.box.ui.remote.CastControlRoute
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.ui.vod.ChangeSourceSheet
+import com.mytv.box.ui.vod.VodCard
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -255,6 +266,8 @@ private fun PlayerContent(
     val fsEngine = rememberFsPlayerEngine(container, engineOptions)
     val player: KernelPlayer = if (kernel == PlaybackKernel.FsPlayer) fsEngine else exoEngine.kernel
     val pb = rememberPlaybackState(player)
+    // 画面截图（设计稿 S10 的相机按钮）
+    val capture = remember { PlayerCapture() }
     LaunchedEffect(player, settings.subtitleDelayMs) { player.setSubtitleDelayMs(settings.subtitleDelayMs) }
 
     // 播放中切内核：记住当前位置，停掉旧内核，新内核从这一秒接着播
@@ -304,6 +317,8 @@ private fun PlayerContent(
     var tvRow by remember { mutableStateOf(false) }
     var seekPreview by remember { mutableStateOf<Long?>(null) }
     var seekCommitAt by remember { mutableLongStateOf(0L) }
+    // 拖动进度时的预览帧：手机竖屏、横屏与电视共用（取不到为 null，界面退回文字）
+    val seekThumbnail = rememberSeekThumbnail(thumbnailLoader, lastMedia, seekPreview)
     var toast by remember { mutableStateOf<Pair<String, (() -> Unit)?>?>(null) }
     var toastAt by remember { mutableLongStateOf(0L) }
     var sleep by remember { mutableStateOf<Int?>(null) }
@@ -326,6 +341,18 @@ private fun PlayerContent(
     fun showToast(text: String, undo: (() -> Unit)? = null) {
         toast = text to undo
         toastAt = now()
+    }
+
+    fun captureFrame() {
+        scope.launch {
+            val bitmap = capture.grab()
+            if (bitmap == null) {
+                showToast("这一帧截不下来，换 TextureView 渲染再试")
+            } else {
+                val saved = withContext(Dispatchers.IO) { savePlayerCapture(context, bitmap) }
+                showToast(if (saved) "已保存到相册 Pictures/myBox" else "保存截图失败")
+            }
+        }
     }
 
     fun duration() = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
@@ -816,7 +843,7 @@ private fun PlayerContent(
         val density = LocalDensity.current
         val video: @Composable (Modifier, Boolean) -> Unit = { modifier, interactive ->
             Box(modifier.background(Color.Black)) {
-                PlayerSurface(player, if (kernel == PlaybackKernel.FsPlayer) fsEngine else null, settings.aspect, render, subtitleScale)
+                PlayerSurface(player, if (kernel == PlaybackKernel.FsPlayer) fsEngine else null, settings.aspect, render, subtitleScale, capture = capture)
                 // 画中画、解析中和出错时不画弹幕（出错时画面停在最后一帧，弹幕也会定在那里）
                 if (!pipMode && ui.phase is PlayerPhase.Ready) {
                     DanmakuOverlay(
@@ -872,7 +899,7 @@ private fun PlayerContent(
                 seekPreview?.let { target ->
                     SeekPreview(
                         target, pb.duration, target - pb.position,
-                        rememberSeekThumbnail(thumbnailLoader, lastMedia, target), Modifier.align(Alignment.Center),
+                        seekThumbnail, Modifier.align(Alignment.Center),
                     )
                 }
                 if (longPressing) Pill("长按 ${formatSpeed(settings.longPressSpeed)} 快进中", Modifier.align(Alignment.TopCenter).padding(top = 56.dp), icon = Icons.Rounded.FastForward)
@@ -991,8 +1018,12 @@ private fun PlayerContent(
             if (ui.isVod) add(Triple("选集", Icons.AutoMirrored.Rounded.PlaylistPlay, { panel = PlayerPanel.Episodes }))
             if (hasLines) add(Triple("线路", Icons.Rounded.Route, { panel = PlayerPanel.Lines }))
             if (isTv && ui.qualities.size > 1) add(Triple("画质", Icons.Rounded.Hd, { panel = PlayerPanel.Quality }))
-            val multiTracks = pb.tracks.trackCount(C.TRACK_TYPE_AUDIO) > 1 || pb.tracks.trackCount(C.TRACK_TYPE_VIDEO) > 1
-            add(Triple(if (multiTracks) "轨道" else "字幕", Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
+            // 设计稿 S10：功能按钮上直接显示当前值（字幕选中的语言、音轨）
+            val textLabel = currentTrackLabel(pb.tracks, C.TRACK_TYPE_TEXT, "字幕")
+            add(Triple(textLabel, Icons.Rounded.Subtitles, { panel = PlayerPanel.Subtitle }))
+            if (isTv && pb.tracks.trackCount(C.TRACK_TYPE_AUDIO) > 1) {
+                add(Triple(currentTrackLabel(pb.tracks, C.TRACK_TYPE_AUDIO, "音轨"), Icons.AutoMirrored.Rounded.VolumeUp, { panel = PlayerPanel.Subtitle }))
+            }
             add(Triple("弹幕", Icons.Rounded.Textsms, { panel = PlayerPanel.Danmaku }))
             add(Triple(formatSpeed(speed), if (isTv) Icons.Rounded.Speed else null, { panel = PlayerPanel.Quality }))
             if (route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { openChangeSource() }))
@@ -1002,7 +1033,23 @@ private fun PlayerContent(
 
         // 失败页的下一步（按最可能成功排序）
         val failureActions = buildList {
-            if (route is VodPlayerRoute) add(FailureAction(FailureIcons.Source, "换源", "在其它站点搜「${ui.title}」", primary = true) { openChangeSource() })
+            if (route is VodPlayerRoute) {
+                // 设计稿 S11：「换源」写出哪个站点有这一部、画质和集数（用换源缓存，不发新请求）
+                val cached = container.changeSource.cached(ui.title, TitleMatcher.yearOf(vm.currentDetail()?.vodYear))
+                val pick = cached?.let {
+                    CandidateOrder.recommended(CandidateOrder.sort(it.candidates.filter { c -> !c.isCurrent }, CandidateSort.Fastest), ui.episodes.size)
+                }
+                val detail = if (pick != null) {
+                    val quality = when (pick.quality) {
+                        4 -> "4K"; 3 -> "1080P"; 2 -> "720P"; 1 -> "标清"; else -> ""
+                    }
+                    val extra = listOfNotNull(quality.takeIf(String::isNotBlank), "${pick.episodes} 集".takeIf { pick.episodes > 0 }).joinToString("，")
+                    "${pick.site.name}有这一部" + if (extra.isNotBlank()) "，$extra" else ""
+                } else {
+                    "在其它站点搜「${ui.title}」"
+                }
+                add(FailureAction(FailureIcons.Source, "换源", detail, primary = true) { openChangeSource() })
+            }
             val other = ui.lines.firstOrNull { it.flag != ui.lineFlag }
             if (other != null) add(FailureAction(FailureIcons.Line, "换到「${other.flag}」线路", "同站点，${other.episodes.size} 集") { vm.switchLine(other.flag) })
             ui.pageUrl?.let { url ->
@@ -1136,9 +1183,11 @@ private fun PlayerContent(
                 ui = ui, pb = pb, video = video, overlayPhase = overlayPhase, controls = controls,
                 onBack = back, onToggle = ::togglePlay, onFullscreen = { fullscreen = true; fullscreenByUser = true },
                 onSeek = { player.seekTo(it) }, onSeekPreview = { seekPreview = it }, seekPreview = seekPreview,
-                seekThumbnail = rememberSeekThumbnail(thumbnailLoader, lastMedia, seekPreview),
+                seekThumbnail = seekThumbnail,
                 markers = plan.markers(pb.duration), panelContent = panelContent, onNext = if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
                 sourceLine = sourceLine, speed = speed, onCast = if (media != null) ({ castSheet = true }) else null,
+                onPerson = { open(SearchQueryRoute(it)) },
+                onOpenItem = { item -> (route as? VodPlayerRoute)?.let { open(DetailRoute(it.siteKey, item.vodId, item.vodName, item.vodPic)) } },
             )
             ui.autoChange?.let { prompt ->
                 AutoChangeOverlay(prompt, vm::cancelAutoChange, vm::retryLine, vm::changeNow, Modifier.align(Alignment.Center))
@@ -1180,13 +1229,22 @@ private fun PlayerContent(
                         onMore = { panel = PlayerPanel.More },
                         onCast = { castSheet = true },
                         modifier = Modifier.align(Alignment.TopCenter).then(if (isTv) Modifier.padding(horizontal = 40.dp, vertical = 20.dp) else Modifier.safeDrawingPadding()),
-                        clock = if (isTv) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()) else null,
+                        clock = if (isTv || fullscreen) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()) else null,
                     )
                     if (!isTv) {
                         CenterControls(
                             pb.isPlaying, ::togglePlay, { seekBy(-stepMs) }, { seekBy(stepMs) }, null, null,
                             modifier = Modifier.align(Alignment.Center),
                         )
+                        // 设计稿 S10：截图与锁定都放在画面侧边的玻璃圆钮上
+                        if (!locked) {
+                            LockButton(false, { locked = true; poke() }, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+                            IconButton(
+                                onClick = ::captureFrame,
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(48.dp)
+                                    .background(Color.Black.copy(alpha = .35f), RoundedCornerShape(50)),
+                            ) { Icon(Icons.Rounded.PhotoCamera, "截图", tint = OnVideo) }
+                        }
                     }
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -1194,6 +1252,14 @@ private fun PlayerContent(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (!pb.isLive) {
+                            // 设计稿 S10 电视屏：焦点停在进度条上时，上方出现预览缩略图
+                            if (isTv && seekPreview != null) {
+                                TvSeekPreview(
+                                    seekPreview!!, pb.duration,
+                                    seekPreview!!.toFloat() / pb.duration.coerceAtLeast(1L).toFloat(),
+                                    seekThumbnail,
+                                )
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (isTv) PlayPauseButton(pb.isPlaying, ::togglePlay, 48.dp)
                                 Spacer(Modifier.width(if (isTv) 16.dp else 0.dp))
@@ -1208,7 +1274,6 @@ private fun PlayerContent(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!isTv) {
-                                LockButton(locked, { locked = !locked; poke() })
                                 IconButton(::togglePlay) { Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = OnVideo) }
                                 if (ui.hasNext) IconButton({ playEpisode(ui.episodeIndex + 1) }) { Icon(Icons.Rounded.SkipNext, "下一集", tint = OnVideo) }
                                 IconButton({ danmakuInput = true }) { Icon(Icons.Rounded.Textsms, "发弹幕", tint = OnVideo) }
@@ -1252,6 +1317,17 @@ private fun PlayerContent(
 
             castBar(Modifier.align(Alignment.TopCenter).padding(top = if (controls && media != null) 64.dp else 8.dp))
             overlayPhase(Modifier.fillMaxSize())
+            // 设计稿 S10：面板打开时左上角常驻动态范围角标（关掉面板随顶栏一起收起）
+            if (panel != null) {
+                badges.firstOrNull { it == "杜比视界" || it == "HDR10" || it == "HLG" }?.let { label ->
+                    Text(
+                        label,
+                        Modifier.align(Alignment.TopStart).padding(if (isTv) 48.dp else 24.dp)
+                            .background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                        color = Color(0xFF111111), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             // 自动换源提示（S09）：3 秒倒计时，不随控制层淡出
             ui.autoChange?.let { prompt ->
                 AutoChangeOverlay(prompt, vm::cancelAutoChange, vm::retryLine, vm::changeNow, Modifier.align(Alignment.Center))
@@ -1378,6 +1454,8 @@ private fun PortraitPlayer(
     sourceLine: String,
     speed: Float,
     onCast: (() -> Unit)? = null,
+    onPerson: ((String) -> Unit)? = null,
+    onOpenItem: ((com.mytv.box.tvbox.VodItem) -> Unit)? = null,
 ) {
     val tabs = buildList {
         if (ui.isVod) add(PlayerPanel.Episodes to "选集")
@@ -1439,11 +1517,45 @@ private fun PortraitPlayer(
                     val left = (pb.duration - pb.position).coerceAtLeast(0) / 60_000
                     Surface(onClick = onNext, shape = RoundedCornerShape(16.dp), color = Color.White.copy(alpha = .06f), contentColor = OnVideo) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            // 设计稿 S10：接下来卡片带封面
+                            if (!ui.pic.isNullOrBlank()) {
+                                AsyncImage(
+                                    ui.pic, null, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(8.dp)),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text("接下来 ${ui.episodes[ui.episodeIndex + 1].name}", style = MaterialTheme.typography.titleSmall)
                                 if (pb.duration > 0) Text("本集剩 $left 分钟", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
                             }
                             Icon(Icons.Rounded.SkipNext, "下一集")
+                        }
+                    }
+                }
+                // 设计稿 S10 竖屏页：演职员与同类推荐
+                if (ui.people.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("演职员", color = OnVideo, style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ui.people.forEach { person ->
+                                Surface(
+                                    onClick = { onPerson?.invoke(person) }, shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = .08f), contentColor = OnVideo,
+                                ) {
+                                    Text(person, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (ui.recommend.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(ui.recommendTitle, color = OnVideo, style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(ui.recommend, key = { it.vodId }) { item ->
+                                VodCard(item, onClick = { onOpenItem?.invoke(item) }, modifier = Modifier.width(104.dp))
+                            }
                         }
                     }
                 }

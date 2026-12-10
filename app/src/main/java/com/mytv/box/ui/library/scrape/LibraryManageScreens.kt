@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Description
@@ -83,6 +84,7 @@ import com.mytv.box.media.MediaKind
 import com.mytv.box.media.MediaPaths
 import com.mytv.box.media.scrape.LibraryContentType
 import com.mytv.box.media.scrape.ScanPhase
+import com.mytv.box.media.scrape.ScrapeThrottle
 import com.mytv.box.media.scrape.TmdbClient
 import com.mytv.box.media.scrape.TmdbConfig
 import com.mytv.box.ui.library.LibraryMatchRoute
@@ -101,6 +103,7 @@ import com.mytv.box.ui.library.common.SourceTag
 import com.mytv.box.ui.library.common.horizontalGutter
 import com.mytv.box.ui.navigation.Navigator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -138,6 +141,7 @@ fun LibrarySetupScreen(container: AppContainer, nav: Navigator, route: LibrarySe
     val existing by produceState<LibraryRootEntity?>(null, route) { value = repo.rootsFor(route.driveId).firstOrNull { it.path == MediaPaths.normalize(route.path) } }
     val drive by produceState<com.mytv.box.library.drive.Drive?>(null, route.driveId) { value = container.media.drives.drive(route.driveId) }
     val hasTmdb by produceState<Boolean?>(null) { value = repo.hasTmdb() }
+    val mediaPrefs by produceState<MediaPrefs?>(null) { value = container.media.settings.current() }
     val writeReason by produceState<String?>("正在测试写入权限…", route) { value = repo.writableReason(route.driveId, route.path) }
     var found by remember { mutableIntStateOf(-1) }
     var counting by remember { mutableStateOf(true) }
@@ -154,9 +158,15 @@ fun LibrarySetupScreen(container: AppContainer, nav: Navigator, route: LibrarySe
     var type by rememberSaveable { mutableStateOf(LibraryContentType.Mixed.name) }
     var useNfo by rememberSaveable { mutableStateOf(true) }
     var useTmdb by rememberSaveable { mutableStateOf(true) }
+    var useDouban by rememberSaveable { mutableStateOf(true) }
+    var useBangumi by rememberSaveable { mutableStateOf(true) }
+    var priority by rememberSaveable { mutableStateOf("nfo,tmdb,douban,bangumi") }
     var writeNfo by rememberSaveable { mutableStateOf(false) }
     var autoScan by rememberSaveable { mutableStateOf(true) }
     var removing by remember { mutableStateOf(false) }
+    LaunchedEffect(mediaPrefs) {
+        mediaPrefs?.let { useDouban = it.scrapeDouban; useBangumi = it.scrapeBangumi; priority = it.scrapePriority }
+    }
     LaunchedEffect(existing) {
         existing?.let { r -> name = r.name; type = r.contentType; useNfo = r.useNfo; useTmdb = r.useTmdb; writeNfo = r.writeNfo; autoScan = r.autoScan }
     }
@@ -194,6 +204,8 @@ fun LibrarySetupScreen(container: AppContainer, nav: Navigator, route: LibrarySe
                         "TMDB", if (hasTmdb == true) "补全海报、简介、演职员和评分" else "还没有填 TMDB 密钥，只按文件名和 NFO 认", useTmdb && hasTmdb == true, enabled = hasTmdb == true,
                     ) { useTmdb = it }
                     if (hasTmdb == false) TextButton(onClick = { nav.open(LibrarySettingsRoute) }) { Text("去填 TMDB 密钥") }
+                    CheckRow("豆瓣", "中文简介、评分和主演；没有公开接口，每 3 秒最多查一次", useDouban) { useDouban = it }
+                    CheckRow("Bangumi（动画）", "只查动画，按 Bangumi 编号取信息", useBangumi) { useBangumi = it }
 
                     SectionTitle("结果存在哪里")
                     RadioRow("只存在这台设备", "NAS 上什么都不写", !writeNfo) { writeNfo = false }
@@ -213,6 +225,7 @@ fun LibrarySetupScreen(container: AppContainer, nav: Navigator, route: LibrarySe
                     Button(
                         onClick = {
                             scope.launch {
+                                container.media.settings.setScrapeSources(useDouban, useBangumi, priority)
                                 val id = repo.addRoot(
                                     route.driveId, route.path, name.trim().ifEmpty { defaultName }, LibraryContentType.valueOf(type),
                                     writeNfo = writeNfo && writeReason == null, autoScan = autoScan, useNfo = useNfo, useTmdb = useTmdb && hasTmdb == true,
@@ -275,6 +288,17 @@ fun LibraryScanScreen(container: AppContainer, nav: Navigator, route: LibrarySca
     val root by produceState<LibraryRootEntity?>(null, route.rootId) { value = repo.root(route.rootId) }
     val s = scans[route.rootId]
     val running = s?.running == true
+    var throttle by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(running) {
+        if (!running) {
+            throttle = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            throttle = ScrapeThrottle.message()
+            delay(1_000)
+        }
+    }
 
     LibraryPage(
         if (running) "正在刮削" else if (s?.phase == ScanPhase.Done) "刮削完成" else "刮削",
@@ -299,11 +323,21 @@ fun LibraryScanScreen(container: AppContainer, nav: Navigator, route: LibrarySca
                             progress = { if (s.total > 0) s.done.toFloat() / s.total else if (s.phase == ScanPhase.Done) 1f else 0f },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         )
+                        s.current?.takeIf { running && s.phase != ScanPhase.Walking }?.let {
+                            Text("正在查 $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Counter(s.matched, "已认出", MaterialTheme.colorScheme.primary)
                             Counter(s.ambiguous, "待确认", MaterialTheme.colorScheme.tertiary)
                             Counter(s.notFound, "没找到", MaterialTheme.colorScheme.onSurfaceVariant)
                             Counter(s.errors, "出错", MaterialTheme.colorScheme.error)
+                        }
+                        throttle?.let { msg ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                                Icon(Icons.Rounded.HourglassTop, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+                                Spacer(Modifier.width(6.dp))
+                                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
                         }
                         s.message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
                         s.report?.let { r ->

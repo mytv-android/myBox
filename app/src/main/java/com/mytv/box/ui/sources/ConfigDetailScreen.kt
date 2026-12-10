@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -52,6 +53,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,10 +65,12 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,14 +129,10 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigDetailScreen(container: AppContainer, route: ConfigDetailRoute, open: (NavKey) -> Unit, back: () -> Unit) {
-    val state by container.sources.state.collectAsState()
     val subs by container.sources.subscriptions.collectAsState(emptyList())
-    val dir by container.sites.collectAsState()
-    val sort by container.vodPrefs.siteSort.collectAsState(SiteSort.Config)
+    val ready = (container.sources.state.collectAsState().value as? ConfigState.Ready)?.takeIf { it.subscriptionUrl == route.url }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val ready = (state as? ConfigState.Ready)?.takeIf { it.subscriptionUrl == route.url }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Scaffold(
         topBar = {
@@ -153,56 +153,126 @@ fun ConfigDetailScreen(container: AppContainer, route: ConfigDetailRoute, open: 
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        if (ready == null) {
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                if (state is ConfigState.Loading) {
-                    ListSkeleton()
-                } else {
-                    EmptyState(
-                        Icons.Rounded.Extension, "这个仓库还没在用",
-                        "站点、解析和直播要加载后才能管理。切换到这个仓库后再来看。",
-                        tone = Tone.Tertiary, shape = MaterialShapes.Cookie9Sided,
-                        primary = "使用这个仓库" to { subs.firstOrNull { it.url == route.url }?.let { container.sources.select(it) } },
-                        secondary = "查看原始配置" to { open(RawConfigRoute(route.url, route.name)) },
+        ConfigDetailBody(container, route, open, snackbar, Modifier.fillMaxSize().padding(padding))
+    }
+}
+
+/** 仓库详情正文：平板右栏与手机整页共用（设计稿 S05「列表与详情并排」）。 */
+@Composable
+fun ConfigDetailBody(
+    container: AppContainer,
+    route: ConfigDetailRoute,
+    open: (NavKey) -> Unit,
+    snackbar: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val state by container.sources.state.collectAsState()
+    val subs by container.sources.subscriptions.collectAsState(emptyList())
+    val dir by container.sites.collectAsState()
+    val sort by container.vodPrefs.siteSort.collectAsState(SiteSort.Config)
+    val lineHealth by container.sources.lineHealth.collectAsState(emptyMap())
+    val appSettings by container.settings.settings.collectAsState(initial = com.mytv.box.data.AppSettings())
+    val playerSettings by container.playerSettings.settings.collectAsState(initial = com.mytv.box.data.PlayerSettings())
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val ready = (state as? ConfigState.Ready)?.takeIf { it.subscriptionUrl == route.url }
+    val sub = subs.firstOrNull { it.url == route.url }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var jarVersion by remember { mutableIntStateOf(0) }
+
+    if (ready == null) {
+        Box(modifier) {
+            if (state is ConfigState.Loading) {
+                ListSkeleton()
+            } else {
+                EmptyState(
+                    Icons.Rounded.Extension, "这个仓库还没在用",
+                    "站点、解析和直播要加载后才能管理。切换到这个仓库后再来看。",
+                    tone = Tone.Tertiary, shape = MaterialShapes.Cookie9Sided,
+                    primary = "使用这个仓库" to { sub?.let { container.sources.select(it) } },
+                    secondary = "查看原始配置" to { open(RawConfigRoute(route.url, route.name)) },
+                )
+            }
+        }
+        return
+    }
+    val config = ready.config
+    Column(modifier) {
+        // 设计稿 S05：多仓订阅的线路就地切换，失败按顺序回退
+        if (ready.lines.size > 1 && sub != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("线路", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ready.lines.forEach { line ->
+                    val h = lineHealth[line.url]
+                    val failed = h != null && !h.ok
+                    FilterChip(
+                        selected = line.url == ready.url,
+                        onClick = { scope.launch { container.sources.selectLine(sub, line) } },
+                        label = {
+                            Text(line.name + (h?.let { " ${latencyText(it.latencyMs, failed)}" } ?: ""))
+                        },
                     )
                 }
-            }
-            return@Scaffold
-        }
-        val config = ready.config
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
-                Tab(tab == 0, { tab = 0 }, text = { Text("站点 ${config.sites.size}") })
-                Tab(tab == 1, { tab = 1 }, text = { Text("解析 ${config.parses.size}") })
-                Tab(tab == 2, { tab = 2 }, text = { Text("直播 ${config.lives.size}") })
-                Tab(tab == 3, { tab = 3 }, text = { Text("爬虫包与壁纸") })
-            }
-            when (tab) {
-                0 -> SitesTab(
-                    entries = dir.entries, testing = dir.testing, sort = sort,
-                    onSort = { s -> scope.launch { container.vodPrefs.setSiteSort(s) } },
-                    onSpeed = { list -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.speedTest(k, list.map { it.site }) } } },
-                    onSearch = { e, on -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setSearchOff(k, e.key, !on) } } },
-                    onVisible = { e, on -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setHidden(k, e.key, !on) } } },
-                    onPin = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setPinned(k, e.key, !e.pinned) } } },
-                    onMove = { e, delta ->
-                        dir.configKey?.let { k ->
-                            val keys = dir.entries.map { it.key }.toMutableList()
-                            val i = keys.indexOf(e.key)
-                            val to = (i + delta).coerceIn(0, keys.lastIndex)
-                            if (i >= 0 && to != i) {
-                                keys.add(to, keys.removeAt(i))
-                                scope.launch { container.siteDirectory.saveOrder(k, keys) }
-                            }
-                        }
-                    },
-                    onReorder = { keys -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.saveOrder(k, keys) } } },
-                    onReset = { dir.configKey?.let { k -> scope.launch { container.siteDirectory.resetPrefs(k) } } },
+                Text(
+                    "当前线路失败时按顺序回退",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                1 -> ParsesTab(config)
-                2 -> LivesTab(config)
-                else -> ExtrasTab(config)
             }
+        }
+        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
+            Tab(tab == 0, { tab = 0 }, text = { Text("站点 ${config.sites.size}") })
+            Tab(tab == 1, { tab = 1 }, text = { Text("解析 ${config.parses.size}") })
+            Tab(tab == 2, { tab = 2 }, text = { Text("直播 ${config.lives.size}") })
+            Tab(tab == 3, { tab = 3 }, text = { Text("爬虫包与壁纸") })
+        }
+        when (tab) {
+            0 -> SitesTab(
+                entries = dir.entries, testing = dir.testing, sort = sort,
+                onSort = { s -> scope.launch { container.vodPrefs.setSiteSort(s) } },
+                onSpeed = { list -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.speedTest(k, list.map { it.site }) } } },
+                onSearch = { e, on -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setSearchOff(k, e.key, !on) } } },
+                onVisible = { e, on -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setHidden(k, e.key, !on) } } },
+                onPin = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setPinned(k, e.key, !e.pinned) } } },
+                onMove = { e, delta ->
+                    dir.configKey?.let { k ->
+                        val keys = dir.entries.map { it.key }.toMutableList()
+                        val i = keys.indexOf(e.key)
+                        val to = (i + delta).coerceIn(0, keys.lastIndex)
+                        if (i >= 0 && to != i) {
+                            keys.add(to, keys.removeAt(i))
+                            scope.launch { container.siteDirectory.saveOrder(k, keys) }
+                        }
+                    }
+                },
+                onReorder = { keys -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.saveOrder(k, keys) } } },
+                onReset = { dir.configKey?.let { k -> scope.launch { container.siteDirectory.resetPrefs(k) } } },
+            )
+            1 -> ParsesTab(
+                config, playerSettings.parseDefault,
+                onDefault = { name -> scope.launch { container.playerSettings.setParseDefault(if (name == "自动") "" else name) } },
+            )
+            2 -> LivesTab(config)
+            else -> ExtrasTab(
+                config, jarVersion,
+                onRedownload = {
+                    // 设计稿 S05「全部重下」：删掉这份配置用到的爬虫包缓存，下次打开时重新下载
+                    scope.launch {
+                        val specs = listOfNotNull(config.spider) + config.sites.mapNotNull { it.jar?.takeIf(String::isNotBlank) }
+                        val n = withContext(Dispatchers.IO) {
+                            specs.mapNotNull { runCatching { SpiderSpecs.parseJar(it).cacheName }.getOrNull() }.distinct()
+                                .count { File(context.filesDir, "spider/jar/$it").delete() }
+                        }
+                        jarVersion++
+                        snackbar.showSnackbar(if (n > 0) "已清除 $n 个爬虫包，下次打开时重新下载" else "没有缓存的爬虫包")
+                    }
+                },
+                wallpaperOn = appSettings.homeWallpaper,
+                onWallpaper = { on -> scope.launch { container.settings.setHomeWallpaper(on) } },
+            )
         }
     }
 }
@@ -311,6 +381,17 @@ private fun SitesTab(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             KindBadge(e.kind, e.supported)
+                            if (!e.hidden && (e.latencyMs != null || e.failed || e.key in testing)) {
+                                // 设计稿 S05：延迟前的状态点（绿 / 黄 / 红）
+                                StatusDot(
+                                    when {
+                                        e.failed -> c.error
+                                        e.key in testing -> c.tertiary
+                                        e.latencyMs != null -> DotOk
+                                        else -> c.outline
+                                    },
+                                )
+                            }
                             Text(
                                 if (e.hidden) "已隐藏，不出现在切源面板" else listOf(
                                     latencyText(e.health?.latencyMs, e.failed),
@@ -346,6 +427,13 @@ private fun SitesTab(
     }
 }
 
+private val DotOk = Color(0xFF81C995)
+
+@Composable
+private fun StatusDot(color: Color) {
+    Box(Modifier.size(7.dp).background(color, CircleShape))
+}
+
 private fun parseType(type: Int): String = when (type) {
     0 -> "嗅探"
     1 -> "JSON"
@@ -355,25 +443,36 @@ private fun parseType(type: Int): String = when (type) {
 }
 
 @Composable
-private fun ParsesTab(config: TvBoxConfig) {
+private fun ParsesTab(config: TvBoxConfig, defaultName: String, onDefault: (String) -> Unit) {
+    // 配置里没有同名解析时按「自动」处理（设计稿 S05：默认：自动）
+    val chosen = defaultName.takeIf { name -> config.parses.any { it.name == name } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         if (config.parses.isEmpty()) {
             item { Text("这份配置没有解析。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             item {
                 ListItem(
-                    leadingContent = { Icon(Icons.Rounded.Route, null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = { RadioButton(selected = chosen == null, onClick = { onDefault("自动") }) },
                     headlineContent = { Text("自动") },
-                    supportingContent = { Text("按顺序逐个尝试下面的解析") },
+                    supportingContent = { Text("按顺序逐个尝试下面的解析，先拿到地址的就用") },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
             items(config.parses) { p ->
                 ListItem(
+                    leadingContent = { RadioButton(selected = chosen == p.name, onClick = { onDefault(p.name) }) },
                     headlineContent = { Text(p.name.ifBlank { "未命名" }) },
                     supportingContent = { Text(p.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = { Text(parseType(p.type), style = MaterialTheme.typography.labelMedium) },
+                    modifier = Modifier.combinedClickable(onClick = { onDefault(p.name) }, onLongClick = { onDefault(p.name) }),
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            item {
+                Text(
+                    "默认解析只影响起播时先试哪个；播放器里还能对单部片临时换。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }
@@ -399,16 +498,40 @@ private fun LivesTab(config: TvBoxConfig) {
 }
 
 @Composable
-private fun ExtrasTab(config: TvBoxConfig) {
+private fun ExtrasTab(
+    config: TvBoxConfig,
+    jarVersion: Int,
+    onRedownload: () -> Unit,
+    wallpaperOn: Boolean,
+    onWallpaper: (Boolean) -> Unit,
+) {
     val jars = config.sites.mapNotNull { s -> s.jar?.takeIf(String::isNotBlank)?.let { it to s.name } }.groupBy({ it.first }, { it.second })
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("爬虫包", style = MaterialTheme.typography.titleSmall) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("爬虫包", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                // 设计稿 S05：全部重下，清掉缓存后下次打开时重新下载
+                TextButton(onClick = onRedownload) { Text("全部重下") }
+            }
+        }
         if (config.spider == null && jars.isEmpty()) item { Text("没有爬虫包。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        config.spider?.let { sp -> item { JarRow(sp, "顶层 spider") } }
-        jars.forEach { (jar, names) -> item { JarRow(jar, "${names.size} 个站点：${names.take(3).joinToString("、")}") } }
+        config.spider?.let { sp -> item { JarRow(sp, "顶层 spider", jarVersion) } }
+        jars.forEach { (jar, names) -> item { JarRow(jar, "${names.size} 个站点：${names.take(3).joinToString("、")}", jarVersion) } }
         item { Text("md5 一致时用缓存；无 md5 的缓存满一周后自动重新下载。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-        item { Text("壁纸", style = MaterialTheme.typography.titleSmall) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("壁纸", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                // 设计稿 S05：可以关掉配置壁纸，改用封面取色的渐变背景
+                Switch(checked = wallpaperOn, onCheckedChange = onWallpaper)
+            }
+        }
+        item {
+            Text(
+                if (wallpaperOn) "首页没有推荐海报时，用配置里的壁纸铺底。" else "已关闭配置壁纸，首页改用封面取色的渐变背景。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         val walls = config.wallpapers.ifEmpty { listOfNotNull(config.wallpaper) }
         if (walls.isEmpty()) item { Text("配置里没有壁纸。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(walls) { w ->
@@ -449,9 +572,9 @@ private fun jarCacheStatus(context: android.content.Context, spec: String): JarC
 }
 
 @Composable
-private fun JarRow(spec: String, sub: String) {
+private fun JarRow(spec: String, sub: String, version: Int) {
     val context = LocalContext.current
-    val status by produceState(JarCacheStatus(md5 = SpiderSpecs.parseJar(spec).md5), spec) {
+    val status by produceState(JarCacheStatus(md5 = SpiderSpecs.parseJar(spec).md5), spec, version) {
         value = withContext(Dispatchers.IO) { jarCacheStatus(context, spec) }
     }
     val bad = status.md5Matched == false || (status.md5.isEmpty() && status.days >= 7)

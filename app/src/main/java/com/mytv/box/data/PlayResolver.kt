@@ -60,6 +60,14 @@ class PlayResolver(
     suspend fun execute(parse: Parse, target: PlayTarget): ParseOutcome =
         resolver.execute(parse, target.copy(needsParse = true), parses)
 
+    /** 诊断信息里这一步实际请求的地址（调用方按 [ParseStepUi] 隐去 token，设计稿 S11）。 */
+    fun requestUrl(parse: Parse, target: PlayTarget): String = when (parse.type) {
+        2, 3 -> ParseResolver.localUrl(parse.url.trim())
+        4 -> parses.filter { it.type == 1 && it.url.isNotBlank() }
+            .joinToString(" · ") { ParseResolver.extUrl(it) + target.url }
+        else -> if (parse.url.isBlank()) target.url else ParseResolver.extUrl(parse) + target.url
+    }
+
     suspend fun record(parse: Parse, success: Boolean, elapsedMs: Long) {
         // 「原始页面」「站点解析」这类合成步骤不记
         if (parse.url.isBlank() && parse.type != 4) return

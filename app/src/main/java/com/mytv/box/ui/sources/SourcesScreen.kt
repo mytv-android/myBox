@@ -7,10 +7,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -87,6 +89,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -159,6 +162,8 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
     var fab by rememberSaveable { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var sourceFilter by rememberSaveable { mutableStateOf(SourceFilter.All) }
+    // 平板 / 电视并排布局里右栏选中的仓库
+    var paneUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var push by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Subscription?>(null) }
     var removing by remember { mutableStateOf<Subscription?>(null) }
@@ -292,8 +297,112 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             }
             return@Scaffold
         }
+        // 设计稿 S05：平板 / 电视上列表与详情并排（电视的第三栏是导航轨）
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        val wide = maxWidth >= 840.dp
+        if (wide) {
+            val target = subs.firstOrNull { it.url == (paneUrl ?: current) } ?: subs.firstOrNull()
+            Row(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.width(320.dp).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(SourceFilter.entries.toList(), key = { it.name }) { f ->
+                                val n = when (f) {
+                                    SourceFilter.All -> total
+                                    SourceFilter.Repos -> subs.size
+                                    SourceFilter.Servers -> emby.size
+                                    SourceFilter.Drives -> drives.size
+                                    SourceFilter.Live -> liveCount
+                                }
+                                FilterChip(
+                                    selected = sourceFilter == f, onClick = { sourceFilter = f },
+                                    label = { Text("${f.label} $n") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                                )
+                            }
+                        }
+                    }
+                    if (sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Repos) {
+                        items(order, key = { "wide#${it.url}" }) { sub ->
+                            val meta = metas[sub.url]
+                            val isActive = sub.url == current
+                            val selected = target?.url == sub.url
+                            val failing = meta != null && meta.lastErrorAt > meta.lastSuccess
+                            Surface(
+                                onClick = { paneUrl = sub.url },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(16.dp), 1.01f),
+                            ) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    SiteAvatar(
+                                        sub.name, sub.url, 36.dp,
+                                        health = when {
+                                            failing -> false
+                                            meta?.lastSuccess?.let { it > 0 } == true -> true
+                                            else -> null
+                                        },
+                                    )
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text(sub.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            meta?.let { "${it.siteCount} 站点" + if (it.liveCount > 0) "，${it.liveCount} 直播" else "" }
+                                                ?: if (failing) "解析失败，用缓存" else ConfigUrls.short(sub.url),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (isActive) {
+                                        Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
+                                            Text("默认", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Servers) && emby.isNotEmpty()) {
+                        item { SectionLine("媒体服务器 ${emby.size}") }
+                        items(emby, key = { "wemby#${it.id}" }) { account ->
+                            WideRow(account.server.name, "已登录 ${account.userName}") { open(LibraryRoute) }
+                        }
+                    }
+                    if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Drives) && drives.isNotEmpty()) {
+                        item { SectionLine("网盘与 NAS ${drives.size}") }
+                        items(drives, key = { "wdrive#${it.id}" }) { drive ->
+                            WideRow(drive.name, listOf(drive.type.label, drive.summary).filter(String::isNotBlank).joinToString("，")) { open(LibraryRoute) }
+                        }
+                    }
+                    if ((sourceFilter == SourceFilter.All || sourceFilter == SourceFilter.Live) && liveCount > 0) {
+                        item { SectionLine("直播源 $liveCount") }
+                        items(configLives, key = { "wlive#${it.name}#${it.url}" }) { live ->
+                            WideRow(live.name.ifBlank { "直播源" }, live.url.ifBlank { live.api.orEmpty() }) { open(LiveRoute) }
+                        }
+                        items(userLives, key = { "wulive#${it.url}" }) { live ->
+                            WideRow(live.name.ifBlank { "直播源" }, live.url) { open(LiveRoute) }
+                        }
+                        if (liveApiUrl != null) item { WideRow("单独设置的直播地址", liveApiUrl.orEmpty()) { open(LiveRoute) } }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (target != null) {
+                        ConfigDetailBody(container, ConfigDetailRoute(target.url, target.name), open, snackbar, Modifier.fillMaxSize())
+                    } else {
+                        EmptyState(
+                            Icons.Rounded.Inventory2, "选一个来源",
+                            "左边选择一个仓库；媒体服务器、网盘与直播源点开进入对应的管理页。",
+                        )
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -395,6 +504,7 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             }
             if (sourceFilter == SourceFilter.All) item { OtherSource(Icons.Rounded.Dns, "媒体服务器与网盘", "Emby、Jellyfin、SMB、WebDAV、AList 在「媒体库」里管理") { open(LibraryRoute) } }
             if (sourceFilter == SourceFilter.All) item { OtherSource(Icons.Rounded.LiveTv, "直播源", "配置里的 lives[] 与单独添加的直播地址") { open(LiveRoute) } }
+        }
         }
     }
     if (push) PushDialog { push = false }
@@ -584,6 +694,20 @@ private fun RepoCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 并排布局左栏的一行（媒体服务器 / 网盘 / 直播）：紧凑显示名称和说明。 */
+@Composable
+private fun WideRow(title: String, text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(14.dp), color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(14.dp), 1.01f),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

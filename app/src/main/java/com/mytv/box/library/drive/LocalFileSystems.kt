@@ -439,3 +439,117 @@ class MediaStoreFileSystem(
         }
     }
 }
+
+// ============================================================================================ csp_Local
+
+/** 普通 `java.io.File` 的随机读取（csp_Local 的 file:// 目录；本地代理的 Range 请求）。 */
+class FileRandomAccessSource(file: java.io.File) : RandomAccessSource {
+    private val stream = FileInputStream(file)
+    private val channel = stream.channel
+    override val length: Long = file.length()
+
+    override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+        if (this.length in 0..position) return -1
+        val n = channel.read(ByteBuffer.wrap(buffer, offset, length), position)
+        return if (n <= 0) -1 else n
+    }
+
+    override fun close() {
+        runCatching { channel.close() }
+        runCatching { stream.close() }
+    }
+}
+
+/**
+ * 配置里 `csp_Local` 带来的本机目录（S16「本机：csp_Local，file:// 直接播放」）。
+ * 直接读底层文件；SAF 授权之外的位置可能需要「所有文件访问」权限，失败时给出人话。
+ */
+class LocalFileSystem(
+    override val id: String,
+    override val displayName: String,
+    private val root: java.io.File,
+    private val route: RangeStreamRoute,
+) : MediaFileSystem {
+
+    private fun resolve(path: String): java.io.File {
+        val p = MediaPaths.normalize(path)
+        var f = root
+        for (s in MediaPaths.segments(p)) f = java.io.File(f, s)
+        return f
+    }
+
+    private fun entry(path: String, f: java.io.File): MediaEntry {
+        val isDir = f.isDirectory
+        return MediaEntry(
+            path = path, name = if (path == "/") displayName else f.name, isDirectory = isDir,
+            size = if (isDir) -1 else f.length(),
+            modified = f.lastModified().takeIf { it > 0 },
+            mimeType = if (isDir) null else MediaFiles.mimeType(f.name),
+            isHidden = f.name.startsWith('.'),
+        )
+    }
+
+    override suspend fun list(path: String): MediaListing = withContext(Dispatchers.IO) {
+        mapErrors {
+            val dir = MediaPaths.normalize(path)
+            val f = resolve(dir)
+            if (!f.isDirectory) throw MediaException("不是文件夹", MediaErrorKind.NotFound)
+            val files = f.listFiles()?.sortedBy { it.name.lowercase() }.orEmpty()
+            MediaListing(dir, files.take(2000).map { entry(MediaPaths.join(dir, it.name), it) }, truncated = files.size > 2000)
+        }
+    }
+
+    override suspend fun stat(path: String): MediaEntry? = withContext(Dispatchers.IO) {
+        mapErrors {
+            val p = MediaPaths.normalize(path)
+            val f = resolve(p)
+            if (!f.exists()) null else entry(p, f)
+        }
+    }
+
+    override suspend fun playable(path: String): Playable = withContext(Dispatchers.IO) {
+        mapErrors {
+            val p = MediaPaths.normalize(path)
+            val f = resolve(p)
+            if (!f.isFile) throw MediaException("文件不存在", MediaErrorKind.NotFound)
+            val registered = route.register(fileName = f.name, key = "$id\u0000$p") { FileRandomAccessSource(f) }
+            Playable(url = route.urlOf(registered), mimeType = MediaFiles.mimeType(f.name))
+        }
+    }
+
+    override suspend fun readBytes(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
+        mapErrors {
+            val f = resolve(path)
+            if (f.length() > maxBytes) throw MediaException("文件过大", MediaErrorKind.TooLarge)
+            f.readBytes()
+        }
+    }
+
+    override suspend fun readAt(path: String, position: Long, length: Int): ByteArray = withContext(Dispatchers.IO) {
+        mapErrors {
+            val f = resolve(path)
+            FileRandomAccessSource(f).use { source ->
+                if (position >= source.length || length <= 0) ByteArray(0) else {
+                    val want = minOf(length.toLong(), source.length - position).toInt()
+                    val out = ByteArray(want)
+                    val n = source.read(position, out, 0, want)
+                    if (n <= 0) ByteArray(0) else if (n == want) out else out.copyOf(n)
+                }
+            }
+        }
+    }
+
+    override val supportsWrite: Boolean get() = true
+
+    override suspend fun writeBytes(path: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+        mapErrors { resolve(path).writeBytes(bytes) }
+    }
+
+    override suspend fun delete(path: String) = withContext(Dispatchers.IO) {
+        mapErrors { if (!resolve(path).delete()) throw MediaException("删除失败", MediaErrorKind.Other) }
+    }
+
+    override suspend fun move(from: String, to: String) = withContext(Dispatchers.IO) {
+        mapErrors { if (!resolve(from).renameTo(resolve(to))) throw MediaException("改名失败", MediaErrorKind.Other) }
+    }
+}

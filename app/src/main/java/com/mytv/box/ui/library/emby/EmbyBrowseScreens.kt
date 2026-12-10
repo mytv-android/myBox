@@ -57,6 +57,7 @@ import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -602,6 +603,16 @@ private fun EmbyDetail(
                         onLongClick = { model.toggle(ep, played = !ep.isPlayed, onError = onError) },
                         trailing = { IconButton(onClick = { openSheet(ep) }) { Icon(Icons.Rounded.Tune, "版本、音轨与字幕") } },
                     )
+                    // 看到一半的集数：缩略图下沿画进度条（设计稿 S15）
+                    val pct = (ep.playedPercent ?: 0.0) / 100.0
+                    if (ep.isResumable && pct in 0.001..0.999) {
+                        LinearProgressIndicator(
+                            progress = { pct.toFloat() },
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
                 }
             }
         }

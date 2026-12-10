@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -445,6 +447,36 @@ fun SeekPreview(targetMs: Long, durationMs: Long, deltaMs: Long, thumbnail: Bitm
             }
             Text("${formatTime(targetMs)} / ${formatTime(durationMs)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text((if (deltaMs >= 0) "+" else "") + formatTime(deltaMs), style = MaterialTheme.typography.labelLarge, color = OnVideoDim)
+        }
+    }
+}
+
+/**
+ * 电视进度条上方的预览缩略图（设计稿 S10 电视屏）：白框缩略图 + 时间胶囊，跟着拖动位置走。
+ * [fraction] 是目标位置在整条进度上的比例。
+ */
+@Composable
+fun TvSeekPreview(targetMs: Long, durationMs: Long, fraction: Float, thumbnail: Bitmap?, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(124.dp)) {
+        val bubble = 160.dp
+        val x = (maxWidth - bubble) * fraction.coerceIn(0f, 1f)
+        Column(Modifier.offset(x = x).width(bubble), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(bubble, 90.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .55f))
+                    .border(2.dp, Color.White, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (thumbnail != null) {
+                    Image(thumbnail.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Text(formatTime(targetMs), color = OnVideo, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            Text(
+                "${formatTime(targetMs)} / ${formatTime(durationMs)}",
+                Modifier.padding(top = 6.dp).background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                color = Color(0xFF111111), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

@@ -12,6 +12,8 @@ enum class DriveType(val label: String) {
     AList("AList"),
     Saf("本机文件夹"),
     MediaStore("手机存储"),
+    /** 配置里 `csp_Local` 带来的本机目录（file:// 直接播放）。 */
+    Local("本地"),
 }
 
 /** 位置列表的三组（S16「按本机、NAS 与网盘、来自配置分三组」）。 */
@@ -34,11 +36,13 @@ sealed interface DriveConfig {
         val encrypt: Boolean = false,
         /** SMB1 老设备的文件名编码（UTF-8 / GBK / GB18030 / Big5）；SMB2 起忽略。 */
         val encoding: String = "",
+        /** 用户确认过的 SMB1 设备。 */
+        val smb1: Boolean = false,
     ) : DriveConfig {
-        fun location() = SmbLocation(host, port, share, path, username, password, domain, guest, encrypt, encoding)
+        fun location() = SmbLocation(host, port, share, path, username, password, domain, guest, encrypt, encoding, smb1)
 
         companion object {
-            fun of(l: SmbLocation) = Smb(l.host, l.port, l.share, l.path, l.username, l.password, l.domain, l.guest, l.encrypt, l.encoding)
+            fun of(l: SmbLocation) = Smb(l.host, l.port, l.share, l.path, l.username, l.password, l.domain, l.guest, l.encrypt, l.encoding, l.smb1)
         }
     }
 
@@ -66,6 +70,11 @@ sealed interface DriveConfig {
     @Serializable
     @SerialName("mediastore")
     data object MediaStore : DriveConfig
+
+    /** 普通文件目录（配置里 `csp_Local` 的路径）。 */
+    @Serializable
+    @SerialName("local")
+    data class Local(val path: String) : DriveConfig
 
     companion object {
         val json = Json {

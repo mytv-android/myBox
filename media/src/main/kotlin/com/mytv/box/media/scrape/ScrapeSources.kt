@@ -38,7 +38,7 @@ import kotlin.math.abs
 // - 失败降级：任何异常都只让这一项为空，不影响 TMDB / NFO 已经识别出的结果。
 // ---------------------------------------------------------------------------------------------
 
-/** 一个数据源查到的结果（评分与外部 id；标题、海报用于以后做「已有片名海报就停止」的提前结束）。 */
+/** 一个数据源查到的结果（评分、外部 id 与可用于逐字段合并的介绍、类型、主演、海报）。 */
 data class ScrapeHit(
     val provider: String,
     val id: String,
@@ -46,6 +46,11 @@ data class ScrapeHit(
     val year: Int? = null,
     val rating: Double? = null,
     val posterUrl: String? = null,
+    /** 简介（豆瓣条目页 / Bangumi summary）。 */
+    val overview: String? = null,
+    val genres: List<String> = emptyList(),
+    /** 主演姓名（豆瓣条目页的 v:starring）。 */
+    val cast: List<String> = emptyList(),
 )
 
 /** 按主机限速（两次请求至少间隔 [intervalMillis]，冷却时间可到 10 分钟）。 */
@@ -77,12 +82,36 @@ internal class HostLimiter(
 
     /** 当前是否在冷却（刮削进度页的「豆瓣让我们慢一点」用）。 */
     fun coolingDown(): Boolean = now() < cooldownUntil
+
+    /** 还有多少毫秒解除冷却。 */
+    fun cooldownRemainingMillis(): Long = (cooldownUntil - now()).coerceAtLeast(0)
 }
 
 /** 同一主机共用一个限速器：多个刮削任务并行时总速率也不超。 */
 internal object ScrapeHosts {
     val douban = HostLimiter(3_000)
     val bangumi = HostLimiter(1_000)
+}
+
+/** 刮削节流状态（S21 进度页「豆瓣让我们慢一点，N 秒后继续查豆瓣；TMDB 照常」）。 */
+object ScrapeThrottle {
+    fun doubanCooldownSeconds(): Int = seconds(ScrapeHosts.douban)
+
+    fun bangumiCooldownSeconds(): Int = seconds(ScrapeHosts.bangumi)
+
+    /** 冷却提示；都不在冷却时为 null。 */
+    fun message(): String? {
+        val d = doubanCooldownSeconds()
+        val b = bangumiCooldownSeconds()
+        return when {
+            d > 0 && b > 0 -> "豆瓣 ${d} 秒、Bangumi ${b} 秒后继续查；TMDB 照常"
+            d > 0 -> "豆瓣让我们慢一点，$d 秒后继续查豆瓣；TMDB 照常"
+            b > 0 -> "Bangumi 让我们慢一点，$b 秒后继续查 Bangumi；TMDB 照常"
+            else -> null
+        }
+    }
+
+    private fun seconds(limiter: HostLimiter): Int = ((limiter.cooldownRemainingMillis() + 999) / 1000).toInt()
 }
 
 /** 豆瓣（网页接口，没有公开 API；按 §4.8.5 的思路只做尽力而为）。 */
@@ -120,22 +149,38 @@ class DoubanClient(
             }
         }.getOrDefault(emptyList())
         val pick = pick(items, title, originalTitle, year, isTv) ?: return null
-        return ScrapeHit("douban", pick.id, pick.title, pick.year, ratingOf(pick.id), pick.poster)
+        // 条目页一次拿到评分、简介、类型和主演；不必再为评分单独请求一次
+        val detail = detailOf(pick.id)
+        return ScrapeHit(
+            provider = "douban", id = pick.id,
+            title = pick.title.ifBlank { detail?.title.orEmpty() },
+            year = pick.year ?: detail?.year,
+            rating = detail?.rating,
+            posterUrl = pick.poster?.takeIf(String::isNotBlank) ?: detail?.posterUrl,
+            overview = detail?.overview,
+            genres = detail?.genres.orEmpty(),
+            cast = detail?.cast.orEmpty(),
+        )
     }
 
     /** 按豆瓣编号取条目（粘贴链接用）。 */
-    suspend fun subject(id: String): ScrapeHit? {
+    suspend fun subject(id: String): ScrapeHit? = detailOf(id)
+
+    /** 条目页：评分、简介、类型、主演、海报。 */
+    private suspend fun detailOf(id: String): ScrapeHit? {
         val body = fetch("https://movie.douban.com/subject/$id/") ?: return null
         val title = Regex("""<span\s+property="v:itemreviewed">([^<]+)</span>""").find(body)?.groupValues?.get(1)?.trim()
             ?.ifEmpty { null } ?: return null
         val year = Regex("""<span\s+class="year">\((\d{4})\)</span>""").find(body)?.groupValues?.get(1)?.toIntOrNull()
-        val rating = parseRating(body)
-        return ScrapeHit("douban", id, title, year, rating)
-    }
-
-    private suspend fun ratingOf(id: String): Double? {
-        val body = fetch("https://movie.douban.com/subject/$id/") ?: return null
-        return parseRating(body)
+        val overview = Regex("""property="v:summary"[^>]*>([\s\S]*?)</span>""").find(body)?.groupValues?.get(1)
+            ?.replace(Regex("<[^>]+>"), " ")?.replace(Regex("\\s+"), " ")?.trim()?.ifBlank { null }
+        val genres = Regex("""property="v:genre">([^<]+)</span>""").findAll(body)
+            .map { it.groupValues[1].trim() }.filter(String::isNotEmpty).distinct().toList()
+        val cast = Regex("""rel="v:starring"[^>]*>([^<]+)</a>""").findAll(body)
+            .map { it.groupValues[1].trim() }.filter(String::isNotEmpty).distinct().take(12).toList()
+        val poster = Regex("""rel="v:image"\s+src="([^"]+)"""").find(body)?.groupValues?.get(1)
+            ?: Regex("""<img[^>]+src="([^"]+)"[^>]+rel="v:image"""").find(body)?.groupValues?.get(1)
+        return ScrapeHit("douban", id, title, year, parseRating(body), poster, overview, genres, cast)
     }
 
     private fun parseRating(html: String): Double? {
@@ -256,8 +301,12 @@ class BangumiClient(
         val poster = o["images"]?.jsonObject?.get("large")?.jsonPrimitive?.contentOrNull
             ?: o["images"]?.jsonObject?.get("common")?.jsonPrimitive?.contentOrNull
         val original = o["name"]?.jsonPrimitive?.contentOrNull
-        return ScrapeHit("bangumi", id, name, year, rating, poster).let {
-            // 原名放进 title 之外没有字段，这里只在原名不同时补充到标题里，供匹配用
+        val overview = o["summary"]?.jsonPrimitive?.contentOrNull?.trim()?.ifBlank { null }
+        val genres = o["tags"]?.jsonArray?.mapNotNull { t ->
+            (t as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+        }.orEmpty().distinct().take(6)
+        return ScrapeHit("bangumi", id, name, year, rating, poster, overview, genres).let {
+            // 原名只用于匹配，不改标题
             if (original != null && original != name) it.copy(title = name) else it
         }
     }
@@ -307,10 +356,21 @@ class ScrapeEnricher(
         if (extras.isEmpty()) return m
         val d = extras["douban"]
         val b = extras["bangumi"]
+        val merge = Merge(
+            basePlot = m.plot, baseGenres = m.genres, baseCast = m.cast, basePosterUrl = m.artwork.posterUrl,
+            baseFieldSources = m.fieldSources, basePosterCandidates = m.posterCandidates,
+            d = d, b = b, hasPosterFile = m.artwork.posterFile != null,
+        )
         return m.copy(
+            plot = merge.plot,
+            genres = merge.genres,
+            cast = merge.cast,
+            artwork = if (m.artwork.posterUrl == null && merge.posterFrom != null) m.artwork.copy(posterUrl = merge.posterFrom.second) else m.artwork,
             doubanRating = m.doubanRating ?: d?.rating,
             bangumiRating = m.bangumiRating ?: b?.rating,
             ids = m.ids.copy(douban = m.ids.douban ?: d?.id, bangumi = m.ids.bangumi ?: b?.id),
+            fieldSources = merge.fieldSources,
+            posterCandidates = merge.posterCandidates,
         )
     }
 
@@ -320,11 +380,86 @@ class ScrapeEnricher(
         if (extras.isEmpty()) return s
         val d = extras["douban"]
         val b = extras["bangumi"]
+        val merge = Merge(
+            basePlot = s.plot, baseGenres = s.genres, baseCast = s.cast, basePosterUrl = s.artwork.posterUrl,
+            baseFieldSources = s.fieldSources, basePosterCandidates = s.posterCandidates,
+            d = d, b = b, hasPosterFile = s.artwork.posterFile != null,
+        )
         return s.copy(
+            plot = merge.plot,
+            genres = merge.genres,
+            cast = merge.cast,
+            artwork = if (s.artwork.posterUrl == null && merge.posterFrom != null) s.artwork.copy(posterUrl = merge.posterFrom.second) else s.artwork,
             doubanRating = s.doubanRating ?: d?.rating,
             bangumiRating = s.bangumiRating ?: b?.rating,
             ids = s.ids.copy(douban = s.ids.douban ?: d?.id, bangumi = s.ids.bangumi ?: b?.id),
+            fieldSources = merge.fieldSources,
+            posterCandidates = merge.posterCandidates,
         )
+    }
+
+    /** S21 逐字段合并：只在原字段为空时补；类型、演职员取并集；每个补上的字段记下来源。 */
+    private class Merge(
+        basePlot: String?,
+        baseGenres: List<String>,
+        baseCast: List<LibraryPerson>,
+        basePosterUrl: String?,
+        baseFieldSources: Map<String, String>,
+        basePosterCandidates: Map<String, String>,
+        val d: ScrapeHit?,
+        val b: ScrapeHit?,
+        hasPosterFile: Boolean,
+    ) {
+        val plot: String?
+        val genres: List<String>
+        val cast: List<LibraryPerson>
+        val fieldSources: Map<String, String>
+        val posterCandidates: Map<String, String>
+        /** 海报从哪个源补上的（来源标签, URL）。 */
+        val posterFrom: Pair<String, String>?
+
+        init {
+            val pl = basePlot ?: d?.overview?.takeIf(String::isNotBlank) ?: b?.overview?.takeIf(String::isNotBlank)
+            val plotSource = when {
+                basePlot != null -> null
+                d?.overview?.isNotBlank() == true -> "豆瓣"
+                b?.overview?.isNotBlank() == true -> "Bangumi"
+                else -> null
+            }
+            val g = if (baseGenres.isNotEmpty()) baseGenres else (d?.genres.orEmpty() + b?.genres.orEmpty()).distinct()
+            val c = if (baseCast.isNotEmpty()) baseCast
+            else (d?.cast.orEmpty() + b?.cast.orEmpty()).distinct().mapIndexed { i, n -> LibraryPerson(n, order = i) }
+            val candidates = buildMap {
+                putAll(basePosterCandidates)
+                basePosterUrl?.takeIf(String::isNotBlank)?.let { putIfAbsent("TMDB", it) }
+                d?.posterUrl?.takeIf(String::isNotBlank)?.let { putIfAbsent("豆瓣", it) }
+                b?.posterUrl?.takeIf(String::isNotBlank)?.let { putIfAbsent("Bangumi", it) }
+            }
+            val from = when {
+                basePosterUrl != null -> null
+                d?.posterUrl?.isNotBlank() == true -> "豆瓣" to d.posterUrl!!
+                b?.posterUrl?.isNotBlank() == true -> "Bangumi" to b.posterUrl!!
+                else -> null
+            }
+            plot = pl
+            genres = g
+            cast = c
+            posterFrom = from
+            posterCandidates = candidates
+            fieldSources = buildMap {
+                putAll(baseFieldSources)
+                plotSource?.let { put("plot", it) }
+                if (baseGenres.isEmpty() && g.isNotEmpty()) put("genres", "合并")
+                if (baseCast.isEmpty() && c.isNotEmpty()) put("cast", if (d?.cast?.isNotEmpty() == true) "豆瓣" else "Bangumi")
+                val posterLabel = when {
+                    hasPosterFile -> "NAS"
+                    basePosterUrl != null -> get("poster") ?: "TMDB"
+                    from != null -> from.first
+                    else -> null
+                }
+                posterLabel?.let { put("poster", it) }
+            }
+        }
     }
 
     private suspend fun gather(

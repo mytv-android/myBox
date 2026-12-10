@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.TouchApp
@@ -311,8 +314,14 @@ fun WebSniffer(
                 "已检查 ${sessions.sumOf { it.checked }} 个请求，拦掉广告 ${sessions.sumOf { it.ads }} 个",
                 style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .7f),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                first.log.takeLast(5).forEach { entry ->
+            // 设计稿 S11：请求日志完整保留、可滚动；新请求进来时跟到底部
+            val logState = rememberScrollState()
+            LaunchedEffect(first.log.size) { logState.animateScrollTo(logState.maxValue) }
+            Column(
+                Modifier.heightIn(max = 180.dp).verticalScroll(logState),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                first.log.forEach { entry ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val (label, color) = when (entry.kind) {
                             SniffLogKind.Hit -> "命中" to MaterialTheme.colorScheme.primary

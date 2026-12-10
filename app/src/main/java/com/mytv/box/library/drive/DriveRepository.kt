@@ -20,6 +20,8 @@ import com.mytv.box.media.alist.AListConfig
 import com.mytv.box.media.alist.AListDrive
 import com.mytv.box.media.alist.AListFileSystem
 import com.mytv.box.media.alist.AListLogin
+import com.mytv.box.media.smb.Smb1Connector
+import com.mytv.box.media.smb.Smb1FileSystem
 import com.mytv.box.media.smb.SmbConnector
 import com.mytv.box.media.smb.SmbFileSystem
 import com.mytv.box.media.smb.SmbLocation
@@ -32,6 +34,7 @@ import com.mytv.box.media.webdav.WebDavConfig
 import com.mytv.box.media.webdav.WebDavFileSystem
 import com.mytv.box.tvbox.Site
 import java.io.Closeable
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +65,7 @@ private sealed interface ConfigDrive {
 
     data class AList(override val drive: Drive, val source: AListDrive) : ConfigDrive
     data class Smb(override val drive: Drive, val location: SmbLocation) : ConfigDrive
+    data class Local(override val drive: Drive, val root: String) : ConfigDrive
 }
 
 /**
@@ -120,7 +124,10 @@ class DriveRepository(
         configDrives.value.firstOrNull { it.drive.id == id }?.let { cd ->
             return when (cd) {
                 is ConfigDrive.AList -> AListFileSystem(id, cd.drive.name, AListClient(cd.source, okHttp), okHttp)
-                is ConfigDrive.Smb -> SmbFileSystem(id, cd.drive.name, SmbConnector(cd.location), smbStream)
+                is ConfigDrive.Smb ->
+                    if (cd.location.smb1) Smb1FileSystem(id, cd.drive.name, Smb1Connector(cd.location), smbStream)
+                    else SmbFileSystem(id, cd.drive.name, SmbConnector(cd.location), smbStream)
+                is ConfigDrive.Local -> LocalFileSystem(id, cd.drive.name, File(cd.root), localStream)
             }
         }
         val entity = dao.get(id) ?: throw MediaException("这个位置已经删除", MediaErrorKind.NotFound)
@@ -129,11 +136,14 @@ class DriveRepository(
     }
 
     private fun build(id: String, name: String, config: DriveConfig): MediaFileSystem = when (config) {
-        is DriveConfig.Smb -> SmbFileSystem(id, name, SmbConnector(config.location()), smbStream)
+        is DriveConfig.Smb ->
+            if (config.smb1) Smb1FileSystem(id, name, Smb1Connector(config.location()), smbStream)
+            else SmbFileSystem(id, name, SmbConnector(config.location()), smbStream)
         is DriveConfig.WebDav -> WebDavFileSystem(id, name, WebDavClient(WebDavConfig(config.url, config.username, config.password), okHttp), httpRelay)
         is DriveConfig.AList -> AListFileSystem(id, name, AListClient(alistDrive(name, config), okHttp) { token -> rememberAListToken(id, token) }, okHttp)
         is DriveConfig.Saf -> SafFileSystem(id, name, context, Uri.parse(config.treeUri), localStream)
         DriveConfig.MediaStore -> MediaStoreFileSystem(id, name, context, localStream)
+        is DriveConfig.Local -> LocalFileSystem(id, name, File(config.path), localStream)
     }
 
     private fun alistDrive(name: String, c: DriveConfig.AList) = AListDrive(
@@ -207,12 +217,23 @@ class DriveRepository(
 
     /** 协商 + 登录 + 列共享（S16「登录并选择共享」）。 */
     suspend fun connectSmb(location: SmbLocation): Pair<SmbServerInfo, List<SmbShare>> = withContext(Dispatchers.IO) {
-        val connector = SmbConnector(location.copy(share = "", path = ""))
-        try {
-            val info = connector.connect()
-            info to connector.listShares(includeSpace = true)
-        } finally {
-            runCatching { connector.close() }
+        if (location.smb1) {
+            // 用户确认过的 SMB1 老设备：jcifs-ng，445 不通时回落 139（设计稿 S16）
+            val connector = Smb1Connector(location.copy(share = "", path = ""))
+            try {
+                val info = connector.connect()
+                info to connector.listShares(includeSpace = true)
+            } finally {
+                runCatching { connector.close() }
+            }
+        } else {
+            val connector = SmbConnector(location.copy(share = "", path = ""))
+            try {
+                val info = connector.connect()
+                info to connector.listShares(includeSpace = true)
+            } finally {
+                runCatching { connector.close() }
+            }
         }
     }
 
@@ -294,6 +315,29 @@ class DriveRepository(
                     )
                 }
             }
+            api == "csp_local" -> {
+                // S16：配置里的本机目录（csp_Local），file:// 直接播放
+                val raw = when (val ext = site.ext) {
+                    is JsonPrimitive -> ext.content.trim()
+                    null -> ""
+                    else -> ext.toString()
+                }
+                val path = runCatching {
+                    (kotlinx.serialization.json.Json.parseToJsonElement(raw) as? JsonObject)
+                        ?.let { o -> o["path"]?.jsonPrimitive?.contentOrNull ?: o["root"]?.jsonPrimitive?.contentOrNull }
+                }.getOrNull() ?: raw.takeIf { it.startsWith("/") }
+                val root = path?.takeIf { it.isNotBlank() }
+                    ?: android.os.Environment.getExternalStorageDirectory().absolutePath + "/Download"
+                listOf(
+                    ConfigDrive.Local(
+                        Drive(
+                            id = "cfg-local-${site.key}", type = DriveType.Local,
+                            name = site.name.ifBlank { "本机文件" }, summary = root, group = DriveGroup.Config, configName = configName,
+                        ),
+                        root,
+                    ),
+                )
+            }
             api == "csp_samba" || api == "csp_smb" -> {
                 val ext = site.ext ?: return emptyList()
                 val array = when {
@@ -320,7 +364,7 @@ class DriveRepository(
 
     private fun toDrive(e: DriveEntity): Drive {
         val type = runCatching { DriveType.valueOf(e.type) }.getOrDefault(DriveType.Smb)
-        val group = if (type == DriveType.Saf || type == DriveType.MediaStore) DriveGroup.Local else DriveGroup.Network
+        val group = if (type == DriveType.Saf || type == DriveType.MediaStore || type == DriveType.Local) DriveGroup.Local else DriveGroup.Network
         return Drive(e.id, type, e.name, e.summary, group, null, e.lastOkAt, e.lastError, e.info)
     }
 }

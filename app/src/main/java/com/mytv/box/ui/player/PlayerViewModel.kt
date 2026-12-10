@@ -66,6 +66,8 @@ data class ParseStepUi(
     val reason: String? = null,
     val elapsedMs: Long = 0,
     val startedAt: Long = 0,
+    /** 这一步实际请求的地址，只用于「复制诊断信息」（显示前隐去 token）。 */
+    val url: String = "",
 )
 
 sealed interface PlayerPhase {
@@ -170,6 +172,11 @@ data class PlayerUiState(
     val autoChange: AutoChangePrompt? = null,
     /** 在线搜索字幕（S10）。 */
     val subtitleSearch: SubtitleSearchState = SubtitleSearchState(),
+    /** 竖屏页的演职员（设计稿 S08/S10）。 */
+    val people: List<String> = emptyList(),
+    /** 竖屏页的同类推荐（设计稿 S08/S10）。 */
+    val recommend: List<com.mytv.box.tvbox.VodItem> = emptyList(),
+    val recommendTitle: String = "同类推荐",
 ) {
     val isVod: Boolean get() = episodes.isNotEmpty()
     val hasNext: Boolean get() = episodeIndex + 1 < episodes.size
@@ -270,6 +277,8 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                 return@launch
             }
             detail = d
+            if (_ui.value.people.isEmpty()) _ui.update { it.copy(people = com.mytv.box.ui.detail.splitPeople(d.vodActor).take(12)) }
+            if (_ui.value.recommend.isEmpty()) loadRecommend(r.siteKey, d)
             val flag = _ui.value.lineFlag.ifEmpty { r.flag }
             val line = d.lines.firstOrNull { it.flag == flag } ?: d.lines.firstOrNull()
             val ep = line?.episodes?.getOrNull(index)
@@ -333,7 +342,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         val apiSteps = plan.filter { it.type != 0 }
         val steps = ArrayList<ParseStepUi>()
         steps += siteStep.finish(StepStatus.Done, reason)
-        apiSteps.forEach { steps += ParseStepUi(it.name, stepDetail(it)) }
+        apiSteps.forEach { steps += ParseStepUi(it.name, stepDetail(it), url = c.playResolver.requestUrl(it, target)) }
         if (webCount > 0) steps += ParseStepUi("网页嗅探", "最后的办法，${webCount} 个页面，每页最多 20 秒")
         val sniffPages = ArrayList<SniffPage>()
         var concurrent = false
@@ -393,7 +402,10 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         }
         if (webCount == 0) steps += ParseStepUi("网页嗅探", "解析器要求嗅探，最多 20 秒")
         val webIndex = steps.lastIndex
-        steps[webIndex] = steps[webIndex].copy(status = StepStatus.Running, startedAt = now())
+        steps[webIndex] = steps[webIndex].copy(
+            status = StepStatus.Running, startedAt = now(),
+            url = pages.firstOrNull()?.url.orEmpty(),
+        )
         _ui.update { it.copy(phase = PlayerPhase.NeedsSniff(target, pages, concurrent, 0, steps.toList(), siteClick(target))) }
     }
 
@@ -928,6 +940,33 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
     /** 换源面板要的当前详情（已经在播放页加载过，不再请求）。 */
     fun currentDetail(): VodDetail? = detail
 
+    /** 竖屏页的同类推荐（设计稿 S08/S10）：同站点同分类，取不到就空着。 */
+    private fun loadRecommend(siteKey: String, d: VodDetail) {
+        viewModelScope.launch {
+            val src = c.vod.source(siteKey) ?: return@launch
+            val home = runCatching { withTimeoutOrNull(10_000) { withContext(Dispatchers.IO) { src.home() } } }.getOrNull() ?: return@launch
+            val typeName = d.typeName?.takeIf { it.isNotBlank() }
+            val cls = typeName?.let { t ->
+                home.classes.firstOrNull { it.typeName == t } ?: home.classes.firstOrNull { t.contains(it.typeName) || it.typeName.contains(t) }
+            }
+            val page = cls?.let { runCatching { withTimeoutOrNull(10_000) { withContext(Dispatchers.IO) { src.category(it.typeId, 1) } } }.getOrNull() }
+            val items = (page?.items ?: home.items)
+                .filter { it.vodId != d.vodId && !it.isFolder }
+                .distinctBy { it.vodId }
+                .take(18)
+            if (items.isEmpty()) return@launch
+            _ui.update {
+                it.copy(
+                    recommend = items,
+                    recommendTitle = listOfNotNull(
+                        siteName(siteKey).takeIf(String::isNotBlank),
+                        (cls?.typeName ?: typeName)?.takeIf(String::isNotBlank),
+                    ).joinToString(" · ").ifBlank { "同类推荐" } + " 推荐",
+                )
+            }
+        }
+    }
+
     // ------------------------------------------------------------------------------------ 公共
 
     /** 播放出错：还有备用地址就换下一个，返回是否换了。[positionMs] 用于自动换源后从原进度续播。 */
@@ -975,7 +1014,10 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                 is UrlPlayerRoute -> appendLine("直链：${r.title}，第 ${s.urlIndex + 1}/${s.urlCount} 个地址")
             }
             siteTarget?.let { appendLine("站点返回：${redact(it.url)}（parse=${if (it.needsParse) 1 else 0}，jx=${if (it.jx) 1 else 0}）") }
-            steps.forEach { appendLine("· ${it.name}：${it.reason ?: it.status.name}，${it.elapsedMs} ms") }
+            steps.forEach {
+                appendLine("· ${it.name}：${it.reason ?: it.status.name}，${it.elapsedMs} ms")
+                if (it.url.isNotBlank()) appendLine("  请求：${redact(it.url)}")
+            }
             append("结果：").append(message)
         }
         _ui.update { it.copy(phase = PlayerPhase.Failed(detailMessage ?: message, siteMessage, steps, diag), autoChange = null) }

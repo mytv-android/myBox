@@ -54,6 +54,7 @@ fun PlayerSurface(
     render: RenderMode,
     subtitleScale: Float,
     modifier: Modifier = Modifier,
+    capture: PlayerCapture? = null,
 ) {
     var videoSize by remember(player) { mutableStateOf(player.videoSize) }
     LaunchedEffect(player) {
@@ -86,10 +87,10 @@ fun PlayerSurface(
             key(render, fs) {
                 val exo = player.exoPlayer
                 if (fs == null && exo != null) {
-                    Media3Surface(exo, render, aspect, subtitleScale)
+                    Media3Surface(exo, render, aspect, subtitleScale, capture)
                 } else if (fs != null) {
                     LaunchedEffect(fs, aspect) { fs.setAspectMode(aspect) }
-                    FsSurface(fs, render)
+                    FsSurface(fs, render, capture)
                 }
             }
         }
@@ -109,7 +110,7 @@ fun PlayerSurface(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Media3Surface(player: Player, render: RenderMode, aspect: AspectMode, subtitleScale: Float) {
+private fun Media3Surface(player: Player, render: RenderMode, aspect: AspectMode, subtitleScale: Float, capture: PlayerCapture?) {
     val resize = when (aspect) {
         AspectMode.Default -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -132,33 +133,37 @@ private fun Media3Surface(player: Player, render: RenderMode, aspect: AspectMode
                     )
                     setBottomPaddingFraction(0.06f)
                 }
+                capture?.attach(videoSurfaceView)
             }
         },
         update = { view ->
             if (view.player !== player) view.player = player
             view.resizeMode = resize
             view.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
+            capture?.attach(view.videoSurfaceView)
         },
-        onRelease = { it.player = null },
+        onRelease = { it.player = null; capture?.detach() },
         modifier = Modifier.fillMaxSize(),
     )
 }
 
 /** FSPlayer 直接把画面画到 Surface 上；比例由内核的 scaling mode 处理。 */
 @Composable
-private fun FsSurface(fs: FsPlayerEngine, render: RenderMode) {
+private fun FsSurface(fs: FsPlayerEngine, render: RenderMode, capture: PlayerCapture?) {
     var textureSurface by remember { mutableStateOf<Surface?>(null) }
     DisposableEffect(Unit) {
         onDispose {
             textureSurface?.release()
             textureSurface = null
             fs.setSurface(null)
+            capture?.detach()
         }
     }
     AndroidView(
         factory = { ctx ->
             if (render == RenderMode.Texture) {
                 TextureView(ctx).apply {
+                    capture?.attach(this)
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                             val surface = Surface(texture)
@@ -180,6 +185,7 @@ private fun FsSurface(fs: FsPlayerEngine, render: RenderMode) {
                 }
             } else {
                 SurfaceView(ctx).apply {
+                    capture?.attach(this)
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) = fs.setDisplay(holder)
 

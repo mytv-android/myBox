@@ -301,9 +301,11 @@ fun LibraryItemDetail(container: AppContainer, nav: Navigator, kind: String, id:
                                 quality?.let { SourceTag(it) }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                FieldSource("片名", sourceLabel(source), LockableField.Title in locks)
-                                if ((m?.plot ?: s?.plot) != null) FieldSource("简介", sourceLabel(source), LockableField.Plot in locks)
-                                if (artwork.hasPoster) FieldSource("海报", if (artwork.posterFile != null) "NAS" else "TMDB", LockableField.Poster in locks)
+                                // S21：每个字段写出实际来源（多源合并后不再是整条一个来源）
+                                val fs = (m?.fieldSources ?: s?.fieldSources).orEmpty()
+                                FieldSource("片名", fs["title"] ?: sourceLabel(source), LockableField.Title in locks)
+                                if ((m?.plot ?: s?.plot) != null) FieldSource("简介", fs["plot"] ?: sourceLabel(source), LockableField.Plot in locks)
+                                if (artwork.hasPoster) FieldSource("海报", fs["poster"] ?: if (artwork.posterFile != null) "NAS" else "TMDB", LockableField.Poster in locks)
                             }
                         }
                     }
@@ -500,25 +502,29 @@ fun LibraryInfoScreen(container: AppContainer, nav: Navigator, kind: String, id:
             item { PosterChoices(container, kind, id, info) }
             item { SectionTitle("字段", Modifier.padding(horizontal = 8.dp)) }
             val fields = listOf(
-                LockableField.Title to info.title,
-                LockableField.OriginalTitle to (info.originalTitle ?: "—"),
-                LockableField.Year to (info.year?.toString() ?: "—"),
-                LockableField.Plot to (info.plot ?: "—"),
-                LockableField.Genres to info.genres.joinToString("、").ifEmpty { "—" },
-                LockableField.Rating to listOfNotNull(
-                    info.rating?.let { "TMDB %.1f".format(it) },
-                    info.doubanRating?.let { "豆瓣 %.1f".format(it) },
-                    info.bangumiRating?.let { "Bangumi %.1f".format(it) },
-                ).joinToString(" / ").ifEmpty { "—" },
+                Triple(LockableField.Title, "title", info.title),
+                Triple(LockableField.OriginalTitle, "title", info.originalTitle ?: "—"),
+                Triple(LockableField.Year, "year", info.year?.toString() ?: "—"),
+                Triple(LockableField.Plot, "plot", info.plot ?: "—"),
+                Triple(LockableField.Genres, "genres", info.genres.joinToString("、").ifEmpty { "—" }),
+                Triple(
+                    LockableField.Rating, "rating",
+                    listOfNotNull(
+                        info.rating?.let { "TMDB %.1f".format(it) },
+                        info.doubanRating?.let { "豆瓣 %.1f".format(it) },
+                        info.bangumiRating?.let { "Bangumi %.1f".format(it) },
+                    ).joinToString(" / ").ifEmpty { "—" },
+                ),
             )
-            items(fields, key = { it.first.name }) { (field, value) ->
+            items(fields, key = { it.first.name }) { (field, key, value) ->
                 val locked = field in locks
                 FocusListRow(
                     title = field.label,
                     subtitle = value,
                     onClick = { editing = field },
                     trailing = {
-                        SourceTag(if (locked && info.source == MetadataSource.Manual) "手动" else src)
+                        // 空字段不标来源；有值时逐字段写出它来自哪里
+                        if (value != "—") SourceTag(if (locked && info.source == MetadataSource.Manual) "手动" else info.fieldSources[key] ?: src)
                         IconButton(onClick = { scope.launch { repo.setLocked(kind, id, field, !locked) } }) {
                             Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (locked) "解锁" else "锁定", tint = if (locked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -527,7 +533,7 @@ fun LibraryInfoScreen(container: AppContainer, nav: Navigator, kind: String, id:
             }
             if (info.cast.isNotEmpty()) {
                 item {
-                    FocusListRow(title = "演职员", subtitle = info.cast.take(8).joinToString("、") { it.name }, onClick = {}, trailing = { SourceTag(src) })
+                    FocusListRow(title = "演职员", subtitle = info.cast.take(8).joinToString("、") { it.name }, onClick = {}, trailing = { SourceTag(info.fieldSources["cast"] ?: src) })
                 }
             }
             item {
@@ -601,16 +607,22 @@ private data class Info(
     val cast: List<LibraryPerson>,
     /** 找同目录图片用的目录。 */
     val folder: MediaFileRef?,
+    /** 各数据源给的海报（S21「海报 N 张可选」）。 */
+    val posterCandidates: Map<String, String> = emptyMap(),
+    /** 每个字段的来源（title / plot / genres / cast / poster → NFO / TMDB / 豆瓣 / Bangumi）。 */
+    val fieldSources: Map<String, String> = emptyMap(),
 ) {
     companion object {
         fun of(m: LibraryMovie) = Info(
             m.title, m.originalTitle, m.year, m.plot, m.genres, m.rating, m.doubanRating, m.bangumiRating, m.ids, m.source, m.artwork.posterUrl, m.artwork.posterFile, m.cast,
             m.files.firstOrNull()?.ref?.let { MediaFileRef(it.sourceId, MediaPaths.parent(it.path)) },
+            m.posterCandidates, m.fieldSources,
         )
 
         fun of(s: LibraryShow) = Info(
             s.title, s.originalTitle, s.year, s.plot, s.genres, s.rating, s.doubanRating, s.bangumiRating, s.ids, s.source, s.artwork.posterUrl, s.artwork.posterFile, s.cast,
             s.folder ?: LibraryMerge.showFiles(s).firstOrNull()?.let { MediaFileRef(it.sourceId, MediaPaths.parent(it.path)) },
+            s.posterCandidates, s.fieldSources,
         )
     }
 }
@@ -629,7 +641,9 @@ private fun PosterChoices(container: AppContainer, kind: String, id: String, inf
         }.getOrDefault(emptyList())
     }
     val choices = buildList<Pair<String, Any?>> {
-        info.posterUrl?.let { add("TMDB" to it) }
+        info.posterUrl?.let { add("当前" to it) }
+        // 各数据源给的海报都留着（S21「海报 3 张可选」）
+        info.posterCandidates.forEach { (label, url) -> if (url != info.posterUrl) add(label to url) }
         nasImages.forEach { add("NAS" to it) }
     }
     if (choices.isEmpty()) {

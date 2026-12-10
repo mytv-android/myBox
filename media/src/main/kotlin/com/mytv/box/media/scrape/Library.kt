@@ -102,6 +102,10 @@ data class LibraryMovie(
     val collection: String? = null,
     val files: List<LibraryFile> = emptyList(),
     val source: MetadataSource = MetadataSource.FileName,
+    /** 每个字段的来源（title / plot / genres / cast / poster → nfo / tmdb / douban / bangumi / 合并）。 */
+    val fieldSources: Map<String, String> = emptyMap(),
+    /** 各数据源给的海报（来源 → URL），换图时列出全部候选（S21「海报 N 张可选」）。 */
+    val posterCandidates: Map<String, String> = emptyMap(),
     val updatedAt: Long = 0,
 )
 
@@ -171,6 +175,10 @@ data class LibraryShow(
     val folder: MediaFileRef? = null,
     val seasons: List<LibrarySeason> = emptyList(),
     val source: MetadataSource = MetadataSource.FileName,
+    /** 每个字段的来源（同 [LibraryMovie.fieldSources]）。 */
+    val fieldSources: Map<String, String> = emptyMap(),
+    /** 各数据源给的海报（来源 → URL）。 */
+    val posterCandidates: Map<String, String> = emptyMap(),
     val updatedAt: Long = 0,
 ) {
     val episodeCount: Int get() = seasons.sumOf { it.episodes.size }

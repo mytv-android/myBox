@@ -27,6 +27,8 @@ data class SmbLocation(
      * SMB2 起文件名统一用 Unicode，这里只对 SMB1 有意义；空串表示默认 UTF-8。
      */
     val encoding: String = "",
+    /** 用户确认「仍然连接」的 SMB1 设备：改用 jcifs-ng，445 不通时回落 139。 */
+    val smb1: Boolean = false,
 ) {
     val isGuest: Boolean get() = guest || username.isBlank()
 

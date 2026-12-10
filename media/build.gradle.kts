@@ -16,6 +16,7 @@ dependencies {
     // OkHttp / kotlinx.serialization / 协程与本地服务契约（LocalRoute）都从 :tvbox 透传
     api(project(":tvbox"))
     implementation(libs.smbj)
+    implementation(libs.jcifs.ng)
     implementation(libs.bouncycastle.bcprov)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
