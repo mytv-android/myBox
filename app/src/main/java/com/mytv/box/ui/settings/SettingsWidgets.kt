@@ -34,8 +34,6 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -181,10 +179,7 @@ fun SubtitleDanmakuPreview(player: PlayerSettings) {
 fun ParseReportCard(ui: SettingsUiState, env: SettingsEnv) {
     val parses = ui.readyConfig?.parses.orEmpty()
     val names = (parses.map { it.name } + ui.parseStats.keys).distinct()
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (names.isEmpty()) {
                 Text("当前配置没有解析，也还没有解析记录。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -227,10 +222,7 @@ fun ParseReportCard(ui: SettingsUiState, env: SettingsEnv) {
 @Composable
 fun StorageCard(ui: SettingsUiState, env: SettingsEnv) {
     LaunchedEffect(Unit) { env.vm.refreshStorage() }
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    SettingsCard {
         Column(Modifier.padding(vertical = 8.dp)) {
             if (ui.storage.isEmpty()) {
                 Text("正在计算…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
@@ -266,10 +258,7 @@ fun StorageCard(ui: SettingsUiState, env: SettingsEnv) {
 @Composable
 fun LiveSourcesCard(ui: SettingsUiState, env: SettingsEnv) {
     val configLives = ui.readyConfig?.lives.orEmpty()
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    SettingsCard {
         Column(Modifier.padding(vertical = 8.dp)) {
             val pushed = ui.liveApiUrl
             if (configLives.isEmpty() && ui.userLives.isEmpty() && pushed == null) {
@@ -342,10 +331,7 @@ fun UpdateCard(ui: SettingsUiState, env: SettingsEnv) {
     val updates = env.vm.container.updates
     val context = LocalContext.current
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             UpdatePanel(
                 ui.update,
@@ -496,7 +482,8 @@ fun MirrorLatencyCard(env: SettingsEnv) {
     LaunchedEffect(Unit) {
         if (table.entries.isEmpty() && !table.loading) updates.refreshMirrors()
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val tv = LocalIsTv.current
+    SettingsCard(tvPlain = true) { Column(Modifier.fillMaxWidth().padding(horizontal = if (tv) 16.dp else 20.dp, vertical = if (tv) 8.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (table.loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text("正在同时测速所有线路…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -535,7 +522,7 @@ fun MirrorLatencyCard(env: SettingsEnv) {
                 Text("重新测速")
             }
         }
-    }
+    } }
 }
 
 /** 色块小方格（电视右栏的取值预览用）。 */

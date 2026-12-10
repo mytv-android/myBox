@@ -12,13 +12,19 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -30,21 +36,25 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,12 +70,26 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.glassFieldColors
 import com.mytv.box.ui.live.AddLiveAddressDialog
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -92,86 +116,187 @@ fun Modifier.flash(active: Boolean): Modifier {
     return this.background(color, RoundedCornerShape(16.dp))
 }
 
-private val rowColors @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
-
 /** 分组详情：一串设置行。[highlight] 是要闪一下的设置项 key。 */
 @Composable
-fun SettingsList(nodes: List<SettingNode>, env: SettingsEnv, highlight: String?, modifier: Modifier = Modifier, header: (@Composable () -> Unit)? = null) {
+fun SettingsList(
+    nodes: List<SettingNode>,
+    env: SettingsEnv,
+    highlight: String?,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    header: (@Composable () -> Unit)? = null,
+) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val placed = remember(nodes) { layoutCards(nodes) }
     LaunchedEffect(highlight, nodes.size) {
         val i = nodes.indexOfFirst { it.key == highlight }
         if (i >= 0) state.animateScrollToItem(i + if (header != null) 1 else 0)
     }
-    LazyColumn(modifier, state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+    val dir = LocalLayoutDirection.current
+    LazyColumn(
+        modifier, state = state,
+        contentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(dir), end = contentPadding.calculateEndPadding(dir),
+            top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding() + 32.dp,
+        ),
+    ) {
         if (header != null) item("#header") { header() }
-        itemsIndexed(nodes, key = { _, n -> n.key }) { _, node ->
-            SettingRow(node, env, Modifier.flash(node.key == highlight))
+        items(placed, key = { it.node.key }) { p ->
+            val flash = Modifier.flash(p.node.key == highlight)
+            if (p.count == 0) {
+                SettingRow(p.node, env, if (p.node is SettingSection) flash.padding(start = 16.dp, top = 10.dp) else flash)
+            } else {
+                Column(
+                    Modifier.padding(horizontal = 16.dp).padding(bottom = if (p.index == p.count - 1) 14.dp else 0.dp)
+                        .fillMaxWidth().glassSegment(p.index, p.count),
+                ) {
+                    if (p.divider) SetDivider()
+                    SettingRow(p.node, env, flash)
+                }
+            }
         }
     }
+}
+
+/** [layoutCards] 的一项：[count] 为 0 时单独成块（自定义卡片、预览），否则是第 [index] 行、共 [count] 行的玻璃卡片。 */
+internal class PlacedNode(val node: SettingNode, val index: Int, val count: Int, val divider: Boolean)
+
+/**
+ * 设计稿 S18 `.set-card.glass`：分组标题和它下面的设置行拼成一张玻璃卡片，标题在卡片里；
+ * 自定义内容（缓存列表、解析报告、预览图）本身是卡片，单独成块。
+ */
+internal fun layoutCards(nodes: List<SettingNode>): List<PlacedNode> {
+    val out = ArrayList<PlacedNode>(nodes.size)
+    var start = 0
+    fun flush(end: Int) {
+        for (k in start until end) out += PlacedNode(nodes[k], k - start, end - start, divider = k > start && nodes[k - 1] !is SettingSection)
+    }
+    nodes.forEachIndexed { i, n ->
+        when {
+            // 小节下面直接是自定义卡片（「缓存与存储」）：标题放在卡片外面，不单独占一块空面板
+            n is SettingSection && (i == nodes.lastIndex || nodes[i + 1] is CustomItem) -> { flush(i); out += PlacedNode(n, 0, 0, false); start = i + 1 }
+            n is SettingSection -> { flush(i); start = i }
+            n is CustomItem -> { flush(i); out += PlacedNode(n, 0, 0, false); start = i + 1 }
+            else -> Unit
+        }
+    }
+    flush(nodes.size)
+    return out
+}
+
+/** 卡片里两行之间的分隔线（设计稿 `.set-row + .set-row`：左右 22 dp，28% 透明）。 */
+@Composable
+private fun SetDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 22.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .28f))
+}
+
+private val TitleStyle @Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+private val NoteStyle @Composable get() = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp)
+
+/**
+ * 设置行（设计稿 `.app.v7 .set-row`）：60 dp 起，左右 22 dp；标题 500 / 16 sp，说明 13 sp；
+ * 右边是开关、步进或主色的「当前值 ›」。
+ */
+@Composable
+private fun SetRow(
+    title: String,
+    description: String?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    titleColor: Color = enabledColor(enabled),
+    leading: (@Composable () -> Unit)? = null,
+    role: Role? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.tvFocus(RoundedCornerShape(20.dp), 1.02f).clickable(enabled = enabled, role = role, onClick = onClick) else Modifier)
+            .heightIn(min = Space.RowMin)
+            .padding(horizontal = 22.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TitleStyle, color = titleColor)
+            description?.let { Text(it, style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        trailing()
+    }
+}
+
+/** 「当前值 ›」（设计稿 `.sr-v`：500 / 14 sp，主色）。 */
+@Composable
+private fun RowScope.ValueTrail(value: String?, chevron: Boolean = true) {
+    val c = MaterialTheme.colorScheme
+    value?.let {
+        Text(
+            it, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp), fontWeight = FontWeight.Medium,
+            color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp),
+        )
+    }
+    if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = if (value != null) c.primary else c.onSurfaceVariant)
 }
 
 @Composable
 fun SettingRow(node: SettingNode, env: SettingsEnv, modifier: Modifier = Modifier) {
     when (node) {
         is SettingSection -> Text(
-            node.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
+            node.title, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp), fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 4.dp),
         )
-        is ToggleItem -> ListItem(
-            headlineContent = { Text(node.title) },
-            supportingContent = node.description?.let { { Text(it) } },
-            trailingContent = { Switch(checked = node.checked, onCheckedChange = null, enabled = node.enabled) },
-            colors = rowColors,
-            modifier = modifier.tvFocus(RoundedCornerShape(16.dp), 1.02f)
-                .clickable(enabled = node.enabled, role = Role.Switch) { node.onChange(!node.checked) },
-        )
+        is ToggleItem -> SetRow(
+            node.title, node.description, modifier, node.enabled, role = Role.Switch,
+            onClick = { node.onChange(!node.checked) },
+        ) { Switch(checked = node.checked, onCheckedChange = null, enabled = node.enabled) }
         is ChoiceItem -> when {
             node.style == ChoiceStyle.Cards -> ChoiceCards(node, modifier)
-            node.inline -> Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(node.title, style = MaterialTheme.typography.bodyLarge, color = enabledColor(node.enabled))
-                node.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    node.options.forEachIndexed { i, o ->
-                        SegmentedButton(
-                            selected = node.selected == i, enabled = node.enabled,
-                            onClick = { node.onSelect(i) },
-                            shape = SegmentedButtonDefaults.itemShape(i, node.options.size),
-                            modifier = Modifier.tvFocus(RoundedCornerShape(50), 1.04f),
-                        ) { Text(o.label, maxLines = 1) }
-                    }
-                }
+            node.inline -> Column(modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(node.title, style = TitleStyle, color = enabledColor(node.enabled))
+                node.description?.let { Text(it, style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                ConnectedChoices(node, Modifier.padding(top = 8.dp))
             }
-            else -> ValueRow(node.title, node.description, node.value, node.enabled, modifier) { env.showDialog(SettingsDialog.Choice(node)) }
+            else -> SetRow(node.title, node.description, modifier, node.enabled, onClick = { env.showDialog(SettingsDialog.Choice(node)) }) { ValueTrail(node.value) }
         }
-        is StepperItem -> ListItem(
-            headlineContent = { Text(node.title, color = enabledColor(node.enabled)) },
-            supportingContent = node.description?.let { { Text(it) } },
-            trailingContent = { Stepper(node) },
-            colors = rowColors,
-            modifier = modifier,
-        )
-        is TextItem -> ValueRow(node.title, node.description, node.value, node.enabled, modifier) { env.showDialog(SettingsDialog.Text(node)) }
-        is ActionItem -> ListItem(
-            leadingContent = node.icon?.let { { Icon(it, null, tint = if (node.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) } },
-            headlineContent = { Text(node.title, color = if (node.destructive) MaterialTheme.colorScheme.error else enabledColor(node.enabled)) },
-            supportingContent = node.description?.let { { Text(it) } },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    node.value?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp)) }
-                    if (node.navigates) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                }
-            },
-            colors = rowColors,
-            modifier = modifier.tvFocus(RoundedCornerShape(16.dp), 1.02f).clickable(enabled = node.enabled, onClick = node.onClick),
-        )
-        is InfoItem -> ListItem(
-            headlineContent = { Text(node.title) },
-            supportingContent = node.description?.let { { Text(it) } },
-            trailingContent = node.value?.let { { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-            colors = rowColors,
-            modifier = modifier,
-        )
+        is StepperItem -> SetRow(node.title, node.description, modifier, node.enabled) { Stepper(node) }
+        is TextItem -> SetRow(node.title, node.description, modifier, node.enabled, onClick = { env.showDialog(SettingsDialog.Text(node)) }) { ValueTrail(node.value) }
+        is ActionItem -> {
+            val c = MaterialTheme.colorScheme
+            SetRow(
+                node.title, node.description, modifier, node.enabled,
+                titleColor = if (node.destructive) c.error else enabledColor(node.enabled),
+                leading = node.icon?.let { { Icon(it, null, Modifier.size(24.dp), tint = if (node.destructive) c.error else c.onSurfaceVariant) } },
+                onClick = node.onClick,
+            ) { ValueTrail(node.value, chevron = node.navigates) }
+        }
+        is InfoItem -> SetRow(node.title, node.description, modifier) { ValueTrail(node.value, chevron = false) }
         is CustomItem -> Column(modifier) { node.content() }
+    }
+}
+
+/** 单选的连接式按钮组（设计稿 `.btn-group`，M3 Expressive connected button group）。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConnectedChoices(node: ChoiceItem, modifier: Modifier = Modifier) {
+    val n = node.options.size
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        node.options.forEachIndexed { i, o ->
+            ToggleButton(
+                checked = node.selected == i,
+                onCheckedChange = { node.onSelect(i) },
+                enabled = node.enabled,
+                shapes = when {
+                    n == 1 -> ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight)
+                    i == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    i == n - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .5f)),
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }.tvFocus(RoundedCornerShape(50), 1.04f),
+            ) { Text(o.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 
@@ -179,46 +304,27 @@ fun SettingRow(node: SettingNode, env: SettingsEnv, modifier: Modifier = Modifie
 private fun enabledColor(enabled: Boolean): Color =
     if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 
-@Composable
-private fun ValueRow(title: String, description: String?, value: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title, color = enabledColor(enabled)) },
-        supportingContent = description?.let { { Text(it) } },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                value?.let {
-                    Text(
-                        it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp),
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-            }
-        },
-        colors = rowColors,
-        modifier = modifier.tvFocus(RoundedCornerShape(16.dp), 1.02f).clickable(enabled = enabled, onClick = onClick),
-    )
-}
-
-/** 选项卡片平铺：主题色来源的三张卡片本身就是色板预览。 */
+/** 选项卡片平铺：主题色来源的三张卡片本身就是色板预览（设计稿 `.theme-opt`，选中项是 secondaryContainer + 主色描边）。 */
 @Composable
 private fun ChoiceCards(node: ChoiceItem, modifier: Modifier) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(node.title, style = MaterialTheme.typography.bodyLarge)
-        node.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(node.title, style = TitleStyle)
+        node.description?.let { Text(it, style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             node.options.forEachIndexed { i, o ->
                 val selected = node.selected == i
+                val shape = RoundedCornerShape(20.dp)
                 Card(
                     onClick = { node.onSelect(i) },
                     enabled = node.enabled,
+                    shape = shape,
                     colors = CardDefaults.cardColors(
-                        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .5f),
                     ),
                     border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                    modifier = Modifier.weight(1f).tvFocus(RoundedCornerShape(12.dp), 1.04f),
+                    modifier = Modifier.weight(1f).tvFocus(shape, 1.04f),
                 ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         o.preview?.invoke()
                         Text(o.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         o.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
@@ -226,6 +332,23 @@ private fun ChoiceCards(node: ChoiceItem, modifier: Modifier) {
                 }
             }
         }
+    }
+}
+
+/**
+ * 设置里的卡片（设计稿 `.set-card`）：手机、平板是一块玻璃面板（压在氛围底上，只画着色层）；
+ * 电视保持原来的实心卡片，[tvPlain] 时电视上不加卡片。
+ */
+@Composable
+fun SettingsCard(modifier: Modifier = Modifier, tvPlain: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    when {
+        !LocalIsTv.current -> Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).glass(PanelShape), content = content)
+        tvPlain -> Column(modifier.fillMaxWidth(), content = content)
+        else -> Card(
+            modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            content = content,
+        )
     }
 }
 
@@ -273,14 +396,14 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
         null -> Unit
         is SettingsDialog.Choice -> ChoiceDialog(dialog.item, dismiss)
         is SettingsDialog.Text -> TextDialog(dialog.item, dismiss)
-        is SettingsDialog.ConfirmReset -> AlertDialog(
+        is SettingsDialog.ConfirmReset -> GlassAlertDialog(
             onDismissRequest = dismiss,
             title = { Text("恢复「${dialog.group.title}」的默认设置？") },
             text = { Text("只影响这一组，其它分组和观看记录不受影响。") },
             confirmButton = { TextButton(onClick = { env.vm.reset(dialog.group); dismiss() }) { Text("恢复默认") } },
             dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
         )
-        is SettingsDialog.ChannelSwitch -> AlertDialog(
+        is SettingsDialog.ChannelSwitch -> GlassAlertDialog(
             onDismissRequest = dismiss,
             title = { Text("切换到${dialog.target.label}？") },
             text = {
@@ -300,7 +423,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
             },
             dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
         )
-        is SettingsDialog.ConfirmClear -> AlertDialog(
+        is SettingsDialog.ConfirmClear -> GlassAlertDialog(
             onDismissRequest = dismiss,
             title = { Text("清理${dialog.entry.title}？") },
             text = { Text(dialog.entry.description + "。" + clearNote(dialog.entry.id)) },
@@ -309,7 +432,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
         )
         SettingsDialog.SitePlayers -> {
             val sites = ui.readyConfig?.sites.orEmpty().filter { it.playerType >= 0 }
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = dismiss,
                 title = { Text("站点单独指定的播放器") },
                 text = {
@@ -341,7 +464,7 @@ private fun clearNote(id: String): String = when (id) {
 @Composable
 private fun ChoiceDialog(item: ChoiceItem, dismiss: () -> Unit) {
     val first = remember { FocusRequester() }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(item.title) },
         text = {
@@ -377,16 +500,18 @@ private fun TextDialog(item: TextItem, dismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(item.text) }
     val error = item.validate(text)
     val focus = remember { FocusRequester() }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(item.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                OutlinedTextField(
+                TextField(
                     value = text, onValueChange = { text = it },
                     placeholder = { Text(item.placeholder) },
                     singleLine = true, isError = error != null,
+                    shape = if (LocalIsTv.current) TextFieldDefaults.shape else GlassFieldShape,
+                    colors = glassFieldColors(),
                     supportingText = error?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
