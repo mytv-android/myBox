@@ -37,8 +37,41 @@ def assemble() -> str:
         return INCLUDE.sub(rep, text)
 
     html = expand((SRC / "index.src.html").read_text(encoding="utf-8"), SRC)
-    (ROOT / "index.html").write_text(html, encoding="utf-8", newline="\n")
+    assert html.count(MODULE_TAG) == 1, "index.src.html 里应当恰好有一处 main.js 模块脚本"
+    out = html.replace(MODULE_TAG, "<script>\n" + bundle_js() + "\n</script>")
+    (ROOT / "index.html").write_text(out, encoding="utf-8", newline="\n")
     return html
+
+
+MODULE_TAG = '<script type="module" src="assets/js/main.js"></script>'
+MCU_IMPORT = "import * as M from '../vendor/mcu.js';"
+
+
+def bundle_js() -> str:
+    """把 main.js 和它 import 的 vendor/mcu.js 合成一段普通脚本，内联进 index.html。
+
+    直接双击打开 index.html（file://）时，Chrome 按 CORS 拒绝加载 ES 模块，
+    封面、Hero 背景、取色和设备缩放会全部失效；普通内联脚本没有这个限制。
+    src/index.src.html 仍引用模块版 main.js，只有构建产物换成内联脚本。
+    """
+    mcu = (ROOT / "assets" / "vendor" / "mcu.js").read_text(encoding="utf-8")
+    exports = list(re.finditer(r"\bexport\s*\{([^}]*)\}\s*;?", mcu))
+    assert len(exports) == 1 and not re.search(r"\bimport\s*[{*\w]", mcu), "mcu.js 的模块结构变了，需要更新打包逻辑"
+    names = []
+    for item in exports[0].group(1).split(","):
+        local, _, alias = item.strip().partition(" as ")
+        names.append(f"{(alias or local).strip()}: {local.strip()}")
+    mcu = mcu[: exports[0].start()] + "return { " + ", ".join(names) + " };" + mcu[exports[0].end():]
+    mcu = re.sub(r"^//# sourceMappingURL=.*$", "", mcu, flags=re.M)
+
+    main = (ROOT / "assets" / "js" / "main.js").read_text(encoding="utf-8")
+    assert main.count(MCU_IMPORT) == 1, "main.js 的 import 变了，需要更新打包逻辑"
+    main = main.replace(MCU_IMPORT, "")
+    assert not re.search(r"^\s*(import|export)\b", main, re.M), "main.js 里还有别的 import/export"
+
+    js = "(function () {\n\"use strict\";\nconst M = (function () {\n" + mcu + "\n})();\n" + main + "\n})();"
+    assert "</script" not in js.lower() and "<!--" not in js, "脚本里出现了会截断内联 <script> 的序列"
+    return js
 
 
 SERIF_TAGS = {"h1", "h2", "h3", "h4"}
@@ -127,7 +160,7 @@ def fonts(html: str) -> None:
 
 def main() -> None:
     html = assemble()
-    print(f"index.html {len(html) / 1024:.1f} KB")
+    print(f"index.html {(ROOT / 'index.html').stat().st_size / 1024:.1f} KB")
     if "--fonts" in sys.argv:
         fonts(html)
 
