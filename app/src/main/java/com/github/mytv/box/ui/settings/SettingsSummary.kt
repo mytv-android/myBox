@@ -48,6 +48,7 @@ object SettingsSummary {
         SettingsGroup.Network -> network(s)
         SettingsGroup.Appearance -> appearance(s)
         SettingsGroup.Search -> search(s)
+        SettingsGroup.Library -> library()
         SettingsGroup.Data -> data(s)
         SettingsGroup.About -> about(s)
     }
@@ -120,6 +121,8 @@ object SettingsSummary {
 
     fun search(s: SettingsSnapshot): String =
         (if (s.searchGrid) "缩略图" else "列表") + "，${s.searchSites} 个站点参与" + if (s.fastSearch) "，快速搜索" else ""
+
+    fun library(): String = "刮削规则、TMDB 密钥和 NFO 写回"
 
     fun data(s: SettingsSnapshot): String =
         "保留 ${s.app.historyLimit} 条历史" + (s.syncSummary?.let { "；$it" } ?: "")

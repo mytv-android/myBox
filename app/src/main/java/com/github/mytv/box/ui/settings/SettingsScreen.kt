@@ -285,16 +285,13 @@ private fun HitRow(hit: SettingHit, onClick: () -> Unit) {
     }
 }
 
-/** 搜索全部分组（加上刮削设置这类分组外的入口），标题命中排前面。 */
-fun search(items: SettingsItems, query: String): List<SettingHit> {
-    val inGroups = SettingsGroup.entries.flatMap { g ->
+/** 搜索全部分组，标题命中排前面。 */
+fun search(items: SettingsItems, query: String): List<SettingHit> =
+    SettingsGroup.entries.flatMap { g ->
         items.of(g).filterIsInstance<SettingItem>()
             .filter { SettingsSearch.matches(it, query, g.title) }
             .map { SettingHit(g, it, "设置 › ${g.title}") }
-    }
-    val extras = items.extras().filter { SettingsSearch.matches(it, query) }.map { SettingHit(null, it, "媒体库 › 影视库") }
-    return (inGroups + extras).sortedBy { SettingsSearch.rank(it.item, query) }
-}
+    }.sortedBy { SettingsSearch.rank(it.item, query) }
 
 /** 打开搜索结果：分组内的跳到那一项并闪一下；分组外的入口直接执行。 */
 fun openHit(hit: SettingHit, env: SettingsEnv, jump: (SettingsGroup, String) -> Unit) {

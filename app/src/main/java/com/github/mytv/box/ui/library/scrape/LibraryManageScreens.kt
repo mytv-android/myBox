@@ -81,6 +81,8 @@ import com.github.mytv.box.library.MediaPrefs
 import com.github.mytv.box.library.db.LibraryRootEntity
 import com.github.mytv.box.library.scan.NfoPlan
 import com.github.mytv.box.library.scan.ScanItemStatus
+import com.github.mytv.box.media.MediaErrorKind
+import com.github.mytv.box.media.MediaException
 import com.github.mytv.box.media.MediaFileSystem
 import com.github.mytv.box.media.MediaFiles
 import com.github.mytv.box.media.MediaKind
@@ -631,8 +633,27 @@ fun LibrarySettingsScreen(container: AppContainer, nav: Navigator) {
                                 testing = true
                                 result = null
                                 scope.launch {
-                                    result = runCatching { TmdbClient(config(), container.okHttp).testConnection() }
-                                        .fold({ true to "连接成功" }, { false to (it.message ?: "连接失败") })
+                                    val cfg = config()
+                                    val route = container.appNetwork.routeFor(cfg.apiBaseUrl)
+                                    // 测试不重试：连不上时要尽快告诉用户，而不是等三四轮超时
+                                    result = runCatching { TmdbClient(cfg.copy(maxRetries = 0), container.okHttp).testConnection() }
+                                        .fold(
+                                            { true to "连接成功（$route）" },
+                                            { e ->
+                                                val host = runCatching { java.net.URI(cfg.apiBaseUrl).host }.getOrNull() ?: "TMDB"
+                                                val timedOut = e is MediaException && e.kind == MediaErrorKind.Timeout
+                                                false to if (timedOut) {
+                                                    "连接 $host 超时：这个错误发生在 TCP 层，Key 还没被验证。" +
+                                                        if (route == "直连") {
+                                                            "这台设备现在直连连不上 TMDB（国内网络常常如此），可以在「接口地址」填自己的反向代理，或到 设置 › 网络 配一个能用的代理再测。"
+                                                        } else {
+                                                            "当前线路是「$route」，先到 设置 › 网络 改成直连或换一个能用的代理再测。"
+                                                        }
+                                                } else {
+                                                    (e.message ?: "连接失败") + "（$route）"
+                                                }
+                                            },
+                                        )
                                     testing = false
                                 }
                             },

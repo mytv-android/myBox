@@ -4,6 +4,7 @@ import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.tvbox.Doh
 import com.github.mytv.box.tvbox.ProxyRule
 import com.github.mytv.box.tvbox.TvBoxConfig
+import com.github.mytv.box.tvbox.net.HostsDns
 import com.github.mytv.box.tvbox.net.NetworkOptions
 import com.github.mytv.box.tvbox.net.ProxyRuleSelector
 import com.github.mytv.box.tvbox.net.TvBoxNetwork
@@ -29,6 +30,7 @@ import java.net.URI
  */
 class AppNetwork {
     @Volatile private var currentDns: Dns = Dns.SYSTEM
+    @Volatile private var currentHosts: HostsDns? = null
     @Volatile private var currentProxy: ProxySelector? = null
     @Volatile private var currentAuth: Authenticator? = null
     @Volatile private var userAgent: String = ""
@@ -95,11 +97,28 @@ class AppNetwork {
             useProxy = settings.proxyMode == ProxyMode.Config,
         )
         currentDns = runCatching { TvBoxNetwork.dns(config, next, bootstrap) }.getOrDefault(Dns.SYSTEM)
+        val hostLines = config?.hosts.orEmpty()
+        currentHosts = if (next.useHosts && hostLines.isNotEmpty()) HostsDns(hostLines) else null
         val selector = proxyFor(settings, config)
         currentProxy = selector
         currentAuth = selector?.authenticator
         userAgent = settings.userAgent.trim()
         options = next
+    }
+
+    /** 「测试连接」用：这个地址实际怎么走（DoH、配置的 hosts 改写、代理、直连）。 */
+    fun routeFor(url: String): String {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return "地址无效"
+        val host = uri.host ?: return "地址无效"
+        val mapped = currentHosts?.target(host)?.takeIf { it != host }
+        val proxy = runCatching { (currentProxy ?: ProxySelector.getDefault())?.select(uri) }
+            .getOrNull().orEmpty().firstOrNull { it.type() != Proxy.Type.DIRECT }
+        val parts = buildList {
+            options.doh?.takeIf { !it.isSystem }?.let { add("DNS 走 DoH ${it.name.ifBlank { "自定义" }}") }
+            mapped?.let { add("配置的 hosts 解析到 $it") }
+            proxy?.let { add("经代理 " + (it.address()?.let { a -> a.toString().removePrefix("/") } ?: it.type().name.lowercase())) }
+        }
+        return if (parts.isEmpty()) "直连" else parts.joinToString("，")
     }
 
     private fun proxyFor(settings: NetworkSettings, config: TvBoxConfig?): ProxyRuleSelector? = when (settings.proxyMode) {

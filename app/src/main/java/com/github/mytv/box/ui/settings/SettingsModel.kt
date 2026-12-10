@@ -11,16 +11,17 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 
 // ---------------------------------------------------------------------------------------------
-// 设置的数据模型（设计稿 S18）：十个分组，每组是一串「设置项」。同一份设置项列表同时给三种排版用：
+// 设置的数据模型（设计稿 S18）：分组，每组是一串「设置项」。同一份设置项列表同时给三种排版用：
 // 手机逐级进入、平板列表加详情两栏、电视「分组 / 设置项 / 取值」三级左右展开；设置搜索也搜这份列表。
 // 设置项只描述「是什么、现在是多少、改成什么」，怎么画由 SettingsRows.kt / SettingsTv.kt 决定。
 // ---------------------------------------------------------------------------------------------
 
-/** 十个分组（顺序就是设计稿的顺序）。[id] 用在 [com.github.mytv.box.ui.navigation.SettingsRoute.group] 里。 */
+/** 分组（顺序就是设计稿的顺序）。[id] 用在 [com.github.mytv.box.ui.navigation.SettingsRoute.group] 里。 */
 enum class SettingsGroup(val id: String, val title: String, val icon: ImageVector, val intro: String) {
     Sources("sources", "源与配置", Icons.Rounded.Hub, "配置地址、直播地址、首页推荐。"),
     Playback("playback", "播放", Icons.Rounded.PlayCircle, "播放内核、解码和画面。站点可以单独指定播放器，优先于这里的设置。"),
@@ -30,6 +31,7 @@ enum class SettingsGroup(val id: String, val title: String, val icon: ImageVecto
     Network("network", "网络", Icons.Rounded.Lan, "DNS、hosts、代理和请求标识，改完立即生效。"),
     Appearance("appearance", "外观", Icons.Rounded.Palette, "选项本身就是预览，改完整个界面立即换色。"),
     Search("search", "搜索", Icons.AutoMirrored.Rounded.ManageSearch, "搜索结果怎么显示、哪些站点参与。"),
+    Library("library", "影视库", Icons.Rounded.VideoLibrary, "影视库的识别规则、TMDB 密钥和刮削来源。"),
     Data("data", "数据", Icons.Rounded.Storage, "观看历史、备份与同步、运行组件、缓存占用。"),
     About("about", "关于与更新", Icons.Rounded.Info, "版本、应用内更新和问题反馈。"),
     ;

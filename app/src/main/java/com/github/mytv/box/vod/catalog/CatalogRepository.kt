@@ -311,7 +311,7 @@ class CatalogRepository(
 
     private suspend fun tmdbClient(): TmdbClient {
         val config = mediaSettings.tmdbConfig(mediaSettings.current())
-            ?: throw CatalogException("未设置 TMDB API Key（设置 › 刮削设置）")
+            ?: throw CatalogException("未设置 TMDB API Key（设置 › 影视库 › 刮削设置）")
         return TmdbClient(config, okHttp)
     }
 

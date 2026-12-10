@@ -166,6 +166,7 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
             SettingsGroup.Network -> settings.resetNetwork()
             SettingsGroup.Appearance -> settings.resetAppearance()
             SettingsGroup.Search -> { vodPrefs.setSearchGrid(true); vodPrefs.setFastSearch(false) }
+            SettingsGroup.Library -> Unit
             SettingsGroup.Data -> settings.resetDataGroup()
             SettingsGroup.About -> settings.resetAboutGroup()
         }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.component.RuntimeComponent
 import com.github.mytv.box.data.AppNetwork
@@ -50,6 +51,7 @@ import com.github.mytv.box.ui.mine.SOURCE_URL
 import com.github.mytv.box.ui.navigation.DownloadsRoute
 import com.github.mytv.box.ui.navigation.FeedbackRoute
 import com.github.mytv.box.ui.navigation.LicensesRoute
+import com.github.mytv.box.ui.navigation.LibraryRoute
 import com.github.mytv.box.ui.navigation.LocalDataRoute
 import com.github.mytv.box.ui.navigation.SourcesRoute
 import com.github.mytv.box.ui.navigation.SyncRoute
@@ -101,19 +103,25 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
         SettingsGroup.Network -> network()
         SettingsGroup.Appearance -> appearance()
         SettingsGroup.Search -> search()
+        SettingsGroup.Library -> library()
         SettingsGroup.Data -> data()
         SettingsGroup.About -> about()
     } + reset(group)
 
-    /** 不在十个分组里、但设置搜索要能搜到的入口（设计稿 S18「刮削设置」）。 */
-    fun extras(): List<SettingItem> = listOf(
+    private fun library(): List<SettingNode> = listOf(
         ActionItem(
-            "scrape", "刮削设置", "影视库的识别规则、元数据来源和 NFO", icon = Icons.Rounded.MovieFilter,
-            keywords = "媒体库 影视库 刮削 TMDB 豆瓣 识别 NFO",
+            "library.open", "打开影视库", "Emby / Jellyfin、NAS 和本机视频，以及刮削出的海报墙",
+            icon = Icons.Rounded.VideoLibrary, keywords = "媒体库 影视库 Emby Jellyfin NAS 网盘 海报墙",
+        ) { env.open(LibraryRoute) },
+        ActionItem(
+            "library.scrape", "刮削设置", "识别规则、TMDB 密钥、豆瓣 / Bangumi 来源和 NFO 写回",
+            icon = Icons.Rounded.MovieFilter,
+            keywords = "媒体库 影视库 刮削 TMDB 豆瓣 Bangumi 识别 NFO 密钥",
         ) { env.open(LibrarySettingsRoute) },
     )
 
-    private fun reset(group: SettingsGroup): List<SettingNode> = listOf(
+    // 影视库只有入口，没有能在这里恢复的设置
+    private fun reset(group: SettingsGroup): List<SettingNode> = if (group == SettingsGroup.Library) emptyList() else listOf(
         ActionItem(
             "${group.id}.reset", "恢复本组默认", "只恢复「${group.title}」里的设置，其它分组不受影响",
             icon = Icons.Rounded.RestartAlt, navigates = false, destructive = true, keywords = "重置 恢复默认",
