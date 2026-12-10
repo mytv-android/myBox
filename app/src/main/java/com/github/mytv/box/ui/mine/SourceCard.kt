@@ -125,8 +125,8 @@ fun rememberSourceInfo(container: AppContainer): SourceInfo {
 }
 
 /**
- * 切站点，并在 [snackbar] 上给 4 秒撤销（设计稿 S04 标注 9）：「已切换到『长风资源』，片库已刷新」。
- * 撤销回到上一个站点；首页片库频道的滚动位置由首页自己的站点快照恢复。
+ * 切站点，并在 [snackbar] 上给 4 秒撤销（设计稿 S04 标注 9）：「已切换到『长风资源』，首页已刷新」。
+ * 撤销回到上一个站点；首页各分类频道的滚动位置由首页自己的站点快照恢复。
  */
 fun switchSiteWithUndo(container: AppContainer, scope: CoroutineScope, snackbar: SnackbarHostState, key: String, previous: String?) {
     if (key == previous) return
@@ -135,7 +135,7 @@ fun switchSiteWithUndo(container: AppContainer, scope: CoroutineScope, snackbar:
         val name = container.sites.value.entries.firstOrNull { it.key == key }?.site?.name ?: key
         if (previous == null) return@launch
         snackbar.currentSnackbarData?.dismiss()
-        val r = snackbar.showSnackbar("已切换到「$name」，片库已刷新", actionLabel = "撤销", duration = SnackbarDuration.Short)
+        val r = snackbar.showSnackbar("已切换到「$name」，首页已刷新", actionLabel = "撤销", duration = SnackbarDuration.Short)
         if (r == SnackbarResult.ActionPerformed) container.sources.setActiveSite(previous)
     }
 }

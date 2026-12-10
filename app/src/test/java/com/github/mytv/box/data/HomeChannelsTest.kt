@@ -7,47 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 首页频道条的存档（设计稿 S03「频道管理」）：推荐固定，片库可隐藏，片源分类自动排在推荐后面。 */
+/** 首页频道条（设计稿 S03）：推荐固定，片源分类自动排在推荐后面。 */
 class HomeChannelsTest {
-
-    @Test
-    fun unsavedMeansDefaultOrder() {
-        assertEquals(listOf("rec", "lib"), HomeChannels.parse(null))
-    }
-
-    @Test
-    fun parseKeepsRecFirstAndDropsOldCatalogAndClassChannels() {
-        val ids = HomeChannels.parse("lib\nunknown\ndb:tv\nrec\nsec:top\n cls:电影 \ncls:\n")
-        assertEquals(listOf("rec", "lib"), ids)
-    }
-
-    @Test
-    fun savedOnlyRecStaysOnlyRec() {
-        assertEquals(listOf("rec"), HomeChannels.parse(""))
-    }
-
-    @Test
-    fun formatRoundTrips() {
-        val ids = listOf("rec", "lib")
-        assertEquals(ids, HomeChannels.parse(HomeChannels.format(ids)))
-        assertEquals(ids, HomeChannels.parse(HomeChannels.format(listOf("lib", "lib"))))
-    }
-
-    @Test
-    fun recCannotBeRemovedLibCan() {
-        val ids = HomeChannels.defaults
-        assertEquals(ids, HomeChannels.remove(ids, "rec"))
-        assertEquals(listOf("rec"), HomeChannels.remove(ids, "lib"))
-    }
-
-    @Test
-    fun addAppendsOnceAndIgnoresUnknown() {
-        val added = HomeChannels.add(listOf("rec"), "lib")
-        assertEquals(listOf("rec", "lib"), added)
-        assertEquals(added, HomeChannels.add(added, "lib"))
-        assertEquals(added, HomeChannels.add(added, "db:movie"))
-        assertEquals(added, HomeChannels.add(added, "cls:动漫"))
-    }
 
     @Test
     fun recBoardsAreTheFourRecommendRowsInOrder() {

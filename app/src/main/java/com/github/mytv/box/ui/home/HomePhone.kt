@@ -5,10 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -36,7 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,22 +46,17 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -74,7 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
@@ -159,7 +149,6 @@ import com.github.mytv.box.ui.theme.frosted
 import com.github.mytv.box.ui.theme.glassOver
 import com.github.mytv.box.ui.vod.CategoryPane
 import com.github.mytv.box.ui.vod.EmptyState
-import com.github.mytv.box.ui.vod.FilterCountBadge
 import com.github.mytv.box.ui.vod.HomeSkeleton
 import com.github.mytv.box.ui.vod.InlineError
 import com.github.mytv.box.ui.vod.OfflineBanner
@@ -167,9 +156,6 @@ import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.Tone
 import com.github.mytv.box.ui.vod.VodCard
 import com.github.mytv.box.ui.vod.WidthClass
-import com.github.mytv.box.ui.vod.changedFilterCount
-import com.github.mytv.box.ui.vod.filterDefaults
-import com.github.mytv.box.ui.vod.latencyText
 import com.github.mytv.box.ui.vod.remarksLabel
 import com.github.mytv.box.ui.vod.scoreOf
 import com.github.mytv.box.ui.vod.styleOf
@@ -294,8 +280,8 @@ private fun recHeroOf(ui: HomeUiState, d: DiscoverUiState): RecHero? {
 /**
  * 手机 / 平板首页（设计稿 S03 v0.6 + v0.7）：没有顶栏，推荐页的 Hero 从状态栏开始；
  * 频道条贴在 Hero 底边，上滑过 Hero 后吸顶在状态栏下，状态栏与吸顶的频道条共用一层 thin 磨砂。
- * 其余频道（目录、片库、站点分类）一进来频道条就是吸顶的。左右滑动切换频道，每个频道各自保留滚动位置。
- * 切站点在「片库」频道的片源行、菜单键与「我的 › 片源」。
+ * 其余频道（站点分类）一进来频道条就是吸顶的。左右滑动切换频道，每个频道各自保留滚动位置。
+ * 切站点在「我的 › 片源」。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -395,16 +381,13 @@ internal fun PhoneHome(
         StatusBarIcons(light = lightIcons)
 
         val current = channels.firstOrNull { it.id == channelId } ?: HomeChannel.Rec
-        val libClass = ui.currentClass ?: ui.classes.firstOrNull()
         val refreshing = when (current) {
             HomeChannel.Rec -> ui.refreshing || discover.refreshing
-            HomeChannel.Lib -> libClass?.let { ui.category(it.typeId) }?.let { it.loading && it.items.isNotEmpty() } == true
             is HomeChannel.SiteClass -> ui.category(current.cls.typeId).let { it.loading && it.items.isNotEmpty() }
         }
         val onRefresh: () -> Unit = {
             when (current) {
                 HomeChannel.Rec -> onRefreshRec()
-                HomeChannel.Lib -> libClass?.let { vm.loadCategory(it.typeId, reset = true) }
                 is HomeChannel.SiteClass -> vm.loadCategory(current.cls.typeId, reset = true)
             }
         }
@@ -435,11 +418,6 @@ internal fun PhoneHome(
                             continueList = continueList, catalogRows = catalogRows, dockDp = dockDp, state = recState,
                             channelIds = ids, onChannel = onChannel, tags = tags, onTag = onTag, actions = actions,
                         )
-                        HomeChannel.Lib -> LibPage(
-                            ui, vm, site, open, openPanel, dockDp, gridStates,
-                            current = pager.settledPage == page,
-                            filtersOpen = filtersOpen, onFiltersToggle = { filtersOpen = !filtersOpen },
-                        )
                         is HomeChannel.SiteClass -> ClassPage(
                             ui, vm, site, ch.cls, open, openPanel, dockDp, gridStates,
                             filtersOpen = filtersOpen, onFiltersToggle = { filtersOpen = !filtersOpen },
@@ -465,7 +443,7 @@ internal fun PhoneHome(
                 .onSizeChanged { blockPx = it.height },
         ) {
             OfflineBanner(ui.offline)
-            ChannelStrip(channels, channelId, site, ui.siteEntry, onSelect = onChannel, onManage = { actions.onManage(0) })
+            ChannelStrip(channels, channelId, onSelect = onChannel, onManage = actions.onManage)
         }
     }
 }
@@ -494,14 +472,12 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /**
  * 频道条（设计稿 S03 `.chan-strip`）：文字页签，不是胶囊。未选中 15 sp 中等字重，选中 19 sp 特粗、
- * 下面一条 18 × 4 dp 的主色短条；右侧 28 dp 渐隐，最右是「频道管理」。片库频道带当前站点的头像。
+ * 下面一条 18 × 4 dp 的主色短条；右侧 28 dp 渐隐，最右是「频道管理」。
  */
 @Composable
 private fun ChannelStrip(
     channels: List<HomeChannel>,
     selected: String,
-    site: Site,
-    entry: SiteEntry?,
     onSelect: (String) -> Unit,
     onManage: () -> Unit,
 ) {
@@ -517,7 +493,7 @@ private fun ChannelStrip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(channels, key = { it.id }) { ch ->
-                StripTab(ch, ch.id == selected, site, entry) { onSelect(ch.id) }
+                StripTab(ch, ch.id == selected) { onSelect(ch.id) }
             }
         }
         IconButton(onClick = onManage, modifier = Modifier.width(52.dp).fillMaxHeight()) {
@@ -527,7 +503,7 @@ private fun ChannelStrip(
 }
 
 @Composable
-private fun StripTab(channel: HomeChannel, selected: Boolean, site: Site, entry: SiteEntry?, onClick: () -> Unit) {
+private fun StripTab(channel: HomeChannel, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 2.dp),
@@ -535,10 +511,6 @@ private fun StripTab(channel: HomeChannel, selected: Boolean, site: Site, entry:
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (channel == HomeChannel.Lib) {
-                SiteAvatar(site.name, site.key, size = 18.dp, kind = entry?.kind)
-                Spacer(Modifier.width(6.dp))
-            }
             Text(
                 channel.title,
                 color = if (selected) c.onSurface else c.onSurfaceVariant,
@@ -718,12 +690,12 @@ private fun RecPage(
             ) {
                 item("noRec") {
                     Box(Modifier.fillMaxWidth().height(360.dp)) {
-                        val canBrowse = ui.classes.isNotEmpty() && HomeChannels.LIB in channelIds
+                        val firstClass = channelIds.firstOrNull { it.startsWith(HomeChannels.CLASS_PREFIX) }
                         EmptyState(
                             Icons.Rounded.SearchOff, "这个站点没有推荐",
-                            if (canBrowse) "到「片库」频道按分类浏览。" else "站点首页没有返回分类和推荐。",
+                            if (firstClass != null) "到频道条上的分类频道浏览。" else "站点首页没有返回分类和推荐。",
                             tone = Tone.Neutral, shape = MaterialShapes.Puffy,
-                            primary = if (canBrowse) "打开片库" to { onChannel(HomeChannels.LIB) } else null,
+                            primary = if (firstClass != null) "打开分类" to { onChannel(firstClass) } else null,
                         )
                     }
                 }
@@ -731,7 +703,7 @@ private fun RecPage(
             if (discover.prefs.enabled) item("footer") {
                 DiscoverFooter(
                     showTmdb = discover.prefs.providerEnabled(DiscoverProvider.Tmdb),
-                    onEdit = { actions.onManage(1) },
+                    onEdit = actions.onManage,
                     editLabel = "编辑推荐页",
                 )
             }
@@ -739,11 +711,10 @@ private fun RecPage(
     }
 }
 
-/** 「热播推荐」行尾：站点推荐去片库频道浏览全部；观看历史去记录页；豆瓣热播没有下一级。 */
+/** 「热播推荐」行尾：站点推荐去第一个分类频道浏览全部；观看历史去记录页；豆瓣热播没有下一级。 */
 private fun recMore(ui: HomeUiState, channelIds: List<String>, onChannel: (String) -> Unit, open: (NavKey) -> Unit): Pair<String, () -> Unit>? = when {
     ui.recSource == HomeRec.History -> "全部" to { open(HistoryRoute) }
-    ui.recSource == HomeRec.Source && HomeChannels.LIB in channelIds -> "片库" to { onChannel(HomeChannels.LIB) }
-    ui.recSource == HomeRec.Source -> channelIds.firstOrNull { it != HomeChannels.REC && it != HomeChannels.LIB }
+    ui.recSource == HomeRec.Source -> channelIds.firstOrNull { it.startsWith(HomeChannels.CLASS_PREFIX) }
         ?.let { id -> "更多" to { onChannel(id) } }
     else -> null
 }
@@ -1103,68 +1074,9 @@ private fun CatalogHeroCarousel(
     }
 }
 
-// ------------------------------------------------------------------------------------- 片库与站点分类
+// ------------------------------------------------------------------------------------- 站点分类
 
-/**
- * 片库频道（设计稿 S03 `.lib-head`）：顶上是当前片源行（头像、站点名、「仓库 · 线路 · 延迟」、更换），
- * 下面是站点分类 Chip，再下面是原来的分类网格（筛选、翻页、网格 / 列表切换都不变）。
- */
-@Composable
-private fun LibPage(
-    ui: HomeUiState,
-    vm: HomeViewModel,
-    site: Site,
-    open: (NavKey) -> Unit,
-    openPanel: (Boolean) -> Unit,
-    dockDp: Dp,
-    gridStates: HashMap<String, LazyGridState>,
-    current: Boolean,
-    filtersOpen: Boolean,
-    onFiltersToggle: () -> Unit,
-) {
-    // 片库频道默认停在第一个分类
-    LaunchedEffect(current, ui.tab, ui.classes.size) {
-        if (current && ui.tab == 0 && ui.classes.isNotEmpty()) vm.selectTab(1)
-    }
-    val cls = ui.currentClass ?: ui.classes.firstOrNull()
-    if (cls == null) {
-        Column(Modifier.fillMaxSize().padding(top = dockDp)) {
-            Box(Modifier.padding(horizontal = Space.Page)) { LibHead(ui, site, openPanel) }
-            EmptyState(
-                Icons.Rounded.SearchOff, "这个站点没有分类", "站点首页没有返回分类。换一个站点看看。",
-                tone = Tone.Neutral, primary = "换个站点" to { openPanel(false) },
-            )
-        }
-        return
-    }
-    val groups = ui.filters[cls.typeId].orEmpty()
-    CategoryPane(
-        state = ui.category(cls.typeId),
-        groups = groups,
-        // 以源实际返回的 filters 为准：配置里的 filterable 常被爬虫站点写成 0，但 homeContent 仍带完整筛选
-        filterable = groups.isNotEmpty(),
-        onFilter = { k, v -> vm.setFilter(cls.typeId, k, v) },
-        onReset = { vm.resetFilters(cls.typeId) },
-        onLoadMore = { vm.loadMore(cls.typeId) },
-        onRetry = { vm.loadCategory(cls.typeId, reset = true) },
-        onItem = { openItem(vm, open, site, it, cls) },
-        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp + LocalBottomBarInset.current),
-        gridState = gridStates.getOrPut("${site.key}|lib|${cls.typeId}") { LazyGridState() },
-        forceList = if (cls.folder) true else null,
-        onOtherSites = { openPanel(false) },
-        header = {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "#libHead") { LibHead(ui, site, openPanel) }
-            item(span = { GridItemSpan(maxLineSpan) }, key = "#classes") { ClassChips(ui, vm, filtersOpen, onFiltersToggle) }
-        },
-        filtersExpanded = filtersOpen,
-        onFiltersToggle = onFiltersToggle,
-        title = cls.typeName,
-        siteName = site.name,
-        viewToggle = true,
-    )
-}
-
-/** 站点分类频道（频道管理里从「当前站点的分类」加进来的）：直接是这个分类的网格。 */
+/** 站点分类频道：频道条上按站点返回的顺序自动生成，直接是这个分类的网格。 */
 @Composable
 private fun ClassPage(
     ui: HomeUiState,
@@ -1199,99 +1111,4 @@ private fun ClassPage(
         siteName = site.name,
         viewToggle = true,
     )
-}
-
-/**
- * 片源行（设计稿 S03 `.lib-head`）：36 dp 头像（按站点类型形变）、站点名、「仓库 · 线路 · 延迟」，
- * 右侧「更换」打开切源面板；长按直接测速（原来源胶囊的长按）。
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun LibHead(ui: HomeUiState, site: Site, openPanel: (Boolean) -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val entry = ui.siteEntry
-    val shape = RoundedCornerShape(20.dp)
-    Surface(shape = shape, color = c.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
-        Row(
-            Modifier.combinedClickable(onClick = { openPanel(false) }, onLongClick = { openPanel(true) })
-                .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SiteAvatar(
-                name = site.name, key = site.key, size = 36.dp,
-                health = when {
-                    entry?.latencyMs != null -> true
-                    entry?.failed == true -> false
-                    else -> null
-                },
-                kind = entry?.kind,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(site.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = listOfNotNull(
-                    ui.subscription?.name?.takeIf(String::isNotBlank),
-                    ui.lineName?.takeIf(String::isNotBlank),
-                    latencyText(entry?.latencyMs, entry?.failed == true).takeIf(String::isNotEmpty),
-                ).joinToString(" · ")
-                if (line.isNotEmpty()) {
-                    Text(line, fontSize = 11.sp, lineHeight = 15.sp, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            FilledTonalButton(onClick = { openPanel(false) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("更换")
-            }
-        }
-    }
-}
-
-/** 站点分类 Chip：已选中的分类再点一次展开 / 收起筛选（设计稿 S06「点入口或当前分类标签均可展开」）。 */
-@Composable
-private fun ClassChips(ui: HomeUiState, vm: HomeViewModel, filtersOpen: Boolean, onToggleFilters: () -> Unit) {
-    if (ui.classes.isEmpty()) return
-    val state = rememberLazyListState()
-    LaunchedEffect(ui.tab, ui.classes.size) {
-        if (ui.tab > 0) state.animateScrollToItem((ui.tab - 2).coerceIn(0, ui.classes.lastIndex))
-    }
-    LazyRow(
-        Modifier.bleed(Space.Page).padding(vertical = 4.dp),
-        state = state,
-        contentPadding = PaddingValues(horizontal = Space.Page),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        itemsIndexed(ui.classes, key = { _, c -> c.typeId }) { i, cls ->
-            val active = ui.tab == i + 1
-            val groups = ui.filters[cls.typeId].orEmpty()
-            val st = ui.category(cls.typeId)
-            val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
-            val canFilter = groups.isNotEmpty()
-            ClassChip(selected = active, onClick = { if (active && canFilter) onToggleFilters() else vm.selectTab(i + 1) }) {
-                if (cls.folder) Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp))
-                Text(cls.typeName)
-                if (canFilter && (active || changed > 0)) Icon(Icons.Rounded.Tune, null, Modifier.size(14.dp))
-                if (changed > 0) FilterCountBadge(changed)
-                if (active && canFilter) Icon(if (filtersOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(16.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ClassChip(selected: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
-    Surface(
-        onClick = onClick, shape = shape,
-        color = if (selected) c.secondaryContainer else Color.Transparent,
-        contentColor = if (selected) c.onSecondaryContainer else c.onSurfaceVariant,
-        border = if (selected) null else BorderStroke(1.dp, c.outlineVariant),
-    ) {
-        Row(Modifier.height(34.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium)) {
-                content()
-            }
-        }
-    }
 }

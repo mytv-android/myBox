@@ -93,7 +93,7 @@ data class LivePlayerRoute(
 
 /**
  * 我的 › 片源（设计稿 S04 手机第二屏 / S14 标注 2）：当前站点、最近站点、仓库与线路、测速、直播源与源中心入口。
- * v0.6 起切源收在「我的」里；首页片库频道的「更换」也跳到这里。
+ * v0.6 起切源收在「我的」里。
  */
 @Serializable data object SourceSettingsRoute : NavKey
 

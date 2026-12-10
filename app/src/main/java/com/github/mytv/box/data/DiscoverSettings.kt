@@ -132,15 +132,11 @@ data class CatalogChannelDef(
 }
 
 /**
- * 首页频道条（设计稿 S03）。频道按 id 存成一行一个：
- * - [REC] 推荐，固定第一个，不能删除：站点推荐、继续观看与豆瓣榜单（热门电影 / 热门剧集 / 综艺 / 动漫）都在这一页；
- * - [LIB] 片库，当前站点的全部分类、筛选与片源切换，可以隐藏；
- * - 当前片源的分类频道 `cls:<type_name>` 不再存档，由 [recBoards] 之外的站点分类自动排在推荐后面，随片源变化。
- * 存档里旧的目录频道（`db:*` / `sec:*` / `genre:*`）在 [normalize] 时丢弃。
+ * 首页频道条（设计稿 S03）：[REC] 推荐固定第一个，后面自动跟着当前片源返回的分类 `cls:<type_name>`，
+ * 两者都不存档，随片源变化。旧的频道存档（`lib` / `db:*` / `sec:*` / `genre:*` / `cls:*`）不再读取。
  */
 object HomeChannels {
     const val REC = "rec"
-    const val LIB = "lib"
     const val CLASS_PREFIX = "cls:"
 
     /** 推荐页里的四个豆瓣榜单，顺序就是推荐页上的行序。 */
@@ -158,27 +154,7 @@ object HomeChannels {
         CatalogChannelDef("db:anime", "动漫", DiscoverProvider.Douban, CatalogChannelKind.DoubanBoard, type = "tv", tags = listOf("日本动画")),
     )
 
-    /** 频道条上固定排在推荐后面的频道：片库（分类频道由当前片源自动排）。 */
-    val defaults: List<String> = listOf(REC, LIB)
-
     fun catalogDef(id: String): CatalogChannelDef? = recBoards.firstOrNull { it.id == id }
 
     fun classChannel(typeName: String): String = CLASS_PREFIX + typeName.trim()
-
-    fun isKnown(id: String): Boolean = id == REC || id == LIB
-
-    /** 修正存档：去掉不认识的 id（含旧的目录频道与分类频道）、去重，推荐固定第一个。 */
-    fun normalize(ids: List<String>): List<String> =
-        listOf(REC) + ids.map(String::trim).filter { it != REC && isKnown(it) }.distinct()
-
-    /** 没保存过 = 默认（推荐、片库）；保存过就按存档（只剩推荐也是用户的选择）。一行一个 id。 */
-    fun parse(value: String?): List<String> = if (value == null) defaults else normalize(value.split('\n'))
-
-    fun format(ids: List<String>): String = normalize(ids).joinToString("\n")
-
-    /** 删除频道；推荐不能删。 */
-    fun remove(ids: List<String>, id: String): List<String> = normalize(ids).filterNot { it == id && it != REC }
-
-    /** 打开频道；已经在里面时不变。 */
-    fun add(ids: List<String>, id: String): List<String> = normalize(normalize(ids) + id)
 }

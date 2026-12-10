@@ -190,7 +190,7 @@ fun CategoryPane(
                     verticalArrangement = Arrangement.spacedBy(if (list) 4.dp else 16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    // 页头（首页片库频道的片源行与分类 Chip，设计稿 S03）排在分类标题前面
+                    // 页头（文件夹页的面包屑等）排在分类标题前面
                     header?.invoke(this)
                     // 设计稿 S06：分类标题 + 精确总数（只有全部加载完才知道准确总数）+ 网格 / 列表切换
                     if (!tv && title != null) {

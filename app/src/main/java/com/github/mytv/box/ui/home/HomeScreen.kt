@@ -109,8 +109,6 @@ import com.github.mytv.box.vod.catalog.CatalogGenreCard
 import com.github.mytv.box.vod.catalog.CatalogItem
 import com.github.mytv.box.vod.catalog.CatalogSection
 import com.github.mytv.box.vod.catalog.boardId
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** 首页入口（设计稿 S01–S03）：按配置状态显示闪屏、欢迎页、加载过程、错误页或站点首页。 */
@@ -231,9 +229,9 @@ internal fun resume(open: (NavKey) -> Unit, r: VodRecord) =
     open(VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex))
 
 /**
- * 站点首页（设计稿 S03）：频道 = 推荐 / 目录频道（豆瓣、TMDB）/ 片库 / 站点分类，频道列表存在设置里，
- * 在「频道管理」里增删排序。目录内容与发现页同一套数据（[DiscoverViewModel]），点开是目录详情，在已有源中按片名查找。
- * 菜单键呼出切源面板，频道 ± 在最近站点间切换。
+ * 站点首页（设计稿 S03）：频道 = 推荐 + 当前片源的分类（按站点返回的顺序自动生成），
+ * 推荐页在「频道管理」里调内容区。目录内容与发现页同一套数据（[DiscoverViewModel]），
+ * 点开是目录详情，在已有源中按片名查找。菜单键呼出切源面板，频道 ± 在最近站点间切换。
  */
 @Composable
 private fun HomeReady(
@@ -249,9 +247,7 @@ private fun HomeReady(
     val tv = LocalIsTv.current
     val dvm: DiscoverViewModel = viewModel(key = "home-catalog") { DiscoverViewModel(container, context.applicationContext) }
     val discover by dvm.ui.collectAsStateWithLifecycle()
-    val saved by remember { container.settings.settings.map { it.homeChannels }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(HomeChannels.defaults)
-    val channels = buildChannels(saved, ui.classes)
+    val channels = buildChannels(ui.classes)
     val ids = channels.map { it.id }
     var channelId by rememberSaveable { mutableStateOf(HomeChannels.REC) }
     // 当前频道被删掉、或换了站点后没有这个分类：回到推荐
@@ -285,7 +281,7 @@ private fun HomeReady(
     var genre by remember { mutableStateOf<CatalogGenreCard?>(null) }
     var listSection by remember { mutableStateOf<CatalogSection?>(null) }
     var calendar by remember { mutableStateOf<CatalogSection?>(null) }
-    var manager by rememberSaveable { mutableStateOf<Int?>(null) }
+    var manager by rememberSaveable { mutableStateOf(false) }
     // 目录条目没有播放地址：在已有站点里按片名搜（设计稿 S24「在已有源中查找」）
     val searchInSources: (CatalogItem) -> Unit = { item ->
         if (container.vod.searchableSites().isEmpty()) {
@@ -304,7 +300,7 @@ private fun HomeReady(
         onCalendar = { calendar = it },
         onSearch = searchInSources,
         onHero = { dvm.loadHeroIntro(it) },
-        onManage = { manager = it },
+        onManage = { manager = true },
     )
 
     LaunchedEffect(vm) {
@@ -381,14 +377,12 @@ private fun HomeReady(
     calendar?.let { section ->
         AiringCalendarSheet(section = section, onDismiss = { calendar = null }, onDetail = { calendar = null; showCatalogDetail(it) })
     }
-    manager?.let { tab ->
+    if (manager) {
         ChannelManagerSheet(
-            saved = saved, discover = discover, dvm = dvm,
+            discover = discover, dvm = dvm,
             classNames = ui.classes.map { it.typeName.trim() }.filter(String::isNotEmpty).distinct(),
-            siteName = site?.name, initialTab = tab,
-            onUpdate = { transform -> scope.launch { container.settings.updateHomeChannels(transform) } },
-            onReset = { scope.launch { container.settings.resetHomeChannels() } },
-            onDismiss = { manager = null },
+            siteName = site?.name,
+            onDismiss = { manager = false },
         )
     }
 }

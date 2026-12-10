@@ -98,7 +98,7 @@ fun SourceSettingsScreen(container: AppContainer, open: (NavKey) -> Unit, switch
 
     AmbientScaffold(
         title = "片源",
-        subtitle = "换源只影响首页片库和站点推荐",
+        subtitle = "换源只影响首页分类频道和站点推荐",
         back = back,
         ambient = history.firstOrNull()?.vodPic,
         shade = AmbientShade.Deep,

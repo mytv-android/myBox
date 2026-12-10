@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
@@ -72,17 +70,12 @@ import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.vod.CardStyle
 import com.github.mytv.box.ui.vod.CategoryPane
 import com.github.mytv.box.ui.vod.EmptyState
-import com.github.mytv.box.ui.vod.FilterCountBadge
 import com.github.mytv.box.ui.vod.HomeSkeleton
 import com.github.mytv.box.ui.vod.InlineError
 import com.github.mytv.box.ui.vod.OfflineBanner
-import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.Tone
 import com.github.mytv.box.ui.vod.VodCard
-import com.github.mytv.box.ui.vod.changedFilterCount
-import com.github.mytv.box.ui.vod.filterDefaults
 import com.github.mytv.box.ui.vod.styleOf
-import com.github.mytv.box.vod.SiteEntry
 import com.github.mytv.box.vod.catalog.CatalogItem
 import com.github.mytv.box.vod.catalog.CatalogLayout
 import com.github.mytv.box.vod.catalog.boardId
@@ -96,7 +89,7 @@ private fun CatalogItem.tvFocus(): TvFocus =
 
 /**
  * 电视首页（设计稿 S03 电视 / tv.html）：推荐频道从上到下是焦点条目的大字信息、频道行、内容行；
- * 目录与片库频道把 Hero 收起，频道行到最上面。背景大图跟随焦点（停留 300 ms 才换），不再显示时钟。
+ * 分类频道把 Hero 收起，频道行到最上面。背景大图跟随焦点（停留 300 ms 才换），不再显示时钟。
  * 菜单键呼出切源面板，频道 ± 在最近站点间切换（在 HomeReady 里处理）。保持不透明，不铺氛围底与玻璃。
  */
 @Composable
@@ -167,7 +160,7 @@ internal fun TvHome(
         }
         Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 48.dp, top = 27.dp)) {
             val channelRow: @Composable () -> Unit = {
-                TvChannelRow(channels, current.id, site, ui.siteEntry, onSelect = onChannel, onManage = { actions.onManage(0) })
+                TvChannelRow(channels, current.id, onSelect = onChannel, onManage = actions.onManage)
             }
             if (rec) {
                 // 推荐：焦点条目的大字信息在最上面，频道行在它下面
@@ -187,7 +180,6 @@ internal fun TvHome(
                     actions = actions,
                     onFocusItem = { focused = it },
                 )
-                HomeChannel.Lib -> TvLibContent(ui, vm, site, open, openPanel, gridStates, filtersOpen) { filtersOpen = !filtersOpen }
                 is HomeChannel.SiteClass -> TvClassPane(
                     ui, vm, site, current.cls, open, openPanel, gridStates, filtersOpen,
                     onFiltersToggle = { filtersOpen = !filtersOpen },
@@ -228,8 +220,6 @@ private fun TvHeroInfo(shown: TvFocus?, modifier: Modifier = Modifier) {
 private fun TvChannelRow(
     channels: List<HomeChannel>,
     selected: String,
-    site: Site,
-    entry: SiteEntry?,
     onSelect: (String) -> Unit,
     onManage: () -> Unit,
 ) {
@@ -239,7 +229,7 @@ private fun TvChannelRow(
         verticalAlignment = Alignment.CenterVertically,
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
-        items(channels, key = { it.id }) { ch -> TvChannelTab(ch, ch.id == selected, site, entry) { onSelect(ch.id) } }
+        items(channels, key = { it.id }) { ch -> TvChannelTab(ch, ch.id == selected) { onSelect(ch.id) } }
         item(key = "#manage") {
             TvPill(selected = false, onClick = onManage, onFocused = {}) {
                 Icon(Icons.Rounded.GridView, "频道管理", Modifier.size(20.dp))
@@ -249,7 +239,7 @@ private fun TvChannelRow(
 }
 
 @Composable
-private fun TvChannelTab(channel: HomeChannel, selected: Boolean, site: Site, entry: SiteEntry?, onSelect: () -> Unit) {
+private fun TvChannelTab(channel: HomeChannel, selected: Boolean, onSelect: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val isSelected by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
@@ -262,10 +252,6 @@ private fun TvChannelTab(channel: HomeChannel, selected: Boolean, site: Site, en
     TvPill(selected = selected, onClick = onSelect, onFocused = { focused = it }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (channel == HomeChannel.Lib) {
-                    SiteAvatar(site.name, site.key, size = 20.dp, kind = entry?.kind)
-                    Spacer(Modifier.width(6.dp))
-                }
                 Text(channel.title, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
             }
             Spacer(Modifier.height(3.dp))
@@ -402,13 +388,13 @@ private fun TvRecContent(
             }
             if (ui.homeItems.isEmpty() && ui.homeLoaded && continueList.isEmpty() && catalogRows.none { it.hasContent }) item {
                 Box(Modifier.fillMaxWidth().height(300.dp)) {
-                    EmptyState(Icons.Rounded.CloudOff, "这个站点没有推荐", "按上键在频道行里选「片库」按分类浏览。", tone = Tone.Neutral)
+                    EmptyState(Icons.Rounded.CloudOff, "这个站点没有推荐", "按上键在频道行里选一个分类浏览。", tone = Tone.Neutral)
                 }
             }
             if (discover.prefs.enabled) item(key = "footer") {
                 DiscoverFooter(
                     showTmdb = discover.prefs.providerEnabled(DiscoverProvider.Tmdb),
-                    onEdit = { actions.onManage(1) },
+                    onEdit = actions.onManage,
                     editLabel = "编辑推荐页",
                 )
             }
@@ -416,46 +402,7 @@ private fun TvRecContent(
     }
 }
 
-/** 片库频道（电视）：站点分类一行（焦点移上去就切换），下面是分类网格。 */
-@Composable
-private fun TvLibContent(
-    ui: HomeUiState,
-    vm: HomeViewModel,
-    site: Site,
-    open: (NavKey) -> Unit,
-    openPanel: (Boolean) -> Unit,
-    gridStates: HashMap<String, LazyGridState>,
-    filtersOpen: Boolean,
-    onFiltersToggle: () -> Unit,
-) {
-    LaunchedEffect(ui.tab, ui.classes.size) { if (ui.tab == 0 && ui.classes.isNotEmpty()) vm.selectTab(1) }
-    if (ui.classes.isEmpty()) {
-        Box(Modifier.fillMaxWidth().height(420.dp)) {
-            EmptyState(
-                Icons.Rounded.SearchOff, "这个站点没有分类", "站点首页没有返回分类。按菜单键换一个站点。",
-                tone = Tone.Neutral, primary = "换个站点" to { openPanel(false) },
-            )
-        }
-        return
-    }
-    LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(ui.classes, key = { _, c -> c.typeId }) { i, cls ->
-            val active = ui.tab == i + 1
-            val groups = ui.filters[cls.typeId].orEmpty()
-            val st = ui.category(cls.typeId)
-            val changed = if (st.filters.isEmpty()) 0 else changedFilterCount(groups, st.filters, filterDefaults(groups))
-            val canFilter = groups.isNotEmpty()
-            TvTab(cls.typeName, active, badge = changed, hasFilters = canFilter, expanded = filtersOpen) {
-                // 已选中的分类再按一次 OK 展开 / 收起筛选（设计稿 S06 电视）
-                if (active && canFilter) onFiltersToggle() else vm.selectTab(i + 1)
-            }
-        }
-    }
-    val cls = ui.currentClass ?: return
-    TvClassPane(ui, vm, site, cls, open, openPanel, gridStates, filtersOpen, onFiltersToggle, ensure = false)
-}
-
-/** 一个分类的网格（电视）：片库频道当前分类，或频道管理里加进来的站点分类频道。 */
+/** 一个分类的网格（电视）：频道条上的站点分类频道。 */
 @Composable
 private fun TvClassPane(
     ui: HomeUiState,
@@ -467,9 +414,8 @@ private fun TvClassPane(
     gridStates: HashMap<String, LazyGridState>,
     filtersOpen: Boolean,
     onFiltersToggle: () -> Unit,
-    ensure: Boolean = true,
 ) {
-    if (ensure) LaunchedEffect(cls.typeId) { vm.ensureCategory(cls.typeId) }
+    LaunchedEffect(cls.typeId) { vm.ensureCategory(cls.typeId) }
     val groups = ui.filters[cls.typeId].orEmpty()
     CategoryPane(
         state = ui.category(cls.typeId),
@@ -487,40 +433,4 @@ private fun TvClassPane(
         filtersExpanded = filtersOpen,
         onFiltersToggle = onFiltersToggle,
     )
-}
-
-/** 片库里的分类页签：焦点移上去就切换（左右切换分类）；有筛选时带展开箭头与改动数。 */
-@Composable
-private fun TvTab(text: String, selected: Boolean, badge: Int = 0, hasFilters: Boolean = false, expanded: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    var focused by remember { mutableStateOf(false) }
-    Surface(
-        onClick = onClick, shape = shape,
-        color = when {
-            focused -> MaterialTheme.colorScheme.onSurface
-            selected -> MaterialTheme.colorScheme.secondaryContainer
-            else -> Color.Transparent
-        },
-        contentColor = when {
-            focused -> MaterialTheme.colorScheme.surface
-            selected -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = Modifier.onFocusChanged {
-            focused = it.hasFocus
-            if (it.hasFocus && !selected) onClick()
-        },
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            if (hasFilters) {
-                Spacer(Modifier.width(4.dp))
-                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
-            }
-            if (badge > 0) {
-                Spacer(Modifier.width(4.dp))
-                FilterCountBadge(badge)
-            }
-        }
-    }
 }
