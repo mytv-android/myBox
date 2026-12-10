@@ -1,8 +1,8 @@
       <article class="screen" id="s14">
         <header class="screen-head">
-          <div><span class="code">S14</span><h3>我的：历史与收藏</h3></div>
-          <p class="lede">myBox 没有账号，「我的」就是这台设备上的记录：看到哪、收藏了什么、哪部剧更新了。历史和收藏都跨站点汇总，每一条记得自己来自哪个站点，点开直接回去，不需要先切源。</p>
-          <div class="acts"><a class="dbtn outlined sm" data-fb="S14 我的：历史与收藏"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+          <div><span class="code">S14</span><h3>我的：片源、历史与收藏</h3></div>
+          <p class="lede">myBox 没有账号，「我的」就是这台设备上的记录：看到哪、收藏了什么、哪部剧更新了。历史和收藏都跨站点汇总，每一条记得自己来自哪个站点，点开直接回去，不需要先切源。v0.6 起，切换片源也收在这里：页面上方的片源卡片是唯一常驻的切源入口，首页不再放源胶囊。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S14 我的：片源、历史与收藏"><i class="ms">rate_review</i>对这一屏提意见</a></div>
         </header>
         <div class="stage">
           <figure class="dev" data-dev="phone" style="--disp:330px">
@@ -10,28 +10,35 @@
               <div class="app" data-theme-poster="p5">
                 <div class="abs" style="top:0;left:0;right:0;height:300px;background:radial-gradient(ellipse 90% 80% at 20% 0%, color-mix(in srgb, var(--md-primary) 26%, transparent), transparent 70%)"></div>
                 <div class="statusbar"><span>22:10</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="abs flex aic g16" style="top:60px;left:20px;right:12px" data-pin="1" data-pin-pos="tr">
-                  <span class="avatar" data-shape="cookie9" style="width:64px;height:64px;font-size:26px;border-radius:0">林</span>
+                <div class="abs flex aic g12" style="top:52px;left:20px;right:12px" data-pin="1" data-pin-pos="tr">
+                  <span class="avatar" data-shape="cookie9" style="width:56px;height:56px;font-size:22px;border-radius:0">林</span>
                   <div class="col f1"><b class="t-tl" style="font-weight:700">林</b><span class="t-bs c-var flex aic g4"><i class="ms s16">smartphone</i>记录只保存在这台设备</span></div>
                   <span class="icon-btn"><i class="ms">settings</i></span>
                 </div>
-                <div class="abs flex jcb" style="top:150px;left:24px;right:40px;padding-right:26px" data-pin="2" data-pin-pos="tr">
+                <div class="abs src-card" style="top:124px;left:16px;right:16px" data-pin="2" data-pin-pos="tr">
+                  <div class="sc-top">
+                    <span class="sc-av" data-shape="cookie4">光</span>
+                    <span class="sc-body"><small>片源 · 点播</small><b>光年影视</b><span><span class="dot-ok"></span>星河仓 · 线路一 · 86 ms</span></span>
+                    <span class="btn tonal xs"><i class="ms">swap_horiz</i>切换</span>
+                  </div>
+                  <div class="sc-recent"><small>最近</small><span class="sc-chip on"><i data-shape="cookie4">光</i>光年影视</span><span class="sc-chip"><i data-shape="cookie9">网</i>网盘聚合</span><span class="sc-chip"><i data-shape="clover4">J</i>客厅 Jellyfin</span></div>
+                </div>
+                <div class="abs flex jcb" style="top:250px;left:24px;right:40px;padding-right:26px" data-pin="3" data-pin-pos="tr">
                   <div class="stat"><b>128</b><span>看过</span></div><div class="stat"><b>46</b><span>收藏</span></div><div class="stat"><b>7</b><span>追更</span></div><div class="stat"><b>23<small style="font-size:13px;font-weight:500"> 时</small></b><span>本月</span></div>
                 </div>
-                <div class="abs" style="top:206px;left:0;right:0">
-                  <div class="row-head"><h4 class="pin-pad" data-pin="3" data-pin-pos="tr">继续观看</h4><span class="more">全部<i class="ms">chevron_right</i></span></div>
+                <div class="abs" style="top:298px;left:0;right:0">
+                  <div class="row-head"><h4 class="pin-pad" data-pin="4" data-pin-pos="tr">继续观看</h4><span class="more">全部<i class="ms">chevron_right</i></span></div>
                   <div class="shelf">
                     <div class="cw-card" style="width:220px"><div class="poster" data-backdrop="p1"></div><svg class="wavy" data-v="0.62" data-w="220"></svg><div class="cw-meta"><b>长夜将尽 第 7 集</b><span>剩 18 分</span></div></div>
                     <div class="cw-card" style="width:220px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="220"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>剩 31 分</span></div></div>
                   </div>
                 </div>
-                <div class="abs group-card" style="top:428px;left:16px;right:16px">
-                  <div class="li" style="min-height:52px"><i class="ms li-lead">history</i><span class="li-body"><span class="li-h t-bm">观看历史</span></span><span class="li-trail">128 条<i class="ms s20">chevron_right</i></span></div>
-                  <div class="li" style="min-height:52px"><i class="ms li-lead">bookmarks</i><span class="li-body"><span class="li-h t-bm">收藏</span></span><span class="li-trail">46<i class="ms s20">chevron_right</i></span></div>
-                  <div class="li" style="min-height:52px"><i class="ms li-lead">notifications_active</i><span class="li-body"><span class="li-h t-bm"><span class="pin-pad" data-pin="4" data-pin-pos="tr">追更</span></span></span><span class="li-trail"><span class="badge err">3 部有更新</span><i class="ms s20">chevron_right</i></span></div>
-                  <div class="li" style="min-height:52px"><i class="ms li-lead">download</i><span class="li-body"><span class="li-h t-bm">下载</span></span><span class="li-trail">2 个进行中<i class="ms s20">chevron_right</i></span></div>
-                  <div class="li" style="min-height:52px"><i class="ms li-lead">hub</i><span class="li-body"><span class="li-h t-bm">源中心</span></span><span class="li-trail">9 个来源<i class="ms s20">chevron_right</i></span></div>
-                  <div class="li" style="min-height:52px"><i class="ms li-lead">help</i><span class="li-body"><span class="li-h t-bm">帮助与反馈</span></span><span class="li-trail"><i class="ms s20">chevron_right</i></span></div>
+                <div class="abs group-card" style="top:526px;left:16px;right:16px">
+                  <div class="li" style="min-height:50px"><i class="ms li-lead">history</i><span class="li-body"><span class="li-h t-bm">观看历史</span></span><span class="li-trail">128 条<i class="ms s20">chevron_right</i></span></div>
+                  <div class="li" style="min-height:50px"><i class="ms li-lead">bookmarks</i><span class="li-body"><span class="li-h t-bm">收藏</span></span><span class="li-trail">46<i class="ms s20">chevron_right</i></span></div>
+                  <div class="li" style="min-height:50px"><i class="ms li-lead">notifications_active</i><span class="li-body"><span class="li-h t-bm"><span class="pin-pad" data-pin="5" data-pin-pos="tr">追更</span></span></span><span class="li-trail"><span class="badge err">3 部有更新</span><i class="ms s20">chevron_right</i></span></div>
+                  <div class="li" style="min-height:50px"><i class="ms li-lead">download</i><span class="li-body"><span class="li-h t-bm">下载</span></span><span class="li-trail">2 个进行中<i class="ms s20">chevron_right</i></span></div>
+                  <div class="li" style="min-height:50px"><i class="ms li-lead">hub</i><span class="li-body"><span class="li-h t-bm">源中心</span></span><span class="li-trail">9 个来源<i class="ms s20">chevron_right</i></span></div>
                 </div>
                 <nav class="navbar haze-thin">
                   <span class="nav-item"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
@@ -43,16 +50,16 @@
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>手机：我的</b>继续观看在最上面；主题色取自最近观看的封面</figcaption>
+            <figcaption><b>手机：我的</b>片源卡片在最上面，切源从首页移到这里</figcaption>
           </figure>
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
               <div class="app" data-theme-poster="p5">
                 <div class="statusbar"><span>22:12</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar flat bg-sc" style="margin-top:36px;padding-right:8px" data-pin="6" data-pin-pos="in-r"><span class="icon-btn" style="color:inherit"><i class="ms">close</i></span><span class="title grow" style="font-size:20px">已选 3 项</span><span class="icon-btn" style="color:inherit;margin-right:28px"><i class="ms">select_all</i></span></div>
+                <div class="topbar flat bg-sc" style="margin-top:36px;padding-right:8px" data-pin="7" data-pin-pos="in-r"><span class="icon-btn" style="color:inherit"><i class="ms">close</i></span><span class="title grow" style="font-size:20px">已选 3 项</span><span class="icon-btn" style="color:inherit;margin-right:28px"><i class="ms">select_all</i></span></div>
                 <div class="chips px16" style="margin:12px 0 2px"><span class="chip sm on">全部</span><span class="chip sm">剧集</span><span class="chip sm">电影</span><span class="chip sm">光年影视</span><span class="chip sm">客厅 Jellyfin</span></div>
-                <div class="date-head"><span class="pin-pad" data-pin="5" data-pin-pos="tr">今天</span></div>
+                <div class="date-head"><span class="pin-pad" data-pin="6" data-pin-pos="tr">今天</span></div>
                 <div class="list">
                   <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p1" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:62%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">长夜将尽</b><span class="t-bs c-var">第 7 集，剩 18 分钟</span><span class="flex aic g6 t-bs c-var"><span class="kind k-cms">光年影视</span>21:36</span></div></div>
                   <div class="flex g12" style="padding:6px 16px"><div class="poster land selected" data-backdrop="p4" style="width:128px;border-radius:12px"><span class="sel-mark on"><i class="ms">check</i></span><div class="prog"><i style="width:30%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">霓虹不眠</b><span class="t-bs c-var">第 3 集，剩 31 分钟</span><span class="flex aic g6 t-bs c-var"><span class="kind k-jar">猫影视</span>20:05</span></div></div>
@@ -66,7 +73,7 @@
                 <div class="list">
                   <div class="flex g12" style="padding:6px 16px"><div class="poster land" data-backdrop="p13" style="width:128px;border-radius:12px"><span class="sel-mark"><i class="ms"></i></span><div class="prog"><i style="width:100%"></i></div></div><div class="col f1 g4" style="min-width:0;justify-content:center"><b class="t-ts ellip">星际邮差</b><span class="t-bs c-var">第 9 集，已看完</span><span class="flex aic g6 t-bs c-var"><span class="kind k-js">短剧速递</span>周二</span></div></div>
                 </div>
-                <div class="abs col g8" style="left:12px;right:12px;bottom:26px;padding:12px;border-radius:24px;background:var(--md-surface-container-high);box-shadow:0 8px 24px rgba(0,0,0,.4)" data-pin="7" data-pin-pos="tr">
+                <div class="abs col g8" style="left:12px;right:12px;bottom:26px;padding:12px;border-radius:24px;background:var(--md-surface-container-high);box-shadow:0 8px 24px rgba(0,0,0,.4)" data-pin="8" data-pin-pos="tr">
                   <div class="flex g8"><span class="btn tonal f1"><i class="ms">playlist_remove</i>移出继续观看</span><span class="btn f1" style="background:var(--md-error);color:var(--md-on-error)"><i class="ms">delete</i>删除 3 项</span></div>
                   <span class="t-bs c-var" style="text-align:center">删除后 5 秒内可撤销</span>
                 </div>
@@ -82,7 +89,7 @@
                 <div class="statusbar"><span>22:14</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
                 <div class="topbar flat" style="margin-top:36px"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="title grow">收藏</span><span class="icon-btn"><i class="ms">search</i></span><span class="icon-btn"><i class="ms">sort</i></span></div>
                 <div class="px16"><div class="tabs pills"><span class="tab on">全部 46</span><span class="tab">追更 7</span><span class="tab">电影</span><span class="tab">剧集</span><span class="tab">动漫</span></div></div>
-                <div class="row-head" style="margin-top:16px"><h4 class="pin-pad" data-pin="8" data-pin-pos="tr">有更新</h4><span class="more">标为已读</span></div>
+                <div class="row-head" style="margin-top:16px"><h4 class="pin-pad" data-pin="9" data-pin-pos="tr">有更新</h4><span class="more">标为已读</span></div>
                 <div class="shelf">
                   <div class="card" style="width:112px"><div class="poster" data-poster="p5"><span class="upd">新 2 集</span><span class="remark">更新至 28 集</span></div><span class="c-title">山河故梦</span><span class="c-sub">光年影视，今天 18:00</span></div>
                   <div class="card" style="width:112px"><div class="poster" data-poster="p13"><span class="upd">新 1 集</span><span class="remark">更新至 9 集</span></div><span class="c-title">星际邮差</span><span class="c-sub">短剧速递，今天</span></div>
@@ -94,7 +101,7 @@
                   <div class="card"><div class="poster" data-poster="p8"><span class="src-tag">长风</span></div><span class="c-title">雪落无声</span></div>
                   <div class="card"><div class="poster" data-poster="p11"><span class="src-tag">Jellyfin</span></div><span class="c-title">深海回声</span></div>
                   <div class="card"><div class="poster" data-poster="p7"><span class="src-tag">光年</span></div><span class="c-title">白昼流星</span></div>
-                  <div class="card" data-pin="9" data-pin-pos="tr"><div class="poster" data-poster="p21" style="filter:grayscale(.85) brightness(.6)"><span class="src-tag" style="background:var(--md-error-container);color:var(--md-on-error-container)">站点已移除</span><span class="remark">找其他站点</span></div><span class="c-title c-var">午夜电台</span></div>
+                  <div class="card" data-pin="10" data-pin-pos="tr"><div class="poster" data-poster="p21" style="filter:grayscale(.85) brightness(.6)"><span class="src-tag" style="background:var(--md-error-container);color:var(--md-on-error-container)">站点已移除</span><span class="remark">找其他站点</span></div><span class="c-title c-var">午夜电台</span></div>
                   <div class="card"><div class="poster" data-poster="p18"><span class="src-tag">猫影视</span></div><span class="c-title">猫的一百种生活</span></div>
                 </div>
                 <div class="gesturebar"></div>
@@ -128,6 +135,7 @@
                   <div class="li rounded" style="min-height:48px;padding:0 14px"><i class="ms li-lead">notifications_active</i><span class="li-body"><span class="li-h t-bm">追更</span></span><span class="li-trail"><span class="badge err">3</span></span></div>
                   <div class="li rounded" style="min-height:48px;padding:0 14px"><i class="ms li-lead">download</i><span class="li-body"><span class="li-h t-bm">下载</span></span><span class="li-trail">2</span></div>
                   <div class="divider" style="margin:10px 14px"></div>
+                  <div class="li rounded" style="min-height:56px;padding:0 14px"><span class="li-lead" data-shape="cookie4" style="width:26px;height:26px;background:var(--md-primary);color:var(--md-on-primary);font:700 11px/1 var(--font-sans)">光</span><span class="li-body"><span class="li-h t-bm">片源</span><span class="li-s">光年影视 · 线路一</span></span><span class="li-trail"><span class="dot-ok"></span>86 ms</span></div>
                   <div class="li rounded" style="min-height:48px;padding:0 14px"><i class="ms li-lead">hub</i><span class="li-body"><span class="li-h t-bm">源中心</span></span></div>
                   <div class="li rounded" style="min-height:48px;padding:0 14px"><i class="ms li-lead">settings</i><span class="li-body"><span class="li-h t-bm">设置</span></span></div>
                   <div class="li rounded" style="min-height:48px;padding:0 14px"><i class="ms li-lead">help</i><span class="li-body"><span class="li-h t-bm">帮助与反馈</span></span></div>
@@ -140,7 +148,7 @@
                     <div class="cw-card" style="width:256px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="256"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>猫影视，剩 31 分</span></div></div>
                     <div class="cw-card" style="width:256px"><div class="poster" data-backdrop="p11"></div><svg class="wavy" data-v="0.45" data-w="256"></svg><div class="cw-meta"><b>深海回声 第 2 集</b><span>客厅 Jellyfin</span></div></div>
                   </div>
-                  <div class="row-head" style="padding:0 28px;margin-top:26px"><h4 class="pin-pad" style="font-size:22px" data-pin="10" data-pin-pos="tr">追更：3 部有更新</h4><span class="more">管理追更<i class="ms">chevron_right</i></span></div>
+                  <div class="row-head" style="padding:0 28px;margin-top:26px"><h4 class="pin-pad" style="font-size:22px" data-pin="11" data-pin-pos="tr">追更：3 部有更新</h4><span class="more">管理追更<i class="ms">chevron_right</i></span></div>
                   <div class="shelf" style="padding:0 28px;gap:16px">
                     <div class="card" style="width:118px"><div class="poster" data-poster="p5"><span class="upd">新 2 集</span></div><span class="c-title">山河故梦</span><span class="c-sub">更新至 28 集</span></div>
                     <div class="card" style="width:118px"><div class="poster" data-poster="p13"><span class="upd">新 1 集</span></div><span class="c-title">星际邮差</span><span class="c-sub">更新至 9 集</span></div>
@@ -172,6 +180,7 @@
         <div class="notes">
           <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
             <li><b>本机身份</b>：没有登录。头像和名字只用于区分设备；页面写明记录只存本机，避免用户以为能跨设备同步。</li>
+            <li><b>片源</b>：原来首页源胶囊的位置挪到这里。卡片写明当前站点、仓库、线路与实测延迟；「切换」打开 <a href="#s04">S04 切源面板</a>。下面一行是最近用过的 3 个站点（含媒体服务器），点一下直接切换，相当于原来在源胶囊上左右滑动。切换只影响首页的片库频道和「热播推荐」，目录频道不变；4 秒内可撤销。</li>
             <li><b>统计</b>：看过、收藏、追更、本月时长；点数字进入对应列表。</li>
             <li><b>继续观看</b>：与首页同一份数据，波浪进度条；已看完的不出现在这里，但仍在历史里。</li>
             <li><b>追更提醒</b>：每天在后台检查一次追更的剧，只在打开 App 时以角标提示，不发系统通知。</li>
@@ -195,7 +204,7 @@
             </table>
             <ul class="dots" style="margin-top:16px">
               <li><b>备份格式</b>：导出为一个 JSON，字段与 <code>vodRecord</code>、<code>vodCollect</code>、<code>cache</code> 三张表一一对应，可以从旧版 TVBox 的数据库直接导入。</li>
-              <li><b>电视上</b>：「我的」并入侧边导航的「历史」入口，多选改为焦点项上按菜单键弹出「删除 / 移出继续观看」。</li>
+              <li><b>电视上</b>：「我的」是侧栏的一级入口，第一项是片源，按确认打开 <a href="#s04">S04</a> 的电视切源面板；其后是历史、收藏、追更。多选改为焦点项上按菜单键弹出「删除 / 移出继续观看」。</li>
             </ul>
           </div>
         </div>

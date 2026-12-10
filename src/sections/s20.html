@@ -10,11 +10,12 @@
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
               <div class="app" data-theme-poster="p8">
                 <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px">
-                  <div class="hero-img" data-backdrop="p8"></div><div class="hero-shade"></div>
-                  <div class="hero-body" style="bottom:20px"><div class="hero-title">雪落无声</div><div class="hero-meta"><span class="badge q" style="color:#fff">全 16 集</span><span>2025</span><span>/</span><span>剧情</span></div></div>
+                  <div class="hero-img" data-backdrop="p8"></div><div class="hero-shade" style="background:linear-gradient(to bottom,rgba(0,0,0,.45) 0%,transparent 22%),linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 82%,transparent) 16%,color-mix(in srgb,var(--md-surface) 30%,transparent) 44%,transparent 66%)"></div>
+                  <div class="hero-body" style="bottom:66px"><div class="hero-title">雪落无声</div><div class="hero-meta"><span class="badge q" style="color:#fff">全 16 集</span><span>2025</span><span>/</span><span>剧情</span></div></div>
                 </div>
                 <div class="statusbar on-media"><span>21:50</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar"><span class="source-pill haze-ultrathin"><span class="sp-icon">光</span><span class="sp-text"><span class="sp-cfg" style="color:rgba(255,255,255,.75)">星河仓 线路一</span><span class="sp-site" style="color:#fff">光年影视</span></span><i class="ms" style="color:#fff">unfold_more</i></span><span class="grow"></span><span class="avatar" style="width:36px;height:36px">林</span></div>
+                <div class="home-nav"><span class="home-brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:#fff" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-primary);stroke:var(--md-primary)" stroke-width="8" stroke-linejoin="round"/></svg>myBox</span><span class="grow"></span><span class="icon-btn"><i class="ms">cast</i></span><span class="icon-btn"><i class="ms">notifications</i><i class="dot"></i></span></div>
+                <div class="home-tabs" style="top:372px"><div class="ht-track"><span class="ht on">推荐</span><span class="ht">热门电影</span><span class="ht">热门剧集</span><span class="ht">综艺</span><span class="ht">动漫</span><span class="ht"><i class="ht-av" data-shape="cookie4">光</i>片库</span></div><span class="ht-more"><i class="ms">grid_view</i></span></div>
                 <div class="abs" style="top:432px;left:12px;right:12px" data-pin="1">
                   <div class="r-xl bg-sc col g8" style="padding:14px 16px 10px">
                     <div class="flex aic g8"><i class="ms s20">campaign</i><span class="t-ts f1">星河仓的公告</span><span class="flex g4" data-pin="2" data-pin-pos="tr" style="padding-right:4px"><i style="width:14px;height:4px;border-radius:2px;background:currentColor"></i><i style="width:4px;height:4px;border-radius:2px;background:currentColor;opacity:.4"></i></span></div>
@@ -22,11 +23,11 @@
                     <div class="flex g4" style="justify-content:flex-end"><span class="btn text xs" style="color:inherit">不再显示</span><span class="btn text xs" style="color:inherit;font-weight:700">知道了</span></div>
                   </div>
                 </div>
-                <div class="abs" style="top:640px;left:0;right:0">
+                <div class="abs" style="top:592px;left:0;right:0">
                   <div class="row-head"><h4>继续观看</h4></div>
                   <div class="shelf"><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p4"></div><svg class="wavy" data-v="0.3" data-w="210"></svg><div class="cw-meta"><b>霓虹不眠 第 3 集</b><span>剩 31 分</span></div></div><div class="cw-card" style="width:210px"><div class="poster" data-backdrop="p15"></div><svg class="wavy" data-v="0.84" data-w="210"></svg><div class="cw-meta"><b>末班地铁 第 19 集</b><span>剩 6 分</span></div></div></div>
                 </div>
-                <div class="snackbar" data-pin="3" data-pin-pos="tr"><span class="f1">已切到长风资源，首页内容已刷新</span><span class="btn text xs">撤销</span></div>
+                <div class="snackbar" data-pin="3" data-pin-pos="tr"><span class="f1">光年影视没有响应，已换到长风资源</span><span class="btn text xs">撤销</span></div>
                 <nav class="navbar haze-thin">
                   <span class="nav-item on"><span class="ni-ind"><i class="ms">home</i></span>首页</span>
                   <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
@@ -239,9 +240,9 @@
 
         <div class="notes">
           <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
-            <li><b>公告卡片</b>：配置里的公告显示在首页 Hero 下方，用次要容器色，不遮挡内容。标题写明来自哪个仓库。</li>
+            <li><b>公告卡片</b>：新公告第一次出现时，显示在首页频道条下方，用次要容器色，不遮挡内容。标题写明来自哪个仓库。关掉后收进顶栏的铃铛，不再占首屏。</li>
             <li><b>多条公告</b>：右上角的分页点，左右滑切换；内容不变时「不再显示」一直有效，变了会重新出现。</li>
-            <li><b>Snackbar</b>：切源、收藏、清缓存这类操作的结果，4 秒后消失，能撤销的都带撤销。</li>
+            <li><b>Snackbar</b>：切源、收藏、清缓存这类操作的结果，4 秒后消失，能撤销的都带撤销。图中是「加载失败时自动换源」（<a href="#s04">我的 › 片源</a>的开关）生效后的提示。</li>
             <li><b>密钥输入</b>：只在内容明显是密文、而地址里没有密钥时出现。保存后密钥写回地址末尾。</li>
             <li><b>错误说明</b>：解密失败时写在输入框下方，而不是另弹一个对话框。</li>
             <li><b>空状态形状</b>：140 dp 的 Expressive 形状托住图标，颜色随场景：搜索用主色容器，错误用错误容器，媒体库用第三色容器。</li>

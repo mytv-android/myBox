@@ -1,154 +1,17 @@
       <article class="screen" id="s24">
         <header class="screen-head">
-          <div><span class="code">S24</span><h3>发现</h3></div>
-          <p class="lede">发现页回答「今天看点什么」，与首页的「接着看、浏览当前站点」分开。参考映匣的独立目录与可编辑内容架，把精选、热榜、追更日历、题材和平台放在一起；影片详情仍由 myBox 匹配用户已有的源，目录里出现不代表一定能播。</p>
-          <div class="acts"><a class="dbtn outlined sm" data-fb="S24 发现"><i class="ms">rate_review</i>对这一屏提意见</a></div>
+          <div><span class="code">S24</span><h3>目录数据（原发现页）</h3></div>
+          <p class="lede">v0.6 起没有独立的发现页：精选、热榜、本周播出和题材都成了 <a href="#s03">S03 首页</a>的频道与推荐页内容，画面都在 S03 里。这一节保留它们背后的目录规范：从哪里取、怎么缓存、失败时怎么表现、怎么匹配到用户自己的源。目录只有元数据，没有播放地址，出现在目录里不代表一定能播。</p>
+          <div class="acts"><a class="dbtn outlined sm" data-fb="S24 目录数据"><i class="ms">rate_review</i>对这一节提意见</a></div>
         </header>
 
-        <div class="stage">
-          <figure class="dev" data-dev="phone" style="--disp:330px">
-            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p2">
-                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:494px">
-                  <div class="hero-img" data-backdrop="p2"></div>
-                  <div class="hero-shade" style="background:linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 72%,transparent) 30%,transparent 70%),linear-gradient(to bottom,rgba(0,0,0,.35),transparent 30%)"></div>
-                  <div class="discover-hero-copy" data-pin="3" data-pin-pos="tr">
-                    <span class="discover-kicker"><i class="ms s16">auto_awesome</i>本周精选 · 豆瓣电影榜</span>
-                    <div class="t-film" style="font-size:38px;line-height:1.12;color:#fff">北纬零度</div>
-                    <div class="hero-meta"><span>2025</span><span>/</span><span>科幻 冒险</span><span>/</span><span style="color:var(--md-tertiary);font-weight:700">豆瓣 8.2</span></div>
-                    <div class="hero-desc">赤道上空的轨道电梯在一夜之间停摆，最后一班轿厢里困着十二个人和一个不该存在的信号。</div>
-                    <div class="hero-actions" data-pin="4" data-pin-pos="tr">
-                      <span class="btn"><i class="ms">info</i>查看详情</span>
-                      <span class="btn glass"><i class="ms">search</i>在已有源中查找</span>
-                    </div>
-                    <div class="hero-dots" data-pin="5" data-pin-pos="tr"><i class="on"></i><i></i><i></i><i></i><i></i></div>
-                  </div>
-                </div>
-                <div class="statusbar on-media"><span>20:26</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar discover-topbar">
-                  <span class="icon-btn glass"><i class="ms">arrow_back</i></span>
-                  <span class="discover-heading">发现</span><span class="grow"></span>
-                  <span class="icon-btn glass" data-pin="1" data-pin-pos="tr"><i class="ms">search</i></span>
-                  <span class="icon-btn glass" data-pin="2" data-pin-pos="tr"><i class="ms">tune</i></span>
-                </div>
-                <div class="discover-body">
-                  <div class="row-head" style="margin-top:0" data-pin="6" data-pin-pos="in-r"><h4>本周播出</h4><span class="more">播出日历<i class="ms">chevron_right</i></span></div>
-                  <div class="discover-air-row">
-                    <div class="discover-air-card"><div class="poster" data-poster="p13"><span class="src-tag">今天</span></div><span class="c-title">星际邮差</span><span class="c-sub">第 9 集 · 追更中</span></div>
-                    <div class="discover-air-card"><div class="poster" data-poster="p1"><span class="src-tag">今天</span></div><span class="c-title">长夜将尽</span><span class="c-sub">第 13 集 · 追更中</span></div>
-                    <div class="discover-air-card"><div class="poster" data-poster="p5"><span class="src-tag">周三</span></div><span class="c-title">山河故梦</span><span class="c-sub">第 29 集</span></div>
-                    <div class="discover-air-card"><div class="poster" data-poster="p20"><span class="src-tag">周四</span></div><span class="c-title">半山听雨</span><span class="c-sub">第 4 期</span></div>
-                  </div>
-
-                  <div class="row-head" data-pin="7" data-pin-pos="in-r"><h4>按题材逛逛</h4><span class="more">全部题材<i class="ms">chevron_right</i></span></div>
-                  <div class="discover-genre-row">
-                    <div class="discover-genre-card">
-                      <span class="discover-fan"><i class="poster" data-backdrop="p1"></i><i class="poster" data-backdrop="p6"></i><i class="poster" data-backdrop="p21"></i></span>
-                      <span class="discover-genre-copy"><b>悬疑推理</b><span>128 部</span></span>
-                    </div>
-                    <div class="discover-genre-card">
-                      <span class="discover-fan"><i class="poster" data-backdrop="p2"></i><i class="poster" data-backdrop="p7"></i><i class="poster" data-backdrop="p13"></i></span>
-                      <span class="discover-genre-copy"><b>科幻想象</b><span>96 部</span></span>
-                    </div>
-                    <div class="discover-genre-card">
-                      <span class="discover-fan"><i class="poster" data-backdrop="p11"></i><i class="poster" data-backdrop="p17"></i><i class="poster" data-backdrop="p22"></i></span>
-                      <span class="discover-genre-copy"><b>自然纪录</b><span>74 部</span></span>
-                    </div>
-                  </div>
-
-                  <div class="row-head" data-pin="8" data-pin-pos="in-r"><h4>豆瓣热播剧集</h4><span class="more">完整榜单<i class="ms">chevron_right</i></span></div>
-                  <div class="shelf">
-                    <div class="card" style="width:100px"><div class="poster" data-poster="p5"><span class="score">8.9</span></div><span class="c-title">山河故梦</span><span class="c-sub">2026 · 古装</span></div>
-                    <div class="card" style="width:100px"><div class="poster" data-poster="p1"><span class="score">8.7</span></div><span class="c-title">长夜将尽</span><span class="c-sub">2026 · 悬疑</span></div>
-                    <div class="card" style="width:100px"><div class="poster" data-poster="p8"><span class="score">8.4</span></div><span class="c-title">雪落无声</span><span class="c-sub">2026 · 剧情</span></div>
-                    <div class="card" style="width:100px"><div class="poster" data-poster="p4"><span class="score">8.0</span></div><span class="c-title">霓虹不眠</span><span class="c-sub">2025 · 犯罪</span></div>
-                  </div>
-                </div>
-                <div class="gesturebar"></div>
-              </div>
-            </div></div></div>
-            <figcaption><b>手机，412 × 892 dp</b>精选只负责种草；「在已有源中查找」明确把目录与播放源分开</figcaption>
-          </figure>
-
-          <figure class="dev" data-dev="tv" style="--disp:860px">
-            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app tv" data-theme-poster="p1">
-                <div class="hero" style="position:absolute;inset:0">
-                  <div class="hero-img" data-backdrop="p1"></div>
-                  <div class="hero-shade" style="background:linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 84%,transparent) 36%,transparent 72%),linear-gradient(to right,color-mix(in srgb,var(--md-surface) 92%,transparent) 0%,color-mix(in srgb,var(--md-surface) 42%,transparent) 50%,transparent 80%)"></div>
-                </div>
-                <nav class="tv-nav">
-                  <span class="tn-src"><span class="tn-src-av"><span class="tn-src-ic" data-shape="cookie4">光</span><i class="tn-src-dot"></i></span></span><i class="tn-div"></i>
-                  <span class="tn-item"><i class="ms">search</i></span>
-                  <span class="tn-item"><i class="ms">home</i></span>
-                  <span class="tn-item on"><span class="rel" data-pin="9" data-pin-pos="tr" style="display:grid;place-items:center;width:100%;height:100%"><i class="ms">explore</i></span></span>
-                  <span class="tn-item"><i class="ms">live_tv</i></span>
-                  <span class="tn-item"><i class="ms">video_library</i></span>
-                  <span class="tn-item"><i class="ms">history</i></span>
-                  <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
-                </nav>
-                <div class="abs flex aic" style="left:96px;top:24px;right:36px;z-index:5">
-                  <span class="flex aic g8 t-tm"><i class="ms c-pri">explore</i>发现</span><span class="grow f1"></span><span class="tv-clock">20:26</span>
-                </div>
-                <div class="abs col g8" style="left:96px;top:82px;width:450px;z-index:5">
-                  <span class="discover-kicker"><i class="ms s16">auto_awesome</i>今日精选 · 豆瓣剧集榜</span>
-                  <div class="t-film" style="font-size:50px;line-height:1.1;color:#fff">长夜将尽</div>
-                  <div class="meta-line"><span>2026</span><i class="sep"></i><span>悬疑 / 剧情</span><i class="sep"></i><span class="c-ter" style="font-weight:700">豆瓣 8.7</span></div>
-                  <div class="t-bm clamp2" style="color:rgba(255,255,255,.8)">暴雨夜的连环失踪案，把退休刑警和他当年放走的嫌疑人重新拴在一起。天亮之前，两人必须找到第七个孩子。</div>
-                  <div class="flex g12" style="margin-top:6px"><span class="btn white"><i class="ms">info</i>查看详情</span><span class="btn glass"><i class="ms">search</i>在已有源中查找</span></div>
-                  <div class="hero-dots" style="margin-top:5px"><i class="on"></i><i></i><i></i><i></i><i></i></div>
-                </div>
-
-                <div class="abs" style="left:96px;right:0;top:326px;z-index:6">
-                  <div class="discover-tv-row-head"><b>本周播出</b><span>完整日历<i class="ms">chevron_right</i></span></div>
-                  <div class="discover-tv-shelf">
-                    <div class="discover-tv-air-card" data-pin="10" data-pin-pos="in-r"><div class="poster land tv-focus" data-backdrop="p1"><span class="src-tag">今天</span></div><b>长夜将尽</b><span>第 13 集 · 追更中</span></div>
-                    <div class="discover-tv-air-card"><div class="poster land" data-backdrop="p13"><span class="src-tag">今天</span></div><b>星际邮差</b><span>第 9 集 · 追更中</span></div>
-                    <div class="discover-tv-air-card"><div class="poster land" data-backdrop="p5"><span class="src-tag">周三</span></div><b>山河故梦</b><span>第 29 集</span></div>
-                    <div class="discover-tv-air-card"><div class="poster land" data-backdrop="p20"><span class="src-tag">周四</span></div><b>半山听雨</b><span>第 4 期</span></div>
-                  </div>
-                  <div class="discover-tv-next">按题材逛逛</div>
-                </div>
-              </div>
-            </div></div></div>
-            <figcaption><b>电视，960 × 540 dp</b>发现位于侧栏首页之后；海报焦点仍用放大、白描边和主色光晕</figcaption>
-          </figure>
-        </div>
-
-        <div class="stage" style="margin-top:28px">
-          <figure class="dev" data-dev="phone" style="--disp:330px">
-            <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
-              <div class="app" data-theme-poster="p10">
-                <div class="hero" style="position:absolute;left:0;right:0;top:0;height:410px;opacity:.45"><div class="hero-img" data-backdrop="p10"></div><div class="hero-shade"></div></div>
-                <div class="statusbar"><span>20:31</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="topbar" style="opacity:.35"><span class="icon-btn"><i class="ms">arrow_back</i></span><span class="t-tl">发现</span><span class="grow"></span><span class="icon-btn"><i class="ms">search</i></span><span class="icon-btn"><i class="ms">tune</i></span></div>
-                <div class="abs col g12" style="left:16px;right:16px;top:320px;opacity:.25"><div class="r-l bg-c" style="height:100px"></div><div class="r-l bg-c" style="height:100px"></div></div>
-                <div class="scrim"></div>
-                <div class="sheet bg-cl discover-editor">
-                  <span class="handle"></span>
-                  <div class="discover-editor-head"><span class="col g4 f1"><span class="t-tl" style="font-weight:600">编辑发现页</span><span class="t-bs c-var">拖动排序；隐藏不会删除收藏或追更</span></span><span class="icon-btn"><i class="ms">close</i></span></div>
-                  <div class="discover-edit-list">
-                    <div class="discover-edit-row fixed" data-pin="12" data-pin-pos="in"><i class="ms c-var">push_pin</i><span class="discover-edit-icon"><i class="ms">auto_awesome</i></span><span class="li-body"><span class="li-h">精选推荐</span><span class="li-s">固定在第一屏，可隐藏</span></span><span class="switch on"></span></div>
-                    <div class="discover-edit-row" data-pin="11" data-pin-pos="in"><i class="ms c-var">drag_indicator</i><span class="discover-edit-icon"><i class="ms">schedule</i></span><span class="li-body"><span class="li-h">追更与播出日历</span><span class="li-s">本周播出、追剧周历</span></span><span class="switch on"></span></div>
-                    <div class="discover-edit-row"><i class="ms c-var">drag_indicator</i><span class="discover-edit-icon"><i class="ms">trending_up</i></span><span class="li-body"><span class="li-h">豆瓣热榜</span><span class="li-s">电影、剧集、综艺</span></span><span class="switch on"></span></div>
-                    <div class="discover-edit-row"><i class="ms c-var">drag_indicator</i><span class="discover-edit-icon"><i class="ms">movie</i></span><span class="li-body"><span class="li-h">本周趋势</span><span class="li-s">横版卡片</span></span><span class="switch on"></span></div>
-                    <div class="discover-edit-row"><i class="ms c-var">drag_indicator</i><span class="discover-edit-icon"><i class="ms">grid_view</i></span><span class="li-body"><span class="li-h">题材与平台</span><span class="li-s">海报扇面入口</span></span><span class="switch on"></span></div>
-                    <div class="discover-edit-row off" data-pin="13" data-pin-pos="in"><i class="ms c-var">drag_indicator</i><span class="discover-edit-icon"><i class="ms">star</i></span><span class="li-body"><span class="li-h">高分榜</span><span class="li-s">已隐藏，随时可恢复</span></span><span class="switch"></span></div>
-                  </div>
-                  <div class="discover-editor-actions"><span class="btn text">恢复默认</span><span class="btn m f1">完成</span></div>
-                </div>
-                <div class="gesturebar on-media"></div>
-              </div>
-            </div></div></div>
-            <figcaption><b>手机：编辑内容区</b>吸收映匣的排序与隐藏，但保留 myBox 的底部面板和开关语义</figcaption>
-          </figure>
-        </div>
+        <div class="callout"><i class="ms">merge</i><div><b>画面去哪了。</b>原发现页的手机与电视画面、编辑面板都已移除，对应的新画面在 S03：推荐页的「本周播出」「热门电影」「按题材逛逛」行，「热门电影」频道，以及「频道管理」面板。下面的「并入首页后的对应关系」逐项列出新旧位置。</div></div>
 
         <h4 class="sub" id="s24-data">数据来源与接口</h4>
         <div class="prose">
-          <p>发现页不新增任何影视源。它只取三类<strong>目录</strong>的元数据：片名、原名、海报、背景、简介、评分和播出日期，<strong>没有播放地址</strong>。用户点「在已有源中查找」后，才回到自己的站点。目录请求与 <a href="#s21">S21 刮削</a>共用同一套客户端、代理、按主机限速和冷却记录，不另起一套请求逻辑。</p>
+          <p>目录不新增任何影视源。它只取三类<strong>目录</strong>的元数据：片名、原名、海报、背景、简介、评分和播出日期，<strong>没有播放地址</strong>。用户点「在已有源中查找」后，才回到自己的站点。目录请求与 <a href="#s21">S21 刮削</a>共用同一套客户端、代理、按主机限速和冷却记录，不另起一套请求逻辑。</p>
           <p>三个源分工明确，各自可以在 S18 单独关闭。关掉某个源，对应的内容区直接消失，不拿另一个源的数据冒充。判定顺序写死在下面两张表里，实现时不需要再猜。</p>
-          <p><strong>现状与起点</strong>：TMDB 已有 S21 的 <code>TmdbClient</code>；豆瓣已有 <code>DoubanHot</code>（首页 <code>home_rec</code> 在用的抓取与解析），发现页扩成多榜而不是重写；Bangumi 目前只有链接识别，还没有实现，随 S21 的 Bangumi 数据源一起上线。首版先接 TMDB 与豆瓣，Bangumi 没上线时动画走 TMDB 的动画类型，不空着。</p>
+          <p><strong>现状与起点</strong>：TMDB 已有 S21 的 <code>TmdbClient</code>；豆瓣已有 <code>DoubanHot</code>（首页 <code>home_rec</code> 在用的抓取与解析），首页频道扩成多榜而不是重写；Bangumi 目前只有链接识别，还没有实现，随 S21 的 Bangumi 数据源一起上线。首版先接 TMDB 与豆瓣，Bangumi 没上线时动画走 TMDB 的动画类型，不空着。</p>
         </div>
 
         <div class="s24-prov">
@@ -193,10 +56,10 @@
         <h5 class="s24-cap">每个内容区取哪一步</h5>
         <div class="table-scroll"><table class="map">
           <tr><th>内容区</th><th>取数顺序</th><th>主要请求与参数</th><th>全失败时</th></tr>
-          <tr><td>精选 Hero</td><td>豆瓣电影榜（中文）→ TMDB 趋势 → 缓存</td><td>豆瓣 <code>search_subjects</code>（电影，热门）；<code>/trending/movie/week?language=zh-CN</code></td><td>隐藏 Hero，首行内容区上移</td></tr>
+          <tr><td>推荐 · 精选 Hero</td><td>豆瓣电影榜（中文）→ TMDB 趋势 → 缓存，再与站点 <code>homeVideoContent</code> 交错</td><td>豆瓣 <code>search_subjects</code>（电影，热门）；<code>/trending/movie/week?language=zh-CN</code></td><td>只用站点条目；两者都没有时用配置的壁纸</td></tr>
           <tr><td>本周播出</td><td>本地追更 ∩ 目录日期；没有追更时取当日放送</td><td>TMDB <code>/tv/{id}</code> 与 <code>/season/{n}</code> 的 <code>air_date</code>；Bangumi <code>/calendar</code></td><td>显示「本周没有追更」或「这一周没有日期」，不隐藏整行</td></tr>
           <tr><td>按题材逛逛</td><td>TMDB discover；动画优先 Bangumi</td><td><code>with_genres</code>、<code>sort_by=popularity.desc</code>、<code>vote_count.gte=50</code></td><td>隐藏该卡</td></tr>
-          <tr><td>豆瓣热播剧集</td><td>豆瓣剧集 / 综艺榜</td><td><code>search_subjects?type=tv</code>，综艺取实测的 <code>type/tag</code></td><td>隐藏整行，不换成 TMDB 冒充豆瓣</td></tr>
+          <tr><td>热门电影 / 热门剧集 / 综艺</td><td>豆瓣电影 / 剧集 / 综艺榜，标签即频道的二级筛选</td><td><code>search_subjects?type=movie|tv&amp;tag=…</code>，综艺取实测的 <code>type/tag</code></td><td>有快照显示快照；从未成功时隐藏频道与推荐页对应行，不换成 TMDB 冒充豆瓣</td></tr>
           <tr><td>平台与公司</td><td>TMDB discover</td><td><code>with_watch_providers</code>、<code>watch_region=CN</code>、<code>with_companies</code></td><td>隐藏整行</td></tr>
           <tr><td>榜单</td><td>TMDB 高分榜 / 豆瓣 Top 250</td><td><code>/movie/top_rated</code>、<code>/tv/top_rated</code></td><td>隐藏该卡</td></tr>
           <tr><td>详情</td><td>TMDB 详情 + 演职员 + 外部 ID；豆瓣评分与中文简介；动画用 Bangumi</td><td><code>/movie|tv/{id}?append_to_response=credits,external_ids</code></td><td>缺字段留空并标出来源，不编造</td></tr>
@@ -214,11 +77,11 @@
             </ul></div>
           <div><h5><i class="ms">warning</i>失效时的表现</h5>
             <ul class="dots">
-              <li><b>单行失败</b>：只隐藏这一行，不弹全局错误，其它行照常；编辑面板里该行标「暂时不可用」。</li>
+              <li><b>单行失败</b>：只隐藏这一行，不弹全局错误，其它行照常；频道管理里对应的频道或推荐页内容标「暂时不可用」。</li>
               <li><b>凭据失效</b>：TMDB 返回 401 / 403 时隐藏该源所有行，在 S18 把该源标红并给出「重新填写 Key」，不循环重试。</li>
               <li><b>被限流</b>：按 <code>Retry-After</code> 冷却，期间只用缓存；冷却写库，重启应用仍有效。</li>
               <li><b>全部不可用</b>：有快照就显示快照 + 顶部提示条与「重试」；没有快照才用空状态（<a href="#s20">S20</a>）。</li>
-              <li><b>不影响主干</b>：首页、S07 搜索、详情和播放都不依赖目录；发现入口可在 S18 关闭，关闭后手机顶栏与电视侧栏不再显示。</li>
+              <li><b>不影响主干</b>：首页的片库频道、S07 搜索、详情和播放都不依赖目录。S18 可关闭「目录频道」，关闭后首页只剩推荐（站点内容）、片库和用户加的站点分类频道。</li>
             </ul></div>
         </div>
 
@@ -238,38 +101,35 @@
             <ul class="dots">
               <li><b>不携带</b>：目录请求不带 TVBox 配置地址、站点 Cookie、观看历史；豆瓣不登录、不带 Cookie，Bangumi 只带 UA 与联系地址。</li>
               <li><b>本地优先</b>：匹配记录、追更日期和缓存都只存本机；myBox 没有目录服务器，也没有账号体系。</li>
-              <li><b>声明文案</b>：发现页底部固定一行「This product uses the TMDB API but is not endorsed or certified by TMDB.」，旁边各一行「榜单与评分来自豆瓣，非官方接口，可能随时失效」与「番组数据来自 Bangumi」；「编辑发现页」入口就在同一区域。</li>
+              <li><b>声明文案</b>：首页推荐页底部固定一行「This product uses the TMDB API but is not endorsed or certified by TMDB.」，旁边各一行「榜单与评分来自豆瓣，非官方接口，可能随时失效」与「番组数据来自 Bangumi」；「编辑推荐页」入口就在同一区域。目录频道（热门电影等）底部只放对应来源的那一行。</li>
               <li><b>合规边界</b>：豆瓣只抓公开榜单与条目页，按 S21 的闸门限速；不绕过登录、不下载视频；用户关闭该源后不再发出任何豆瓣请求。</li>
             </ul></div>
         </div>
 
         <div class="notes">
-          <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
-            <li><b>目录搜索</b>：只搜索发现页的元数据目录，可按影片、剧集或影人筛选；要直接搜索用户站点，仍进入 <a href="#s07">S07 聚合搜索</a>。</li>
-            <li><b>编辑入口</b>：顶栏 tune 打开内容区排序与隐藏；页面底部也放一个「编辑发现页」，长页面不用折返。</li>
-            <li><b>精选 Hero</b>：取当日热榜或编辑精选前 8 条，不读取当前站点的 <code>homeVideoContent</code>；标题、评分、简介和背景都来自目录，主题色跟随当前海报。</li>
-            <li><b>从发现到播放</b>：「查看详情」先看目录详情；「在已有源中查找」带片名、年份和类型进入 <a href="#s07">S07</a>，复用 <code>searchContent</code>，再进入 <a href="#s09">S09</a> 同名换源。搜索完成前不显示「有几个源可看」。</li>
-            <li><b>分页点</b>：手机横滑切换，电视把每个点作为焦点，左右切换、OK 打开详情；页面不可见时停止自动轮换。</li>
-            <li><b>本周播出</b>：本地追更列表与目录播出日期的交集，按日期排序；「播出日历」打开整周视图，不读取 <code>vod_remarks</code> 猜更新时间。目录只给日期或星期（TMDB 只有 <code>air_date</code>，Bangumi 只有放送星期），拿不到具体时刻就不显示钟点。</li>
-            <li><b>题材卡</b>：三张封面组成扇面，片名就是入口。进入独立的目录结果页，可按类型、年份、地区、评分和排序筛选，不复用站点专属的 <a href="#s06">S06</a> filters。</li>
-            <li><b>热榜内容架</b>：评分角标明确来自豆瓣，不与 TMDB 或站点评分混排；标题可进入完整榜单，失败时只省略这一行。</li>
-            <li><b>入口与导航</b>：手机从 <a href="#s03">S03</a> 首页顶栏进入，不增加第六个底部导航；宽度 ≥ 600 dp 的侧导航轨和电视侧栏可把「发现」作为独立入口，位于首页之后。</li>
-            <li><b>电视焦点</b>：内容行记住上次焦点，上下换行、左右移动；「完整日历」是独立可聚焦项，不采用隐式手势才能找到的更多入口。焦点停留 300 ms 后才切换背景与主题色。</li>
-            <li><b>排序</b>：手机拖动左侧手柄；电视用 OK 选中内容区后上下移动，再按 OK 放下。顺序保存在本机，并随 <a href="#s23">S23</a> 的设置同步。</li>
-            <li><b>精选位置</b>：精选默认第一，也允许隐藏；隐藏后首行内容区上移，顶栏与搜索不压在海报文字上。</li>
-            <li><b>隐藏不是删除</b>：高分榜等内容区只是不再展示，追更、收藏、历史和目录缓存都保留；「恢复默认」只重置本页布局。</li>
-          </ol></div>
+          <div><h5><i class="ms">merge</i>并入首页后的对应关系</h5><ul class="dots">
+            <li><b>精选 Hero</b> → S03 推荐频道的 Hero，与站点推荐交错，标签写明「今日精选 · 豆瓣剧集榜」或「某站点 推荐」。热门电影 / 剧集频道的 Hero 取各自榜单前 5。</li>
+            <li><b>「查看详情」「在已有源中查找」</b> → 合成一个主按钮：匹配过且有源时「播放」，没匹配过时「查找片源」，带片名、年份、类型进入 <a href="#s07">S07</a>，再到 <a href="#s09">S09</a>。规则不变。</li>
+            <li><b>本周播出</b> → 推荐页第二行（继续观看之后）；「播出日历」可在频道管理里加成独立频道。</li>
+            <li><b>豆瓣热榜内容架</b> → 热门电影、热门剧集、综艺三个频道，推荐页各保留一行预览；榜单标签成为频道内的二级筛选。</li>
+            <li><b>按题材逛逛</b> → 推荐页的一行扇面卡；单个题材（如悬疑推理）可加成频道。题材结果页不变，仍不复用站点的 <a href="#s06">S06</a> filters。</li>
+            <li><b>高分榜、平台与公司</b> → 默认不在频道条上，可从频道管理添加，或在「推荐页内容」里打开。</li>
+            <li><b>目录搜索</b> → 取消单独入口。找片统一用 <a href="#s07">S07</a> 聚合搜索；目录条目从频道、榜单和题材进入。</li>
+            <li><b>编辑发现页</b> → 频道管理的第二个页签「推荐页内容」，排序、隐藏、恢复默认的语义不变，顺序随 <a href="#s23">S23</a> 同步。</li>
+            <li><b>入口</b> → 取消。手机顶栏的 explore 图标、平板导航轨和电视侧栏的「发现」都去掉，首页即发现。</li>
+            <li><b>电视</b> → 频道行放在 Hero 与内容行之间，焦点规则见 S03；「完整日历」等入口仍是独立可聚焦项。</li>
+          </ul></div>
           <div><h5><i class="ms">data_object</i>落地位置与边界</h5>
             <div class="table-scroll"><table class="map">
               <tr><th>环节</th><th>建议实现</th></tr>
               <tr><td>请求层</td><td>在 <code>media</code> 模块新增 <code>catalog/</code>，复用 <code>scrape/TmdbClient</code> 与 <code>RateLimiter</code>；App 层只做 ViewModel 与列表，不另写网络请求</td></tr>
               <tr><td>数据类</td><td><code>CatalogItem</code>：稳定 ID、类型、片名、原名、年份、海报、背景、简介、题材、各来源评分（评分必须带来源与时间）</td></tr>
               <tr><td>表</td><td><code>catalog_feed</code>（键、ETag、JSON、抓取时间）、<code>follow_show</code>（目录 ID、季集、播出日期）、<code>catalog_match</code>（目录 ID → 站点、<code>vod_id</code>、校验时间）</td></tr>
-              <tr><td>配置键</td><td><code>discover.enabled</code>、<code>discover.providers</code>、<code>discover.featured</code>、<code>discover.sectionOrder</code>、<code>discover.hiddenSections</code>；TMDB 与代理复用 S21、S18 的现有键</td></tr>
-              <tr><td>与 S03 的分工</td><td>首页只读当前站点的 <code>homeContent</code>、<code>homeVideoContent</code> 与本地记录；发现页只读目录；两者不互相等待</td></tr>
+              <tr><td>配置键</td><td><code>discover.enabled</code>（沿用键名，界面上叫「目录频道」）、<code>discover.providers</code>、<code>discover.featured</code>；排序与隐藏改由 S03 的 <code>home.channels</code>、<code>home.recSections</code> 保存，首次启动从 <code>discover.sectionOrder</code> / <code>discover.hiddenSections</code> 迁移一次；TMDB 与代理复用 S21、S18 的现有键</td></tr>
+              <tr><td>与 S03 的关系</td><td>首页的目录频道和推荐页目录行只经由 <code>catalog/</code> 取数；片库频道与「热播推荐」只读当前站点的 <code>homeContent</code>、<code>homeVideoContent</code>；两路并发、互不等待</td></tr>
             </table></div>
             <ul class="dots" style="margin-top:16px">
-              <li><b>性能</b>：手机横行与电视内容架按需组合；背景只在精选切换或焦点停留 300 ms 后重算取色，滚动不逐帧换色。</li>
+              <li><b>性能</b>：频道按需加载，只请求当前频道和推荐页可见的行；背景只在精选切换或焦点停留 300 ms 后重算取色，滚动不逐帧换色。</li>
               <li><b>参考边界</b>：参考 <a href="https://github.com/jo32/tvbox-silicon" target="_blank" rel="noopener">映匣 tvbox-silicon</a> 的独立目录、精选、热榜、追更日历、题材入口和布局编辑；数据源选择与失败策略按 myBox 现有的 S21 实现重写，没有复制其 SwiftUI 代码。</li>
             </ul>
           </div>

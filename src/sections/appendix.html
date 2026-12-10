@@ -8,8 +8,8 @@
         <tr><td>配置地址、<code>;pk;</code> 密钥、多仓 <code>urls</code></td><td>§3.1.1、§3.9</td><td><a href="#s01">S01</a> 加载，<a href="#s02">S02</a> 添加，<a href="#s04">S04</a> 线路，<a href="#s05">S05</a> 管理</td></tr>
         <tr><td><code>spider</code> / 站点级 <code>jar</code> 与 <code>;md5;</code></td><td>§3.2、§4.3.2</td><td><a href="#s01">S01</a> 加载步骤，<a href="#s05">S05</a> 爬虫包状态</td></tr>
         <tr><td><code>sites[]</code>：<code>key / name / type / api / searchable / filterable / quickSearch / changeable / indexs / timeout</code></td><td>§3.3、§3.4</td><td><a href="#s04">S04</a> 切源，<a href="#s05">S05</a> 站点表，<a href="#s07">S07</a> 参与搜索，<a href="#s09">S09</a> 同名换源</td></tr>
-        <tr><td><code>homeContent</code> / <code>homeVideoContent</code></td><td>§4.3.5</td><td><a href="#s03">S03</a> 首页</td></tr>
-        <tr><td>发现目录（TMDB / 豆瓣 / Bangumi）、内容区排序、播出日期</td><td>规范外，myBox 自有；目录请求复用 S21 的客户端、代理、限速与冷却；找片源复用 §4.3.4 的 <code>searchContent</code></td><td><a href="#s24">S24</a> 发现与「数据来源与接口」，<a href="#s07">S07</a> 聚合搜索</td></tr>
+        <tr><td><code>homeContent</code> / <code>homeVideoContent</code></td><td>§4.3.5</td><td><a href="#s03">S03</a> 首页的片库频道、热播推荐与精选 Hero</td></tr>
+        <tr><td>目录（TMDB / 豆瓣 / Bangumi）、频道与推荐页排序、播出日期</td><td>规范外，myBox 自有；目录请求复用 S21 的客户端、代理、限速与冷却；找片源复用 §4.3.4 的 <code>searchContent</code></td><td><a href="#s03">S03</a> 首页频道，<a href="#s24">S24</a> 目录数据与「数据来源与接口」，<a href="#s07">S07</a> 聚合搜索</td></tr>
         <tr><td><code>categoryContent</code>、<code>filters</code>、<code>vod_tag = folder</code>、<code>style</code></td><td>§4.3.5</td><td><a href="#s06">S06</a> 分类与筛选</td></tr>
         <tr><td><code>detailContent</code>：<code>vod_play_from</code>（<code>$$$</code>）、<code>vod_play_url</code>（<code>#</code> 与 <code>$</code>）</td><td>§4.3.5、§9.3</td><td><a href="#s08">S08</a> 详情</td></tr>
         <tr><td><code>searchContent</code>、<code>quickSearch</code></td><td>§4.3.4、§4.3.5</td><td><a href="#s07">S07</a> 搜索，<a href="#s09">S09</a> 换源</td></tr>
@@ -87,7 +87,7 @@
         <tr><td>Q1</td><td>封面取色应该取「面积最大」的颜色，还是「最鲜艳」的颜色？例如《长夜将尽》取到的是夜空的藏青 #101030，画面中心的橙色太阳只排第四。</td><td>用 MaterialKolor 默认的 <code>rememberThemeColor</code>（kmpalette 量化 + Score，兼顾面积与彩度），可在 2.1 节逐张试。备选：用 <code>rememberThemeColors(desired = 4)</code> 取前几名，再挑彩度最高的一个。</td></tr>
         <tr><td>Q2</td><td>默认深色，还是跟随系统？</td><td>默认深色，设置里可改为跟随系统或浅色。</td></tr>
         <tr><td>Q3</td><td>手机底部导航五项是否太多？「媒体库」能否并入切源面板，只保留四项？</td><td>保留五项，因为 Emby / Jellyfin 用户的使用路径与 TVBox 站点差别较大。</td></tr>
-        <tr><td>Q4</td><td>在源胶囊上左右滑动切换站点，会不会和 Hero 轮播的横滑冲突、造成误触？</td><td>只在胶囊本身的区域响应，并在切换后给 4 秒撤销。</td></tr>
+        <tr><td>Q4</td><td>在源胶囊上左右滑动切换站点，会不会和 Hero 轮播的横滑冲突、造成误触？</td><td>v0.6 起不存在：首页不再有源胶囊。切源改到「我的 › 片源」，最近站点用点按切换，切换后给 4 秒撤销。</td></tr>
         <tr><td>Q5</td><td>电视默认关闭模糊是否合理？</td><td>默认关闭，设备支持时可在设置里开启。</td></tr>
         <tr><td>Q6</td><td>切源面板打开时是否自动测速？会增加流量和站点压力。</td><td>结果缓存 10 分钟，过期后打开面板时在后台测；也可手动「全部测速」。</td></tr>
         <tr><td>Q7</td><td>「继续观看」跨站点汇总，还是只显示当前站点的记录？</td><td>跨站点汇总，每条记着来源站点，点开直接回到那个站点。</td></tr>
@@ -102,12 +102,15 @@
         <tr><td>Q16</td><td>要不要像 mdcz 那样提供「整理文件」，把视频移动、重命名或硬链接到规范的目录结构？</td><td>不提供。NAS 上的文件常常还被别的软件管理，在 SMB、WebDAV 上移动大文件又慢又容易出错；myBox 只在视频旁边写 NFO 和图片，文件本身不动（<a href="#s21">S21</a>）。</td></tr>
         <tr><td>Q17</td><td>豆瓣没有公开接口，刮削时要不要默认打开豆瓣数据源？</td><td>默认打开，中文简介和评分主要靠它；限速每 3 秒一次，被限流就冷却，取不到就空着。用户可以在刮削设置里关掉。</td></tr>
         <tr><td>Q18</td><td>同步要不要做 myBox 自己的服务器，换来「登录即同步」？</td><td>不做。数据放在用户自己的 WebDAV、GitHub Gist 或 Gitee 里，myBox 不保存任何人的观看记录；电视用扫码在手机上填写账号（<a href="#s23">S23</a>）。</td></tr>
-        <tr><td>Q19</td><td>发现页要不要取代底部导航里的「搜索」，成为手机的一级入口？</td><td>暂不取代。手机从首页顶栏进入发现，底部仍是五项；宽屏与电视有侧栏空间，把发现列在首页之后。目录搜索和已有源的聚合搜索保持两个明确入口（<a href="#s24">S24</a>）。</td></tr>
+        <tr><td>Q19</td><td>发现页要不要取代底部导航里的「搜索」，成为手机的一级入口？</td><td>v0.6 改为并入首页：精选、热榜、本周播出和题材成为首页的频道与推荐页内容，底部导航仍是五项。目录搜索取消单独入口，统一用 <a href="#s07">S07</a>（<a href="#s24">S24</a>）。</td></tr>
+        <tr><td>Q20</td><td>频道条的默认顺序：片库（当前站点的分类）该排第几？常看站点内容的老用户会不会找不到？</td><td>默认「推荐、热门电影、热门剧集、综艺、动漫、片库」，片库带站点头像便于辨认；频道管理里可以拖到第二位。从 v0.5 升级的用户，如果过去 30 天主要在站点分类里看片，首次启动把片库排在推荐之后。征求意见。</td></tr>
+        <tr><td>Q21</td><td>沉浸式顶栏要不要放搜索框？</td><td>手机不放：底部导航已有搜索，顶栏只留品牌、投屏和铃铛，保持海报完整。平板顶栏有空间，放搜索框。</td></tr>
       </table></div>
       <div class="callout"><i class="ms">rate_review</i><div><b>如何提意见。</b>每个界面标题旁都有「对这一屏提意见」，会在 GitHub 上新建一条带界面编号的 Issue。也可以直接在 Issue 里写「Q3 同意」这样的简短回复。</div></div>
 
       <h4 class="sub">版本记录</h4>
       <ul class="dots">
+        <li><b>v0.6，2026-12-10</b>：首页重做。<a href="#s03">S03</a> 顶部改为沉浸式导航，推荐、热门电影等频道移到 Hero 下方并可吸顶，新增频道管理；<a href="#s24">S24</a> 发现页并入首页，原页面改为「目录数据」规范；切源从首页源胶囊移到「我的 › 片源」，<a href="#s14">S14</a> 增加片源卡片，<a href="#s04">S04</a> 增加片源设置页；电视侧栏去掉源头像与发现，「我的」成为一级入口；同步修改信息架构、自适应、电视规范，附录增加 Q20、Q21。</li>
         <li><b>v0.5，2026-12-09</b>：新增 <a href="#s24">S24 发现</a>，参考映匣的独立目录、热榜、追更日历、题材入口与布局编辑，重绘为 myBox 的手机和电视界面；数据来源单独成节，写明 TMDB / 豆瓣 / Bangumi 的接口、凭据、限速、缓存与失败降级；<a href="#s03">S03</a> 增加发现入口，附录增加 Q19。</li>
         <li><b>v0.4，2026-12-08</b>：新增三个界面和一节设计系统。
           <ul>

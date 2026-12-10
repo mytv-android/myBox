@@ -1,0 +1,106 @@
+/* v0.6：S03 首页重做 —— 沉浸式顶栏、Hero 下方的频道条、发现并入首页、片源移到「我的」 */
+
+/* ---------- 沉浸式顶栏：压在 Hero 上，只放品牌与两个图标 ---------- */
+.app .home-nav { position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 40px 10px 0 20px; height: 92px; color: #fff; }
+.app .home-nav .grow { flex: 1; min-width: 0; }
+.app .home-nav .icon-btn { color: #fff; }
+.app .home-nav .icon-btn .dot { top: 9px; right: 9px; box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
+.app .home-brand { display: inline-flex; align-items: center; gap: 8px; font: 800 21px/1 var(--font-sans); letter-spacing: -.2px; text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+.app .home-brand svg { width: 26px; height: 26px; flex: none; filter: drop-shadow(0 1px 6px rgba(0,0,0,.35)); }
+
+/* Hero 文案：位置让出底部的频道条 */
+.app .home-hero-copy { position: absolute; z-index: 5; left: 20px; right: 20px; bottom: 80px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.app .home-hero-copy .hero-title { font-size: 42px; }
+.app .home-avail { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px 0 7px; border-radius: 10px; background: rgba(0,0,0,.32); color: #fff; font: 500 11px/1 var(--font-sans); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.app .home-avail .dot-ok { width: 6px; height: 6px; box-shadow: none; }
+
+/* ---------- 频道条：放在 Hero 底边，吸顶后与顶栏合成一条 ---------- */
+.app .home-tabs { position: absolute; left: 0; right: 0; z-index: 21; height: 48px; overflow: hidden; }
+/* 轨道本身裁切并在右端淡出，网格按钮不铺底色，吸顶后的半透明材质上也不会露出底下的字。
+   示意「已横向滚动」时用 --ht-x 偏移第一项，不要对轨道整体 transform（会把淡出区一起移走）。 */
+.app .home-tabs .ht-track { position: absolute; left: 0; right: 74px; top: 0; bottom: 0; display: flex; align-items: flex-end; gap: 20px; padding: 0 0 12px 20px; white-space: nowrap; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.app .home-tabs .ht-track > :first-child { margin-left: var(--ht-x, 0px); }
+.app .home-tabs .ht { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--md-on-surface-variant); font: 500 15px/22px var(--font-sans); }
+.app .home-tabs .ht.on { color: var(--md-on-surface); font: 800 19px/24px var(--font-sans); letter-spacing: .2px; }
+.app .home-tabs .ht.on::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 18px; height: 4px; margin-left: -9px; border-radius: 2px; background: var(--md-primary); }
+.app .home-tabs .ht-av { width: 18px; height: 18px; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); font: 700 9px/1 var(--font-sans); font-style: normal; }
+.app .home-tabs .ht-more { position: absolute; right: 0; top: 0; bottom: 0; width: 52px; display: grid; place-items: center; padding-right: 4px; color: var(--md-on-surface); }
+.app .home-tabs .ht-more .ms { font-size: 22px; }
+
+/* 吸顶后的顶栏：状态栏 + 频道条，thin 材质 */
+.app .home-dock { position: absolute; top: 0; left: 0; right: 0; height: 86px; z-index: 22; }
+.app .home-dock::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: color-mix(in srgb, var(--md-outline-variant) 55%, transparent); }
+.app .home-dock .home-tabs { top: 36px; }
+
+/* 行标题上的来源标签：站点 / 豆瓣 / TMDB / Bangumi 分开标 */
+.app .row-from { display: inline-flex; align-items: center; gap: 4px; height: 20px; margin-left: 8px; padding: 0 7px 0 5px; border-radius: 7px; vertical-align: 2px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font: 500 11px/1 var(--font-sans); }
+.app .row-from i { width: 14px; height: 14px; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); font: 700 8px/1 var(--font-sans); font-style: normal; }
+.app .row-from.cat { padding-left: 7px; background: color-mix(in srgb, var(--md-tertiary) 16%, transparent); color: var(--md-tertiary); }
+
+/* 目录卡片：排名、可播标记 */
+.app .poster .rank { position: absolute; left: 0; top: 0; min-width: 26px; height: 24px; padding: 0 8px; border-radius: 0 0 10px 0; display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; font: 800 13px/1 "Roboto Flex", var(--font-sans); font-variant-numeric: tabular-nums; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.app .poster .rank.top { background: var(--md-primary); color: var(--md-on-primary); }
+.app .poster .avail { position: absolute; left: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px 0 5px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font: 500 10px/1 var(--font-sans); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.app .poster .avail .dot-ok { width: 6px; height: 6px; box-shadow: none; }
+.app .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; padding: 0 16px; }
+.app .home-grid .card .c-sub { margin-top: -4px; }
+
+/* 片库频道：当前片源说明条 */
+.app .lib-head { display: flex; align-items: center; gap: 12px; margin: 0 16px; padding: 10px 6px 10px 12px; border-radius: 20px; background: var(--md-surface-container); }
+.app .lib-head .lh-av { width: 36px; height: 36px; flex: none; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); font: 700 14px/1 var(--font-sans); }
+.app .lib-head .lh-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.app .lib-head .lh-body b { font: 600 14px/20px var(--font-sans); }
+.app .lib-head .lh-body span { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); font: 400 11px/16px var(--font-sans); white-space: nowrap; }
+
+/* ---------- 频道管理（取代原发现页的「编辑发现页」） ---------- */
+.app .chm-sheet { top: 104px; bottom: 0; max-height: none; padding-bottom: 28px; }
+.app .chm-head { display: flex; align-items: center; gap: 12px; padding: 2px 12px 6px 24px; }
+.app .chm-cap { display: flex; align-items: baseline; justify-content: space-between; padding: 16px 24px 10px; }
+.app .chm-cap b { font: 600 14px/20px var(--font-sans); color: var(--md-on-surface); }
+.app .chm-cap span { font: 400 11px/16px var(--font-sans); color: var(--md-on-surface-variant); }
+.app .chm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding: 0 20px; }
+.app .chm { position: relative; height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-on-surface); font: 500 13px/1 var(--font-sans); white-space: nowrap; }
+.app .chm.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 700; }
+.app .chm.fixed { color: var(--md-on-surface-variant); }
+.app .chm .ms { font-size: 16px; }
+.app .chm .x { position: absolute; right: -5px; top: -5px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); box-shadow: 0 0 0 2px var(--md-surface-container-low); }
+.app .chm .x .ms { font-size: 12px; }
+.app .chm.add { background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant); color: var(--md-on-surface-variant); }
+.app .chm.add .ms { color: var(--md-primary); }
+.app .chm.drag { transform: scale(1.06) rotate(-2deg); box-shadow: 0 8px 20px rgba(0,0,0,.45); z-index: 2; }
+.app .chm-actions { margin-top: auto; padding: 14px 20px 0; display: flex; align-items: center; gap: 12px; }
+
+/* ---------- 「我的」里的片源卡片 ---------- */
+.app .src-card { border-radius: 24px; background: var(--md-surface-container); padding: 12px 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.app .src-card .sc-top { display: flex; align-items: center; gap: 12px; }
+.app .src-card .sc-av { width: 44px; height: 44px; flex: none; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); font: 700 17px/1 var(--font-sans); }
+.app .src-card .sc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.app .src-card .sc-body small { color: var(--md-on-surface-variant); font: 500 11px/14px var(--font-sans); letter-spacing: .4px; }
+.app .src-card .sc-body b { font: 700 16px/22px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .src-card .sc-body span { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); font: 400 12px/16px var(--font-sans); white-space: nowrap; }
+.app .src-card .sc-recent { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+.app .src-card .sc-recent > small { flex: none; margin-right: 2px; color: var(--md-on-surface-variant); font: 500 11px/1 var(--font-sans); }
+.app .src-card .sc-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 4px; border-radius: 15px; background: var(--md-surface-container-high); font: 500 12px/1 var(--font-sans); white-space: nowrap; }
+.app .src-card .sc-chip i { width: 22px; height: 22px; display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 700 10px/1 var(--font-sans); font-style: normal; }
+.app .src-card .sc-chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.app .src-card .sc-chip.on i { background: var(--md-primary); color: var(--md-on-primary); }
+
+/* ---------- 电视：Hero 下方的频道行 ---------- */
+.app .tv-chan { display: flex; align-items: center; gap: 6px; }
+.app .tv-chan .tc { position: relative; flex: none; height: 36px; padding: 0 16px; border-radius: 18px; display: inline-flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); font: 500 16px/1 var(--font-sans); }
+.app .tv-chan .tc.on { color: var(--md-on-surface); font-weight: 700; }
+.app .tv-chan .tc.on::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 20px; height: 3px; margin-left: -10px; border-radius: 2px; background: var(--md-primary); }
+.app .tv-chan .tc.focus { background: var(--md-on-surface); color: var(--md-surface); font-weight: 700; transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 32px color-mix(in srgb, var(--md-primary) 45%, transparent); }
+.app .tv-chan .tc.focus::after { display: none; }
+.app .tv-chan .tc i { width: 18px; height: 18px; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); font: 700 9px/1 var(--font-sans); font-style: normal; }
+.app .tv-chan .tc-sep { width: 1px; height: 18px; margin: 0 6px; background: var(--md-outline-variant); }
+
+/* ---------- 文档：改版前后对照（不属于设备画面） ---------- */
+.s03-diff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0 0 28px; }
+@media (max-width: 980px) { .s03-diff { grid-template-columns: 1fr; } }
+.s03-diff .panel { padding: 22px 24px; display: flex; flex-direction: column; gap: 10px; }
+.s03-diff h5 { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 16px/1.35 var(--font-sans); color: var(--md-on-surface); }
+.s03-diff h5 .ms { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--md-surface-container-high); color: var(--md-primary); font-size: 20px; flex: none; }
+.s03-diff p { margin: 0; color: var(--md-on-surface-variant); font-size: 14px; line-height: 1.7; }
+.s03-diff .was { font-size: 13px; color: var(--md-on-surface-variant); opacity: .8; }
+.s03-diff .was s { text-decoration-color: color-mix(in srgb, var(--md-error) 70%, transparent); }

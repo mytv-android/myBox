@@ -14,13 +14,14 @@
 <link rel="stylesheet" href="assets/css/extra-c.css">
 <link rel="stylesheet" href="assets/css/extra-d.css">
 <link rel="stylesheet" href="assets/css/extra-e.css">
+<link rel="stylesheet" href="assets/css/extra-f.css">
 </head>
 <body>
 
 <nav class="toc" aria-label="目录">
   <a class="brand" href="#top">
     <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:var(--md-primary)" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-on-primary);stroke:var(--md-on-primary)" stroke-width="8" stroke-linejoin="round"/></svg>
-    <span><b>myBox</b><small>UI 设计稿 v0.5 征求意见</small></span>
+    <span><b>myBox</b><small>UI 设计稿 v0.6 征求意见</small></span>
   </a>
   <button class="icon-btn toc-close" data-toc-toggle aria-label="关闭目录"><i class="ms">close</i></button>
   <h6>开场</h6>
@@ -48,7 +49,7 @@
   <a class="ti" href="#s11"><span class="code">S11</span>解析与嗅探</a>
   <a class="ti" href="#s12"><span class="code">S12</span>直播</a>
   <a class="ti" href="#s13"><span class="code">S13</span>节目单与回看</a>
-  <a class="ti" href="#s14"><span class="code">S14</span>我的：历史与收藏</a>
+  <a class="ti" href="#s14"><span class="code">S14</span>我的：片源、历史与收藏</a>
   <a class="ti" href="#s15"><span class="code">S15</span>Emby / Jellyfin</a>
   <a class="ti" href="#s16"><span class="code">S16</span>NAS、网盘与本地文件</a>
   <a class="ti" href="#s17"><span class="code">S17</span>投屏与推送</a>
@@ -58,7 +59,7 @@
   <a class="ti" href="#s21"><span class="code">S21</span>刮削</a>
   <a class="ti" href="#s22"><span class="code">S22</span>应用内更新</a>
   <a class="ti" href="#s23"><span class="code">S23</span>反馈、同步与系统入口</a>
-  <a class="ti" href="#s24"><span class="code">S24</span>发现</a>
+  <a class="ti" href="#s24"><span class="code">S24</span>目录数据（原发现）</a>
   <h6>收尾</h6>
   <a class="ti" href="#tv"><span class="code">5</span>电视交互规范</a>
   <a class="ti" href="#appendix"><span class="code">6</span>附录与待讨论问题</a>
@@ -80,7 +81,7 @@
           <h1>myBox</h1>
         </div>
         <p class="lede">一个兼容 <strong>TVBox 配置协议</strong>的影视聚合播放器，同时接入 <strong>Emby / Jellyfin</strong>、SMB 共享与 WebDAV 网盘。这份设计稿画出了它在<strong>手机、平板、电视、折叠屏和双屏设备</strong>上的每一个界面。</p>
-        <p class="stamp">征求意见稿 v0.5，2026 年 12 月 9 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
+        <p class="stamp">征求意见稿 v0.6，2026 年 12 月 10 日。依据《TVBox 协议与实现规范》v1.3，界面元素均可在规范中找到对应字段。</p>
         <div class="ctas">
           <a class="dbtn" href="#s03"><i class="ms">play_arrow</i>从首页开始看</a>
           <a class="dbtn tonal" href="https://github.com/mytv-android/myBox/issues/new?title=%5B%E6%95%B4%E4%BD%93%5D%20&body=%E8%AE%BE%E5%A4%87%EF%BC%9A%0A%E7%95%8C%E9%9D%A2%E7%BC%96%E5%8F%B7%EF%BC%9A%0A%E6%84%8F%E8%A7%81%EF%BC%9A%0A" target="_blank" rel="noopener"><i class="ms">rate_review</i>提意见</a>
@@ -107,13 +108,11 @@
               <div class="hero-shade" style="background:linear-gradient(to top, var(--md-surface) 0%, color-mix(in srgb, var(--md-surface) 60%, transparent) 26%, transparent 55%), linear-gradient(to right, color-mix(in srgb, var(--md-surface) 92%, transparent) 0%, color-mix(in srgb, var(--md-surface) 50%, transparent) 42%, transparent 70%)"></div>
             </div>
             <nav class="tv-nav">
-              <span class="tn-src"><span class="tn-src-av"><span class="tn-src-ic" data-shape="cookie4">光</span><i class="tn-src-dot"></i></span></span><i class="tn-div"></i>
               <span class="tn-item"><i class="ms">search</i></span>
               <span class="tn-item on"><i class="ms fill">home</i></span>
-              <span class="tn-item"><i class="ms">explore</i></span>
               <span class="tn-item"><i class="ms">live_tv</i></span>
               <span class="tn-item"><i class="ms">video_library</i></span>
-              <span class="tn-item"><i class="ms">history</i></span>
+              <span class="tn-item"><i class="ms">person</i></span>
               <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
             </nav>
             <div class="abs" style="top:26px;right:40px;z-index:5"><span class="tv-clock">21:36</span></div>
@@ -146,10 +145,10 @@
   <!-- ============================== 1 原则与信息架构 ============================== -->
   <section class="chapter" id="principles">
     <div class="wrap">
-      <div class="chapter-head"><span class="num">1</span><h2>设计原则与信息架构</h2><p>myBox 是一个空壳：它不带任何内容，所有片单都来自用户填入的配置地址。所以界面要做两件事——让封面和视频成为画面的主角，并让「换一个源」这件高频操作随手可做。</p></div>
+      <div class="chapter-head"><span class="num">1</span><h2>设计原则与信息架构</h2><p>myBox 是一个空壳：它不带任何内容，所有片单都来自用户填入的配置地址。所以界面要做两件事——让封面和视频成为画面的主角，并让「换一个源」在需要时两步之内完成，又不占用首页。</p></div>
       <div class="grid-2">
         <div class="panel"><h5>海报是主角，界面是幕布</h5><p class="hint" style="margin:0">默认深色，像放映厅一样把光留给画面。每一屏的主题色从当前封面中提取，按钮、进度条和容器都染上影片自己的颜色；没有封面的页面才使用品牌色「丝绒红」。</p></div>
-        <div class="panel"><h5>切源永远一步之遥</h5><p class="hint" style="margin:0">浏览类页面的左上角始终是「源胶囊」：显示当前仓库和站点，点一下打开切源面板，左右滑动在最近用过的站点间切换。播放失败时，界面直接给出同名影片在其他站点的结果。</p></div>
+        <div class="panel"><h5>首页看内容，切源归「我的」</h5><p class="hint" style="margin:0">首页由两路内容组成：豆瓣、TMDB、Bangumi 的目录频道不依赖任何片源，打开就有东西看；当前片源的内容收在「片库」频道。切换仓库、线路和站点是设置性质的操作，集中放在「我的 › 片源」，首页顶部只留沉浸式导航。播放失败时，界面仍就地给出同名影片在其他站点的结果。</p></div>
         <div class="panel"><h5>玻璃只给浮在内容上的层</h5><p class="hint" style="margin:0">顶栏、底栏、播放控件、面板这些悬浮层用 Haze 模糊材质，让下层的封面色透上来；内容本身保持不透明。没有实时模糊能力的设备（Android 7.0–11、低端电视盒）自动换成不透明着色层，版式不变。</p></div>
         <div class="panel"><h5>一套组件，五种姿态</h5><p class="hint" style="margin:0">按窗口宽度而不是设备类型来排版：紧凑宽度用底部导航，中等宽度换成侧导航轨和双栏，电视使用以焦点为中心的 10 英尺界面。折叠屏的半开与双屏的铰链都被当成布局的分界线。</p></div>
       </div>
@@ -157,11 +156,11 @@
       <h4 class="sub">信息架构</h4>
       <p class="prose">一级入口五个，电视与平板把它们放进侧导航，手机放在底部导航栏。「媒体库」把 Emby、Jellyfin、SMB、WebDAV、AList 和本地文件收在一起；它们在切源面板里与 TVBox 站点并列，统称为「源」。</p>
       <div class="ia" style="margin-top:20px">
-        <div class="col"><h6><i class="ms fill">home</i>首页</h6><a href="#s03"><code>S03</code>首页推荐</a><a href="#s24"><code>S24</code>发现</a><a href="#s04"><code>S04</code>切源面板</a><a href="#s06"><code>S06</code>分类与筛选</a><a href="#s08"><code>S08</code>详情</a><a href="#s09"><code>S09</code>同名换源</a><a href="#s10"><code>S10</code>播放器</a><a href="#s11"><code>S11</code>解析与嗅探</a></div>
+        <div class="col"><h6><i class="ms fill">home</i>首页</h6><a href="#s03"><code>S03</code>首页与频道</a><a href="#s24"><code>S24</code>目录数据</a><a href="#s06"><code>S06</code>分类与筛选（片库）</a><a href="#s08"><code>S08</code>详情</a><a href="#s09"><code>S09</code>同名换源</a><a href="#s10"><code>S10</code>播放器</a><a href="#s11"><code>S11</code>解析与嗅探</a></div>
         <div class="col"><h6><i class="ms fill">live_tv</i>直播</h6><a href="#s12"><code>S12</code>直播播放与频道列表</a><a href="#s13"><code>S13</code>节目单与回看</a><a href="#s04"><code>S04</code>直播源切换</a></div>
         <div class="col"><h6><i class="ms fill">search</i>搜索</h6><a href="#s07"><code>S07</code>聚合搜索</a><a href="#s19"><code>S19</code>手机推送搜索词</a></div>
         <div class="col"><h6><i class="ms fill">video_library</i>媒体库</h6><a href="#s15"><code>S15</code>Emby / Jellyfin</a><a href="#s16"><code>S16</code>SMB、WebDAV、AList 与本地</a><a href="#s21"><code>S21</code>刮削成影视库</a><a href="#s17"><code>S17</code>投屏与推送</a></div>
-        <div class="col"><h6><i class="ms fill">person</i>我的</h6><a href="#s14"><code>S14</code>历史、收藏、追剧</a><a href="#s05"><code>S05</code>源中心</a><a href="#s18"><code>S18</code>设置</a><a href="#s22"><code>S22</code>应用内更新</a><a href="#s23"><code>S23</code>反馈与同步</a><a href="#s19"><code>S19</code>远程管理</a><a href="#s01"><code>S01</code>启动</a><a href="#s02"><code>S02</code>添加源</a><a href="#s20"><code>S20</code>提示与错误</a></div>
+        <div class="col"><h6><i class="ms fill">person</i>我的</h6><a href="#s04"><code>S04</code>片源与切源面板</a><a href="#s14"><code>S14</code>历史、收藏、追更</a><a href="#s05"><code>S05</code>源中心</a><a href="#s18"><code>S18</code>设置</a><a href="#s22"><code>S22</code>应用内更新</a><a href="#s23"><code>S23</code>反馈与同步</a><a href="#s19"><code>S19</code>远程管理</a><a href="#s01"><code>S01</code>启动</a><a href="#s02"><code>S02</code>添加源</a><a href="#s20"><code>S20</code>提示与错误</a></div>
       </div>
       <div class="callout"><i class="ms">info</i><div><b>术语约定。</b>本稿中「仓库」指一个配置地址（规范 §1.2 的「配置」，含多仓订阅 <code>urls</code>）；「线路」指多仓订阅里的一条 <code>urls[]</code>；「站点」指 <code>sites[]</code> 中的一项；「源」是用户口语，泛指以上任意一层以及媒体服务器。界面文案统一使用这几个词。</div></div>
     </div>
@@ -237,7 +236,7 @@
             <tr><td>图片解码</td><td>Coil 3 加载 <code>vod_pic</code>，取色用的那次请求设 <code>allowHardware(false)</code>，否则读不到像素</td></tr>
             <tr><td>量化与评分</td><td><code>rememberThemeColor(painter 或 loader + input, fallback = 品牌色)</code>：内部是 kmpalette 量化 + <code>Score</code>，在 <code>Dispatchers.Default</code> 计算并按输入缓存</td></tr>
             <tr><td>生成方案</td><td><code>DynamicMaterialExpressiveTheme(seedColor, isDark, style = PaletteStyle.Content, contrastLevel, animate = true)</code>，<code>specVersion</code> 保持默认的 <code>SPEC_2025</code></td></tr>
-            <tr><td>作用范围</td><td>详情、播放器各自包一层主题；导航栏、源胶囊等全局元素用页面主题</td></tr>
+            <tr><td>作用范围</td><td>详情、播放器各自包一层主题；导航栏、频道条等全局元素用页面主题</td></tr>
           </table>
         </div>
       </div>
@@ -253,7 +252,7 @@
         </div>
         <div class="panes">
           <div class="pane haze-ultrathin"><b>ultraThin</b><span>着色 45%<br>播放器控件、Hero 上的按钮</span></div>
-          <div class="pane haze-thin"><b>thin</b><span>着色 65%<br>顶栏、底部导航、源胶囊</span></div>
+          <div class="pane haze-thin"><b>thin</b><span>着色 65%<br>吸顶的顶栏与频道条、底部导航</span></div>
           <div class="pane haze-regular"><b>regular</b><span>着色 78%<br>播放器侧面板、电视详情浮层</span></div>
           <div class="pane haze-thick"><b>thick</b><span>着色 88%<br>底部面板、切源面板</span></div>
           <div class="pane haze-ultrathick"><b>ultraThick</b><span>着色 95%<br>对话框、菜单</span></div>
@@ -263,9 +262,9 @@
         <div><h5><i class="ms">layers</i>用在哪里</h5>
           <table class="map">
             <tr><th>界面层</th><th>材质</th><th>说明</th></tr>
-            <tr><td>首页顶栏</td><td>渐进模糊</td><td><code>HazeProgressive.verticalGradient</code>，上沿最糊、向下淡出，Hero 图不被一刀切开</td></tr>
+            <tr><td>首页顶栏</td><td>透明 → 渐进模糊</td><td>压在 Hero 上时全透明；滑过 Hero 后用 <code>HazeProgressive.verticalGradient</code>，上沿最糊、向下淡出，Hero 图不被一刀切开</td></tr>
             <tr><td>底部导航栏</td><td>thin</td><td>内容滚到下面时透出颜色</td></tr>
-            <tr><td>源胶囊</td><td>ultraThin / thin</td><td>压在 Hero 上时用 ultraThin，滚动吸顶后换 thin</td></tr>
+            <tr><td>频道条</td><td>无 / thin</td><td>贴在 Hero 底边时没有底色；吸顶后与顶栏合成一条 thin</td></tr>
             <tr><td>播放器控件</td><td>ultraThin</td><td>只给按钮底座，进度条区域用黑色渐变，保证画面清楚</td></tr>
             <tr><td>播放器侧面板</td><td>regular，黑色着色</td><td>选集、线路、字幕等面板，透出画面但不抢眼</td></tr>
             <tr><td>切源面板、底部面板</td><td>thick</td><td>信息密度高，需要接近实心</td></tr>
@@ -352,8 +351,11 @@
       <div class="prose"><p>下面是 myBox 在 M3 组件之上新增或改造的部分，颜色跟随当前选中的海报。</p></div>
       <div class="gallery" style="margin-top:20px">
         <div class="gi"><div class="app">
-          <span class="source-pill haze-thin" style="align-self:flex-start"><span class="sp-icon">光</span><span class="sp-text"><span class="sp-cfg">星河仓 线路一</span><span class="sp-site">光年影视</span></span><i class="ms">unfold_more</i><span class="sp-swipe"><i></i><i class="on"></i><i></i></span></span>
-        </div><div class="gl"><b>源胶囊</b>上行是仓库与线路，下行是站点。点按打开切源面板，左右滑动在最近 3 个站点间切换，圆点表示位置。</div></div>
+          <div class="src-card"><div class="sc-top"><span class="sc-av" data-shape="cookie4">光</span><span class="sc-body"><small>片源 · 点播</small><b>光年影视</b><span><span class="dot-ok"></span>星河仓 · 线路一 · 86 ms</span></span><span class="btn tonal xs"><i class="ms">swap_horiz</i>切换</span></div><div class="sc-recent"><small>最近</small><span class="sc-chip on"><i data-shape="cookie4">光</i>光年影视</span><span class="sc-chip"><i data-shape="cookie9">网</i>网盘聚合</span><span class="sc-chip"><i data-shape="clover4">J</i>客厅 Jellyfin</span></div></div>
+        </div><div class="gl"><b>片源卡片</b>v0.6 起取代首页的源胶囊，放在「我的」最上方：当前站点、仓库与线路、延迟；「切换」打开切源面板，最近站点点一下就换。源胶囊组件留给直播、媒体服务器和文件浏览，在页内切换各自的来源。</div></div>
+        <div class="gi"><div class="app">
+          <div class="home-tabs docked" style="position:relative;border-radius:16px;background:var(--md-surface-container)"><div class="ht-track"><span class="ht on">推荐</span><span class="ht">热门电影</span><span class="ht">热门剧集</span><span class="ht">综艺</span><span class="ht">动漫</span><span class="ht"><i class="ht-av" data-shape="cookie4">光</i>片库</span></div><span class="ht-more"><i class="ms">grid_view</i></span></div>
+        </div><div class="gl"><b>频道条</b>首页 Hero 下方的一排频道：选中项加粗放大，下方一道主色短条；右端固定「频道管理」，溢出部分渐隐。吸顶后与顶栏合成一条 thin 材质。</div></div>
         <div class="gi"><div class="app">
           <div class="flex g8 aic wrap"><span class="btn xs">超小</span><span class="btn">小</span><span class="btn m">中号</span><span class="btn m sq tonal">方形</span></div>
           <div class="flex g8 aic wrap"><span class="split-btn"><span class="btn"><i class="ms fill">play_arrow</i>播放</span><span class="btn"><i class="ms">expand_more</i></span></span><span class="btn-group"><span class="btn on">1080P</span><span class="btn">720P</span><span class="btn">自动</span></span></div>
@@ -456,7 +458,7 @@
 
   <footer class="end">
     <div class="wrap">
-      <div>myBox UI 设计稿 v0.5。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
+      <div>myBox UI 设计稿 v0.6。片名、海报、人物与站点名称均为虚构，海报由页面脚本实时绘制。</div>
       <div><a href="https://github.com/mytv-android/myBox" target="_blank" rel="noopener">github.com/mytv-android/myBox</a></div>
     </div>
   </footer>
