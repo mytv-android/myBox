@@ -115,7 +115,6 @@
               <span class="tn-item"><i class="ms">person</i></span>
               <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
             </nav>
-            <div class="abs" style="top:26px;right:40px;z-index:5"><span class="tv-clock">21:36</span></div>
             <div class="abs col g12" style="left:96px;top:96px;width:440px;z-index:5">
               <div class="t-film" style="font-size:52px;line-height:1.1;color:#fff" data-follow-title>长夜将尽</div>
               <div class="meta-line" data-follow-meta></div>
@@ -148,7 +147,7 @@
       <div class="chapter-head"><span class="num">1</span><h2>设计原则与信息架构</h2><p>myBox 是一个空壳：它不带任何内容，所有片单都来自用户填入的配置地址。所以界面要做两件事——让封面和视频成为画面的主角，并让「换一个源」在需要时两步之内完成，又不占用首页。</p></div>
       <div class="grid-2">
         <div class="panel"><h5>海报是主角，界面是幕布</h5><p class="hint" style="margin:0">默认深色，像放映厅一样把光留给画面。每一屏的主题色从当前封面中提取，按钮、进度条和容器都染上影片自己的颜色；没有封面的页面才使用品牌色「丝绒红」。</p></div>
-        <div class="panel"><h5>首页看内容，切源归「我的」</h5><p class="hint" style="margin:0">首页由两路内容组成：豆瓣、TMDB、Bangumi 的目录频道不依赖任何片源，打开就有东西看；当前片源的内容收在「片库」频道。切换仓库、线路和站点是设置性质的操作，集中放在「我的 › 片源」，首页顶部只留沉浸式导航。播放失败时，界面仍就地给出同名影片在其他站点的结果。</p></div>
+        <div class="panel"><h5>首页看内容，切源归「我的」</h5><p class="hint" style="margin:0">首页由两路内容组成：豆瓣、TMDB、Bangumi 的目录频道不依赖任何片源，打开就有东西看；当前片源的内容收在「片库」频道。切换仓库、线路和站点是设置性质的操作，集中放在「我的 › 片源」，首页海报上不放任何控件。播放失败时，界面仍就地给出同名影片在其他站点的结果。</p></div>
         <div class="panel"><h5>玻璃只给浮在内容上的层</h5><p class="hint" style="margin:0">顶栏、底栏、播放控件、面板这些悬浮层用 Haze 模糊材质，让下层的封面色透上来；内容本身保持不透明。没有实时模糊能力的设备（Android 7.0–11、低端电视盒）自动换成不透明着色层，版式不变。</p></div>
         <div class="panel"><h5>一套组件，五种姿态</h5><p class="hint" style="margin:0">按窗口宽度而不是设备类型来排版：紧凑宽度用底部导航，中等宽度换成侧导航轨和双栏，电视使用以焦点为中心的 10 英尺界面。折叠屏的半开与双屏的铰链都被当成布局的分界线。</p></div>
       </div>
@@ -252,7 +251,7 @@
         </div>
         <div class="panes">
           <div class="pane haze-ultrathin"><b>ultraThin</b><span>着色 45%<br>播放器控件、Hero 上的按钮</span></div>
-          <div class="pane haze-thin"><b>thin</b><span>着色 65%<br>吸顶的顶栏与频道条、底部导航</span></div>
+          <div class="pane haze-thin"><b>thin</b><span>着色 65%<br>吸顶的状态栏与频道条、底部导航</span></div>
           <div class="pane haze-regular"><b>regular</b><span>着色 78%<br>播放器侧面板、电视详情浮层</span></div>
           <div class="pane haze-thick"><b>thick</b><span>着色 88%<br>底部面板、切源面板</span></div>
           <div class="pane haze-ultrathick"><b>ultraThick</b><span>着色 95%<br>对话框、菜单</span></div>
@@ -262,9 +261,9 @@
         <div><h5><i class="ms">layers</i>用在哪里</h5>
           <table class="map">
             <tr><th>界面层</th><th>材质</th><th>说明</th></tr>
-            <tr><td>首页顶栏</td><td>透明 → 渐进模糊</td><td>压在 Hero 上时全透明；滑过 Hero 后用 <code>HazeProgressive.verticalGradient</code>，上沿最糊、向下淡出，Hero 图不被一刀切开</td></tr>
+            <tr><td>首页状态栏区域</td><td>无 → 渐进模糊</td><td>首页没有顶栏，Hero 上不画任何东西；频道条吸顶后，状态栏区域用 <code>HazeProgressive.verticalGradient</code>，上沿最糊、向下接到频道条</td></tr>
             <tr><td>底部导航栏</td><td>thin</td><td>内容滚到下面时透出颜色</td></tr>
-            <tr><td>频道条</td><td>无 / thin</td><td>贴在 Hero 底边时没有底色；吸顶后与顶栏合成一条 thin</td></tr>
+            <tr><td>频道条</td><td>无 / thin</td><td>贴在 Hero 底边时没有底色；吸顶后与状态栏一起铺 thin</td></tr>
             <tr><td>播放器控件</td><td>ultraThin</td><td>只给按钮底座，进度条区域用黑色渐变，保证画面清楚</td></tr>
             <tr><td>播放器侧面板</td><td>regular，黑色着色</td><td>选集、线路、字幕等面板，透出画面但不抢眼</td></tr>
             <tr><td>切源面板、底部面板</td><td>thick</td><td>信息密度高，需要接近实心</td></tr>
@@ -565,8 +564,6 @@
               <div class="abs" style="left:220px;right:0;top:0;bottom:0;overflow:hidden">
                 <div class="topbar flat" style="padding:44px 24px 12px 24px;min-height:auto">
                   <span class="searchbar" style="width:420px;height:48px"><i class="ms">search</i><span class="sb-text">搜索片名、演员，跨 23 个站点</span><i class="ms">mic</i></span>
-                  <span class="grow"></span>
-                  <span class="icon-btn"><i class="ms">cast</i></span><span class="icon-btn"><i class="ms">notifications</i><i class="dot"></i></span>
                 </div>
                 <div class="carousel" style="padding:0 24px" data-pin="3">
                   <div class="ci l" data-backdrop="p10" style="width:560px;height:300px"><div class="hero-shade" style="position:absolute;inset:0;background:linear-gradient(to top, rgba(0,0,0,.75), transparent 60%)"></div>
@@ -593,7 +590,7 @@
       <div class="notes">
         <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
           <li><b>展开式导航轨</b>（WideNavigationRail）。宽度 ≥ 1200 dp 时默认展开，840–1199 dp 收起为 96 dp 图标轨，点菜单按钮可临时展开。</li>
-          <li><b>频道条</b>放在 Hero 轮播下方，吸顶规则与手机相同。顶栏只剩搜索框、投屏和铃铛，不再有源胶囊；导航轨也不再列出最近的源。</li>
+          <li><b>频道条</b>放在 Hero 轮播下方，吸顶规则与手机相同。顶栏只剩搜索框，不再有源胶囊、投屏和铃铛；消息收进「我的」，导航轨也不再列出最近的源。</li>
           <li><b>Hero 轮播</b>用 M3 Carousel 的 hero 布局：一个大项、一个中项、一个露边小项，滑动时尺寸连续变化。数据与手机的精选 Hero 相同：目录精选与站点 <code>homeVideoContent</code> 交错，最多 8 条。</li>
         </ol></div>
         <div><h5><i class="ms">view_quilt</i>各页面在不同宽度下的布局</h5>
@@ -1097,14 +1094,14 @@
             <article class="screen" id="s03">
         <header class="screen-head">
           <div><span class="code">S03</span><h3>首页</h3></div>
-          <p class="lede">v0.6 重做。首页只回答「今天看什么」：顶部是沉浸式导航，Hero 一直铺到状态栏下面；推荐、热门电影、热门剧集这些频道从屏幕顶端挪到 Hero 下方，往上滑时吸顶，和顶栏合成一条。原来的 <a href="#s24">S24 发现</a>整体并入首页，精选、热榜、追更日历和题材变成频道与推荐页的内容；切换仓库、线路和站点不再出现在首页，统一放到 <a href="#s14">「我的 › 片源」</a>。</p>
+          <p class="lede">v0.6 重做。首页只回答「今天看什么」：Hero 从状态栏开始铺满，海报上不放任何控件，没有顶栏；推荐、热门电影、热门剧集这些频道从屏幕顶端挪到 Hero 下方，往上滑时吸顶，停在状态栏下面。原来的 <a href="#s24">S24 发现</a>整体并入首页，精选、热榜、追更日历和题材变成频道与推荐页的内容；切换仓库、线路和站点不再出现在首页，统一放到 <a href="#s14">「我的 › 片源」</a>。</p>
           <div class="acts"><a class="dbtn outlined sm" data-fb="S03 首页"><i class="ms">rate_review</i>对这一屏提意见</a></div>
         </header>
 
         <div class="s03-diff">
           <div class="panel">
-            <h5><i class="ms">wallpaper</i>顶部只留沉浸式导航</h5>
-            <p>Hero 从状态栏开始铺满，顶栏透明，上面只有品牌、投屏和铃铛。往上滑时顶栏渐变成 thin 材质，海报不会被一条硬边切开。</p>
+            <h5><i class="ms">wallpaper</i>海报上什么都不放</h5>
+            <p>Hero 从状态栏开始铺满，没有顶栏：品牌、搜索、投屏、通知都不放。追更提醒和公告收进「我的」，投屏在详情和播放器里。往上滑时只有频道条吸顶。</p>
             <p class="was">之前：<s>源胶囊、发现、投屏、头像和一排分类 Chip 都压在海报上</s></p>
           </div>
           <div class="panel">
@@ -1125,7 +1122,7 @@
               <div class="app" data-theme-poster="p1">
                 <div class="hero" style="position:absolute;left:0;right:0;top:0;height:544px">
                   <div class="hero-img" data-backdrop="p1"></div>
-                  <div class="hero-shade" style="background:linear-gradient(to bottom,rgba(0,0,0,.45) 0%,transparent 20%),linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 82%,transparent) 14%,color-mix(in srgb,var(--md-surface) 30%,transparent) 42%,transparent 62%)"></div>
+                  <div class="hero-shade" style="background:linear-gradient(to bottom,rgba(0,0,0,.3) 0%,transparent 9%),linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 82%,transparent) 14%,color-mix(in srgb,var(--md-surface) 30%,transparent) 42%,transparent 62%)"></div>
                   <div class="home-hero-copy" data-pin="2" data-pin-pos="tr">
                     <span class="discover-kicker"><i class="ms s16">auto_awesome</i>今日精选 · 豆瓣剧集榜</span>
                     <div class="hero-title">长夜将尽</div>
@@ -1140,12 +1137,7 @@
                   </div>
                 </div>
                 <div class="statusbar on-media"><span>21:36</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="home-nav" data-pin="1" data-pin-pos="in-r">
-                  <span class="home-brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:#fff" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-primary);stroke:var(--md-primary)" stroke-width="8" stroke-linejoin="round"/></svg>myBox</span>
-                  <span class="grow"></span>
-                  <span class="icon-btn"><i class="ms">cast</i></span>
-                  <span class="icon-btn" style="margin-right:22px"><i class="ms">notifications</i><i class="dot"></i></span>
-                </div>
+                <div class="abs" style="top:40px;left:0;right:0;height:64px;z-index:20" data-pin="1" data-pin-pos="c"></div>
                 <div class="home-tabs" style="top:490px" data-pin="4" data-pin-pos="in">
                   <div class="ht-track"><span class="ht on">推荐</span><span class="ht">热门电影</span><span class="ht">热门剧集</span><span class="ht">综艺</span><span class="ht">动漫</span><span class="ht"><i class="ht-av" data-shape="cookie4">光</i>片库</span></div>
                   <span class="ht-more" data-pin="5" data-pin-pos="in-r"><i class="ms">grid_view</i></span>
@@ -1163,12 +1155,12 @@
                   <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
                   <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
                   <span class="nav-item"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
-                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i><i class="dot"></i></span>我的</span>
                 </nav>
                 <div class="gesturebar"></div>
               </div>
             </div></div></div>
-            <figcaption><b>手机首屏，412 × 892 dp</b>顶栏透明，频道条贴在 Hero 底边</figcaption>
+            <figcaption><b>手机首屏，412 × 892 dp</b>海报上不放任何控件，频道条贴在 Hero 底边</figcaption>
           </figure>
 
           <figure class="dev" data-dev="phone" style="--disp:330px">
@@ -1307,7 +1299,6 @@
               <div class="app" data-theme-poster="p1">
                 <div class="hero" style="position:absolute;left:0;right:0;top:0;height:544px"><div class="hero-img" data-backdrop="p1"></div><div class="hero-shade"></div></div>
                 <div class="statusbar on-media"><span>21:41</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="home-nav"><span class="home-brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:#fff" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-primary);stroke:var(--md-primary)" stroke-width="8" stroke-linejoin="round"/></svg>myBox</span><span class="grow"></span><span class="icon-btn"><i class="ms">cast</i></span><span class="icon-btn"><i class="ms">notifications</i></span></div>
                 <div class="scrim"></div>
                 <div class="sheet bg-cl chm-sheet">
                   <span class="handle"></span>
@@ -1364,7 +1355,6 @@
                   <span class="tn-item"><i class="ms">person</i></span>
                   <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
                 </nav>
-                <div class="abs" style="top:24px;right:40px;z-index:5"><span class="tv-clock">21:36</span></div>
                 <div class="abs col g8" style="left:96px;top:58px;width:460px;z-index:5">
                   <span class="discover-kicker" style="align-self:flex-start"><i class="ms s16">auto_awesome</i>今日精选 · 豆瓣剧集榜</span>
                   <div class="t-film" style="font-size:48px;line-height:1.1;color:#fff">长夜将尽</div>
@@ -1406,7 +1396,6 @@
                 </nav>
                 <div class="abs flex aic" style="left:84px;top:22px;right:40px;z-index:6" data-pin="22" data-pin-pos="bl">
                   <div class="tv-chan"><span class="tc">推荐</span><span class="tc on">热门电影</span><span class="tc">热门剧集</span><span class="tc">综艺</span><span class="tc">动漫</span><i class="tc-sep"></i><span class="tc"><i data-shape="cookie4">光</i>片库</span></div>
-                  <span class="grow f1"></span><span class="tv-clock">21:42</span>
                 </div>
                 <div class="abs col g6" style="left:96px;top:88px;width:520px;z-index:5">
                   <div class="t-film" style="font-size:34px;line-height:1.1;color:#fff">灯塔守望者</div>
@@ -1431,13 +1420,13 @@
 
         <div class="notes">
           <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
-            <li><b>沉浸式顶栏</b>：<code>enableEdgeToEdge</code>，Hero 画到状态栏下面，状态栏图标在 Hero 上为浅色。顶栏只放品牌、投屏和铃铛；铃铛收纳追更更新与配置公告（<code>notice</code>），有新内容时显示红点。没有源胶囊，也没有发现入口和头像（头像就是底部的「我的」）。</li>
+            <li><b>海报上什么都不放</b>：<code>enableEdgeToEdge</code>，Hero 画到状态栏下面，状态栏图标在 Hero 上为浅色。这里没有顶栏，不放品牌、搜索、投屏、通知、源胶囊和头像。追更更新与配置公告（<code>notice</code>）收进「我的」，有新内容时底部「我的」出现红点（<a href="#s14">S14</a>）；投屏在详情和播放器里（<a href="#s17">S17</a>）；搜索在底部导航。</li>
             <li><b>精选 Hero</b>：最多 8 条，标签写明来源：「今日精选 · 豆瓣剧集榜」来自目录，「光年影视 推荐」来自当前片源的 <code>homeVideoContent</code>。两类交错排列，已在用户源里匹配到的目录条目优先。6 秒轮换，手指按住、页面不可见时暂停；主题色随当前条目切换。</li>
             <li><b>主按钮按匹配结果变化</b>：有本地记录时「继续 第 N 集」；目录条目已匹配到源时「播放」，播放前仍以站点的 <code>detailContent</code> 为准；没匹配过时「查找片源」，带片名、年份、类型进入 <a href="#s07">S07</a>。站点条目直接「播放」。</li>
             <li><b>频道条</b>：贴在 Hero 底边，不再压在海报顶部。默认顺序：推荐、热门电影、热门剧集、综艺、动漫、片库。选中项加粗放大，下方是主色短条；内容区左右滑动同样换频道，每个频道各自记住滚动位置。</li>
             <li><b>频道管理</b>：频道条右端固定的按钮，前面用渐隐遮住溢出的频道。点开是下方的「频道管理」面板。</li>
             <li><b>继续观看</b>：本地 <code>VodRecord</code>，跨站点汇总，排在推荐页第一行。条目记得自己的站点，点开直接回到那个站点，不需要先切源。</li>
-            <li><b>吸顶</b>：Hero 滑出后，频道条停在状态栏下面，和顶栏合成一条 thin 材质；品牌和图标随 Hero 滑走，下滑一点就回来。只有吸顶这一刻才出现分隔线。</li>
+            <li><b>吸顶</b>：Hero 滑出后，频道条停在状态栏下面，与状态栏一起铺 thin 材质；吸顶后也只有频道条，不会冒出顶栏。只有吸顶这一刻才出现分隔线。</li>
             <li><b>站点内容行</b>：「热播推荐」是当前片源的 <code>homeVideoContent</code>，行标题旁放站点头像与名称。「片库」入口直达片库频道。</li>
             <li><b>目录内容行</b>：豆瓣、TMDB、Bangumi 的条目用另一种颜色的来源标签，评分来自哪里就标哪里，不与站点的评分混排。</li>
             <li><b>题材</b>：沿用原发现页的扇面卡，进入目录结果页，按类型、年份、地区、评分筛选；不复用站点专属的 <a href="#s06">S06</a> filters。</li>
@@ -1452,7 +1441,7 @@
             <li><b>电视侧栏</b>：搜索、首页、直播、媒体库、我的、设置。源头像从侧栏顶部移走，发现并入首页；「我的」里第一项就是片源。</li>
             <li><b>电视频道行</b>：在 Hero 按钮与内容行之间。左右移动焦点，停 400 ms 后下方内容换成该频道，按下键进入；遥控器「频道 ±」在首页直接换频道。</li>
             <li><b>电视焦点</b>：放大 1.08 倍、白色描边、主色光晕；焦点停留 300 ms 才换背景大图与主题色，快速划过不闪。</li>
-            <li><b>电视吸顶</b>：焦点进入第二行内容时，Hero 收成一段简介，频道行升到顶部和时钟并排；在第一行按上键回到频道行。</li>
+            <li><b>电视吸顶</b>：焦点进入第二行内容时，Hero 收成一段简介，频道行升到顶部；在第一行按上键回到频道行。电视首页同样不放时钟和源头像。</li>
             <li><b>电视二级筛选</b>：榜单标签是一行可聚焦的 Chip，在频道行和海报行之间。</li>
           </ol></div>
           <div><h5><i class="ms">data_object</i>频道与数据来源</h5>
@@ -1468,11 +1457,11 @@
               <tr><td>站点分类频道</td><td><code>homeContent.class[].type_id</code>，按 <code>type_name</code> 跨站点对应</td><td>当前站点没有同名分类时隐藏</td></tr>
               <tr><td>可播标记</td><td><code>catalog_match</code>：目录 ID → 站点 key + <code>vod_id</code> + 校验时间</td><td>不显示，不猜</td></tr>
               <tr><td>卡片角标</td><td>站点：<code>vod_remarks</code> 左下、评分右上；目录：排名左上、来源评分右上、可播数左下</td><td>缺哪个省哪个</td></tr>
-              <tr><td>铃铛</td><td>追更检测结果（<a href="#s14">S14</a>）+ 配置 <code>notice</code> / <code>msg</code></td><td>没有内容时只显示图标，无红点</td></tr>
+              <tr><td>「我的」红点</td><td>追更检测结果（<a href="#s14">S14</a>）+ 配置 <code>notice</code> / <code>msg</code>，内容在「我的」的消息里</td><td>没有未读时不显示红点</td></tr>
             </table></div>
             <h5 style="margin-top:24px"><i class="ms">swipe_up</i>滚动与吸顶</h5>
             <ul class="dots">
-              <li><b>三段</b>：Hero 完整可见时顶栏全透明；滑到 Hero 底边上方 96 dp 起，顶栏在 48 dp 行程内渐变到 thin 材质；频道条到达状态栏下沿即吸顶，品牌与图标同时淡出。</li>
+              <li><b>两段</b>：Hero 可见时，状态栏下面就是海报，不加任何底色和控件；频道条到达状态栏下沿即吸顶，状态栏与频道条在 48 dp 行程内一起渐变到 thin 材质。</li>
               <li><b>状态栏图标</b>：Hero 上为浅色；吸顶后跟随主题（深色模式仍为浅色，浅色模式改深色）。</li>
               <li><b>Hero 跟随频道</b>：Hero 是各频道共用的头部，内容随频道交叉淡入：推荐用精选，热门电影 / 剧集用榜单前 5，片库用站点的 <code>homeVideoContent</code>。已吸顶时换频道不展开 Hero。</li>
               <li><b>下拉刷新</b>：只在 Hero 完整可见时可用，刷新当前频道；推荐频道同时刷新站点与目录，两者互不等待。</li>
@@ -1483,12 +1472,12 @@
               <li><b>先本地后网络</b>：先渲染继续观看和各频道的上次快照，再并发请求 <code>homeContent</code>、<code>homeVideoContent</code> 与目录；站点超时（默认 15 秒，范围 5–60）不阻塞目录，目录失败也不阻塞站点。</li>
               <li><b>关掉目录</b>：在 <a href="#s18">S18</a> 关闭「目录频道」后，频道条只剩推荐、片库和用户加的站点分类频道，推荐页退回「继续观看 + 热播推荐」，与 v0.5 之前的首页一致。</li>
               <li><b>还没添加源</b>：目录频道照常显示；片库频道换成「添加片源」引导（<a href="#s02">S02</a>）；Hero 的主按钮变成「添加片源后播放」。</li>
-              <li><b>公告</b>：新公告第一次出现时，在频道条下方显示一条可关闭的横幅（<a href="#s20">S20</a>）；关掉后留在铃铛里，不再占首屏。</li>
+              <li><b>公告</b>：新公告第一次出现时，在频道条下方显示一条可关闭的横幅（<a href="#s20">S20</a>）；关掉后收进「我的」的消息，不再占首屏。</li>
             </ul>
             <h5 style="margin-top:24px"><i class="ms">code</i>实现建议</h5>
             <ul class="dots">
               <li><b>结构</b>：外层一个带 <code>NestedScrollConnection</code> 的折叠头部（Hero + 频道条），下面是 <code>HorizontalPager</code>，每页一个 <code>LazyColumn</code> / <code>LazyVerticalGrid</code>；频道条用头部偏移量钉住，不用 <code>stickyHeader</code>，换页时滚动位置各自保留。</li>
-              <li><b>材质</b>：顶栏底色 alpha 由头部折叠比例计算；吸顶后用 Haze 的 <code>hazeEffect</code> + 渐进模糊，Android 12 以下换成不透明着色层，版式不变。</li>
+              <li><b>材质</b>：Hero 上的状态栏区域不画任何东西；吸顶的状态栏 + 频道条底色 alpha 由头部折叠比例计算，吸顶后用 Haze 的 <code>hazeEffect</code> + 渐进模糊，Android 12 以下换成不透明着色层，版式不变。</li>
               <li><b>配置键</b>：<code>home.channels</code>（顺序与隐藏，含站点分类频道的 <code>type_name</code>）、<code>home.recSections</code>（推荐页内容）；首次启动时从 v0.5 的 <code>discover.sectionOrder</code> / <code>discover.hiddenSections</code> 迁移一次；片库频道的初始位置按附录 Q20。</li>
             </ul>
           </div>
@@ -3870,6 +3859,7 @@
                 <div class="abs flex aic g12" style="top:52px;left:20px;right:12px" data-pin="1" data-pin-pos="tr">
                   <span class="avatar" data-shape="cookie9" style="width:56px;height:56px;font-size:22px;border-radius:0">林</span>
                   <div class="col f1"><b class="t-tl" style="font-weight:700">林</b><span class="t-bs c-var flex aic g4"><i class="ms s16">smartphone</i>记录只保存在这台设备</span></div>
+                  <span class="icon-btn"><i class="ms">notifications</i><i class="dot"></i></span>
                   <span class="icon-btn"><i class="ms">settings</i></span>
                 </div>
                 <div class="abs src-card" style="top:124px;left:16px;right:16px" data-pin="2" data-pin-pos="tr">
@@ -4036,7 +4026,7 @@
 
         <div class="notes">
           <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
-            <li><b>本机身份</b>：没有登录。头像和名字只用于区分设备；页面写明记录只存本机，避免用户以为能跨设备同步。</li>
+            <li><b>本机身份与消息</b>：没有登录。头像和名字只用于区分设备；页面写明记录只存本机，避免用户以为能跨设备同步。右上角的铃铛是消息：追更更新与配置公告（<code>notice</code>）都在这里，首页海报上不再放任何图标，有未读时底部「我的」出现红点（<a href="#s03">S03</a>）。</li>
             <li><b>片源</b>：原来首页源胶囊的位置挪到这里。卡片写明当前站点、仓库、线路与实测延迟；「切换」打开 <a href="#s04">S04 切源面板</a>。下面一行是最近用过的 3 个站点（含媒体服务器），点一下直接切换，相当于原来在源胶囊上左右滑动。切换只影响首页的片库频道和「热播推荐」，目录频道不变；4 秒内可撤销。</li>
             <li><b>统计</b>：看过、收藏、追更、本月时长；点数字进入对应列表。</li>
             <li><b>继续观看</b>：与首页同一份数据，波浪进度条；已看完的不出现在这里，但仍在历史里。</li>
@@ -5372,11 +5362,10 @@
             <div class="dev-zoom"><div class="dev-frame"><div class="dev-screen">
               <div class="app" data-theme-poster="p8">
                 <div class="hero" style="position:absolute;left:0;right:0;top:0;height:420px">
-                  <div class="hero-img" data-backdrop="p8"></div><div class="hero-shade" style="background:linear-gradient(to bottom,rgba(0,0,0,.45) 0%,transparent 22%),linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 82%,transparent) 16%,color-mix(in srgb,var(--md-surface) 30%,transparent) 44%,transparent 66%)"></div>
+                  <div class="hero-img" data-backdrop="p8"></div><div class="hero-shade" style="background:linear-gradient(to bottom,rgba(0,0,0,.3) 0%,transparent 10%),linear-gradient(to top,var(--md-surface) 0%,color-mix(in srgb,var(--md-surface) 82%,transparent) 16%,color-mix(in srgb,var(--md-surface) 30%,transparent) 44%,transparent 66%)"></div>
                   <div class="hero-body" style="bottom:66px"><div class="hero-title">雪落无声</div><div class="hero-meta"><span class="badge q" style="color:#fff">全 16 集</span><span>2025</span><span>/</span><span>剧情</span></div></div>
                 </div>
                 <div class="statusbar on-media"><span>21:50</span><span class="sb-ic"><i class="ms">signal_cellular_alt</i><i class="ms">wifi</i><i class="ms">battery_5_bar</i></span></div>
-                <div class="home-nav"><span class="home-brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" style="fill:#fff" clip-path="url(#sh-cookie4)"/><path d="M41 33 69 50 41 67z" style="fill:var(--md-primary);stroke:var(--md-primary)" stroke-width="8" stroke-linejoin="round"/></svg>myBox</span><span class="grow"></span><span class="icon-btn"><i class="ms">cast</i></span><span class="icon-btn"><i class="ms">notifications</i><i class="dot"></i></span></div>
                 <div class="home-tabs" style="top:372px"><div class="ht-track"><span class="ht on">推荐</span><span class="ht">热门电影</span><span class="ht">热门剧集</span><span class="ht">综艺</span><span class="ht">动漫</span><span class="ht"><i class="ht-av" data-shape="cookie4">光</i>片库</span></div><span class="ht-more"><i class="ms">grid_view</i></span></div>
                 <div class="abs" style="top:432px;left:12px;right:12px" data-pin="1">
                   <div class="r-xl bg-sc col g8" style="padding:14px 16px 10px">
@@ -5395,7 +5384,7 @@
                   <span class="nav-item"><span class="ni-ind"><i class="ms">live_tv</i></span>直播</span>
                   <span class="nav-item"><span class="ni-ind"><i class="ms">search</i></span>搜索</span>
                   <span class="nav-item"><span class="ni-ind"><i class="ms">video_library</i></span>媒体库</span>
-                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i></span>我的</span>
+                  <span class="nav-item"><span class="ni-ind"><i class="ms">person</i><i class="dot"></i></span>我的</span>
                 </nav>
                 <div class="gesturebar"></div>
               </div>
@@ -5602,7 +5591,7 @@
 
         <div class="notes">
           <div><h5><i class="ms">push_pin</i>标注</h5><ol class="pins">
-            <li><b>公告卡片</b>：新公告第一次出现时，显示在首页频道条下方，用次要容器色，不遮挡内容。标题写明来自哪个仓库。关掉后收进顶栏的铃铛，不再占首屏。</li>
+            <li><b>公告卡片</b>：新公告第一次出现时，显示在首页频道条下方，用次要容器色，不遮挡内容。标题写明来自哪个仓库。关掉后收进「我的」的消息，不再占首屏。</li>
             <li><b>多条公告</b>：右上角的分页点，左右滑切换；内容不变时「不再显示」一直有效，变了会重新出现。</li>
             <li><b>Snackbar</b>：切源、收藏、清缓存这类操作的结果，4 秒后消失，能撤销的都带撤销。图中是「加载失败时自动换源」（<a href="#s04">我的 › 片源</a>的开关）生效后的提示。</li>
             <li><b>密钥输入</b>：只在内容明显是密文、而地址里没有密钥时出现。保存后密钥写回地址末尾。</li>
@@ -5901,7 +5890,6 @@
                   <span class="tn-item"><i class="ms">person</i></span>
                   <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
                 </nav>
-                <div class="abs" style="top:26px;right:40px;z-index:5"><span class="tv-clock">21:24</span></div>
                 <div class="abs col g8" style="left:96px;top:58px;width:460px;z-index:5" data-pin="30" data-pin-pos="tr">
                   <span class="t-ls" style="color:rgba(255,255,255,.75)">客厅 NAS · 影视库 · 电影</span>
                   <div class="t-film" style="font-size:44px;line-height:1.1;color:#fff">无人区来信</div>
@@ -6819,7 +6807,7 @@
           <h5 style="margin-top:24px"><i class="ms">route</i>焦点路径</h5>
           <ul class="dots">
             <li>首页：Hero 按钮 ↕ 频道行 ↕ 内容行。频道行上左右移动，停 400 ms 后下方换成该频道；焦点进入第二行内容时 Hero 收起、频道行升到顶部；最左列按左键展开侧栏，在侧栏按右键回到内容。</li>
-            <li>切源：侧栏「我的」的第一项是片源（站点首字、测速圆点、「站点 / 仓库 · 线路」），按确认打开 <a href="#s04">S04</a> 的电视切源面板。菜单键在任何页面直接呼出同一个面板，作为快捷键保留；首页上不放源头像，内容区右上角只有时钟。</li>
+            <li>切源：侧栏「我的」的第一项是片源（站点首字、测速圆点、「站点 / 仓库 · 线路」），按确认打开 <a href="#s04">S04</a> 的电视切源面板。菜单键在任何页面直接呼出同一个面板，作为快捷键保留；首页沉浸区上不放任何东西：没有源头像，也没有时钟。</li>
             <li>详情：播放按钮为初始焦点；下键进入选集行，选集行下方是线路行；返回键回到首页原焦点。</li>
             <li>播放：控件隐藏时，左右键直接快退快进，上键呼出线路与画质，下键呼出选集，确认键暂停并显示控件。</li>
             <li>直播：上下键换台，左右键换线路，确认键呼出频道列表，菜单键打开切源与设置。</li>
@@ -6951,13 +6939,13 @@
         <tr><td>Q18</td><td>同步要不要做 myBox 自己的服务器，换来「登录即同步」？</td><td>不做。数据放在用户自己的 WebDAV、GitHub Gist 或 Gitee 里，myBox 不保存任何人的观看记录；电视用扫码在手机上填写账号（<a href="#s23">S23</a>）。</td></tr>
         <tr><td>Q19</td><td>发现页要不要取代底部导航里的「搜索」，成为手机的一级入口？</td><td>v0.6 改为并入首页：精选、热榜、本周播出和题材成为首页的频道与推荐页内容，底部导航仍是五项。目录搜索取消单独入口，统一用 <a href="#s07">S07</a>（<a href="#s24">S24</a>）。</td></tr>
         <tr><td>Q20</td><td>频道条的默认顺序：片库（当前站点的分类）该排第几？常看站点内容的老用户会不会找不到？</td><td>默认「推荐、热门电影、热门剧集、综艺、动漫、片库」，片库带站点头像便于辨认；频道管理里可以拖到第二位。从 v0.5 升级的用户，如果过去 30 天主要在站点分类里看片，首次启动把片库排在推荐之后。征求意见。</td></tr>
-        <tr><td>Q21</td><td>沉浸式顶栏要不要放搜索框？</td><td>手机不放：底部导航已有搜索，顶栏只留品牌、投屏和铃铛，保持海报完整。平板顶栏有空间，放搜索框。</td></tr>
+        <tr><td>Q21</td><td>手机首页的海报上要不要放顶栏（品牌、搜索、投屏、通知）？</td><td>已定：不放，海报上不显示任何东西。搜索在底部导航，投屏在详情和播放器，追更与公告收进「我的」并在底部「我的」显示红点。电视首页同样不放时钟和源头像。平板首页不是沉浸式，顶栏保留搜索框。</td></tr>
       </table></div>
       <div class="callout"><i class="ms">rate_review</i><div><b>如何提意见。</b>每个界面标题旁都有「对这一屏提意见」，会在 GitHub 上新建一条带界面编号的 Issue。也可以直接在 Issue 里写「Q3 同意」这样的简短回复。</div></div>
 
       <h4 class="sub">版本记录</h4>
       <ul class="dots">
-        <li><b>v0.6，2026-12-10</b>：首页重做。<a href="#s03">S03</a> 顶部改为沉浸式导航，推荐、热门电影等频道移到 Hero 下方并可吸顶，新增频道管理；<a href="#s24">S24</a> 发现页并入首页，原页面改为「目录数据」规范；切源从首页源胶囊移到「我的 › 片源」，<a href="#s14">S14</a> 增加片源卡片，<a href="#s04">S04</a> 增加片源设置页；电视侧栏去掉源头像与发现，「我的」成为一级入口；同步修改信息架构、自适应、电视规范，附录增加 Q20、Q21。</li>
+        <li><b>v0.6，2026-12-10</b>：首页重做。<a href="#s03">S03</a> 顶部改为沉浸式，海报上不放任何控件（不要顶栏、投屏、通知，电视不放时钟），推荐、热门电影等频道移到 Hero 下方并可吸顶，新增频道管理；<a href="#s24">S24</a> 发现页并入首页，原页面改为「目录数据」规范；切源从首页源胶囊移到「我的 › 片源」，<a href="#s14">S14</a> 增加片源卡片，<a href="#s04">S04</a> 增加片源设置页；电视侧栏去掉源头像与发现，「我的」成为一级入口；同步修改信息架构、自适应、电视规范，附录增加 Q20、Q21。</li>
         <li><b>v0.5，2026-12-09</b>：新增 <a href="#s24">S24 发现</a>，参考映匣的独立目录、热榜、追更日历、题材入口与布局编辑，重绘为 myBox 的手机和电视界面；数据来源单独成节，写明 TMDB / 豆瓣 / Bangumi 的接口、凭据、限速、缓存与失败降级；<a href="#s03">S03</a> 增加发现入口，附录增加 Q19。</li>
         <li><b>v0.4，2026-12-08</b>：新增三个界面和一节设计系统。
           <ul>

@@ -115,7 +115,6 @@
               <span class="tn-item"><i class="ms">person</i></span>
               <span class="tn-item" style="margin-top:auto"><i class="ms">settings</i></span>
             </nav>
-            <div class="abs" style="top:26px;right:40px;z-index:5"><span class="tv-clock">21:36</span></div>
             <div class="abs col g12" style="left:96px;top:96px;width:440px;z-index:5">
               <div class="t-film" style="font-size:52px;line-height:1.1;color:#fff" data-follow-title>长夜将尽</div>
               <div class="meta-line" data-follow-meta></div>
@@ -148,7 +147,7 @@
       <div class="chapter-head"><span class="num">1</span><h2>设计原则与信息架构</h2><p>myBox 是一个空壳：它不带任何内容，所有片单都来自用户填入的配置地址。所以界面要做两件事——让封面和视频成为画面的主角，并让「换一个源」在需要时两步之内完成，又不占用首页。</p></div>
       <div class="grid-2">
         <div class="panel"><h5>海报是主角，界面是幕布</h5><p class="hint" style="margin:0">默认深色，像放映厅一样把光留给画面。每一屏的主题色从当前封面中提取，按钮、进度条和容器都染上影片自己的颜色；没有封面的页面才使用品牌色「丝绒红」。</p></div>
-        <div class="panel"><h5>首页看内容，切源归「我的」</h5><p class="hint" style="margin:0">首页由两路内容组成：豆瓣、TMDB、Bangumi 的目录频道不依赖任何片源，打开就有东西看；当前片源的内容收在「片库」频道。切换仓库、线路和站点是设置性质的操作，集中放在「我的 › 片源」，首页顶部只留沉浸式导航。播放失败时，界面仍就地给出同名影片在其他站点的结果。</p></div>
+        <div class="panel"><h5>首页看内容，切源归「我的」</h5><p class="hint" style="margin:0">首页由两路内容组成：豆瓣、TMDB、Bangumi 的目录频道不依赖任何片源，打开就有东西看；当前片源的内容收在「片库」频道。切换仓库、线路和站点是设置性质的操作，集中放在「我的 › 片源」，首页海报上不放任何控件。播放失败时，界面仍就地给出同名影片在其他站点的结果。</p></div>
         <div class="panel"><h5>玻璃只给浮在内容上的层</h5><p class="hint" style="margin:0">顶栏、底栏、播放控件、面板这些悬浮层用 Haze 模糊材质，让下层的封面色透上来；内容本身保持不透明。没有实时模糊能力的设备（Android 7.0–11、低端电视盒）自动换成不透明着色层，版式不变。</p></div>
         <div class="panel"><h5>一套组件，五种姿态</h5><p class="hint" style="margin:0">按窗口宽度而不是设备类型来排版：紧凑宽度用底部导航，中等宽度换成侧导航轨和双栏，电视使用以焦点为中心的 10 英尺界面。折叠屏的半开与双屏的铰链都被当成布局的分界线。</p></div>
       </div>
@@ -252,7 +251,7 @@
         </div>
         <div class="panes">
           <div class="pane haze-ultrathin"><b>ultraThin</b><span>着色 45%<br>播放器控件、Hero 上的按钮</span></div>
-          <div class="pane haze-thin"><b>thin</b><span>着色 65%<br>吸顶的顶栏与频道条、底部导航</span></div>
+          <div class="pane haze-thin"><b>thin</b><span>着色 65%<br>吸顶的状态栏与频道条、底部导航</span></div>
           <div class="pane haze-regular"><b>regular</b><span>着色 78%<br>播放器侧面板、电视详情浮层</span></div>
           <div class="pane haze-thick"><b>thick</b><span>着色 88%<br>底部面板、切源面板</span></div>
           <div class="pane haze-ultrathick"><b>ultraThick</b><span>着色 95%<br>对话框、菜单</span></div>
@@ -262,9 +261,9 @@
         <div><h5><i class="ms">layers</i>用在哪里</h5>
           <table class="map">
             <tr><th>界面层</th><th>材质</th><th>说明</th></tr>
-            <tr><td>首页顶栏</td><td>透明 → 渐进模糊</td><td>压在 Hero 上时全透明；滑过 Hero 后用 <code>HazeProgressive.verticalGradient</code>，上沿最糊、向下淡出，Hero 图不被一刀切开</td></tr>
+            <tr><td>首页状态栏区域</td><td>无 → 渐进模糊</td><td>首页没有顶栏，Hero 上不画任何东西；频道条吸顶后，状态栏区域用 <code>HazeProgressive.verticalGradient</code>，上沿最糊、向下接到频道条</td></tr>
             <tr><td>底部导航栏</td><td>thin</td><td>内容滚到下面时透出颜色</td></tr>
-            <tr><td>频道条</td><td>无 / thin</td><td>贴在 Hero 底边时没有底色；吸顶后与顶栏合成一条 thin</td></tr>
+            <tr><td>频道条</td><td>无 / thin</td><td>贴在 Hero 底边时没有底色；吸顶后与状态栏一起铺 thin</td></tr>
             <tr><td>播放器控件</td><td>ultraThin</td><td>只给按钮底座，进度条区域用黑色渐变，保证画面清楚</td></tr>
             <tr><td>播放器侧面板</td><td>regular，黑色着色</td><td>选集、线路、字幕等面板，透出画面但不抢眼</td></tr>
             <tr><td>切源面板、底部面板</td><td>thick</td><td>信息密度高，需要接近实心</td></tr>

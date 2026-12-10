@@ -1,12 +1,8 @@
-/* v0.6：S03 首页重做 —— 沉浸式顶栏、Hero 下方的频道条、发现并入首页、片源移到「我的」 */
+/* v0.6：S03 首页重做 —— 沉浸式 Hero（上面不放控件）、Hero 下方的频道条、发现并入首页、片源移到「我的」 */
 
-/* ---------- 沉浸式顶栏：压在 Hero 上，只放品牌与两个图标 ---------- */
-.app .home-nav { position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 40px 10px 0 20px; height: 92px; color: #fff; }
-.app .home-nav .grow { flex: 1; min-width: 0; }
-.app .home-nav .icon-btn { color: #fff; }
-.app .home-nav .icon-btn .dot { top: 9px; right: 9px; box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
-.app .home-brand { display: inline-flex; align-items: center; gap: 8px; font: 800 21px/1 var(--font-sans); letter-spacing: -.2px; text-shadow: 0 1px 12px rgba(0,0,0,.35); }
-.app .home-brand svg { width: 26px; height: 26px; flex: none; filter: drop-shadow(0 1px 6px rgba(0,0,0,.35)); }
+/* 首页没有顶栏：Hero 上不放任何控件，消息红点挂在底部导航的「我的」上 */
+.app .nav-item .ni-ind { position: relative; }
+.app .nav-item .ni-ind .dot { position: absolute; top: 3px; right: 14px; width: 8px; height: 8px; border-radius: 4px; background: var(--md-error); box-shadow: 0 0 0 2px var(--md-surface-container); }
 
 /* Hero 文案：位置让出底部的频道条 */
 .app .home-hero-copy { position: absolute; z-index: 5; left: 20px; right: 20px; bottom: 80px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
