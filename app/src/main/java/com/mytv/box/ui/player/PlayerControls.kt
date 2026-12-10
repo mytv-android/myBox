@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,19 +80,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import com.mytv.box.ui.theme.FilmTitleFont
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
 
@@ -175,15 +183,58 @@ fun rememberPlaybackState(player: KernelPlayer): PlaybackState {
 fun rememberPlaybackState(player: Player): PlaybackState =
     rememberPlaybackState(remember(player) { Media3KernelPlayer(null, player) })
 
-private val Scrim = Color.Black.copy(alpha = .55f)
 val OnVideo = Color.White
 val OnVideoDim = Color.White.copy(alpha = .7f)
 
-/** 顶部与底部各一层渐变压暗，保证白字可读。 */
+// ---------------------------------------------------------------------------------------------
+// 画面上的「玻璃」（设计稿 S10 `haze-*.haze-tint-black`）。画面由内核画在 SurfaceView / TextureView 里，
+// Haze 采不到，所以这里不挂 hazeSource，只用黑色着色层 + 一圈上亮下暗的细高光来表达玻璃；
+// 档位对应设计稿 ultrathin 45%、thin 65%、regular 78%，没有模糊垫底时略微加厚。电视上退回原来的不透明深色。
+// ---------------------------------------------------------------------------------------------
+
+/** 画面上的着色档位：ultraThin 给按钮与底部控制条，thin 给提示胶囊，regular 给右侧面板。 */
+enum class VideoTint(val alpha: Float) { UltraThin(.42f), Thin(.6f), Regular(.82f) }
+
+/** 右侧面板、抽屉的外壳圆角（设计稿 S10 `.pl-panel`：32 dp，四边留出画面）。 */
+val VideoPanelShape = RoundedCornerShape(32.dp)
+
+/** 电视上面板与浮层的不透明深色（沿用 v0.6）。 */
+val TvOverlayColor = Color(0xF0141518)
+
+/** 玻璃边缘的高光：上沿亮、下沿暗（设计稿 `inset 0 1px 0 rgba(255,255,255,.12)`）。 */
+private val VideoGlassEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = .16f), Color.White.copy(alpha = .04f)))
+
+/** 压在画面上的玻璃：黑色着色 + 细高光描边。电视上 regular 档是原来的不透明深色，其它档只画着色层。 */
+@Composable
+fun Modifier.videoGlass(shape: Shape, tint: VideoTint = VideoTint.Regular): Modifier {
+    if (LocalIsTv.current) {
+        return this.clip(shape).background(if (tint == VideoTint.Regular) TvOverlayColor else Color.Black.copy(alpha = tint.alpha), shape)
+    }
+    return this.clip(shape).background(Color.Black.copy(alpha = tint.alpha), shape).border(BorderStroke(1.dp, VideoGlassEdge), shape)
+}
+
+/**
+ * 画面上的强调色：播放器永远是黑底白字，深色主题的 primary 本来就亮，浅色主题的 primary 偏深，
+ * 换成 inversePrimary（设计稿 S10「主题色」：只有进度条、选中项和开关取主色）。
+ */
+@Composable
+fun onVideoAccent(): Color {
+    val c = MaterialTheme.colorScheme
+    return if (c.surface.luminance() < .5f) c.primary else c.inversePrimary
+}
+
+/** 播放器顶栏的片名（设计稿 S10 `.b7-ttl b`：宋体 900 / 26 sp，白字带柔和投影）。 */
+val PlayerTitleStyle = TextStyle(
+    fontFamily = FilmTitleFont, fontWeight = FontWeight.Black,
+    fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 1.sp,
+    shadow = Shadow(color = Color.Black.copy(alpha = .45f), offset = Offset(0f, 2f), blurRadius = 16f),
+)
+
+/** 顶部与底部各一层渐变压暗（设计稿 S10 `.b7-shade`：上 46%、下 50%），保证白字可读。 */
 @Composable
 fun BoxScope.ControlScrims() {
-    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Scrim, Color.Transparent))))
-    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Scrim, Color.Black.copy(alpha = .7f)))))
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .46f), Color.Transparent))))
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .5f)))))
 }
 
 /** 顶栏：返回、片名与集数、站点与线路；右侧角标、画中画、更多。 */
@@ -201,22 +252,71 @@ fun PlayerTopBar(
     /** 投屏（设计稿 S17）；电视上在功能行里，不在这里。 */
     onCast: (() -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!LocalIsTv.current) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+    if (LocalIsTv.current) {
+        Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    listOf(title, subtitle).filter(String::isNotBlank).joinToString(" "), color = OnVideo,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (source.isNotBlank()) Text(source, color = OnVideoDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            badges.forEach { Badge(it) }
+            clock?.let { Text(it, color = OnVideo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
+        }
+        return
+    }
+    // 手机（设计稿 S10 `.b7-top`）：玻璃圆钮返回、宋体大片名、右侧一枚玻璃胶囊收起角标与工具按钮、大号时钟
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onBack)
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+            Text(title.ifBlank { subtitle }, color = OnVideo, style = PlayerTitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val line = listOf(subtitle.takeIf { title.isNotBlank() }.orEmpty(), source).filter(String::isNotBlank).joinToString(" · ")
+            if (line.isNotBlank()) {
+                Text(
+                    line, color = OnVideoDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, shadow = PlayerTitleStyle.shadow),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            Modifier.heightIn(min = 48.dp).videoGlass(RoundedCornerShape(24.dp), VideoTint.UltraThin).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (badges.isNotEmpty()) Spacer(Modifier.width(6.dp))
+            badges.forEach { b ->
+                Text(
+                    b, color = OnVideo, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 3.dp).border(1.dp, Color.White.copy(alpha = .7f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            onCast?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.Cast, "投屏", Modifier.size(22.dp), tint = OnVideo) } }
+            onPip?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.PictureInPictureAlt, "画中画", Modifier.size(22.dp), tint = OnVideo) } }
+            IconButton(onMore, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "更多", Modifier.size(22.dp), tint = OnVideo) }
+        }
+        clock?.let {
             Text(
-                listOf(title, subtitle).filter(String::isNotBlank).joinToString(" "), color = OnVideo,
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                it, color = OnVideo, modifier = Modifier.padding(start = 14.dp, end = 4.dp),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, shadow = PlayerTitleStyle.shadow), fontWeight = FontWeight.SemiBold,
             )
-            if (source.isNotBlank()) Text(source, color = OnVideoDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        badges.forEach { Badge(it) }
-        if (!LocalIsTv.current) {
-            onCast?.let { IconButton(it) { Icon(Icons.Rounded.Cast, "投屏", tint = OnVideo) } }
-            onPip?.let { IconButton(it) { Icon(Icons.Rounded.PictureInPictureAlt, "画中画", tint = OnVideo) } }
-            IconButton(onMore) { Icon(Icons.Rounded.MoreVert, "更多", tint = OnVideo) }
-        }
-        clock?.let { Text(it, color = OnVideo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
+    }
+}
+
+/** 画面上的玻璃圆钮（设计稿 S10 `.b7-ib`）：ultrathin 着色，白色图标。 */
+@Composable
+fun VideoGlassButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
+    enabled: Boolean = true,
+) {
+    IconButton(onClick, modifier.size(size).videoGlass(CircleShape, VideoTint.UltraThin), enabled = enabled) {
+        Icon(icon, contentDescription, Modifier.size(iconSize), tint = if (enabled) OnVideo else OnVideo.copy(alpha = .3f))
     }
 }
 
@@ -236,12 +336,15 @@ fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, size: Dp = 72.dp, mod
     val focused by interaction.collectIsFocusedAsState()
     val corner by animateDpAsState(if (playing) size * 0.3f else size / 2, spring(dampingRatio = 0.55f, stiffness = 400f), label = "corner")
     val scale by animateFloatAsState(if (pressed) 0.88f else if (focused) 1.08f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "scale")
+    // 手机上是一块亮一些的白玻璃（设计稿 S10 `.b7-pp`）；电视保持主色实心，焦点更好认
+    val tv = LocalIsTv.current
     Surface(
         onClick = onClick,
         modifier = modifier.size(size).scale(scale),
         shape = RoundedCornerShape(corner),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        color = if (tv) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .22f),
+        contentColor = if (tv) MaterialTheme.colorScheme.onPrimary else OnVideo,
+        border = if (tv) null else BorderStroke(1.dp, VideoGlassEdge),
         interactionSource = interaction,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -252,6 +355,10 @@ fun PlayPauseButton(playing: Boolean, onClick: () -> Unit, size: Dp = 72.dp, mod
 
 @Composable
 fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 52.dp, enabled: Boolean = true) {
+    if (!LocalIsTv.current) {
+        VideoGlassButton(icon, label, onClick, size = size, iconSize = size * 0.5f, enabled = enabled)
+        return
+    }
     IconButton(onClick, Modifier.size(size), enabled = enabled) {
         Icon(icon, label, Modifier.size(size * 0.6f), tint = if (enabled) OnVideo else OnVideo.copy(alpha = .3f))
     }
@@ -270,12 +377,17 @@ fun CenterControls(
     modifier: Modifier = Modifier,
 ) {
     val unit = if (big) 1.25f else 1f
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(20.dp * unit), verticalAlignment = Alignment.CenterVertically) {
-        if (onPrevious != null) RoundIcon(Icons.Rounded.SkipPrevious, "上一集", onPrevious, 44.dp * unit)
-        RoundIcon(Icons.Rounded.Replay10, "快退", onRewind, 52.dp * unit)
-        PlayPauseButton(playing, onToggle, 72.dp * unit)
-        RoundIcon(Icons.Rounded.Forward10, "快进", onForward, 52.dp * unit)
-        if (onNext != null) RoundIcon(Icons.Rounded.SkipNext, "下一集", onNext, 44.dp * unit)
+    // 手机：两侧 56 dp 玻璃圆钮、中间 88 dp 的白玻璃播放键（设计稿 S10 `.b7-mid`）
+    val tv = LocalIsTv.current
+    val side = if (tv) 52.dp else 56.dp
+    val edge = if (tv) 44.dp else 48.dp
+    val center = if (tv) 72.dp else 88.dp
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy((if (tv) 20.dp else 28.dp) * unit), verticalAlignment = Alignment.CenterVertically) {
+        if (onPrevious != null) RoundIcon(Icons.Rounded.SkipPrevious, "上一集", onPrevious, edge * unit)
+        RoundIcon(Icons.Rounded.Replay10, "快退", onRewind, side * unit)
+        PlayPauseButton(playing, onToggle, center * unit)
+        RoundIcon(Icons.Rounded.Forward10, "快进", onForward, side * unit)
+        if (onNext != null) RoundIcon(Icons.Rounded.SkipNext, "下一集", onNext, edge * unit)
     }
 }
 
@@ -296,7 +408,8 @@ fun SeekBar(
     focused: Boolean = false,
     livePointMs: Long? = null,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
+    // 手机上进度取「画面上的强调色」，浅色主题的深 primary 压在黑玻璃上看不清
+    val primary = if (LocalIsTv.current) MaterialTheme.colorScheme.primary else onVideoAccent()
     val tertiary = MaterialTheme.colorScheme.tertiary
     var dragging by remember { mutableStateOf(false) }
     val thick = if (focused || dragging) 6.dp else 4.dp
@@ -375,12 +488,51 @@ fun TimeLine(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) 
     )
 }
 
-/** 功能行里的一颗按钮：图标 + 文字（或直接显示当前值，如 1.0×）。电视上获得焦点时反白。 */
+/** 手机底部控制条里的大号时间（设计稿 S10 `.b7-time`：当前 26 sp 粗体，总长 14 sp 半透明）。 */
 @Composable
-fun FunctionButton(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun DockTime(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Text(formatTime(positionMs), color = OnVideo, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold)
+        Text(" / ${formatTime(durationMs)}", color = OnVideoDim, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 3.dp))
+    }
+}
+
+/** 手机底部控制条里「发一条弹幕」的玻璃胶囊（设计稿 S10 `.b7-dm`）。 */
+@Composable
+fun DanmakuPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, modifier = modifier.height(40.dp), shape = RoundedCornerShape(20.dp), color = Color.White.copy(alpha = .12f), contentColor = OnVideoDim) {
+        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Subtitles, null, Modifier.size(18.dp))
+            Text("发一条弹幕", Modifier.padding(start = 8.dp, end = 10.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * 功能行里的一颗按钮：图标 + 文字（或直接显示当前值，如 1.0×）。电视上获得焦点时反白。
+ * 手机上是纯文字按钮（设计稿 S10 `.pc-txt`），[selected]（例如弹幕开着）时铺一层白玻璃。
+ */
+@Composable
+fun FunctionButton(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "fscale")
+    if (!LocalIsTv.current) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.height(40.dp).scale(scale),
+            shape = RoundedCornerShape(20.dp),
+            color = if (selected || focused) Color.White.copy(alpha = .16f) else Color.Transparent,
+            contentColor = OnVideo,
+            interactionSource = interaction,
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (label.isBlank()) icon?.let { Icon(it, null, Modifier.size(20.dp)) }
+                Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        return
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.scale(scale).then(if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier),
@@ -399,6 +551,10 @@ fun FunctionButton(label: String, icon: ImageVector?, onClick: () -> Unit, modif
 /** 锁屏按钮：锁定后只保留它。 */
 @Composable
 fun LockButton(locked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (!LocalIsTv.current) {
+        VideoGlassButton(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (locked) "解锁" else "锁定", onClick, modifier, size = 52.dp)
+        return
+    }
     Surface(onClick = onClick, modifier = modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .4f), contentColor = OnVideo) {
         Box(contentAlignment = Alignment.Center) { Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (locked) "解锁" else "锁定") }
     }
@@ -407,12 +563,20 @@ fun LockButton(locked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifi
 /** 胶囊提示（已跳过片头 1:32 撤销 / 长按 2.0× 快进中 …）。 */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, action: String? = null, onAction: (() -> Unit)? = null) {
-    Surface(modifier, shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = .62f), contentColor = OnVideo) {
-        Row(Modifier.padding(start = 14.dp, end = if (action != null) 4.dp else 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-            Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = if (action == null) 6.dp else 0.dp))
+    val tv = LocalIsTv.current
+    val shape = RoundedCornerShape(50)
+    Surface(
+        if (tv) modifier else modifier.videoGlass(shape, VideoTint.Thin), shape = shape,
+        color = if (tv) Color.Black.copy(alpha = .62f) else Color.Transparent, contentColor = OnVideo,
+    ) {
+        Row(
+            Modifier.padding(start = if (tv) 14.dp else 16.dp, end = if (action != null) 4.dp else if (tv) 14.dp else 18.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(if (tv) 6.dp else 8.dp)) }
+            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = if (tv) null else FontWeight.SemiBold, modifier = Modifier.padding(vertical = if (action == null) 6.dp else 0.dp))
             if (action != null && onAction != null) {
-                TextButton(onAction) { Text(action, color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold) }
+                TextButton(onAction) { Text(action, color = if (tv) MaterialTheme.colorScheme.inversePrimary else onVideoAccent(), fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -421,10 +585,15 @@ fun Pill(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null,
 /** 手势调节的指示（亮度 / 音量）：图标 + 竖向进度。 */
 @Composable
 fun LevelIndicator(icon: ImageVector, value: Float, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(20.dp), color = Color.Black.copy(alpha = .6f), contentColor = OnVideo) {
+    val tv = LocalIsTv.current
+    val shape = RoundedCornerShape(if (tv) 20.dp else 24.dp)
+    Surface(
+        if (tv) modifier else modifier.videoGlass(shape, VideoTint.Thin), shape = shape,
+        color = if (tv) Color.Black.copy(alpha = .6f) else Color.Transparent, contentColor = OnVideo,
+    ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null)
-            LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = Modifier.padding(start = 10.dp).width(120.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = .25f))
+            LinearProgressIndicator(progress = { value.coerceIn(0f, 1f) }, modifier = Modifier.padding(start = 10.dp).width(120.dp), color = if (tv) MaterialTheme.colorScheme.primary else onVideoAccent(), trackColor = Color.White.copy(alpha = .25f))
             Text("${(value * 100).toInt()}", Modifier.padding(start = 10.dp).widthIn(min = 28.dp), style = MaterialTheme.typography.labelLarge)
         }
     }
@@ -435,7 +604,12 @@ fun LevelIndicator(icon: ImageVector, value: Float, modifier: Modifier = Modifie
  */
 @Composable
 fun SeekPreview(targetMs: Long, durationMs: Long, deltaMs: Long, thumbnail: Bitmap? = null, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(18.dp), color = Color.Black.copy(alpha = .62f), contentColor = OnVideo) {
+    val tv = LocalIsTv.current
+    val shape = RoundedCornerShape(if (tv) 18.dp else 24.dp)
+    Surface(
+        if (tv) modifier else modifier.videoGlass(shape, VideoTint.Thin), shape = shape,
+        color = if (tv) Color.Black.copy(alpha = .62f) else Color.Transparent, contentColor = OnVideo,
+    ) {
         Column(Modifier.padding(horizontal = if (thumbnail != null) 8.dp else 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (thumbnail != null) {
                 Image(
@@ -500,14 +674,23 @@ fun KeyHints(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
 /** 片尾的「接下来」提示：10 秒倒计时后自动播下一集，可取消。 */
 @Composable
 fun AutoNextCard(nextName: String, secondsLeft: Int, onPlayNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(18.dp), color = Color.Black.copy(alpha = .72f), contentColor = OnVideo) {
+    val tv = LocalIsTv.current
+    val shape = RoundedCornerShape(if (tv) 18.dp else 24.dp)
+    Surface(
+        if (tv) modifier else modifier.videoGlass(shape, VideoTint.Regular), shape = shape,
+        color = if (tv) Color.Black.copy(alpha = .72f) else Color.Transparent, contentColor = OnVideo,
+    ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.widthIn(max = 260.dp)) {
                 Text("接下来 $nextName", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$secondsLeft 秒后播放", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
             }
             TextButton(onCancel) { Text("取消", color = OnVideo) }
-            Surface(onClick = onPlayNow, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            Surface(
+                onClick = onPlayNow, shape = RoundedCornerShape(if (tv) 12.dp else 20.dp),
+                color = if (tv) MaterialTheme.colorScheme.primary else onVideoAccent(),
+                contentColor = if (tv || MaterialTheme.colorScheme.surface.luminance() < .5f) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.SkipNext, null)
                     Text("立即播放", style = MaterialTheme.typography.labelLarge)
@@ -542,7 +725,9 @@ fun AutoChangeOverlay(
     val tv = LocalIsTv.current
     val primaryFocus = remember { FocusRequester() }
     LaunchedEffect(prompt.nextLabel, prompt.auto) { if (tv) runCatching { primaryFocus.requestFocus() } }
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color(0xF0141518), contentColor = Color.White) {
+    // 电视上 videoGlass 的 regular 档就是原来的不透明深色；手机是带高光的 regular 玻璃
+    val shape = RoundedCornerShape(if (tv) 24.dp else 28.dp)
+    Surface(modifier.videoGlass(shape, VideoTint.Regular), shape = shape, color = Color.Transparent, contentColor = Color.White) {
         Column(Modifier.widthIn(max = 460.dp).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {

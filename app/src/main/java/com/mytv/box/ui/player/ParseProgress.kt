@@ -60,6 +60,13 @@ import androidx.compose.ui.unit.dp
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
 import java.util.Locale
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------------------------------------
 // S11 的三屏：解析进行中（状态 + 逐步清单）、网页嗅探（清单 + 嗅探卡片）、全部失败（结论 + 每步结果 + 下一步）。
@@ -144,21 +151,25 @@ fun ParseProgressView(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight && maxWidth >= 560.dp
         val status: @Composable (Modifier) -> Unit = { m ->
+            // 设计稿 S11 `.a7-pl`：大号状态字 + 一排玻璃胶囊按钮
             Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                LoadingIndicator(Modifier.size(64.dp), color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(12.dp))
-                Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(hint, color = Dim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp))
-                Spacer(Modifier.height(12.dp))
+                LoadingIndicator(Modifier.size(72.dp), color = onVideoAccent())
+                Spacer(Modifier.height(14.dp))
+                Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 36.sp), fontWeight = FontWeight.Bold)
+                Text(hint, color = Dim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onCancel) { Text("取消", color = Color.White) }
-                    if (running != null) TextButton(onSkip) { Icon(Icons.Rounded.SkipNext, null, tint = Color.White); Text("跳过这一步", color = Color.White) }
-                    onSwitchLine?.let { TextButton(it) { Icon(Icons.Rounded.AltRoute, null, tint = Color.White); Text("换线路", color = Color.White) } }
+                    GlassPillButton("取消", null, onCancel)
+                    if (running != null) GlassPillButton("跳过这一步", Icons.Rounded.SkipNext, onSkip)
+                    onSwitchLine?.let { GlassPillButton("换线路", Icons.Rounded.AltRoute, it) }
                 }
             }
         }
         val list: @Composable (Modifier) -> Unit = { m ->
-            Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                m.videoGlass(RoundedCornerShape(28.dp), VideoTint.Thin).verticalScroll(rememberScrollState()).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 steps.forEach { StepRow(it, now) }
                 sniffer?.let {
                     Spacer(Modifier.height(4.dp))
@@ -167,14 +178,14 @@ fun ParseProgressView(
             }
         }
         if (wide) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 status(Modifier.weight(1f))
                 list(Modifier.weight(1.1f))
             }
         } else {
-            Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 status(Modifier.padding(top = 32.dp))
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
                 list(Modifier.fillMaxWidth())
             }
         }
@@ -189,7 +200,7 @@ private fun StepIcon(status: StepStatus, modifier: Modifier) {
         StepStatus.Failed -> Icon(Icons.Rounded.Cancel, null, modifier, tint = Color(0xFFF28B82))
         StepStatus.Skipped -> Icon(Icons.Rounded.Cancel, null, modifier, tint = Dim)
         StepStatus.Pending -> Icon(Icons.Rounded.RadioButtonUnchecked, null, modifier, tint = Dim)
-        StepStatus.Running -> LoadingIndicator(modifier, color = MaterialTheme.colorScheme.primary)
+        StepStatus.Running -> LoadingIndicator(modifier, color = if (LocalIsTv.current) MaterialTheme.colorScheme.primary else onVideoAccent())
     }
 }
 
@@ -204,10 +215,11 @@ private fun stepLine(s: ParseStepUi, now: Long): String = when (s.status) {
 @Composable
 private fun StepRow(s: ParseStepUi, now: Long) {
     val active = s.status == StepStatus.Running
+    // 手机清单行（设计稿 S11 `.pl-li`）：正在跑的一步铺一层强调色，圆角 18
     Row(
-        Modifier.fillMaxWidth()
-            .background(if (active) Color.White.copy(alpha = .1f) else Color.Transparent, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .background(if (active) onVideoAccent().copy(alpha = .2f) else Color.Transparent, RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepIcon(s.status, Modifier.size(20.dp))
@@ -229,10 +241,25 @@ private fun StepRow(s: ParseStepUi, now: Long) {
     }
 }
 
+/** 画面上的玻璃胶囊按钮（解析页的取消 / 跳过 / 换线路，设计稿 S11）。 */
+@Composable
+internal fun GlassPillButton(text: String, icon: ImageVector?, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(22.dp), color = Color.Transparent, contentColor = Color.White,
+        modifier = Modifier.height(44.dp).videoGlass(RoundedCornerShape(22.dp), VideoTint.UltraThin),
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 /** 失败后的下一步（按最可能成功排序）。 */
 data class FailureAction(val icon: ImageVector, val title: String, val detail: String, val primary: Boolean = false, val onClick: () -> Unit)
 
 /** 全部失败（S11 第三屏）/ 站点提示（S20）。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlaybackFailedView(
     failed: PlayerPhase.Failed,
@@ -250,11 +277,24 @@ fun PlaybackFailedView(
             Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 48.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Rounded.LinkOff, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(if (failed.steps.isEmpty()) "无法播放" else "没拿到播放地址", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            if (tv) {
+                Icon(Icons.Rounded.LinkOff, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(if (failed.steps.isEmpty()) "无法播放" else "没拿到播放地址", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            } else {
+                // 设计稿 S11 第三屏：错误色的饼干形图标 + 大标题
+                Box(
+                    Modifier.size(72.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(MaterialTheme.colorScheme.errorContainer),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.LinkOff, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onErrorContainer) }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (failed.steps.isEmpty()) "无法播放" else "没拿到播放地址", color = Color.White,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp), fontWeight = FontWeight.Bold,
+                )
+            }
             Text(failed.message, color = Dim, style = MaterialTheme.typography.bodyMedium)
             failed.siteMessage?.let { msg ->
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Surface(shape = RoundedCornerShape(if (tv) 14.dp else 20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
                         Icon(Icons.Rounded.Info, null, Modifier.size(18.dp))
                         Column(Modifier.padding(start = 8.dp)) {
@@ -272,11 +312,14 @@ fun PlaybackFailedView(
             }
             Spacer(Modifier.height(6.dp))
             actions.forEachIndexed { i, a ->
+                // 手机：首选项主色容器、其余是白色细玻璃，圆角 22（设计稿 S11 `.a7-plopt`）
+                val shape = RoundedCornerShape(if (tv) 16.dp else 22.dp)
                 Surface(
                     onClick = a.onClick,
-                    modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier),
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (a.primary) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .08f),
+                    modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .then(if (tv || a.primary) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = .1f), shape)),
+                    shape = shape,
+                    color = if (a.primary) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = if (tv) .08f else .12f),
                     contentColor = if (a.primary) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

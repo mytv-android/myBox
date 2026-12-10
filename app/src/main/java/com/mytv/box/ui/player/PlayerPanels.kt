@@ -1,7 +1,25 @@
 package com.mytv.box.ui.player
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import com.mytv.box.ui.theme.GlassLevel
+import com.mytv.box.ui.theme.glassColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +110,64 @@ import kotlin.math.roundToInt
 
 enum class PlayerPanel { Episodes, Lines, Quality, Subtitle, Danmaku, More, Cast }
 
+/**
+ * 面板内容的配色。默认是压在画面上的白字（右侧面板、直播设置，设计稿 S10 `.pl-panel`）；
+ * 竖屏播放页把同样的内容放在氛围底上（[ambientPanelInk]），换成主题前景色与玻璃色。电视上保持原来的取值。
+ */
+@Immutable
+data class PanelInk(
+    val fg: Color,
+    val dim: Color,
+    /** Chip、小按钮的底色。 */
+    val chip: Color,
+    /** 开关行、轨道行、线路行的底色。 */
+    val row: Color,
+    /** 集数格子的底色。 */
+    val cell: Color,
+    val selected: Color,
+    val onSelected: Color,
+    /** 文字按钮（发送、换一个）的强调色。 */
+    val accent: Color,
+    val error: Color,
+)
+
+val LocalPanelInk = staticCompositionLocalOf<PanelInk?> { null }
+
+@Composable
+fun panelInk(): PanelInk {
+    LocalPanelInk.current?.let { return it }
+    val c = MaterialTheme.colorScheme
+    if (LocalIsTv.current) {
+        return PanelInk(
+            fg = Color.White, dim = OnVideoDim, chip = Color.White.copy(alpha = .06f), row = Color.White.copy(alpha = .05f),
+            cell = Color.White.copy(alpha = .08f), selected = c.primaryContainer, onSelected = c.onPrimaryContainer,
+            accent = c.inversePrimary, error = Color(0xFFF28B82),
+        )
+    }
+    val dark = c.surface.luminance() < .5f
+    val accent = onVideoAccent()
+    return PanelInk(
+        fg = Color.White, dim = OnVideoDim, chip = Color.White.copy(alpha = .12f), row = Color.White.copy(alpha = .08f),
+        cell = Color.White.copy(alpha = .1f), selected = accent, onSelected = if (dark) c.onPrimary else c.onPrimaryContainer,
+        accent = accent, error = Color(0xFFF28B82),
+    )
+}
+
+/** 氛围底上的面板配色（竖屏播放页画面下方）：主题前景色 + 玻璃底，选中取主色。 */
+@Composable
+fun ambientPanelInk(): PanelInk {
+    val c = MaterialTheme.colorScheme
+    return PanelInk(
+        fg = c.onSurface, dim = c.onSurfaceVariant, chip = glassColor(GlassLevel.Regular), row = glassColor(GlassLevel.Thin),
+        cell = glassColor(GlassLevel.Regular), selected = c.primary, onSelected = c.onPrimary, accent = c.primary, error = c.error,
+    )
+}
+
+/** 选项行的形状：手机上 16 dp，选中后变成更圆的 25 dp（设计稿 2.3 形变）；电视保持 14 dp。 */
+@Composable
+private fun rowShape(selected: Boolean): RoundedCornerShape =
+    if (LocalIsTv.current) RoundedCornerShape(14.dp) else RoundedCornerShape(if (selected) 25.dp else 16.dp)
+
 /** 面板外壳：标题、副标题（片名，第 N 集）、关闭；内容可滚动，超出时底部渐隐。 */
 @Composable
 fun SidePanel(
@@ -104,67 +180,128 @@ fun SidePanel(
     val tv = LocalIsTv.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (tv) runCatching { focus.requestFocus() } }
-    Surface(modifier.fillMaxHeight().width(if (tv) 440.dp else 380.dp), color = Color(0xF0141518), contentColor = Color.White) {
-        Column(Modifier.fillMaxSize().padding(top = if (tv) 27.dp else 12.dp)) {
-            Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnVideoDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (tv) {
+        Surface(modifier.fillMaxHeight().width(440.dp), color = Color(0xF0141518), contentColor = Color.White) {
+            Column(Modifier.fillMaxSize().padding(top = 27.dp)) {
+                Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OnVideoDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                if (!tv) IconButton(onClose) { Icon(Icons.Rounded.Close, "关闭") }
+                Box(Modifier.weight(1f)) {
+                    Column(
+                        Modifier.fillMaxSize().focusRequester(focus).focusGroup().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        content = content,
+                    )
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0141518)))))
+                }
             }
-            Box(Modifier.weight(1f)) {
+        }
+        return
+    }
+    // 手机：四边留出 12 dp 画面的 regular 玻璃抽屉（设计稿 S10 `.pl-panel`：圆角 32、标题 22 sp）
+    Box(modifier.fillMaxHeight().padding(12.dp).width(404.dp).videoGlass(VideoPanelShape, VideoTint.Regular)) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
+                Row(Modifier.padding(start = 22.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold)
+                        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = OnVideoDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClose, Modifier.size(40.dp).background(Color.White.copy(alpha = .12f), CircleShape)) {
+                        Icon(Icons.Rounded.Close, "关闭", Modifier.size(20.dp))
+                    }
+                }
                 Column(
-                    Modifier.fillMaxSize().focusRequester(focus).focusGroup().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.weight(1f).fillMaxWidth().fadingBottom(48.dp)
+                        .focusRequester(focus).focusGroup().verticalScroll(rememberScrollState())
+                        .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     content = content,
                 )
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0141518)))))
             }
         }
     }
 }
 
+/** 内容在底部 [height]（和顶部 [top]）内渐隐（只改透明度，不在玻璃上叠色块）。 */
+fun Modifier.fadingBottom(height: Dp, top: Dp = 0.dp): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val h = height.toPx().coerceAtMost(size.height)
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),
+            topLeft = Offset(0f, size.height - h), size = Size(size.width, h), blendMode = BlendMode.DstIn,
+        )
+        val t = top.toPx().coerceAtMost(size.height)
+        if (t > 0f) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = t),
+                size = Size(size.width, t), blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
 @Composable
 fun SectionTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = OnVideoDim)
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = panelInk().dim)
         trailing?.invoke()
     }
 }
 
-/** 一排可选项（FilterChip，电视上可聚焦）。 */
+/** 一排可选项（FilterChip，电视上可聚焦）。手机上 36 dp 圆角方块，选中后变成主色胶囊（设计稿 S10 `.pl-chip`）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> ChoiceChips(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier, error: (T) -> Boolean = { false }) {
+    val ink = panelInk()
+    val tv = LocalIsTv.current
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
             val isSelected = o == selected
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(o) },
-                label = { Text(label(o)) },
-                leadingIcon = if (isSelected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null,
-                colors = FilterChipDefaults.filterChipColors(
-                    labelColor = if (error(o)) Color(0xFFF28B82) else Color.White,
-                    containerColor = Color.White.copy(alpha = .06f),
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
+            val colors = FilterChipDefaults.filterChipColors(
+                labelColor = if (error(o)) ink.error else ink.fg,
+                containerColor = ink.chip,
+                selectedContainerColor = ink.selected,
+                selectedLabelColor = ink.onSelected,
+                selectedLeadingIconColor = ink.onSelected,
             )
+            if (tv) {
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelect(o) },
+                    label = { Text(label(o)) },
+                    leadingIcon = if (isSelected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null,
+                    colors = colors,
+                )
+            } else {
+                val corner by animateDpAsState(if (isSelected) 18.dp else 12.dp, label = "chip")
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelect(o) },
+                    label = { Text(label(o), fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
+                    modifier = Modifier.height(36.dp),
+                    shape = RoundedCornerShape(corner),
+                    colors = colors,
+                    border = null,
+                )
+            }
         }
     }
 }
 
 @Composable
 fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Surface(onClick = { onChange(!checked) }, shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+    val ink = panelInk()
+    Surface(onClick = { onChange(!checked) }, shape = rowShape(false), color = ink.row, contentColor = ink.fg) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
-                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink.dim) }
             }
             Switch(checked, onCheckedChange = null)
         }
@@ -174,25 +311,27 @@ fun SwitchRow(title: String, detail: String?, checked: Boolean, onChange: (Boole
 /** 「− 值 +」步进器（字幕偏移、快进步长、弹幕行数）。 */
 @Composable
 fun StepperRow(title: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, detail: String? = null) {
+    val ink = panelInk()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = ink.fg)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink.dim) }
         }
-        IconButton(onMinus) { Icon(Icons.Rounded.Remove, "减少", tint = Color.White) }
-        Text(value, Modifier.width(76.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
-        IconButton(onPlus) { Icon(Icons.Rounded.Add, "增加", tint = Color.White) }
+        IconButton(onMinus) { Icon(Icons.Rounded.Remove, "减少", tint = ink.fg) }
+        Text(value, Modifier.width(76.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall, color = ink.fg)
+        IconButton(onPlus) { Icon(Icons.Rounded.Add, "增加", tint = ink.fg) }
     }
 }
 
 @Composable
 fun ActionRow(title: String, detail: String?, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+    val ink = panelInk()
+    Surface(onClick = onClick, shape = rowShape(false), color = ink.row, contentColor = ink.fg) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
-                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink.dim) }
             }
             Icon(Icons.Rounded.ChevronRight, null)
         }
@@ -224,14 +363,15 @@ fun ColumnScope.EpisodesContent(
     if (lines.size > 1) ChoiceChips(lines.map { it.flag }, lineFlag, { it }, onLine)
     SectionTitle("全 ${episodes.size} 集") {
         TextButton({ reversed = !reversed }) {
-            Icon(Icons.Rounded.SwapVert, null, tint = Color.White)
-            Text(if (reversed) "倒序" else "正序", color = Color.White)
+            Icon(Icons.Rounded.SwapVert, null, tint = panelInk().fg)
+            Text(if (reversed) "倒序" else "正序", color = panelInk().fg)
         }
     }
     val wide = episodes.any { it.name.length > 5 }
     val order = if (reversed) episodes.indices.reversed() else episodes.indices
     val focusCurrent = remember { FocusRequester() }
     val tv = LocalIsTv.current
+    val ink = panelInk()
     LaunchedEffect(current) { if (tv) runCatching { focusCurrent.requestFocus() } }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         order.forEach { i ->
@@ -242,9 +382,9 @@ fun ColumnScope.EpisodesContent(
                 modifier = Modifier.width(if (wide) 160.dp else 60.dp).height(44.dp)
                     .then(if (isCurrent) Modifier.focusRequester(focusCurrent) else Modifier)
                     .alpha(if (i < current) 0.55f else 1f),
-                shape = RoundedCornerShape(12.dp),
-                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .08f),
-                contentColor = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                shape = if (tv) RoundedCornerShape(12.dp) else RoundedCornerShape(if (isCurrent) 22.dp else 14.dp),
+                color = if (isCurrent) ink.selected else ink.cell,
+                contentColor = if (isCurrent) ink.onSelected else ink.fg,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
@@ -270,7 +410,7 @@ fun ColumnScope.EpisodesContent(
 
 @Composable
 fun TextButtonChip(text: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = .08f), contentColor = Color.White) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(if (LocalIsTv.current) 10.dp else 18.dp), color = panelInk().chip, contentColor = panelInk().fg) {
         Text(text, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -296,9 +436,9 @@ fun ColumnScope.LinesContent(
         lines.forEach { line ->
             val current = line.flag == lineFlag
             Surface(
-                onClick = { onLine(line.flag) }, shape = RoundedCornerShape(14.dp),
-                color = if (current) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .05f),
-                contentColor = if (current) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                onClick = { onLine(line.flag) }, shape = rowShape(current),
+                color = if (current) panelInk().selected else panelInk().row,
+                contentColor = if (current) panelInk().onSelected else panelInk().fg,
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -323,10 +463,10 @@ fun ColumnScope.LinesContent(
             error = { (stats[it]?.failureStreak ?: 0) >= ParseStat.FAILING_STREAK },
         )
         Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = OnVideoDim)
+            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = panelInk().dim)
             Text(
                 "「自动」按顺序逐个尝试，先拿到地址的就用；标红的解析器最近连续失败，排到最后。",
-                Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
+                Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = panelInk().dim,
             )
         }
     }
@@ -362,8 +502,8 @@ fun ColumnScope.QualityContent(
         // 设计稿 S10「长按倍速」：长按快进的倍率本身也可选
         SectionTitle("长按倍速") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.TouchApp, null, Modifier.size(14.dp), tint = OnVideoDim)
-                Text("长按画面时暂时加速", style = MaterialTheme.typography.labelMedium, color = OnVideoDim)
+                Icon(Icons.Rounded.TouchApp, null, Modifier.size(14.dp), tint = panelInk().dim)
+                Text("长按画面时暂时加速", style = MaterialTheme.typography.labelMedium, color = panelInk().dim)
             }
         }
         ChoiceChips(LONG_PRESS_SPEEDS, LONG_PRESS_SPEEDS.minByOrNull { kotlin.math.abs(it - longPressSpeed) }, { formatSpeed(it) }, onLongPressSpeed)
@@ -555,7 +695,7 @@ fun ColumnScope.TrackSwitchers(
         SectionTitle("字幕")
         val textDisabled = selection.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
         if (text.isEmpty()) {
-            Text("没有可选的文字字幕", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+            Text("没有可选的文字字幕", style = MaterialTheme.typography.bodySmall, color = panelInk().dim)
         } else {
             TrackRow("关闭字幕", "", textDisabled) { disableText(player) }
             text.forEach { t -> TrackRow(t.label, t.detail, t.selected && !textDisabled) { selectTrack(player, t) } }
@@ -599,14 +739,14 @@ fun ColumnScope.SubtitleContent(
         },
     )
     if (searchState.searching || searchState.results.isNotEmpty() || searchState.message != null) {
-        Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+        Surface(shape = rowShape(false), color = panelInk().row, contentColor = panelInk().fg) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("在线搜索", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (searchState.searching) LoadingIndicator(Modifier.size(20.dp))
-                    else TextButton(onCloseSearch) { Text("收起", color = OnVideoDim) }
+                    else TextButton(onCloseSearch) { Text("收起", color = panelInk().dim) }
                 }
-                searchState.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OnVideoDim) }
+                searchState.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = panelInk().dim) }
                 searchState.results.forEach { hit ->
                     TrackRow(
                         hit.title,
@@ -628,9 +768,9 @@ fun ColumnScope.SubtitleContent(
 @Composable
 fun TrackRow(label: String, detail: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = .05f),
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+        onClick = onClick, shape = rowShape(selected),
+        color = if (selected) panelInk().selected else panelInk().row,
+        contentColor = if (selected) panelInk().onSelected else panelInk().fg,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -644,7 +784,7 @@ fun TrackRow(label: String, detail: String, selected: Boolean, onClick: () -> Un
 
 @Composable
 fun TextButtonIcon(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = .08f), contentColor = Color.White) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(if (LocalIsTv.current) 12.dp else 18.dp), color = panelInk().chip, contentColor = panelInk().fg) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(18.dp))
             Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
@@ -670,16 +810,33 @@ fun ColumnScope.DanmakuContent(
     // 发一条弹幕（设计稿 S10）：输入框 + 实时发送；当前没有 emit 接口时本机显示并说明原因
     var draft by remember { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            draft, { draft = it.take(60) }, Modifier.weight(1f), singleLine = true,
-            placeholder = { Text("发一条弹幕", style = MaterialTheme.typography.bodySmall) },
-            textStyle = MaterialTheme.typography.bodyMedium,
-        )
-        TextButton(enabled = draft.isNotBlank(), onClick = { onSend(draft); draft = "" }) { Text("发送", color = MaterialTheme.colorScheme.inversePrimary) }
+        if (LocalIsTv.current) {
+            OutlinedTextField(
+                draft, { draft = it.take(60) }, Modifier.weight(1f), singleLine = true,
+                placeholder = { Text("发一条弹幕", style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            // 手机：胶囊输入框（设计稿 S10 `.b7-dm`），底色跟面板的 chip 一致
+            val ink = panelInk()
+            OutlinedTextField(
+                draft, { draft = it.take(60) }, Modifier.weight(1f), singleLine = true,
+                placeholder = { Text("发一条弹幕", style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = ink.fg, unfocusedTextColor = ink.fg,
+                    focusedContainerColor = ink.chip, unfocusedContainerColor = ink.chip,
+                    focusedBorderColor = ink.accent, unfocusedBorderColor = Color.Transparent,
+                    cursorColor = ink.accent, focusedPlaceholderColor = ink.dim, unfocusedPlaceholderColor = ink.dim,
+                ),
+            )
+        }
+        TextButton(enabled = draft.isNotBlank(), onClick = { onSend(draft); draft = "" }) { Text("发送", color = panelInk().accent) }
     }
-    Surface(shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = .05f), contentColor = Color.White) {
+    Surface(shape = rowShape(false), color = panelInk().row, contentColor = panelInk().fg) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Verified, null, tint = if (state.items.isNotEmpty()) MaterialTheme.colorScheme.primary else OnVideoDim)
+            Icon(Icons.Rounded.Verified, null, tint = if (state.items.isNotEmpty()) panelInk().accent else panelInk().dim)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(
                     when {
@@ -689,12 +846,12 @@ fun ColumnScope.DanmakuContent(
                     },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+                if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall, color = panelInk().dim)
             }
-            TextButton(onSearch) { Text("换一个", color = MaterialTheme.colorScheme.inversePrimary) }
+            TextButton(onSearch) { Text("换一个", color = panelInk().accent) }
         }
     }
-    if (state.searching) Text("正在搜索候选…", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
+    if (state.searching) Text("正在搜索候选…", style = MaterialTheme.typography.bodySmall, color = panelInk().dim)
     state.matches.forEach { m -> TrackRow(m.title, m.animeTitle?.takeIf { it != m.title }.orEmpty(), false) { onChoose(m) } }
     SwitchRow("显示弹幕", null, prefs.open) { v -> onPrefs { it.copy(open = v) } }
     SectionTitle("透明度")
@@ -738,17 +895,17 @@ fun ColumnScope.MoreContent(
     val available = listOf(PlaybackKernel.System, PlaybackKernel.Exo, PlaybackKernel.FsPlayer)
     ChoiceChips(available, kernel.takeIf { it in available }, { it.label }, onKernel)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = .04f), contentColor = OnVideo.copy(alpha = .4f)) {
+        Surface(shape = RoundedCornerShape(50), color = panelInk().chip.copy(alpha = panelInk().chip.alpha / 2), contentColor = panelInk().fg.copy(alpha = .4f)) {
             Text("IJK（不可用）", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
         }
         Text(
             "项目没有 ijkplayer 依赖，不做伪造；需要时用「系统」或 FSPlayer 代替。",
-            style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
+            style = MaterialTheme.typography.bodySmall, color = panelInk().dim,
         )
     }
     Text(
         "「系统」= Media3 平台解码（只用系统 MediaCodec）；切换后从当前位置继续播放。FSPlayer 第一次用会在线下载内核组件；解码和渲染只影响这一部片。",
-        style = MaterialTheme.typography.bodySmall, color = OnVideoDim,
+        style = MaterialTheme.typography.bodySmall, color = panelInk().dim,
     )
     SectionTitle("解码")
     ChoiceChips(DecoderMode.entries, decoder, { it.label }, onDecoder)

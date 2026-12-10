@@ -73,11 +73,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -161,6 +156,20 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.sp
+import com.mytv.box.ui.components.GlassBottomSheet
+import com.mytv.box.ui.components.GlassDialogShape
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.glassDialogColor
+import com.mytv.box.ui.components.glassFieldColors
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.AmbientShade
+import com.mytv.box.ui.theme.SectionTitleStyle
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
 
 /**
  * 点播 / 直链播放页（设计稿 S10、S11）。[route] 是 [VodPlayerRoute] 或 [com.mytv.box.ui.navigation.UrlPlayerRoute]。
@@ -1112,7 +1121,7 @@ private fun PlayerContent(
         }
 
         if (castSheet) {
-            ModalBottomSheet(onDismissRequest = { castSheet = false }) {
+            GlassBottomSheet(onDismissRequest = { castSheet = false }) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                     CastPanelContent(
                         container, bridgeInfo,
@@ -1196,14 +1205,21 @@ private fun PlayerContent(
             return@BoxWithConstraints
         }
 
+        val wideDock = maxWidth >= 780.dp
         Box(rootModifier) {
             if (tabletop != null && ui.phase is PlayerPhase.Ready) {
                 // 桌面姿态：画面在折痕上方，控制条常驻下半屏
                 val hingeDp = with(density) { tabletop.hingeTopPx.toDp() }
                 Column(Modifier.fillMaxSize()) {
                     video(Modifier.fillMaxWidth().height(hingeDp), true)
-                    Column(Modifier.fillMaxSize().background(Color(0xFF101114)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(listOf(ui.title, ui.subtitle).filter(String::isNotBlank).joinToString(" "), color = OnVideo, style = MaterialTheme.typography.titleMedium)
+                    // 下半屏是常驻的玻璃控制面板（设计稿 S10 折叠屏「控制条常驻下半屏的玻璃面板」）
+                    Column(
+                        Modifier.fillMaxSize().background(Color(0xFF101114)).navigationBarsPadding().padding(16.dp)
+                            .videoGlass(RoundedCornerShape(32.dp), VideoTint.UltraThin).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(ui.title, color = OnVideo, style = PlayerTitleStyle.copy(fontSize = 22.sp, lineHeight = 28.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (ui.subtitle.isNotBlank()) Text(ui.subtitle, color = OnVideoDim, style = MaterialTheme.typography.bodySmall)
                         SeekBar(pb.position.takeIf { seekPreview == null } ?: seekPreview!!, pb.duration, pb.buffered, plan.markers(pb.duration), { seekPreview = it }, { player.seekTo(it) })
                         TimeLine(seekPreview ?: pb.position, pb.duration)
                         CenterControls(
@@ -1211,7 +1227,7 @@ private fun PlayerContent(
                             if (ui.hasPrevious) ({ playEpisode(ui.episodeIndex - 1) }) else null, if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
                             big = true, modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { functions.forEach { (l, i, a) -> FunctionButton(l, i, a) } }
+                        Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(8.dp)) { functions.forEach { (l, i, a) -> FunctionButton(l, i, a) } }
                     }
                 }
             } else {
@@ -1220,7 +1236,8 @@ private fun PlayerContent(
 
             // 控制层
             val showControls = controls && media != null && tabletop == null
-            Fading(showControls && !locked, Modifier.fillMaxSize()) {
+            // 手机：面板是半透明玻璃，打开时控制层先收起，面板后面只留画面（设计稿 S10 面板屏）
+            Fading(showControls && !locked && (isTv || panel == null), Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize()) {
                     ControlScrims()
                     PlayerTopBar(
@@ -1238,18 +1255,22 @@ private fun PlayerContent(
                         )
                         // 设计稿 S10：截图与锁定都放在画面侧边的玻璃圆钮上
                         if (!locked) {
-                            LockButton(false, { locked = true; poke() }, Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
-                            IconButton(
-                                onClick = ::captureFrame,
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(48.dp)
-                                    .background(Color.Black.copy(alpha = .35f), RoundedCornerShape(50)),
-                            ) { Icon(Icons.Rounded.PhotoCamera, "截图", tint = OnVideo) }
+                            LockButton(false, { locked = true; poke() }, Modifier.align(Alignment.CenterStart).safeDrawingPadding().padding(start = 20.dp))
+                            VideoGlassButton(
+                                Icons.Rounded.PhotoCamera, "截图", ::captureFrame,
+                                Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 20.dp), size = 52.dp,
+                            )
                         }
                     }
+                    // 手机：底部控制条是一整块 ultrathin 玻璃（设计稿 S10 `.b7-dock`），进度在上、时间与功能在下
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .then(if (isTv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp) else Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .then(
+                                if (isTv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp)
+                                else Modifier.safeDrawingPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp)
+                                    .videoGlass(RoundedCornerShape(30.dp), VideoTint.UltraThin).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (isTv) 6.dp else 2.dp),
                     ) {
                         if (!pb.isLive) {
                             // 设计稿 S10 电视屏：焦点停在进度条上时，上方出现预览缩略图
@@ -1260,23 +1281,36 @@ private fun PlayerContent(
                                     seekThumbnail,
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isTv) PlayPauseButton(pb.isPlaying, ::togglePlay, 48.dp)
-                                Spacer(Modifier.width(if (isTv) 16.dp else 0.dp))
-                                Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelLarge)
+                            if (isTv) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PlayPauseButton(pb.isPlaying, ::togglePlay, 48.dp)
+                                    Spacer(Modifier.width(16.dp))
+                                    Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelLarge)
+                                    SeekBar(
+                                        seekPreview ?: pb.position, pb.duration, pb.buffered, plan.markers(pb.duration),
+                                        onSeekPreview = { seekPreview = it; poke() }, onSeek = { player.seekTo(it) },
+                                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp), focused = !tvRow,
+                                    )
+                                    Text(formatTime(pb.duration), color = OnVideo, style = MaterialTheme.typography.labelLarge)
+                                }
+                            } else {
                                 SeekBar(
                                     seekPreview ?: pb.position, pb.duration, pb.buffered, plan.markers(pb.duration),
                                     onSeekPreview = { seekPreview = it; poke() }, onSeek = { player.seekTo(it) },
-                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp), focused = isTv && !tvRow,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                Text(formatTime(pb.duration), color = OnVideo, style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (isTv) 8.dp else 4.dp)) {
                             if (!isTv) {
-                                IconButton(::togglePlay) { Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = OnVideo) }
+                                IconButton(::togglePlay) { Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (pb.isPlaying) "暂停" else "播放", tint = OnVideo) }
                                 if (ui.hasNext) IconButton({ playEpisode(ui.episodeIndex + 1) }) { Icon(Icons.Rounded.SkipNext, "下一集", tint = OnVideo) }
-                                IconButton({ danmakuInput = true }) { Icon(Icons.Rounded.Textsms, "发弹幕", tint = OnVideo) }
+                                if (!pb.isLive) DockTime(seekPreview ?: pb.position, pb.duration, Modifier.padding(start = 6.dp, end = 10.dp))
+                                if (wideDock) {
+                                    DanmakuPill({ danmakuInput = true })
+                                } else {
+                                    IconButton({ danmakuInput = true }) { Icon(Icons.Rounded.Textsms, "发弹幕", tint = OnVideo) }
+                                }
                                 Spacer(Modifier.weight(1f))
                             }
                             functions.forEachIndexed { i, (label, icon, action) ->
@@ -1333,7 +1367,7 @@ private fun PlayerContent(
                 AutoChangeOverlay(prompt, vm::cancelAutoChange, vm::retryLine, vm::changeNow, Modifier.align(Alignment.Center))
             }
             if (ui.phase !is PlayerPhase.Ready && !isTv) {
-                IconButton(back, Modifier.statusBarsPadding().padding(4.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
+                VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", back, Modifier.safeDrawingPadding().padding(12.dp))
             }
 
             // 右侧面板
@@ -1466,101 +1500,128 @@ private fun PortraitPlayer(
         add(PlayerPanel.Quality to formatSpeed(speed))
     }
     var tab by rememberSaveable { mutableStateOf(tabs.first().first) }
-    Column(modifier.background(Color(0xFF101114)).statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            video(Modifier.fillMaxSize(), true)
-            if (ui.phase is PlayerPhase.Ready) {
-                Fading(controls, Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize()) {
-                        ControlScrims()
-                        IconButton(onBack, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
-                        onCast?.let { IconButton(it, Modifier.align(Alignment.TopEnd)) { Icon(Icons.Rounded.Cast, "投屏", tint = OnVideo) } }
-                        PlayPauseButton(pb.isPlaying, onToggle, 56.dp, Modifier.align(Alignment.Center))
-                        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelMedium)
-                            SeekBar(seekPreview ?: pb.position, pb.duration, pb.buffered, markers, onSeekPreview, onSeek, Modifier.weight(1f).padding(horizontal = 8.dp))
-                            Text(formatTime(pb.duration), color = OnVideo, style = MaterialTheme.typography.labelMedium)
-                            IconButton(onFullscreen) { Icon(Icons.Rounded.Fullscreen, "全屏", tint = OnVideo) }
+    val c = MaterialTheme.colorScheme
+    // 设计稿 S10 竖屏：画面固定在顶部，下方铺着封面取色的氛围底，选集与「接下来」放在玻璃上
+    Box(modifier) {
+        AmbientBackdrop(ui.pic, Modifier.fillMaxSize(), AmbientShade.Deep)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().aspectRatio(16f / 9f)) {
+                video(Modifier.fillMaxSize(), true)
+                if (ui.phase is PlayerPhase.Ready) {
+                    Fading(controls, Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize()) {
+                            ControlScrims()
+                            VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onBack, Modifier.align(Alignment.TopStart).padding(10.dp), size = 40.dp, iconSize = 22.dp)
+                            onCast?.let { VideoGlassButton(Icons.Rounded.Cast, "投屏", it, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 40.dp, iconSize = 20.dp) }
+                            PlayPauseButton(pb.isPlaying, onToggle, 60.dp, Modifier.align(Alignment.Center))
+                            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                SeekBar(seekPreview ?: pb.position, pb.duration, pb.buffered, markers, onSeekPreview, onSeek, Modifier.weight(1f).padding(horizontal = 10.dp))
+                                Text(formatTime(pb.duration), color = OnVideoDim, style = MaterialTheme.typography.labelMedium)
+                                IconButton(onFullscreen) { Icon(Icons.Rounded.Fullscreen, "全屏", tint = OnVideo) }
+                            }
                         }
                     }
+                } else {
+                    if (ui.phase is PlayerPhase.Loading) overlayPhase(Modifier.fillMaxSize())
+                    VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onBack, Modifier.align(Alignment.TopStart).padding(10.dp), size = 40.dp, iconSize = 22.dp)
                 }
-            } else {
-                if (ui.phase is PlayerPhase.Loading) overlayPhase(Modifier.fillMaxSize())
-                IconButton(onBack, Modifier.align(Alignment.TopStart)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = OnVideo) }
-            }
-            seekPreview?.let { target ->
-                SeekPreview(target, pb.duration, target - pb.position, seekThumbnail, Modifier.align(Alignment.Center))
-            }
-        }
-        if (ui.phase !is PlayerPhase.Ready && ui.phase !is PlayerPhase.Loading) {
-            overlayPhase(Modifier.fillMaxSize())
-            return@Column
-        }
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(ui.title, color = OnVideo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOf(ui.subtitle, sourceLine).filter(String::isNotBlank).joinToString("，"), color = OnVideoDim, style = MaterialTheme.typography.bodyMedium)
-            }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                tabs.forEachIndexed { i, (p, label) ->
-                    SegmentedButton(
-                        selected = tab == p, onClick = { tab = p }, shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
-                        label = { Text(label, maxLines = 1) },
-                    )
+                seekPreview?.let { target ->
+                    SeekPreview(target, pb.duration, target - pb.position, seekThumbnail, Modifier.align(Alignment.Center))
                 }
             }
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (onNext != null && ui.hasNext) {
-                    val left = (pb.duration - pb.position).coerceAtLeast(0) / 60_000
-                    Surface(onClick = onNext, shape = RoundedCornerShape(16.dp), color = Color.White.copy(alpha = .06f), contentColor = OnVideo) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            // 设计稿 S10：接下来卡片带封面
-                            if (!ui.pic.isNullOrBlank()) {
-                                AsyncImage(
-                                    ui.pic, null, contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(8.dp)),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text("接下来 ${ui.episodes[ui.episodeIndex + 1].name}", style = MaterialTheme.typography.titleSmall)
-                                if (pb.duration > 0) Text("本集剩 $left 分钟", style = MaterialTheme.typography.bodySmall, color = OnVideoDim)
-                            }
-                            Icon(Icons.Rounded.SkipNext, "下一集")
-                        }
+            if (ui.phase !is PlayerPhase.Ready && ui.phase !is PlayerPhase.Loading) {
+                overlayPhase(Modifier.fillMaxSize())
+                return@Column
+            }
+            CompositionLocalProvider(LocalPanelInk provides ambientPanelInk(), LocalContentColor provides c.onSurface) {
+                Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                    Column(Modifier.padding(start = Space.Page, end = Space.Page, top = 18.dp, bottom = 14.dp)) {
+                        Text(
+                            ui.title, color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = PlayerTitleStyle.copy(fontSize = 28.sp, lineHeight = 34.sp, shadow = null),
+                        )
+                        val line = listOf(ui.subtitle, sourceLine).filter(String::isNotBlank).joinToString(" · ")
+                        if (line.isNotBlank()) Text(line, color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-                // 设计稿 S10 竖屏页：演职员与同类推荐
-                if (ui.people.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("演职员", color = OnVideo, style = MaterialTheme.typography.titleSmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ui.people.forEach { person ->
-                                Surface(
-                                    onClick = { onPerson?.invoke(person) }, shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = .08f), contentColor = OnVideo,
-                                ) {
-                                    Text(person, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    // 分段改成一排玻璃胶囊（设计稿 S10 `.seg-pill`），选中项是主色实心
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.Page), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tabs.forEach { (p, label) ->
+                            val selected = tab == p
+                            val shape = RoundedCornerShape(20.dp)
+                            Surface(
+                                onClick = { tab = p }, shape = shape,
+                                color = if (selected) c.primary else Color.Transparent,
+                                contentColor = if (selected) c.onPrimary else c.onSurface,
+                                modifier = Modifier.weight(1f).height(40.dp).then(if (selected) Modifier else Modifier.glass(shape)),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                                 }
                             }
                         }
                     }
-                }
-                if (ui.recommend.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(ui.recommendTitle, color = OnVideo, style = MaterialTheme.typography.titleSmall)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(ui.recommend, key = { it.vodId }) { item ->
-                                VodCard(item, onClick = { onOpenItem?.invoke(item) }, modifier = Modifier.width(104.dp))
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).fadingBottom(32.dp, top = 14.dp).verticalScroll(rememberScrollState())
+                            .padding(horizontal = Space.Page, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (onNext != null && ui.hasNext) {
+                            val left = (pb.duration - pb.position).coerceAtLeast(0) / 60_000
+                            val shape = RoundedCornerShape(24.dp)
+                            Surface(onClick = onNext, shape = shape, color = Color.Transparent, contentColor = c.onSurface, modifier = Modifier.glass(shape)) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    // 设计稿 S10：接下来卡片带封面
+                                    if (!ui.pic.isNullOrBlank()) {
+                                        AsyncImage(
+                                            ui.pic, null, contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(88.dp, 50.dp).clip(RoundedCornerShape(12.dp)),
+                                        )
+                                        Spacer(Modifier.width(14.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text("接下来", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                                        Text(ui.episodes[ui.episodeIndex + 1].name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (pb.duration > 0) Text("本集剩 $left 分钟", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                                    }
+                                    Box(
+                                        Modifier.size(44.dp).background(c.primaryContainer, RoundedCornerShape(16.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(Icons.Rounded.SkipNext, "下一集", tint = c.onPrimaryContainer) }
+                                }
                             }
                         }
+                        // 设计稿 S10 竖屏页：演职员与同类推荐
+                        if (ui.people.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("演职员", color = c.onSurface, style = SectionTitleStyle)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ui.people.forEach { person ->
+                                        val shape = RoundedCornerShape(50)
+                                        Surface(
+                                            onClick = { onPerson?.invoke(person) }, shape = shape,
+                                            color = Color.Transparent, contentColor = c.onSurface, modifier = Modifier.glass(shape),
+                                        ) {
+                                            Text(person, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (ui.recommend.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(ui.recommendTitle, color = c.onSurface, style = SectionTitleStyle)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(ui.recommend, key = { it.vodId }) { item ->
+                                        VodCard(item, onClick = { onOpenItem?.invoke(item) }, modifier = Modifier.width(104.dp))
+                                    }
+                                }
+                            }
+                        }
+                        panelContent(tab)
+                        Spacer(Modifier.height(24.dp))
                     }
                 }
-                panelContent(tab)
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -1574,12 +1635,12 @@ private fun PortraitPlayer(
 private fun DanmakuInputDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
     var draft by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.width(360.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("发弹幕", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
+        Surface(shape = GlassDialogShape, color = glassDialogColor()) {
+            Column(Modifier.width(360.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("发弹幕", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                TextField(
                     draft, { draft = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text("说点什么…") },
+                    placeholder = { Text("说点什么…") }, shape = GlassFieldShape, colors = glassFieldColors(),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onDismiss) { Text("取消") }
