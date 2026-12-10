@@ -1,0 +1,99 @@
+/* =====================================================================
+   v0.7 视觉：大气、通透（仍是 Material 3 Expressive）
+   1. 氛围底 .amb：页面背后铺一张放大、强模糊的封面（没有封面时用品牌色网格），
+      越往下越沉进表面色。整页都变成一块「有颜色的幕布」，而不是一张灰底。
+   2. 玻璃面板 .glass：内容分组用 Haze 材质，不再用不透明的 surface-container 卡片；
+      封面色从下面透上来。凡是浮在内容上的东西（顶栏、底栏、面板、对话框、控制条）一律 Haze。
+   3. 大标题 .lt-*：M3 Expressive 的 Large flexible top app bar，标题 34sp 粗体；
+      影片名用衬线体 40–48sp。
+   4. .app.v7：页边距 24dp、分区间距 28dp、列表行 64dp、正文最小 13sp，一屏少放东西、放大放稳。
+   ===================================================================== */
+
+/* ---------- 1. 氛围底 ---------- */
+/* z-index:-1 配合 .app 的 isolation:isolate，永远画在内容下面，不影响任何绝对定位 */
+.app .amb { position: absolute; inset: -90px; z-index: -1; pointer-events: none; background: center/cover no-repeat var(--md-surface); filter: blur(64px) saturate(1.7) brightness(.92); transform: scale(1.12); }
+.app .amb.brand {
+  inset: 0; transform: none; filter: none;
+  background:
+    radial-gradient(60% 36% at 14% 8%, color-mix(in srgb, var(--md-primary) 42%, transparent), transparent 72%),
+    radial-gradient(52% 34% at 96% 22%, color-mix(in srgb, var(--md-tertiary) 34%, transparent), transparent 72%),
+    radial-gradient(70% 40% at 40% 52%, color-mix(in srgb, var(--md-secondary) 16%, transparent), transparent 72%),
+    var(--md-surface);
+}
+.app .amb-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--md-surface) 18%, transparent) 0%,
+    color-mix(in srgb, var(--md-surface) 46%, transparent) 34%,
+    color-mix(in srgb, var(--md-surface) 74%, transparent) 64%,
+    color-mix(in srgb, var(--md-surface) 90%, transparent) 100%); }
+.app .amb-shade.deep { background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--md-surface) 30%, transparent) 0%,
+    color-mix(in srgb, var(--md-surface) 62%, transparent) 40%,
+    color-mix(in srgb, var(--md-surface) 88%, transparent) 72%,
+    var(--md-surface) 100%); }
+.app .amb-shade.even { background: color-mix(in srgb, var(--md-surface) 58%, transparent); }
+
+/* 清晰的大图，下缘融进氛围底（不是融进纯表面色），没有硬边 */
+.app .hero-bd { position: absolute; left: 0; right: 0; top: 0; z-index: -1; background: center/cover no-repeat;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 46%, rgba(0,0,0,.55) 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 46%, rgba(0,0,0,.55) 72%, transparent 100%); }
+.app .hero-bd::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.32) 0%, transparent 18%); }
+
+/* ---------- 2. 玻璃面板 ---------- */
+.app .glass {
+  background-color: color-mix(in srgb, var(--md-surface-container-high) 44%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px rgba(255,255,255,.04);
+}
+.app .glass.thin { background-color: color-mix(in srgb, var(--md-surface-container-high) 28%, transparent); }
+.app .glass.thick { background-color: color-mix(in srgb, var(--md-surface-container-high) 72%, transparent); }
+.app .glass.pri { background-color: color-mix(in srgb, var(--md-primary-container) 50%, transparent); color: var(--md-on-primary-container); }
+.no-blur .app .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: color-mix(in srgb, var(--md-surface-container-high) 94%, transparent) !important; }
+
+/* 玻璃按钮：动作行用它代替一排 tonal 按钮，图标在上、字在下，像一组按钮组 */
+.app .gbtn-row { display: flex; gap: 10px; }
+.app .gbtn { flex: 1; min-width: 0; height: 64px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 500 12px/16px var(--font-sans); color: var(--md-on-surface); }
+.app .gbtn .ms { font-size: 22px; }
+.app .gbtn.on { background-color: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: none; }
+.app .icon-btn.gl { background: color-mix(in srgb, var(--md-surface-container-high) 40%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+
+/* ---------- 3. 大标题 ---------- */
+.app .lt-bar { position: absolute; left: 0; right: 0; top: 36px; z-index: 6; height: 64px; display: flex; align-items: center; gap: 2px; padding: 0 8px; }
+.app .lt-bar .grow { flex: 1; min-width: 0; }
+.app .lt-title { font: 700 34px/42px var(--font-sans); letter-spacing: -.6px; }
+.app .lt-sub { font: 400 15px/22px var(--font-sans); color: var(--md-on-surface-variant); }
+.app .film-xl { font-family: var(--font-serif); font-weight: 900; font-size: 46px; line-height: 1.08; letter-spacing: .02em; color: #fff; text-shadow: 0 2px 24px rgba(0,0,0,.35); }
+.app .eyebrow { font: 600 12px/16px var(--font-sans); letter-spacing: 1.6px; color: var(--md-primary); }
+.app .stat-xl { display: flex; flex-direction: column; gap: 2px; }
+.app .stat-xl b { font: 600 30px/34px var(--font-sans); font-variation-settings: "wdth" 110, "opsz" 36; letter-spacing: -.5px; }
+.app .stat-xl b small { font: 500 14px/1 var(--font-sans); margin-left: 2px; color: var(--md-on-surface-variant); }
+.app .stat-xl span { font: 400 13px/18px var(--font-sans); color: var(--md-on-surface-variant); }
+
+/* ---------- 4. v7 作用域：放大、放稳 ---------- */
+.app.v7 .row-head { padding: 0 24px; margin: 26px 0 14px; }
+.app.v7 .row-head h4 { font: 700 21px/28px var(--font-sans); letter-spacing: -.2px; }
+.app.v7 .row-head .more { font-size: 14px; }
+.app.v7 .shelf { padding: 0 24px; gap: 14px; }
+.app.v7 .cw-card .poster { border-radius: 20px; }
+.app.v7 .cw-card .cw-meta b { font-size: 14px; }
+.app.v7 .cw-card .cw-meta span { font-size: 12px; }
+.app.v7 .group-card { border-radius: 28px; }
+.app.v7 .group-card.glass { background-color: color-mix(in srgb, var(--md-surface-container-high) 40%, transparent); }
+.app.v7 .li { min-height: 60px; padding: 10px 20px; gap: 18px; }
+.app.v7 .li .li-h { font: 500 16px/24px var(--font-sans); }
+.app.v7 .li .li-s { font-size: 13px; }
+.app.v7 .li .li-trail { font-size: 13px; }
+.app.v7 .group-card .li + .li::before { left: 62px; right: 20px; opacity: .35; }
+.app.v7 .ep { height: 50px; border-radius: 16px; font: 500 16px/1 var(--font-sans); background: color-mix(in srgb, var(--md-surface-container-highest) 55%, transparent); }
+.app.v7 .ep.cur { border-radius: 25px; background: var(--md-primary); }
+.app.v7 .ep-grid { gap: 10px; }
+.app.v7 .tabs { border-bottom: 0; }
+.app.v7 .tab { font-size: 15px; padding: 12px 14px; }
+.app.v7 .src-card { border-radius: 28px; padding: 16px 16px 14px 18px; gap: 14px; }
+.app.v7 .src-card.glass { background-color: color-mix(in srgb, var(--md-surface-container-high) 44%, transparent); }
+.app.v7 .src-card .sc-av { width: 52px; height: 52px; font-size: 20px; }
+.app.v7 .src-card .sc-body b { font-size: 19px; line-height: 26px; }
+.app.v7 .src-card .sc-body span { font-size: 13px; }
+.app.v7 .src-card .sc-chip { height: 34px; background: color-mix(in srgb, var(--md-surface-container-highest) 50%, transparent); }
+.app.v7 .meta-line { font-size: 14px; line-height: 20px; gap: 8px; }
+.app.v7 .navbar { border-top: 1px solid rgba(255,255,255,.05); }
