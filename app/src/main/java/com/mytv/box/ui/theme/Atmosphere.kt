@@ -277,7 +277,8 @@ fun Modifier.glassSegment(index: Int, count: Int, level: GlassLevel = GlassLevel
 
 /**
  * 底部面板的厚玻璃色（设计稿 2.2 浮层：底部面板用 thick）。面板在独立窗口里，Haze 取不到下面的内容，
- * 这里只铺 88% 的着色层，透出压暗后的页面。
+ * 没有模糊时，哪怕只留几个百分点的透明，下面的文字也会和面板里的字叠在一起，所以用实心的 surfaceContainer；
+ * 「玻璃感」靠 32 dp 大圆角、36% 遮罩和描边。
  */
 @Composable
-fun sheetGlassColor(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f)
+fun sheetGlassColor(): Color = MaterialTheme.colorScheme.surfaceContainer

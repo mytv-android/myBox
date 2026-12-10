@@ -378,8 +378,8 @@ fun PageAction(icon: ImageVector, contentDescription: String?, onClick: () -> Un
 val GlassDialogShape = RoundedCornerShape(32.dp)
 
 /**
- * 对话框的厚玻璃色（设计稿 2.2 浮层）：对话框在独立窗口里，Haze 取不到下面的内容，只铺 88% 的着色层，
- * 透出系统压暗后的页面。电视上保持原来的实心色。
+ * 对话框的厚玻璃色（设计稿 2.2 浮层）：对话框在独立窗口里，Haze 取不到下面的内容，用实心的面板色（见 sheetGlassColor）；
+ * 电视上保持原来的实心色。
  */
 @Composable
 fun glassDialogColor(): Color =
@@ -436,7 +436,7 @@ val GlassFieldShape = RoundedCornerShape(22.dp)
 
 /**
  * 底部面板（设计稿 `.sheet.glass.thick`）：面板在独立窗口里，Haze 取不到下面的内容，
- * 手机上铺 88% 的厚着色层、32 dp 圆角；电视保持默认的实心面板。
+ * 手机上是实心面板色（见 sheetGlassColor）、32 dp 圆角；电视保持默认的实心面板。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

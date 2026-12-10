@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as rowItems
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,15 +41,10 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
@@ -62,7 +56,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -86,9 +79,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -96,8 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mytv.box.ui.theme.SectionTitleStyle
-import com.mytv.box.ui.theme.Space
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -106,12 +97,15 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ColorSource
 import com.mytv.box.data.DiscoverProvider
 import com.mytv.box.data.DiscoverSections
+import com.mytv.box.ui.components.GlassBottomSheet
 import com.mytv.box.ui.components.MessageBox
 import com.mytv.box.ui.library.LibrarySettingsRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.SettingsRoute
 import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.SectionTitleStyle
+import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.vod.catalog.CatalogGenreCard
 import com.mytv.box.vod.catalog.CatalogItem
@@ -119,11 +113,11 @@ import com.mytv.box.vod.catalog.CatalogLayout
 import com.mytv.box.vod.catalog.CatalogSection
 import com.mytv.box.vod.catalog.airDateLabel
 import com.mytv.box.vod.catalog.snapshotAgeLabel
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 /**
  * 发现（S24）：独立的元数据目录，不依赖当前站点。手机是 Hero + 横向内容架；电视是背景跟随精选、
@@ -1054,7 +1048,7 @@ internal fun DiscoverFooter(showTmdb: Boolean, onEdit: () -> Unit, editLabel: St
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CatalogDetailSheet(item: CatalogItem, onDismiss: () -> Unit, onSearch: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 680.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -1113,7 +1107,7 @@ internal fun GenreSheet(
     onDetail: (CatalogItem) -> Unit,
     onSearchItem: (CatalogItem) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(card.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -1144,7 +1138,7 @@ internal fun CatalogListSheet(
     onDetail: (CatalogItem) -> Unit,
     onGenre: (CatalogGenreCard) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 16.dp)) {
             Text(section.title, style = MaterialTheme.typography.titleLarge)
             section.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -1182,7 +1176,7 @@ internal fun AiringCalendarSheet(
         section.items.groupBy { item -> item.airDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
     }
     val undated = byDate[null].orEmpty()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 660.dp).padding(horizontal = 16.dp)) {
             Text("播出日历", style = MaterialTheme.typography.titleLarge)
             Text(
@@ -1289,7 +1283,7 @@ private fun CatalogSearchSheet(
     onDismiss: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 660.dp).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("搜索目录", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -1350,7 +1344,7 @@ private fun CatalogSearchSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DiscoverEditorSheet(ui: DiscoverUiState, vm: DiscoverViewModel, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

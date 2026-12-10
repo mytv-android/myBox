@@ -10,16 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,23 +39,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,15 +79,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
 import com.mytv.box.data.AutoChangeMode
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.tvbox.VodDetail
+import com.mytv.box.ui.components.GlassBottomSheet
 import com.mytv.box.ui.theme.AppSansFont
-import com.mytv.box.ui.theme.GlassLevel
 import com.mytv.box.ui.theme.LocalIsTv
-import com.mytv.box.ui.theme.glassColor
+import com.mytv.box.ui.theme.sheetGlassColor
 import com.mytv.box.vod.CandidateOrder
 import com.mytv.box.vod.CandidateSort
 import com.mytv.box.vod.ChangeSourceState
@@ -146,11 +144,11 @@ fun ChangeSourceSheet(
             }
         }
     } else if (wide) {
-        // 平板 / 折叠屏展开（设计稿 S09、adaptive.html）：右侧厚玻璃侧板，左缘 32 dp 圆角，遮罩 36%
+        // 平板 / 折叠屏展开（设计稿 S09、adaptive.html）：右侧侧板，左缘 32 dp 圆角，遮罩 36%；同样在独立窗口里，用实心面板色
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(SheetScrim), contentAlignment = Alignment.CenterEnd) {
                 Surface(
-                    color = glassColor(GlassLevel.Thick),
+                    color = sheetGlassColor(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp),
                     modifier = Modifier.width(440.dp).fillMaxHeight(),
@@ -160,15 +158,8 @@ fun ChangeSourceSheet(
             }
         }
     } else {
-        // 手机（设计稿 S09 手机）：厚玻璃底部面板，顶边 32 dp 圆角，遮罩 36%，详情的氛围底从下面透上来
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(),
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = glassColor(GlassLevel.Thick),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            scrimColor = SheetScrim,
-        ) { content() }
+        // 手机（设计稿 S09 手机）：底部面板（GlassBottomSheet），顶边 32 dp 圆角，遮罩 36%；面板在独立窗口里取不到模糊，用实心面板色
+        GlassBottomSheet(onDismissRequest = onDismiss) { content() }
     }
 }
 

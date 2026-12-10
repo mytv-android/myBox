@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +27,7 @@ import com.mytv.box.component.ComponentManager
 import com.mytv.box.component.ComponentStatus
 import com.mytv.box.component.ComponentTask
 import com.mytv.box.component.RuntimeComponent
+import com.mytv.box.ui.components.GlassAlertDialog
 import kotlinx.coroutines.delay
 
 // ---------------------------------------------------------------------------------------------
@@ -81,7 +81,7 @@ fun ComponentDialog(component: RuntimeComponent, ui: SettingsUiState, env: Setti
         (s.task as? ComponentTask.Failed)?.let { append("\n上次失败：").append(it.message) }
         if (s.loaded && installed != null) append("\n正在使用中：删除要先重启应用，更新在下次启动后生效。")
     }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = dismiss,
         title = { Text(component.title) },
         text = { Text(text) },

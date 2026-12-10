@@ -1,6 +1,5 @@
 package com.mytv.box.ui.detail
 
-import com.mytv.box.share.DeepLinks
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -43,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Cast
@@ -61,20 +61,16 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,8 +78,8 @@ import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -124,19 +120,21 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ExternalPlayer
 import com.mytv.box.data.db.VodCollect
 import com.mytv.box.data.db.VodRecord
+import com.mytv.box.playback.PlaybackInfo
+import com.mytv.box.share.DeepLinks
 import com.mytv.box.tvbox.PlayLine
 import com.mytv.box.tvbox.VodDetail
+import com.mytv.box.ui.cast.CastPanelContent
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassBottomSheet
+import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
-import com.mytv.box.ui.cast.CastPanelContent
-import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.theme.AmbientBackdrop
 import com.mytv.box.ui.theme.AmbientShade
-import com.mytv.box.ui.theme.GlassLevel
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalOnAmbient
-import com.mytv.box.ui.theme.glassColor
 import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.ui.vod.ChangeSourceSheet
 import com.mytv.box.ui.vod.DetailSkeleton
@@ -152,7 +150,6 @@ import com.mytv.box.ui.vod.scoreOf
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.ui.vod.vodPosterSharedElement
 import com.mytv.box.ui.vod.widthClass
-import com.mytv.box.playback.PlaybackInfo
 import com.mytv.box.vod.TitleMatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -286,14 +283,8 @@ fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> 
                 ready = true,
             )
             val playback = remember(info) { MutableStateFlow(info) }
-            // 投屏面板（设计稿 S17 `.sheet.b7-sheet`）：手机上是 32 dp 圆角的厚玻璃，电视保持默认实心
-            ModalBottomSheet(
-                onDismissRequest = { cast = false },
-                shape = if (tv) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                containerColor = if (tv) BottomSheetDefaults.ContainerColor else glassColor(GlassLevel.Thick),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                scrimColor = if (tv) BottomSheetDefaults.ScrimColor else Color.Black.copy(alpha = .36f),
-            ) {
+            // 投屏面板（设计稿 S17 `.sheet.b7-sheet`）：手机上是 32 dp 圆角的底部面板（GlassBottomSheet），电视保持默认
+            GlassBottomSheet(onDismissRequest = { cast = false }) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                     CastPanelContent(
                         container, playback,
@@ -583,7 +574,7 @@ internal fun PlayMenu(expanded: Boolean, onDismiss: () -> Unit, d: VodDetail, li
 /** 「选择线路」：从分体菜单展开，选中后直接在这一条线路上从当前进度起播。 */
 @Composable
 private fun LinePickerDialog(d: VodDetail, currentFlag: String?, onDismiss: () -> Unit, onPick: (Int, PlayLine) -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("选择线路") },
         text = {
@@ -935,7 +926,7 @@ private fun DownloadDialog(line: PlayLine, freeBytes: Long, onDismiss: () -> Uni
     val context = LocalContext.current
     var selected by remember(line.flag) { mutableStateOf(emptySet<Int>()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onConfirm(selected.toList()) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("缓存到本机") },
         text = {

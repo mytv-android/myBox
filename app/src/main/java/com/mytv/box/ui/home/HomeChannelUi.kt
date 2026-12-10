@@ -38,14 +38,13 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +86,7 @@ import com.mytv.box.data.DiscoverPrefs
 import com.mytv.box.data.DiscoverSections
 import com.mytv.box.data.HomeChannels
 import com.mytv.box.tvbox.VodClass
+import com.mytv.box.ui.components.GlassBottomSheet
 import com.mytv.box.ui.discover.DiscoverEditorContent
 import com.mytv.box.ui.discover.DiscoverUiState
 import com.mytv.box.ui.discover.DiscoverViewModel
@@ -422,7 +422,7 @@ internal fun ChannelManagerSheet(
     val tv = LocalIsTv.current
     var tab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    GlassBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

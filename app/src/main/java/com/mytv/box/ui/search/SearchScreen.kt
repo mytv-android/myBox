@@ -1,6 +1,5 @@
 package com.mytv.box.ui.search
 
-import com.mytv.box.ui.components.LocalBottomBarInset
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -73,7 +72,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -123,8 +121,10 @@ import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
 import com.mytv.box.tvbox.VodItem
+import com.mytv.box.ui.components.GlassBottomSheet
 import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.components.LocalBottomBarInset
 import com.mytv.box.ui.components.PanelDivider
 import com.mytv.box.ui.components.SectionTitle
 import com.mytv.box.ui.home.KeyHint
@@ -142,7 +142,6 @@ import com.mytv.box.ui.theme.PanelShape
 import com.mytv.box.ui.theme.SectionTitleStyle
 import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.theme.glass
-import com.mytv.box.ui.theme.glassColor
 import com.mytv.box.ui.vod.CardStyle
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.RemoteKeyboard
@@ -1021,13 +1020,9 @@ private fun ScopeSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
     val candidates = dir.entries.filter { it.site.searchable != 0 && it.supported && it.site.hide != 1 }
     val kinds = remember(candidates) { candidates.groupBy { it.kind } }
     var enabled by remember(dir.configKey) { mutableStateOf(candidates.filter { it.searchable }.map { it.key }.toSet()) }
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = { vm.saveScope(enabled); onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = glassColor(GlassLevel.Thick),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        scrimColor = Color.Black.copy(alpha = .36f),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = Space.Page, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("搜索范围", style = EmptyTitleStyle, modifier = Modifier.weight(1f))

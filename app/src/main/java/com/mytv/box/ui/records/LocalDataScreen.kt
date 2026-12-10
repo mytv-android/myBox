@@ -21,7 +21,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -51,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytv.box.AppContainer
 import com.mytv.box.data.AppSettings
 import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAlertDialog
 import com.mytv.box.ui.components.GlassPanel
 import com.mytv.box.ui.components.PanelDivider
 import com.mytv.box.ui.components.PanelRow
@@ -211,7 +211,7 @@ fun LocalDataScreen(container: AppContainer, back: () -> Unit) {
     }
 
     if (confirmClear) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清空观看历史？") },
             text = { Text("共 ${history.size} 条" + if (withProgress) "，播放进度一起清除。" else "，播放进度保留。") },
@@ -229,7 +229,7 @@ fun LocalDataScreen(container: AppContainer, back: () -> Unit) {
     }
 
     pendingRestore?.let { (uri, summary) ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { pendingRestore = null },
             title = { Text("从${summary.format}恢复？") },
             text = {

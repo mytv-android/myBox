@@ -1,7 +1,6 @@
 package com.mytv.box.ui.records
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -56,11 +54,12 @@ import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
 import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAlertDialog
 import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.components.PanelDivider
 import com.mytv.box.ui.navigation.UrlPlayerRoute
-import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.ListSkeleton
 import com.mytv.box.ui.vod.tvFocus
@@ -184,7 +183,7 @@ fun DownloadsScreen(container: AppContainer, open: (NavKey) -> Unit, back: () ->
     }
 
     confirm?.let { t ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("删除这一集？") },
             text = { Text("《${t.vodName}》${t.episodeName}，已下载的文件一起删除。") },

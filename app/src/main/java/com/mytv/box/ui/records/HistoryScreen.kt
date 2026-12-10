@@ -42,7 +42,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -62,7 +61,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +92,7 @@ import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.db.VodRecord
 import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAlertDialog
 import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.mine.DateHeader
 import com.mytv.box.ui.mine.GlassChip
@@ -103,11 +102,11 @@ import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
-import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.theme.GlassLevel
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.theme.glassPrimary
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.ListSkeleton
 import com.mytv.box.ui.vod.tvFocus
@@ -396,7 +395,7 @@ fun HistoryScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
 
     if (confirmClear) {
         var withProgress by remember { mutableStateOf(true) }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清空观看历史？") },
             text = {

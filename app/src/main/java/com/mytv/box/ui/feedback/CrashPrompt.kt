@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
@@ -86,6 +85,7 @@ import com.mytv.box.diag.CrashReportText
 import com.mytv.box.diag.CrashReporter
 import com.mytv.box.diag.PageColors
 import com.mytv.box.tvbox.LocalEndpoint
+import com.mytv.box.ui.components.GlassAlertDialog
 import com.mytv.box.ui.home.KeyHint
 import com.mytv.box.ui.navigation.CrashReportRoute
 import com.mytv.box.ui.theme.LocalIsTv
@@ -143,7 +143,7 @@ private fun PhoneCrashDialog(report: CrashReport, onDismiss: () -> Unit, onOpenF
     val context = LocalContext.current
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val scheme = MaterialTheme.colorScheme
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 420.dp),
         icon = {

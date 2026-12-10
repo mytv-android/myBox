@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,7 +31,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -59,6 +57,8 @@ import com.mytv.box.share.ShareAction
 import com.mytv.box.share.ShareInspector
 import com.mytv.box.share.ShareKind
 import com.mytv.box.share.SharedSubtitle
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassBottomSheet
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.LiveRoute
 import com.mytv.box.ui.navigation.UrlPlayerRoute
@@ -138,13 +138,13 @@ fun ShareSheet(
         ShareContent(item, state, busy, playerOpen) { action -> (state as? SheetState.Ready)?.let { run(action, it.inspection) } }
     }
     if (LocalIsTv.current) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = dismiss,
             confirmButton = { TextButton(onClick = dismiss, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("取消") } },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { content() } },
         )
     } else {
-        ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        GlassBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) { content() }
         }
     }

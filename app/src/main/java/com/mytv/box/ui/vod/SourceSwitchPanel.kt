@@ -1,7 +1,7 @@
 package com.mytv.box.ui.vod
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +49,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -83,19 +82,20 @@ import com.mytv.box.data.ConfigState
 import com.mytv.box.data.Subscription
 import com.mytv.box.data.UserLiveSources
 import com.mytv.box.tvbox.Depot
+import com.mytv.box.ui.components.GlassBottomSheet
 import com.mytv.box.ui.live.LiveSourceItem
 import com.mytv.box.ui.live.liveUrlLabel
 import com.mytv.box.ui.mine.GlassChip
 import com.mytv.box.ui.mine.GlassSearchField
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.SectionTitleStyle
+import com.mytv.box.ui.theme.sheetGlassColor
 import com.mytv.box.vod.SiteEntry
 import com.mytv.box.vod.SiteKind
 import com.mytv.box.vod.db.ConfigMeta
 import com.mytv.box.vod.db.Health
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import com.mytv.box.ui.theme.sheetGlassColor
 
 /** 切源面板的类型筛选 Chip。 */
 private enum class SiteFilter(val label: String) { All("全部"), Searchable("可搜索"), Cms("采集"), Spider("爬虫"), Pan("网盘") }
@@ -187,14 +187,11 @@ fun SourceSwitchPanel(
             }
         }
     } else {
-        // 设计稿 S04 手机：厚玻璃底部面板，32 dp 上圆角，遮罩压暗 36%。面板在独立窗口里，Haze 取不到下面的页面，
-        // 用 88% 的着色层代替（与「我的」铃铛面板同一档）。
-        ModalBottomSheet(
+        // 设计稿 S04 手机：底部面板，32 dp 上圆角，遮罩压暗 36%。面板在独立窗口里，Haze 取不到下面的页面，
+        // 用实心面板色（与「我的」铃铛面板同一档，见 GlassBottomSheet）。
+        GlassBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = sheetGlassColor(),
-            scrimColor = Color.Black.copy(alpha = .36f),
         ) {
             CompactPanel(model, actions, liveTab, { liveTab = it }, lives, currentLive, onLive != null)
         }
@@ -353,7 +350,7 @@ private fun CompactPanel(
     }
 }
 
-private val RepoTileHeight = 104.dp
+private val RepoTileHeight = 120.dp
 
 /** 仓库卡片（设计稿 `.a7-repo`）：形状头像在上，名称与站点数在下；当前仓库换成 secondaryContainer。 */
 @Composable
