@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.util.Log
 import com.github.mytv.box.BuildConfig
 import com.github.mytv.box.component.DeviceAbi
@@ -467,8 +465,9 @@ class UpdateRepository(
             .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
             .apply { clipData = clip }
         if (tryStartActivity(view)) return true
+        // 老 ROM 只注册 ACTION_INSTALL_PACKAGE；带 mimeType 才能匹配 AOSP 安装器声明的 intent-filter
         val install = Intent(Intent.ACTION_INSTALL_PACKAGE)
-            .setData(uri)
+            .setDataAndType(uri, APK_MIME)
             .addFlags(flags)
             .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
             .putExtra(Intent.EXTRA_RETURN_RESULT, false)
@@ -570,26 +569,24 @@ class UpdateRepository(
     }
 
     /**
-     * 打开“安装未知应用”授权页。各 ROM 的设置页面不一样，按带包名的专用页 → 不带包名的同名页
-     * → 应用详情页逐级退；全部没有时由调用方导出更新包并提示手动安装。
+     * 打开「安装未知应用」授权页。各 ROM 的设置页面不一样，按候选列表逐级退；
+     * 全部打不开时由调用方先试着把安装包交给 ROM 安装器，再导出提示手动安装。
      */
     suspend fun openInstallPermissionSettings(): Boolean {
-        for (intent in installPermissionIntents()) {
+        for (intent in UpdateInstallPolicy.permissionSettingsIntents(context.packageName)) {
             if (tryStartActivity(intent)) return true
         }
         return false
     }
 
-    private fun installPermissionIntents(): List<Intent> {
-        val packageUri = Uri.parse("package:${context.packageName}")
-        fun setting(action: String, data: Uri?) = Intent(action, data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val intents = mutableListOf<Intent>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            intents += setting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri)
-            intents += setting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, null)
-        }
-        intents += setting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
-        return intents
+    /**
+     * 设置页全部打不开、或授权重试用尽时的兜底：把校验过的安装包以 content:// 交给 ROM 自己的安装器。
+     * 安装以安装器自己的身份进行，不受本应用「安装未知应用」appop 的限制；电视上的应用市场走的就是这条路。
+     * 返回 false 表示系统里连一个能处理安装包的 Activity 都没有。
+     */
+    suspend fun launchSystemInstaller(file: File, asset: ApkAsset): Boolean = withContext(Dispatchers.IO) {
+        verifyApk(file, asset)
+        launchApkIntent(file)
     }
 
     private fun tryStartActivity(intent: Intent): Boolean = try {

@@ -1,8 +1,11 @@
 package com.github.mytv.box.update
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 
 /** 应用内更新安装的系统策略与状态文案。 */
 object UpdateInstallPolicy {
@@ -25,6 +28,23 @@ object UpdateInstallPolicy {
             }
         }.getOrNull()
         return installer == context.packageName
+    }
+
+    /**
+     * 「安装未知应用」授权页候选，按从具体到通用排列：带包名的专用页 → 不带包名的同名页
+     * → 应用详情页 → 系统安全设置页。不少电视 ROM 只注册了最后这一页上全局的「未知来源」开关。
+     */
+    fun permissionSettingsIntents(packageName: String): List<Intent> {
+        val packageUri = Uri.parse("package:$packageName")
+        fun setting(action: String, data: Uri?) = Intent(action, data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intents = mutableListOf<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intents += setting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri)
+            intents += setting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, null)
+        }
+        intents += setting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+        intents += setting(Settings.ACTION_SECURITY_SETTINGS, null)
+        return intents
     }
 
     fun describeStatus(status: Int, message: String): String = when (status) {

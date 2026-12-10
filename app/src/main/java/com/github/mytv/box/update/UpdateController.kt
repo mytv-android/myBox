@@ -14,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.github.mytv.box.BuildConfig
+import com.github.mytv.box.ForegroundActivity
 import com.github.mytv.box.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,8 @@ class UpdateController(
     /** 已经打开过授权页、等用户回来：回前台自动重试（最多 [MAX_PERMISSION_ATTEMPTS] 次）。 */
     private var awaitingPermission = false
     private var permissionAttempts = 0
+    /** PackageInstaller 会话已被系统判为 BLOCKED：再提交只会重复失败，之后直接走 ROM 安装器。 */
+    private var sessionBlocked = false
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val workManager get() = WorkManager.getInstance(context.applicationContext)
@@ -167,6 +170,7 @@ class UpdateController(
         // 新一轮下载重新计授权尝试次数
         permissionAttempts = 0
         awaitingPermission = false
+        sessionBlocked = false
         downloadId?.let { workManager.cancelWorkById(it) }
         val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
             .setInputData(
@@ -253,6 +257,11 @@ class UpdateController(
         job?.cancel()
         job = scope.launch {
             awaitingPermission = false
+            if (sessionBlocked) {
+                // 会话已经被系统拦下过：再提交只会重复失败，直接交给 ROM 安装器
+                if (!handOffToSystemInstaller(s)) requestPermission(s)
+                return@launch
+            }
             _state.value = s.copy(
                 message = if (repo.silentInstallExpected()) {
                     "正在通过系统安装更新；若系统仍要求确认，请点击继续"
@@ -273,23 +282,37 @@ class UpdateController(
         }
     }
 
-    /** 打开「安装未知应用」授权页；最多两次，超过或者根本打不开就导出安装包。 */
+    /**
+     * 打开「安装未知应用」授权页；最多两次。页面打不开或次数用尽时先把校验过的安装包交给 ROM
+     * 自己的安装器（不受本应用 appop 限制），连安装器都拉不起来才导出安装包。
+     */
     private suspend fun requestPermission(s: UpdateUiState.ReadyToInstall) {
         permissionAttempts++
-        if (permissionAttempts > MAX_PERMISSION_ATTEMPTS) {
-            exportFallback(s, "授权两次后系统仍然不让安装")
+        val exhausted = permissionAttempts > MAX_PERMISSION_ATTEMPTS
+        if (!exhausted && repo.openInstallPermissionSettings()) {
+            awaitingPermission = true
+            _state.value = UpdateUiState.Failed(
+                "在系统设置里打开 myBox 的「安装未知应用」，回到 myBox 后会自动继续安装",
+                UpdateUiState.ReadyToInstall(s.check, s.apk), canOpenSettings = true,
+            )
             return
         }
-        val opened = repo.openInstallPermissionSettings()
-        if (!opened) {
-            exportFallback(s, "打不开「安装未知应用」设置")
-            return
-        }
-        awaitingPermission = true
-        _state.value = UpdateUiState.Failed(
-            "在系统设置里打开 myBox 的「安装未知应用」，回到 myBox 后会自动继续安装",
-            UpdateUiState.ReadyToInstall(s.check, s.apk), canOpenSettings = true,
+        if (handOffToSystemInstaller(s)) return
+        exportFallback(s, if (exhausted) "授权两次后系统仍然不让安装" else "打不开「安装未知应用」设置")
+    }
+
+    /**
+     * 兜底：让 ROM 自己的安装器安装。成功后停在「等待系统安装」，清掉授权卡片和错误文案；
+     * 这里不再提交 PackageInstaller 会话，否则会和系统安装器重复安装。
+     */
+    private suspend fun handOffToSystemInstaller(s: UpdateUiState.ReadyToInstall): Boolean {
+        val launched = runCatching { repo.launchSystemInstaller(s.apk, s.check.asset) }.getOrDefault(false)
+        if (!launched) return false
+        awaitingPermission = false
+        _state.value = UpdateUiState.ReadyToInstall(
+            s.check, s.apk, "已经交给系统安装器，请在系统弹出的安装确认里继续",
         )
+        return true
     }
 
     private suspend fun exportFallback(s: UpdateUiState.ReadyToInstall, reason: String) {
@@ -342,6 +365,22 @@ class UpdateController(
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> updateReadyMessage("系统需要你确认本次安装，请点击继续")
             PackageInstaller.STATUS_SUCCESS -> updateReadyMessage("更新包已安装，应用即将重启")
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> {
+                // 会话提交成功但系统不放行（典型是只有全球「未知来源」开关的电视 ROM）：
+                // 改走 ROM 自己的安装器；不在前台时留给用户回来点「重试」，那时也直接走安装器。
+                sessionBlocked = true
+                val retry = (_state.value as? UpdateUiState.ReadyToInstall)
+                    ?.let { UpdateUiState.ReadyToInstall(it.check, it.apk) }
+                if (retry != null && ForegroundActivity.get() != null) {
+                    scope.launch {
+                        if (!handOffToSystemInstaller(retry)) {
+                            _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), retry)
+                        }
+                    }
+                } else {
+                    _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), retry)
+                }
+            }
             else -> {
                 val retry = (_state.value as? UpdateUiState.ReadyToInstall)
                     ?.let { UpdateUiState.ReadyToInstall(it.check, it.apk) }
