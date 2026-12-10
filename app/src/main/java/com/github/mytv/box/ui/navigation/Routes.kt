@@ -1,6 +1,7 @@
 package com.github.mytv.box.ui.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.github.mytv.box.vod.catalog.CatalogItem
 import kotlinx.serialization.Serializable
 
 // ---------------------------------------------------------------------------------------------
@@ -16,6 +17,9 @@ import kotlinx.serialization.Serializable
 
 /** 发现（S24）：独立元数据目录；不是底部 / 侧栏的五个一级页面，从首页顶栏或电视侧栏进入。[query] 用来从搜索无结果页带着关键词直接搜目录。 */
 @Serializable data class DiscoverRoute(val query: String? = null) : NavKey
+
+/** 电视上的目录详情二级页面；手机目录详情仍使用底部面板。 */
+@Serializable data class CatalogDetailRoute(val item: CatalogItem) : NavKey
 
 @Serializable data class DetailRoute(val siteKey: String, val vodId: String, val name: String, val pic: String? = null) : NavKey
 

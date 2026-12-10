@@ -25,6 +25,7 @@ import com.github.mytv.box.ui.live.EpgGuideRoute
 import com.github.mytv.box.ui.navigation.AboutRoute
 import com.github.mytv.box.ui.navigation.AddSourceRoute
 import com.github.mytv.box.ui.navigation.AppearanceRoute
+import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.CrashReportRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.DownloadsRoute
@@ -88,6 +89,7 @@ private val SETTINGS_GROUPS = mapOf(
 fun crashActivityLabel(key: NavKey): String = when (key) {
     HomeRoute -> "在首页"
     is DiscoverRoute -> "在发现页"
+    is CatalogDetailRoute -> "在看目录${q(key.item.title)}的详情"
     LiveRoute -> "在直播页"
     SearchRoute -> "在搜索页"
     is SearchQueryRoute -> "在搜索页"

@@ -86,6 +86,7 @@ import com.github.mytv.box.ui.discover.CatalogListSheet
 import com.github.mytv.box.ui.discover.DiscoverViewModel
 import com.github.mytv.box.ui.discover.GenreSheet
 import com.github.mytv.box.ui.navigation.AddSourceRoute
+import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.HistoryRoute
 import com.github.mytv.box.ui.navigation.LibraryRoute
@@ -296,8 +297,11 @@ private fun HomeReady(
             open(SearchQueryRoute(item.title))
         }
     }
+    val showCatalogDetail: (CatalogItem) -> Unit = { item ->
+        if (tv) open(CatalogDetailRoute(item)) else detail = item
+    }
     val actions = CatalogActions(
-        onDetail = { detail = it },
+        onDetail = showCatalogDetail,
         onGenre = { genre = it },
         onList = { listSection = it },
         onCalendar = { calendar = it },
@@ -368,17 +372,17 @@ private fun HomeReady(
         CatalogDetailSheet(item = item, onDismiss = { detail = null }, onSearch = { searchInSources(item); detail = null })
     }
     genre?.let { card ->
-        GenreSheet(card = card, onDismiss = { genre = null }, onDetail = { genre = null; detail = it }, onSearchItem = searchInSources)
+        GenreSheet(card = card, onDismiss = { genre = null }, onDetail = { genre = null; showCatalogDetail(it) }, onSearchItem = searchInSources)
     }
     listSection?.let { section ->
         CatalogListSheet(
             section = section, onDismiss = { listSection = null },
-            onDetail = { listSection = null; detail = it },
+            onDetail = { listSection = null; showCatalogDetail(it) },
             onGenre = { listSection = null; genre = it },
         )
     }
     calendar?.let { section ->
-        AiringCalendarSheet(section = section, onDismiss = { calendar = null }, onDetail = { calendar = null; detail = it })
+        AiringCalendarSheet(section = section, onDismiss = { calendar = null }, onDetail = { calendar = null; showCatalogDetail(it) })
     }
     manager?.let { tab ->
         ChannelManagerSheet(

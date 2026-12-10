@@ -4,8 +4,10 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.ui.detail.DetailScreen
+import com.github.mytv.box.ui.discover.CatalogDetailScreen
 import com.github.mytv.box.ui.discover.DiscoverScreen
 import com.github.mytv.box.ui.navigation.AddSourceRoute
+import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.DiscoverRoute
 import com.github.mytv.box.ui.navigation.DownloadsRoute
@@ -36,6 +38,7 @@ import com.github.mytv.box.ui.vod.RawConfigRoute
 fun EntryProviderScope<NavKey>.vodEntries(container: AppContainer, nav: Navigator) {
     entry<HomeRoute> { HomeScreen(container, nav::open) }
     entry<DiscoverRoute> { DiscoverScreen(container, nav::open, nav::back, initialQuery = it.query) }
+    entry<CatalogDetailRoute> { CatalogDetailScreen(container, it.item, nav::open, nav::back) }
     entry<SearchRoute> { SearchScreen(container, nav::open) }
     entry<SearchQueryRoute> { SearchScreen(container, nav::open, initialKeyword = it.keyword, back = nav::back) }
     entry<DetailRoute> { DetailScreen(container, it, nav::open, nav::back) }

@@ -106,6 +106,7 @@ import com.github.mytv.box.ui.live.liveEntries
 import com.github.mytv.box.ui.mine.mineEntries
 import com.github.mytv.box.ui.mine.pendingNotices
 import com.github.mytv.box.ui.navigation.AddSourceRoute
+import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.HomeRoute
 import com.github.mytv.box.ui.navigation.LibraryRoute
@@ -151,6 +152,7 @@ private val TOP_LEVEL = listOf(
 
 /** 当前页对应的海报地址（详情、点播播放、媒体库播放）。 */
 private fun coverPicOf(key: NavKey?): String? = when (key) {
+    is CatalogDetailRoute -> key.item.poster ?: key.item.backdrop
     is DetailRoute -> key.pic
     is VodPlayerRoute -> key.vodPic
     is UrlPlayerRoute -> key.pic

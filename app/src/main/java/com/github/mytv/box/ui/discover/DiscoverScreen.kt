@@ -100,6 +100,7 @@ import com.github.mytv.box.data.DiscoverSections
 import com.github.mytv.box.ui.components.GlassBottomSheet
 import com.github.mytv.box.ui.components.MessageBox
 import com.github.mytv.box.ui.library.LibrarySettingsRoute
+import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.SearchQueryRoute
 import com.github.mytv.box.ui.navigation.SettingsRoute
 import com.github.mytv.box.ui.theme.CoverColor
@@ -144,6 +145,9 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
     var calendar by remember { mutableStateOf<CatalogSection?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val showCatalogDetail: (CatalogItem) -> Unit = { item ->
+        if (tv) open(CatalogDetailRoute(item)) else detail = item
+    }
 
     val searchInSources: (CatalogItem) -> Unit = remember(container, open) {
         { item ->
@@ -171,14 +175,14 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
             !ui.prefs.enabled -> DiscoverDisabled(onSettings = { open(SettingsRoute("sources")) })
             tv -> TvDiscover(
                 ui = ui, vm = vm, onBack = back, onSearch = vm::openSearch, onEdit = { editor = true },
-                onDetail = { detail = it }, onSearchItem = searchInSources,
+                onDetail = showCatalogDetail, onSearchItem = searchInSources,
                 onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster; vm.loadHeroIntro(it) },
                 onCalendar = { calendar = it },
                 onTmdbKey = { open(LibrarySettingsRoute) },
             )
             else -> PhoneDiscover(
                 ui = ui, vm = vm, onBack = back, onSearch = vm::openSearch, onEdit = { editor = true },
-                onDetail = { detail = it }, onSearchItem = searchInSources,
+                onDetail = showCatalogDetail, onSearchItem = searchInSources,
                 onGenre = { genre = it }, onMore = { listSection = it }, onHero = { heroPoster = it.poster; vm.loadHeroIntro(it) },
                 onCalendar = { calendar = it },
                 onTmdbKey = { open(LibrarySettingsRoute) },
@@ -200,27 +204,27 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
     genre?.let { card ->
         GenreSheet(
             card = card, onDismiss = { genre = null },
-            onDetail = { genre = null; detail = it }, onSearchItem = searchInSources,
+            onDetail = { genre = null; showCatalogDetail(it) }, onSearchItem = searchInSources,
         )
     }
     listSection?.let { section ->
         CatalogListSheet(
             section = section, onDismiss = { listSection = null },
-            onDetail = { listSection = null; detail = it },
+            onDetail = { listSection = null; showCatalogDetail(it) },
             onGenre = { listSection = null; genre = it },
         )
     }
     calendar?.let { section ->
         AiringCalendarSheet(
             section = section, onDismiss = { calendar = null },
-            onDetail = { calendar = null; detail = it },
+            onDetail = { calendar = null; showCatalogDetail(it) },
         )
     }
     if (ui.search.open) {
         CatalogSearchSheet(
             state = ui.search, vm = vm,
             onDismiss = vm::closeSearch,
-            onOpenItem = { vm.closeSearch(); detail = it },
+            onOpenItem = { vm.closeSearch(); showCatalogDetail(it) },
         )
     }
 }
