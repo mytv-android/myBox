@@ -3,16 +3,19 @@ package com.mytv.box.ui.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -26,8 +29,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
@@ -58,15 +62,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,22 +84,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.RoundedPolygon
 import com.mytv.box.data.ConfigPreview
 import com.mytv.box.tvbox.Depot
 import com.mytv.box.tvbox.LocalEndpoint
+import com.mytv.box.ui.components.GlassAction
+import com.mytv.box.ui.components.GlassActionRow
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.components.PanelDivider
+import com.mytv.box.ui.components.glassFieldColors
 import com.mytv.box.ui.remote.Incoming
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.FilmTitleXlStyle
+import com.mytv.box.ui.theme.LargeTitleStyle
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.PageSubtitleStyle
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.vod.BrandMark
 import com.mytv.box.ui.vod.DiagnosticsCard
 import com.mytv.box.ui.vod.QrCode
@@ -105,10 +129,10 @@ import com.mytv.box.vod.LoadProgress
 import com.mytv.box.vod.LoadStep
 import com.mytv.box.vod.RecentConfig
 import com.mytv.box.vod.db.ConfigMeta
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** 品牌渐变背景（设计稿 S01：下载前用品牌渐变；电视只做渐变压暗，不依赖模糊）。 */
 @Composable
@@ -137,7 +161,7 @@ fun ConfigLoadingScreen(progress: LoadProgress?, fallbackTitle: String, onHistor
     val steps = progress?.steps.orEmpty()
     val running = steps.firstOrNull { it.status == LoadStep.Status.RUNNING }
     Box(
-        Modifier.fillMaxSize().brandBackground().onPreviewKeyEvent { e ->
+        Modifier.fillMaxSize().then(if (tv) Modifier.brandBackground() else Modifier).onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
             when (e.key) {
                 Key.Menu -> { onSwitch(); true }
@@ -147,23 +171,29 @@ fun ConfigLoadingScreen(progress: LoadProgress?, fallbackTitle: String, onHistor
             }
         },
     ) {
+        // 设计稿 S01 v0.7：下载前铺品牌色网格；电视保持品牌渐变
+        if (!tv) AmbientBackdrop(null, Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = if (tv) 48.dp else 24.dp, vertical = if (tv) 27.dp else 16.dp),
-            horizontalAlignment = if (tv) Alignment.Start else Alignment.CenterHorizontally,
+                .padding(horizontal = if (tv) 48.dp else Space.Page, vertical = if (tv) 27.dp else 16.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
-            AnimatedVisibility(progress?.note != null, enter = fadeIn()) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50), modifier = Modifier.padding(bottom = 16.dp)) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AltRoute, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(progress?.note.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                    }
+            AnimatedVisibility(progress?.note != null, enter = fadeIn(), modifier = if (tv) Modifier else Modifier.align(Alignment.CenterHorizontally)) {
+                // 线路回退提示：电视是 tertiary 实心胶囊，手机是玻璃胶囊（设计稿 S01「线路一超时，已改用线路二」）
+                Row(
+                    Modifier.padding(bottom = 16.dp)
+                        .then(if (tv) Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(50)) else Modifier.glass(RoundedCornerShape(50)))
+                        .padding(start = 14.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.AltRoute, null, Modifier.size(18.dp), tint = if (tv) LocalContentColor.current else MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(8.dp))
+                    Text(progress?.note.orEmpty(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (tv) null else FontWeight.Medium)
                 }
             }
-            Spacer(Modifier.height(if (tv) 24.dp else 48.dp))
-            BrandMark(subtitle = progress?.title ?: fallbackTitle, size = if (tv) 96 else 112)
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(if (tv) 24.dp else 72.dp))
+            if (tv) BrandMark(subtitle = progress?.title ?: fallbackTitle, size = 96) else BrandWordmark(progress?.title ?: fallbackTitle)
+            Spacer(Modifier.height(if (tv) 28.dp else 40.dp))
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp)) {
                     if (slow) LoadingIndicator(Modifier.size(40.dp))
@@ -176,19 +206,22 @@ fun ConfigLoadingScreen(progress: LoadProgress?, fallbackTitle: String, onHistor
                 if (running?.label == "下载配置" && slow) {
                     LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
                 }
-                Spacer(Modifier.height(8.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        steps.forEach { StepRow(it) }
-                        if (steps.isEmpty()) StepRow(LoadStep("下载配置", LoadStep.Status.RUNNING))
-                    }
+                Spacer(Modifier.height(if (tv) 8.dp else 14.dp))
+                // 步骤清单：电视是实心卡片，手机是玻璃面板（设计稿 S01 `.a7-panel.glass`）
+                Column(
+                    Modifier.fillMaxWidth().then(
+                        if (tv) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(12.dp)) else Modifier.glass(PanelShape),
+                    ).padding(vertical = if (tv) 8.dp else 12.dp, horizontal = if (tv) 0.dp else 4.dp),
+                ) {
+                    steps.forEach { StepRow(it) }
+                    if (steps.isEmpty()) StepRow(LoadStep("下载配置", LoadStep.Status.RUNNING))
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (tv) 24.dp else 32.dp))
                 if (tv) {
                     KeyHint("返回", "先看观看历史")
                     KeyHint("菜单", "换仓库或线路")
                 } else {
-                    OutlinedButton(onClick = onHistory, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    FilledTonalButton(onClick = onHistory, modifier = Modifier.align(Alignment.CenterHorizontally).height(48.dp), contentPadding = PaddingValues(horizontal = 22.dp)) {
                         Icon(Icons.Rounded.History, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("先看观看历史")
@@ -278,14 +311,16 @@ fun ConfigErrorScreen(
         else -> "配置加载失败"
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        if (!tv) AmbientBackdrop(null, Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = if (tv) 48.dp else 20.dp, vertical = if (tv) 27.dp else 16.dp),
+                .padding(horizontal = if (tv) 48.dp else Space.Page, vertical = if (tv) 27.dp else 16.dp),
         ) {
             Column(Modifier.widthIn(max = 720.dp)) {
-                ShapedIcon(Icons.Rounded.DataObject, MaterialShapes.Cookie6Sided, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                if (!tv) Spacer(Modifier.height(36.dp))
+                ShapedIcon(Icons.Rounded.DataObject, MaterialShapes.Cookie9Sided, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                 Spacer(Modifier.height(16.dp))
-                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(title, style = if (tv) MaterialTheme.typography.headlineSmall else LargeTitleStyle)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "「${failure?.title ?: url}」" + (failure?.message ?: fallbackMessage) +
@@ -293,7 +328,8 @@ fun ConfigErrorScreen(
                         (errorColumn?.takeIf { failure?.message?.contains("列") != true }?.let { "（第 $it 列附近）" } ?: "") +
                         // 设计稿 S20：能判断不是用户网络问题时直接说清楚，少一次瞎折腾
                         if (failure?.httpCode != null && online) "。这不是你的网络问题，其它网站都能打开。" else "",
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = if (tv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val text = failure?.text
                 if (text != null && failure.line != null) {
@@ -321,9 +357,20 @@ fun ConfigErrorScreen(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                InfoRow(Icons.Rounded.Link, "配置地址", url)
-                if (meta != null && meta.lastSuccess > 0) {
-                    InfoRow(Icons.Rounded.Schedule, "上次成功", "${relativeTime(meta.lastSuccess)}，${meta.siteCount} 个站点")
+                if (tv) {
+                    InfoRow(Icons.Rounded.Link, "配置地址", url)
+                    if (meta != null && meta.lastSuccess > 0) {
+                        InfoRow(Icons.Rounded.Schedule, "上次成功", "${relativeTime(meta.lastSuccess)}，${meta.siteCount} 个站点")
+                    }
+                } else {
+                    // 设计稿 S01 v0.7：地址与上次成功放在一块玻璃面板上
+                    GlassPanel {
+                        PanelInfo(Icons.Rounded.Link, "配置地址", url)
+                        if (meta != null && meta.lastSuccess > 0) {
+                            PanelDivider()
+                            PanelInfo(Icons.Rounded.Schedule, "上次成功", "${relativeTime(meta.lastSuccess)}，${meta.siteCount} 个站点")
+                        }
+                    }
                 }
                 Spacer(Modifier.height(20.dp))
                 if (failure?.needsKey == true) {
@@ -353,7 +400,15 @@ fun ConfigErrorScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (!tv) {
+                    // 设计稿 S01 v0.7：次要恢复办法是一排玻璃按钮
+                    GlassActionRow {
+                        GlassAction(Icons.Rounded.Refresh, "重试", onRetry)
+                        if (failure?.text != null) GlassAction(Icons.Rounded.Description, "查看原文", { showRaw = true })
+                        GlassAction(Icons.Rounded.SwapHoriz, "换仓库", onSwitch)
+                        if (onEditUrl != null) GlassAction(Icons.Rounded.Edit, "改地址", onEditUrl)
+                    }
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(onClick = onRetry, modifier = Modifier.weight(1f).tvFocus(RoundedCornerShape(50))) {
                         Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("重试")
                     }
@@ -366,7 +421,7 @@ fun ConfigErrorScreen(
                         Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("换仓库")
                     }
                 }
-                if (onEditUrl != null) {
+                if (onEditUrl != null && tv) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = onEditUrl, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
                         Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
@@ -392,7 +447,7 @@ fun ConfigErrorScreen(
         }
     }
     if (showRaw && failure?.text != null) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showRaw = false },
             title = { Text("配置原文") },
             text = {
@@ -418,7 +473,7 @@ fun ConfigErrorScreen(
 private fun KeyDialog(name: String, initial: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var key by remember { mutableStateOf(initial) }
     var visible by remember { mutableStateOf(false) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Key, null) },
         title = { Text("这份配置是加密的") },
@@ -428,9 +483,10 @@ private fun KeyDialog(name: String, initial: String, onDismiss: () -> Unit, onSu
                     if (initial.isNotBlank()) "「$name」的密钥没能解开配置，核对一下再试。" else "「$name」的内容不是明文，地址里也没有带密钥。输入配置作者提供的密钥后再试一次。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedTextField(
+                TextField(
                     value = key, onValueChange = { key = it.trim() },
                     label = { Text("密钥") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    shape = if (LocalIsTv.current) TextFieldDefaults.shape else GlassFieldShape, colors = glassFieldColors(),
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { visible = !visible }) {
@@ -457,12 +513,14 @@ private fun Snippet(text: String, line: Int) {
     val lines = text.lines()
     val from = (line - 4).coerceAtLeast(1)
     val to = (line + 3).coerceAtMost(lines.size)
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
+    val tv = LocalIsTv.current
+    val base = if (tv) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+    Box(Modifier.fillMaxWidth().then(if (tv) Modifier.background(base, RoundedCornerShape(12.dp)) else Modifier.glass(RoundedCornerShape(24.dp)))) {
+        Column(Modifier.padding(vertical = if (tv) 8.dp else 12.dp)) {
             for (n in from..to) {
                 val bad = n == line
-                Row(Modifier.fillMaxWidth().background(if (bad) MaterialTheme.colorScheme.errorContainer.copy(alpha = .5f) else MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                    Box(Modifier.width(3.dp).height(20.dp).background(if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerHigh))
+                Row(Modifier.fillMaxWidth().background(if (bad) MaterialTheme.colorScheme.errorContainer.copy(alpha = .5f) else base)) {
+                    Box(Modifier.width(3.dp).height(20.dp).background(if (bad) MaterialTheme.colorScheme.error else base))
                     Text(
                         n.toString().padStart(4), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(horizontal = 6.dp),
@@ -476,6 +534,36 @@ private fun Snippet(text: String, line: Int) {
         }
     }
 }
+
+/** 玻璃面板里的一行信息（设计稿 S01 `.li`：小字标签在上、值在下）。 */
+@Composable
+private fun PanelInfo(icon: ImageVector, label: String, value: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Space.RowMin).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 手机的品牌字标（设计稿 S01 `.a7-word`）：88 dp 四角饼干形标记，下面是 52 sp 的「myBox」与当前仓库。 */
+@Composable
+private fun BrandWordmark(subtitle: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(88.dp).clip(MaterialShapes.Cookie4Sided.toShape()).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("myBox", style = WordmarkStyle.copy(fontSize = 52.sp))
+            if (subtitle != null) Text(subtitle, style = PageSubtitleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** 「myBox」字标：特粗、收紧字距（设计稿 `.a7-word`）。 */
+private val WordmarkStyle = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, lineHeight = 52.sp, letterSpacing = (-1.2).sp)
 
 @Composable
 private fun InfoRow(icon: ImageVector, label: String, value: String) {
@@ -546,57 +634,77 @@ fun WelcomeScreen(
         AddWay(Icons.Rounded.Dns, MaterialShapes.Clover4Leaf, "连接 Emby / Jellyfin", "自动发现局域网里的服务器", onLibrary),
         AddWay(Icons.Rounded.Cloud, MaterialShapes.Arch, "添加 NAS 或网盘", "SMB 共享、WebDAV、AList，直接播放", onLibrary),
     )
-    Box(Modifier.fillMaxSize().brandBackground()) {
+    // 设计稿 S02 v0.7：品牌色网格氛围底，左对齐的字标与宋体大字，五种方式放在一块玻璃面板上
+    val shapes = listOf(
+        MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary,
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+    )
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackdrop(null, Modifier.fillMaxSize())
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
         ) {
-            Spacer(Modifier.height(24.dp))
-            BrandMark(size = 88)
-            Spacer(Modifier.height(20.dp))
-            Text("把你的片源装进来", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "myBox 是播放器，本身不提供任何影视内容。添加你有权使用的配置地址或媒体服务器后就能开始看。",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.widthIn(max = 480.dp),
-            )
-            Spacer(Modifier.height(24.dp))
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ways.forEach { w ->
-                    Card(
-                        onClick = w.onClick,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(12.dp), 1.03f),
-                    ) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ShapedIcon(w.icon, w.shape, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, 48)
-                            Spacer(Modifier.width(14.dp))
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
+                Spacer(Modifier.height(56.dp))
+                Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(44.dp).clip(MaterialShapes.Cookie4Sided.toShape()).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                        }
+                        Text("myBox", style = WordmarkStyle.copy(fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-.8).sp))
+                    }
+                    Text("把你的片源装进来", style = FilmTitleXlStyle.copy(fontSize = 38.sp, lineHeight = 48.sp, color = MaterialTheme.colorScheme.onSurface, shadow = null), modifier = Modifier.padding(top = 6.dp))
+                    Text(
+                        "myBox 是播放器，本身不提供任何影视内容。添加你有权使用的配置地址或媒体服务器后就能开始看。",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(28.dp))
+                GlassPanel {
+                    ways.forEachIndexed { i, w ->
+                        if (i > 0) PanelDivider()
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClick = w.onClick).heightIn(min = 68.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            val (bg, fg) = shapes[i % shapes.size]
+                            ShapedIcon(w.icon, w.shape, bg, fg, 44)
                             Column(Modifier.weight(1f)) {
-                                Text(w.title, style = MaterialTheme.typography.titleMedium)
-                                Text(w.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(w.title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp), fontWeight = FontWeight.Medium)
+                                Text(w.text, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Icon(Icons.Rounded.ChevronRight, null)
+                            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
                 if (history.isNotEmpty()) {
-                    Text("最近用过", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                    history.take(3).forEach { h ->
-                        Surface(onClick = { onAdd(h.url) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.History, null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(12.dp))
+                    Text(
+                        "最近用过", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 10.dp),
+                    )
+                    GlassPanel {
+                        history.take(3).forEachIndexed { i, h ->
+                            if (i > 0) PanelDivider()
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onAdd(h.url) }.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.History, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(18.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(h.url, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                    if (h.name.isNotBlank()) Text(h.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(h.url, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = FontWeight.Medium)
+                                    if (h.name.isNotBlank()) Text(h.name, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
-                TextButton(onClick = onRestore, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                TextButton(onClick = onRestore, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).height(48.dp)) {
                     Icon(Icons.Rounded.SettingsBackupRestore, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("从备份恢复")
@@ -746,7 +854,7 @@ private fun TvWelcome(
 @Composable
 fun PushDialog(onDismiss: () -> Unit) {
     val address = pushAddress()
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("从电脑或其它手机推送") },
         text = {
