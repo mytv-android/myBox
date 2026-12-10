@@ -28,6 +28,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -48,7 +57,6 @@ import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -60,8 +68,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -107,7 +114,25 @@ import com.mytv.box.media.emby.EmbySortBy
 import com.mytv.box.media.emby.ItemFilter
 import com.mytv.box.media.emby.PlayMethod
 import com.mytv.box.media.emby.SortOrder
+import com.mytv.box.ui.components.GlassAction
+import com.mytv.box.ui.components.GlassActionRow
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassBottomSheet
+import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.library.common.HeroImage
+import com.mytv.box.ui.library.common.LibDivider
+import com.mytv.box.ui.library.common.LibGroupItem
+import com.mytv.box.ui.library.common.LibPanel
+import com.mytv.box.ui.library.common.LibTextField
+import com.mytv.box.ui.library.common.glassChipBorder
+import com.mytv.box.ui.library.common.glassChipColors
+import com.mytv.box.ui.library.common.heroTitleStyle
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.AmbientShade
+import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.library.EmbyItemRoute
 import com.mytv.box.ui.library.EmbyLibraryRoute
 import com.mytv.box.ui.library.EmbyLiveRoute
@@ -256,10 +281,10 @@ fun EmbyLibraryScreen(container: AppContainer, nav: Navigator, route: EmbyLibrar
             route.title, nav::back,
             subtitle = if (state.total > 0 && route.special == null) "${state.total} 项" else null,
             actions = {
-                IconButton(onClick = { nav.open(EmbySearchRoute(account.id)) }) { Icon(Icons.Rounded.Search, "搜索") }
+                PageAction(Icons.Rounded.Search, "搜索", onClick = { nav.open(EmbySearchRoute(account.id)) })
                 if (route.special == null) {
                     Box {
-                        IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "排序") }
+                        PageAction(Icons.AutoMirrored.Rounded.Sort, "排序", onClick = { sortOpen = true })
                         DropdownMenu(sortOpen, { sortOpen = false }) {
                             EmbySort.entries.forEach { s ->
                                 DropdownMenuItem(text = { Text(s.label) }, trailingIcon = { if (model.sort == s) Icon(Icons.Rounded.Check, null) }, onClick = { sortOpen = false; model.set(sort = s) })
@@ -277,7 +302,11 @@ fun EmbyLibraryScreen(container: AppContainer, nav: Navigator, route: EmbyLibrar
                 if (route.special == null) {
                     Row(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EmbyFilter.entries.forEach { f ->
-                            FilterChip(model.filter == f, { model.set(filter = f) }, label = { Text(f.label) }, leadingIcon = if (model.filter == f) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null)
+                            FilterChip(
+                                model.filter == f, { model.set(filter = f) }, label = { Text(f.label) },
+                                leadingIcon = if (model.filter == f) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+                                colors = glassChipColors(), border = glassChipBorder(model.filter == f),
+                            )
                         }
                     }
                 }
@@ -434,7 +463,8 @@ fun EmbyItemScreen(container: AppContainer, nav: Navigator, route: EmbyItemRoute
                             play = { item, choice -> scope.launch { startPlayback(container, nav, account, item, choice, onError) } },
                             openSheet = { sheetFor = it },
                             onError = onError,
-                            modifier = Modifier.padding(outer),
+                            // 手机：氛围底和大图一直铺到状态栏下面，内容自己让开系统栏
+                            modifier = if (LocalIsTv.current) Modifier.padding(outer) else Modifier,
                         )
                     }
                 }
@@ -483,12 +513,14 @@ private fun EmbyDetail(
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(target?.id) { if (tv && target != null) runCatching { focus.requestFocus() } }
-    val gutter = horizontalGutter()
+    // 手机（设计稿 v0.7 详情）：文字对齐页边距 24 dp，列表面板离屏幕边 16 dp
+    val gutter = if (tv) horizontalGutter() else Space.Page
+    val titleGutter = gutter - phoneDp(8.dp)
 
     val info: LazyListScope.() -> Unit = {
         item(key = "head") {
             Column(Modifier.padding(horizontal = gutter)) {
-                Text(head.name, style = MaterialTheme.typography.headlineMedium)
+                Text(head.name, style = if (tv) MaterialTheme.typography.headlineMedium else heroTitleStyle())
                 val meta = listOfNotNull(
                     head.productionYear?.toString(),
                     head.genres.take(3).joinToString(" / ").ifEmpty { null },
@@ -508,7 +540,29 @@ private fun EmbyDetail(
                         modifier = Modifier.padding(top = 8.dp).then(if (!tv) Modifier.clickable { expanded = !expanded } else Modifier),
                     )
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+                if (!tv) {
+                    // 手机：主按钮占满一行，次要动作排成一行玻璃按钮（设计稿 `.gbtn-row`）
+                    Button(
+                        onClick = { target?.let { play(it, EmbyPlayChoice()) } }, enabled = target != null,
+                        modifier = Modifier.padding(top = 18.dp).fillMaxWidth().height(56.dp).focusRequester(focus),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    GlassActionRow(Modifier.padding(top = 12.dp)) {
+                        if (resumeMs != null) GlassAction(Icons.Rounded.Replay, "从头播放", onClick = { target?.let { play(it, EmbyPlayChoice(startPositionMs = 0)) } })
+                        if (target != null) GlassAction(Icons.Rounded.Tune, "版本与字幕", onClick = { openSheet(target) })
+                        GlassAction(
+                            Icons.Rounded.DoneAll, if (head.isPlayed) "已看" else "标为已看",
+                            onClick = { model.toggle(head, played = !head.isPlayed, onError = onError) }, selected = head.isPlayed,
+                        )
+                        GlassAction(
+                            if (head.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (head.isFavorite) "已收藏" else "收藏",
+                            onClick = { model.toggle(head, favorite = !head.isFavorite, onError = onError) }, selected = head.isFavorite,
+                        )
+                    }
+                } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
                     Button(onClick = { target?.let { play(it, EmbyPlayChoice()) } }, enabled = target != null, modifier = Modifier.focusRequester(focus)) {
                         Icon(Icons.Rounded.PlayArrow, null)
                         Spacer(Modifier.width(6.dp))
@@ -539,7 +593,7 @@ private fun EmbyDetail(
         }
         val people = head.people.filter { it.type == "Actor" || it.type == "Director" }.take(20)
         if (people.isNotEmpty()) {
-            item(key = "cast-title") { SectionTitle("演职员", Modifier.padding(horizontal = gutter)) }
+            item(key = "cast-title") { SectionTitle("演职员", Modifier.padding(horizontal = titleGutter)) }
             item(key = "cast") {
                 LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(people, key = { it.id + it.role }) { p ->
@@ -553,7 +607,7 @@ private fun EmbyDetail(
             }
         }
         if (data.similar.isNotEmpty()) {
-            item(key = "similar-title") { SectionTitle("相似内容", Modifier.padding(horizontal = gutter)) }
+            item(key = "similar-title") { SectionTitle("相似内容", Modifier.padding(horizontal = titleGutter)) }
             item(key = "similar") {
                 LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(data.similar, key = { "s" + it.id }) { s ->
@@ -576,12 +630,13 @@ private fun EmbyDetail(
                             onClick = { model.selectSeason(data.series.id, season.id) },
                             label = { Text(season.name + if (unplayed > 0) "  $unplayed 集未看" else "") },
                             leadingIcon = if (unplayed == 0 && season.isPlayed) ({ Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp)) }) else null,
+                            colors = glassChipColors(), border = glassChipBorder(season.id == seasonId),
                         )
                     }
                 }
             }
             if (seasonEpisodes.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }
-            items(seasonEpisodes, key = { "ep" + it.id }) { ep ->
+            itemsIndexed(seasonEpisodes, key = { _, e -> "ep" + e.id }) { epIndex, ep ->
                 val pos = ep.userData?.positionMillis ?: 0
                 val runtime = ep.runtimeMillis
                 val sub = when {
@@ -590,14 +645,19 @@ private fun EmbyDetail(
                     runtime != null -> Fmt.runtime((runtime / 60_000).toInt())
                     else -> null
                 }
-                Box(Modifier.padding(horizontal = gutter - 8.dp).graphicsLayer { alpha = if (ep.isPlayed) .6f else 1f }) {
+                // 手机：一季的集数拼成一张玻璃面板
+                LibGroupItem(epIndex, seasonEpisodes.size, Modifier.padding(horizontal = gutter - 8.dp)) {
+                Box(Modifier.graphicsLayer { alpha = if (ep.isPlayed) .6f else 1f }) {
                     FocusListRow(
                         title = "${ep.indexNumber ?: ""}. ${ep.name}",
                         subtitle = sub,
                         selected = ep.id == target?.id,
                         leading = {
                             if (ep.isPlayed) Icon(Icons.Rounded.Check, "已看")
-                            else AsyncImage(client.imageFor(ep, EmbyImageType.Primary, maxWidth = 200, withToken = true), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else AsyncImage(
+                                client.imageFor(ep, EmbyImageType.Primary, maxWidth = 200, withToken = true), null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.clip(RoundedCornerShape(10.dp))),
+                            )
                         },
                         onClick = { play(ep, EmbyPlayChoice()) },
                         onLongClick = { model.toggle(ep, played = !ep.isPlayed, onError = onError) },
@@ -614,6 +674,7 @@ private fun EmbyDetail(
                         )
                     }
                 }
+                }
             }
         }
     }
@@ -621,7 +682,11 @@ private fun EmbyDetail(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val backdrop = client.imageFor(head, EmbyImageType.Backdrop, maxWidth = 1600, withToken = true)
         val wide = maxWidth >= 840.dp
-        if (backdrop != null) {
+        if (!tv) {
+            // 手机（设计稿 S15 / S08 v0.7）：这部的封面铺成氛围底，清晰的大图下缘融进去
+            AmbientBackdrop(backdrop ?: client.imageFor(head, EmbyImageType.Primary, maxWidth = 600, withToken = true), Modifier.fillMaxSize(), AmbientShade.Deep)
+            if (backdrop != null && !wide) HeroImage(backdrop, Modifier.fillMaxWidth().aspectRatio(16f / 10f))
+        } else if (backdrop != null) {
             AsyncImage(
                 backdrop, null, contentScale = ContentScale.Crop, alpha = if (wide) .35f else .5f,
                 modifier = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f),
@@ -631,18 +696,23 @@ private fun EmbyDetail(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surface))),
             )
         }
-        Column(Modifier.fillMaxSize()) {
+        val navBottom = if (tv) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        Column(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.statusBarsPadding())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                com.mytv.box.ui.components.BackButton(nav::back)
+                if (tv) {
+                    com.mytv.box.ui.components.BackButton(nav::back)
+                } else {
+                    GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = nav::back, modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 10.dp))
+                }
                 Text(account.server.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (wide && data.series != null) {
                 Row(Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.weight(.48f).fillMaxHeight(), contentPadding = PaddingValues(top = 24.dp), content = info)
-                    LazyColumn(Modifier.weight(.52f).fillMaxHeight(), content = episodesList)
+                    LazyColumn(Modifier.weight(.48f).fillMaxHeight(), contentPadding = PaddingValues(top = 24.dp, bottom = navBottom), content = info)
+                    LazyColumn(Modifier.weight(.52f).fillMaxHeight(), contentPadding = PaddingValues(bottom = navBottom), content = episodesList)
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (backdrop != null && !wide) 120.dp else 16.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (backdrop != null && !wide) (if (tv) 120.dp else 136.dp) else 16.dp, bottom = navBottom)) {
                     info.invoke(this)
                     episodesList.invoke(this)
                 }
@@ -674,9 +744,11 @@ fun EmbyPlaySheet(container: AppContainer, account: EmbyAccount, item: EmbyItem,
     var sourceId by remember { mutableStateOf<String?>(null) }
     var audio by remember { mutableStateOf<Int?>(null) }
     var subtitle by remember { mutableStateOf<Int?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val tv = LocalIsTv.current
+    GlassBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text(item.seriesName ?: item.name, style = MaterialTheme.typography.titleLarge)
+            // 手机（设计稿 `.sheet-t`）：700 / 24 sp 的面板标题
+            Text(item.seriesName ?: item.name, style = if (tv) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold))
             val pos = item.userData?.positionMillis?.takeIf { item.isResumable }
             Text(
                 listOfNotNull(item.episodeLabel, item.name.takeIf { item.seriesName != null }, item.runtimeMillis?.let { Fmt.runtime((it / 60_000).toInt()) }, pos?.let { "从 ${Fmt.clock(it)} 继续" }).joinToString("，"),
@@ -690,7 +762,16 @@ fun EmbyPlaySheet(container: AppContainer, account: EmbyAccount, item: EmbyItem,
                     val chosen = versions.firstOrNull { it.source.id == sourceId } ?: s.value.preferred ?: versions.firstOrNull()
                     SectionTitle("版本")
                     versions.forEach { v ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        // 手机（设计稿 `.ver-opt`）：每个版本一块 22 dp 圆角的半透明底，选中的换成 secondaryContainer
+                        val verShape = RoundedCornerShape(22.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (tv) Modifier else Modifier.padding(vertical = 3.dp).clip(verShape)
+                                    .background(if (v == chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .42f), verShape)
+                                    .padding(top = 8.dp, bottom = 8.dp, end = 16.dp),
+                            ),
+                        ) {
                             RadioButton(selected = v == chosen, onClick = { sourceId = v.source.id; audio = null; subtitle = null }, enabled = v.playMethod != null)
                             Column(Modifier.weight(1f)) {
                                 Text(v.label, style = MaterialTheme.typography.bodyLarge)
@@ -710,18 +791,23 @@ fun EmbyPlaySheet(container: AppContainer, account: EmbyAccount, item: EmbyItem,
                     val subs = streams.filter { it.type == "Subtitle" }
                     val audioIndex = audio ?: chosen?.source?.defaultAudioStreamIndex ?: audios.firstOrNull { it.isDefault }?.index
                     val subIndex = subtitle ?: chosen?.source?.defaultSubtitleStreamIndex ?: -1
-                    Picker("音轨", audios.firstOrNull { it.index == audioIndex }?.displayTitle ?: "默认", audios.map { it.index to (it.displayTitle ?: it.codec ?: "音轨 ${it.index}") }, icon = Icons.Rounded.Audiotrack) { audio = it }
-                    Picker(
-                        "字幕",
-                        subs.firstOrNull { it.index == subIndex }?.let { (it.displayTitle ?: it.language ?: "字幕") + if (it.isExternal) " 外挂" else "" } ?: "不加载",
-                        listOf(-1 to "不加载") + subs.map { it.index to ((it.displayTitle ?: it.language ?: "字幕 ${it.index}") + if (it.isExternal) " 外挂" else "") },
-                        icon = Icons.Rounded.Subtitles,
-                    ) { subtitle = it }
-                    Picker("最高码率", BITRATES.first { it.first == bitrate }.second, BITRATES.map { (it.first ?: 0L).toInt() to it.second }, icon = Icons.Rounded.Speed) { v -> bitrate = BITRATES.firstOrNull { (it.first ?: 0L).toInt() == v }?.first }
+                    // 手机：三行放进一张玻璃面板
+                    LibPanel {
+                        Picker("音轨", audios.firstOrNull { it.index == audioIndex }?.displayTitle ?: "默认", audios.map { it.index to (it.displayTitle ?: it.codec ?: "音轨 ${it.index}") }, icon = Icons.Rounded.Audiotrack) { audio = it }
+                        LibDivider()
+                        Picker(
+                            "字幕",
+                            subs.firstOrNull { it.index == subIndex }?.let { (it.displayTitle ?: it.language ?: "字幕") + if (it.isExternal) " 外挂" else "" } ?: "不加载",
+                            listOf(-1 to "不加载") + subs.map { it.index to ((it.displayTitle ?: it.language ?: "字幕 ${it.index}") + if (it.isExternal) " 外挂" else "") },
+                            icon = Icons.Rounded.Subtitles,
+                        ) { subtitle = it }
+                        LibDivider()
+                        Picker("最高码率", BITRATES.first { it.first == bitrate }.second, BITRATES.map { (it.first ?: 0L).toInt() to it.second }, icon = Icons.Rounded.Speed) { v -> bitrate = BITRATES.firstOrNull { (it.first ?: 0L).toInt() == v }?.first }
+                    }
                     Button(
                         onClick = { onPlay(EmbyPlayChoice(mediaSourceId = chosen?.source?.id, audioStreamIndex = audio, subtitleStreamIndex = subtitle, maxBitrate = bitrate)) },
                         enabled = chosen?.playMethod != null,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = if (tv) 12.dp else 16.dp).then(if (tv) Modifier else Modifier.height(52.dp)),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null)
                         Spacer(Modifier.width(6.dp))
@@ -769,7 +855,7 @@ fun EmbySearchScreen(container: AppContainer, nav: Navigator, route: EmbySearchR
         LibraryPage("在 ${account.server.name} 里搜索", nav::back) { padding ->
             val gutter = horizontalGutter()
             Column(Modifier.fillMaxSize().padding(padding)) {
-                OutlinedTextField(
+                LibTextField(
                     query, { query = it }, singleLine = true, placeholder = { Text("片名、剧名") },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -813,7 +899,8 @@ fun EmbyLiveScreen(container: AppContainer, nav: Navigator, route: EmbyLiveRoute
                 is Load.Ready -> ListDetailPanes(showDetail = false, modifier = Modifier.padding(padding), listFraction = .45f, list = {
                     LazyColumn(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
                         if (c.value.isEmpty()) item { com.mytv.box.ui.library.common.EmptyHint("服务器上没有频道。") }
-                        items(c.value, key = { it.id }) { ch ->
+                        itemsIndexed(c.value, key = { _, ch -> ch.id }) { i, ch ->
+                            LibGroupItem(i, c.value.size, Modifier.padding(horizontal = phoneDp(8.dp))) {
                             FocusListRow(
                                 title = listOfNotNull(ch.channelNumber, ch.name).joinToString("  "),
                                 subtitle = ch.currentProgram?.name?.let { "正在播：$it" },
@@ -825,6 +912,7 @@ fun EmbyLiveScreen(container: AppContainer, nav: Navigator, route: EmbyLiveRoute
                                 },
                                 trailing = { IconButton(onClick = { selected = ch }) { Icon(Icons.Rounded.Tune, "节目单") } },
                             )
+                            }
                         }
                     }
                 }, detail = {
@@ -833,7 +921,7 @@ fun EmbyLiveScreen(container: AppContainer, nav: Navigator, route: EmbyLiveRoute
             }
         }
         error?.let { msg ->
-            AlertDialog(onDismissRequest = { error = null }, confirmButton = { TextButton(onClick = { error = null }) { Text("知道了") } }, title = { Text("无法播放") }, text = { Text(msg) })
+            GlassAlertDialog(onDismissRequest = { error = null }, confirmButton = { TextButton(onClick = { error = null }) { Text("知道了") } }, title = { Text("无法播放") }, text = { Text(msg) })
         }
     }
 }

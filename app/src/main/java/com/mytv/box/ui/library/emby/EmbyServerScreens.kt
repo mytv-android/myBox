@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -38,10 +41,11 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import com.mytv.box.ui.components.PageAction
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -61,6 +65,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -78,9 +84,17 @@ import com.mytv.box.ui.library.common.Fmt
 import com.mytv.box.ui.library.common.FocusBox
 import com.mytv.box.ui.library.common.FocusListRow
 import com.mytv.box.ui.library.common.LetterAvatar
+import com.mytv.box.ui.library.common.GlassSegmented
+import com.mytv.box.ui.library.common.LibGroupItem
+import com.mytv.box.ui.library.common.LibTextField
 import com.mytv.box.ui.library.common.LibraryPage
 import com.mytv.box.ui.library.common.SectionTitle
 import com.mytv.box.ui.library.common.horizontalGutter
+import com.mytv.box.ui.library.common.pageInset
+import com.mytv.box.ui.library.common.pagePadding
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.library.common.phoneGlass
+import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.Navigator
 import kotlinx.coroutines.launch
@@ -127,27 +141,31 @@ fun EmbyAddServerScreen(container: AppContainer, nav: Navigator) {
         }
     }
 
-    LibraryPage("添加媒体服务器", onBack = nav::back, actions = {
+    val tv = LocalIsTv.current
+    LibraryPage("添加媒体服务器", onBack = nav::back, subtitle = if (tv) null else "Emby 和 Jellyfin 都可以", actions = {
         if (searching) CircularWavyProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp))
-        else IconButton(onClick = { round++ }) { Icon(Icons.Rounded.Refresh, "重新查找") }
+        else PageAction(Icons.Rounded.Refresh, "重新查找", onClick = { round++ })
     }) { padding ->
         val gutter = horizontalGutter()
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = gutter, vertical = 8.dp)) {
+        val badge = if (tv) 36 else 44
+        LazyColumn(Modifier.fillMaxSize().pageInset(padding), contentPadding = pagePadding(padding, PaddingValues(horizontal = gutter, vertical = 8.dp))) {
             item {
                 SectionTitle(if (searching && found.isEmpty()) "正在局域网里查找…" else if (found.isEmpty()) "局域网里没有找到服务器" else "局域网里找到 ${found.size} 台")
             }
-            items(found, key = { it.id.ifEmpty { it.baseUrl } }) { s ->
-                FocusListRow(
-                    title = s.name.ifBlank { hostOf(s.baseUrl) },
-                    subtitle = "${hostOf(s.baseUrl)}，${s.kind.name} ${s.version}",
-                    leading = { ServerBadge(s.kind) },
-                    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                    onClick = { nav.open(s.toLoginRoute()) },
-                )
+            itemsIndexed(found, key = { _, s -> s.id.ifEmpty { s.baseUrl } }) { i, s ->
+                LibGroupItem(i, found.size) {
+                    FocusListRow(
+                        title = s.name.ifBlank { hostOf(s.baseUrl) },
+                        subtitle = "${hostOf(s.baseUrl)}，${s.kind.name} ${s.version}",
+                        leading = { ServerBadge(s.kind, size = badge) },
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        onClick = { nav.open(s.toLoginRoute()) },
+                    )
+                }
             }
             item {
-                SectionTitle("手动输入地址")
-                OutlinedTextField(
+                SectionTitle("手动输入地址", Modifier.padding(top = phoneDp(14.dp)))
+                LibTextField(
                     value = address,
                     onValueChange = { address = it; error = null },
                     label = { Text("服务器地址") },
@@ -160,19 +178,24 @@ fun EmbyAddServerScreen(container: AppContainer, nav: Navigator) {
                     keyboardActions = KeyboardActions(onGo = { connect() }),
                     modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
                 )
-                Button(onClick = ::connect, enabled = address.isNotBlank() && !probing, modifier = Modifier.padding(top = 8.dp)) {
+                Button(
+                    onClick = ::connect, enabled = address.isNotBlank() && !probing,
+                    modifier = Modifier.padding(top = 8.dp).then(if (tv) Modifier else Modifier.fillMaxWidth().widthIn(max = 640.dp).height(52.dp)),
+                ) {
                     if (probing) LoadingIndicator(Modifier.size(20.dp)) else Text("连接")
                 }
             }
             if (accounts.isNotEmpty()) {
-                item { SectionTitle("已添加") }
-                items(accounts, key = { "a" + it.id }) { a ->
-                    FocusListRow(
-                        title = a.server.name,
-                        subtitle = "以「${a.userName}」登录，" + if (a.lastError != null) "上次连接失败：${a.lastError}" else "${Fmt.relative(a.lastSyncAt)} 同步",
-                        leading = { ServerBadge(a.server.kind) },
-                        onClick = { scope.launch { repo.select(a.id); nav.backToLibrary() } },
-                    )
+                item { SectionTitle("已添加", Modifier.padding(top = phoneDp(14.dp))) }
+                itemsIndexed(accounts, key = { _, a -> "a" + a.id }) { i, a ->
+                    LibGroupItem(i, accounts.size) {
+                        FocusListRow(
+                            title = a.server.name,
+                            subtitle = "以「${a.userName}」登录，" + if (a.lastError != null) "上次连接失败：${a.lastError}" else "${Fmt.relative(a.lastSyncAt)} 同步",
+                            leading = { ServerBadge(a.server.kind, size = badge) },
+                            onClick = { scope.launch { repo.select(a.id); nav.backToLibrary() } },
+                        )
+                    }
                 }
             }
         }
@@ -219,19 +242,28 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
         }
     }
 
+    val tv = LocalIsTv.current
     LibraryPage("登录", onBack = nav::back) { padding ->
         val gutter = horizontalGutter()
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = gutter, vertical = 12.dp),
+            Modifier.fillMaxSize().pageInset(padding),
+            contentPadding = pagePadding(padding, PaddingValues(horizontal = gutter, vertical = 12.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item {
+                // 手机（设计稿 `.c7-id`）：服务器图标 88 dp、名字 30 sp 居中放大
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
-                    ServerBadge(server.kind, size = 56)
-                    Spacer(Modifier.height(8.dp))
-                    Text(server.name, style = MaterialTheme.typography.titleLarge)
-                    Text("${server.kind.name} ${server.version}，${hostOf(server.baseUrl)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ServerBadge(server.kind, size = if (tv) 56 else 88)
+                    Spacer(Modifier.height(if (tv) 8.dp else 14.dp))
+                    Text(
+                        server.name,
+                        style = if (tv) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        "${server.kind.name} ${server.version}，${hostOf(server.baseUrl)}",
+                        style = if (tv) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(16.dp))
                 }
             }
@@ -249,18 +281,28 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
             item {
                 Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
                     if (quickConnect) {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            SegmentedButton(mode == 0, { modePicked = true; mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Rounded.Password, null) }) { Text("密码") }
-                            SegmentedButton(mode == 1, { modePicked = true; mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Rounded.QrCode2, null) }) { Text("快速连接") }
+                        if (tv) {
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                SegmentedButton(mode == 0, { modePicked = true; mode = 0 }, SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Rounded.Password, null) }) { Text("密码") }
+                                SegmentedButton(mode == 1, { modePicked = true; mode = 1 }, SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Rounded.QrCode2, null) }) { Text("快速连接") }
+                            }
+                        } else {
+                            GlassSegmented(
+                                listOf("密码", "快速连接"), mode, { modePicked = true; mode = it },
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                                icons = listOf(Icons.Rounded.Password, Icons.Rounded.QrCode2), fill = true,
+                            )
                         }
                     }
+                    // 手机：表单放进一张 32 dp 圆角的玻璃面板
+                    Column(Modifier.fillMaxWidth().phoneGlass(RoundedCornerShape(32.dp)).padding(phoneDp(20.dp))) {
                     if (mode == 0) {
-                        OutlinedTextField(
+                        LibTextField(
                             username, { username = it; error = null }, label = { Text("用户名") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
+                        Spacer(Modifier.height(if (tv) 8.dp else 14.dp))
+                        LibTextField(
                             password, { password = it; error = null }, label = { Text("密码") }, singleLine = true,
                             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
@@ -286,16 +328,18 @@ fun EmbyLoginScreen(container: AppContainer, nav: Navigator, route: EmbyLoginRou
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Button(onClick = ::login, enabled = username.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Button(onClick = ::login, enabled = username.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).then(if (tv) Modifier else Modifier.height(52.dp))) {
                             if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text("登录")
                         }
                     } else {
                         QuickConnectPanel(container, server, nav)
                     }
+                    }
                     Text(
                         "这台设备会以「${repo.deviceName()}」出现在服务器的设备列表里",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 16.dp),
+                        textAlign = if (tv) null else TextAlign.Center,
+                        modifier = Modifier.padding(top = 16.dp).then(if (tv) Modifier else Modifier.fillMaxWidth().padding(horizontal = 16.dp)),
                     )
                 }
             }
@@ -353,9 +397,24 @@ private fun QuickConnectPanel(container: AppContainer, server: EmbyServer, nav: 
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("快速连接代码", style = MaterialTheme.typography.titleSmall)
         val code = state?.code.orEmpty()
-        Box(Modifier.height(72.dp), contentAlignment = Alignment.Center) {
-            if (code.isEmpty() && error == null) LoadingIndicator()
-            else Text(code.chunked(3).joinToString("  "), fontFamily = FontFamily.Monospace, fontSize = 40.sp, style = MaterialTheme.typography.displaySmall)
+        val tv = LocalIsTv.current
+        Box(Modifier.height(if (tv) 72.dp else 96.dp), contentAlignment = Alignment.Center) {
+            if (code.isEmpty() && error == null) {
+                LoadingIndicator()
+            } else if (!tv && code.isNotEmpty()) {
+                // 手机（设计稿 `.qc-code`）：每位数字一个 46 × 68 的圆角格，三位一组
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    code.forEachIndexed { i, ch ->
+                        Box(
+                            Modifier.size(46.dp, 68.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .55f), RoundedCornerShape(18.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(ch.toString(), fontSize = 34.sp, fontWeight = FontWeight.SemiBold) }
+                        if (i == 2 && code.length > 3) Spacer(Modifier.width(6.dp))
+                    }
+                }
+            } else {
+                Text(code.chunked(3).joinToString("  "), fontFamily = FontFamily.Monospace, fontSize = 40.sp, style = MaterialTheme.typography.displaySmall)
+            }
         }
         Text(
             error ?: "在已登录的 Jellyfin 里打开「快速连接」，输入这 6 位数字。",

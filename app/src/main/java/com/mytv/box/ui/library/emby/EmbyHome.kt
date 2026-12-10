@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -27,19 +29,18 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -66,7 +69,10 @@ import com.mytv.box.media.emby.EmbyImageType
 import com.mytv.box.media.emby.EmbyItem
 import com.mytv.box.media.emby.EmbyItemTypes
 import com.mytv.box.media.emby.ServerKind
+import com.mytv.box.ui.components.GlassAlertDialog
 import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.components.PanelDivider
 import com.mytv.box.ui.library.EmbyAddServerRoute
 import com.mytv.box.ui.library.EmbyItemRoute
 import com.mytv.box.ui.library.EmbyLibraryRoute
@@ -74,12 +80,18 @@ import com.mytv.box.ui.library.EmbyLiveRoute
 import com.mytv.box.ui.library.EmbySearchRoute
 import com.mytv.box.ui.library.common.Fmt
 import com.mytv.box.ui.library.common.FocusBox
+import com.mytv.box.ui.library.common.FocusListRow
+import com.mytv.box.ui.library.common.LibPanel
+import com.mytv.box.ui.library.common.Note
+import com.mytv.box.ui.library.common.phoneGlass
+import com.mytv.box.ui.library.common.tvOr
 import com.mytv.box.ui.library.common.LetterAvatar
 import com.mytv.box.ui.library.common.MediaPosterCard
 import com.mytv.box.ui.library.common.SectionTitle
 import com.mytv.box.ui.library.common.horizontalGutter
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.Space
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -174,22 +186,28 @@ class EmbyHomeModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-/** 媒体库页「媒体服务器」分段：服务器胶囊 + 首页各行。 */
+/**
+ * 媒体库页「媒体服务器」分段：服务器胶囊 + 首页各行。[bottomPadding] 是浮动底栏让出的高度；
+ * [onAmbient] 报告「继续观看」第一项的背景图，手机上拿来做整页的氛围底。
+ */
 @Composable
-fun EmbyHomeSection(container: AppContainer, nav: Navigator) {
+fun EmbyHomeSection(container: AppContainer, nav: Navigator, bottomPadding: Dp = 0.dp, onAmbient: (String?) -> Unit = {}) {
     val accounts by container.media.emby.accounts.collectAsState(initial = null)
     val current by container.media.emby.current.collectAsState(initial = null)
     val list = accounts
     if (list == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        Box(Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) { LoadingIndicator() }
         return
     }
     val account = current
+    val tv = LocalIsTv.current
+    if (account == null || list.isEmpty()) LaunchedEffect(Unit) { onAmbient(null) }
     if (list.isEmpty()) {
         MessageBox(
             Icons.Rounded.Dns,
             "还没有添加媒体服务器",
             "家里的 Emby、Jellyfin 加进来以后，按服务器的媒体库浏览，播放进度回写服务器，换一台设备接着看。",
+            modifier = Modifier.padding(bottom = bottomPadding),
             primary = "添加服务器" to { nav.open(EmbyAddServerRoute) },
         )
         return
@@ -197,6 +215,30 @@ fun EmbyHomeSection(container: AppContainer, nav: Navigator) {
     if (account == null) {
         // S15：这些账号登录时没勾「保持登录」，本次启动不自动进入；点一下即可用已保存的令牌继续
         val scope = rememberCoroutineScope()
+        if (!tv) {
+            // 手机（设计稿 v0.7）：说明压在氛围底上，账号列成一张玻璃面板
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + Space.Section),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("选择要进入的服务器", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp))
+                Note("这些账号没有勾「保持登录」，重新打开应用后需要再点一次。令牌还保存在这台设备上。", Modifier.padding(horizontal = 8.dp))
+                LibPanel(Modifier.padding(top = 6.dp)) {
+                    list.forEachIndexed { i, a ->
+                        if (i > 0) PanelDivider()
+                        FocusListRow(
+                            title = a.server.name,
+                            subtitle = a.userName,
+                            leading = { ServerBadge(a.server.kind, size = 40) },
+                            trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            onClick = { scope.launch { container.media.emby.select(a.id) } },
+                        )
+                    }
+                }
+                TextButton(onClick = { nav.open(EmbyAddServerRoute) }) { Text("添加服务器") }
+            }
+            return
+        }
         Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -238,27 +280,29 @@ fun EmbyHomeSection(container: AppContainer, nav: Navigator) {
                 onLogout = { confirmLogout = true },
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { nav.open(EmbySearchRoute(account.id)) }) { Icon(Icons.Rounded.Search, "搜索") }
+            if (!tv) Spacer(Modifier.width(4.dp))
+            PageAction(Icons.Rounded.Search, "搜索", onClick = { nav.open(EmbySearchRoute(account.id)) })
             val ready = state as? Load.Ready
             if (ready?.value?.views?.any { it.collectionType == "livetv" } == true) {
-                IconButton(onClick = { nav.open(EmbyLiveRoute(account.id)) }) { Icon(Icons.Rounded.LiveTv, "电视直播") }
+                PageAction(Icons.Rounded.LiveTv, "电视直播", onClick = { nav.open(EmbyLiveRoute(account.id)) })
             }
-            IconButton(onClick = { model.refresh() }) { Icon(Icons.Rounded.Refresh, "刷新") }
+            PageAction(Icons.Rounded.Refresh, "刷新", onClick = { model.refresh() })
         }
         when (val s = state) {
-            Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            Load.Loading -> Box(Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) { LoadingIndicator() }
             is Load.Failed -> MessageBox(
                 Icons.Rounded.Dns,
                 if (s.kind == MediaErrorKind.Unauthorized) "登录已失效" else "连不上 ${account.server.name}",
                 s.message,
+                modifier = Modifier.padding(bottom = bottomPadding),
                 primary = if (s.kind == MediaErrorKind.Unauthorized) "重新登录" to { nav.open(loginRoute(account)) } else "重试" to { model.refresh() },
                 secondary = "添加其他服务器" to { nav.open(EmbyAddServerRoute) },
             )
-            is Load.Ready -> client?.let { c -> EmbyHomeRows(s.value, account, c, nav) }
+            is Load.Ready -> client?.let { c -> EmbyHomeRows(s.value, account, c, nav, bottomPadding, onAmbient) }
         }
     }
     if (confirmLogout) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("退出「${account.userName}」？") },
             text = { Text("会从 ${account.server.name} 注销这台设备，并删除保存的登录信息。服务器上的观看记录不受影响。") },
@@ -285,7 +329,8 @@ fun ServerCapsule(
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         FocusBox(onClick = { open = true }, shape = RoundedCornerShape(28.dp)) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(28.dp)) {
+            // 手机：玻璃胶囊（设计稿 `.source-pill.glass`）；电视保持实心
+            Surface(color = tvOr(MaterialTheme.colorScheme.surfaceContainerHigh), shape = RoundedCornerShape(28.dp), modifier = Modifier.phoneGlass(RoundedCornerShape(28.dp))) {
                 Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     ServerBadge(account.server.kind)
                     Spacer(Modifier.width(10.dp))
@@ -328,17 +373,22 @@ fun ServerBadge(kind: ServerKind, size: Int = 36) {
 }
 
 @Composable
-private fun EmbyHomeRows(data: EmbyHomeData, account: EmbyAccount, client: EmbyClient, nav: Navigator) {
-    val gutter = horizontalGutter()
+private fun EmbyHomeRows(data: EmbyHomeData, account: EmbyAccount, client: EmbyClient, nav: Navigator, bottomPadding: Dp, onAmbient: (String?) -> Unit) {
     val tv = LocalIsTv.current
+    // 手机上货架左右是页边距 24 dp（设计稿 `.shelf`），电视沿用安全区
+    val gutter = if (tv) horizontalGutter() else Space.Page
     // 顶部背景取自「继续观看」第一项；那一项没有背景图就往后找，都没有就不画（不留空白）
     val heroBackdrop = remember(data) {
         (data.resume + data.nextUp).firstNotNullOfOrNull { client.imageFor(it, EmbyImageType.Backdrop, maxWidth = 1280, withToken = true) }
     }
+    LaunchedEffect(heroBackdrop) { onAmbient(heroBackdrop) }
     val now = System.currentTimeMillis()
     fun open(item: EmbyItem) = nav.open(EmbyItemRoute(account.id, item.id, item.name))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        if (heroBackdrop != null) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + bottomPadding)) {
+        if (!tv) {
+            // 手机：背景图已经铺成整页的氛围底（设计稿 S15「顶部大图和主题色取自继续观看第一项」），这里只留分区标题
+            item { com.mytv.box.ui.components.SectionTitle("媒体库") }
+        } else if (heroBackdrop != null) {
             item(key = "hero") {
                 Box(Modifier.fillMaxWidth().height(if (tv) 120.dp else 96.dp)) {
                     AsyncImage(heroBackdrop, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = .45f)
@@ -433,6 +483,10 @@ private fun EmbyHomeRows(data: EmbyHomeData, account: EmbyAccount, client: EmbyC
 
 @Composable
 private fun RowHeader(title: String, gutter: androidx.compose.ui.unit.Dp, onAll: () -> Unit) {
+    if (!LocalIsTv.current) {
+        com.mytv.box.ui.components.SectionTitle(title, action = "全部", onAction = onAll)
+        return
+    }
     SectionTitle(title, Modifier.padding(horizontal = gutter)) {
         TextButton(onClick = onAll) {
             Text("全部")

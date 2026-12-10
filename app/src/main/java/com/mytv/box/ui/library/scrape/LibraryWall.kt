@@ -39,7 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -76,7 +77,14 @@ import com.mytv.box.ui.library.LibraryNfoRoute
 import com.mytv.box.ui.library.LibraryScanRoute
 import com.mytv.box.ui.library.LibrarySettingsRoute
 import com.mytv.box.ui.library.LibraryUnmatchedRoute
+import com.mytv.box.ui.components.PageAction
 import com.mytv.box.ui.library.common.EmptyHint
+import com.mytv.box.ui.library.common.glassAssistChipBorder
+import com.mytv.box.ui.library.common.glassAssistChipColors
+import com.mytv.box.ui.library.common.glassChipBorder
+import com.mytv.box.ui.library.common.glassChipColors
+import com.mytv.box.ui.library.common.phoneGlass
+import com.mytv.box.ui.library.common.tvOr
 import com.mytv.box.ui.library.common.LibraryPage
 import com.mytv.box.ui.library.common.ListDetailPanes
 import com.mytv.box.ui.library.common.MediaPosterCard
@@ -206,7 +214,15 @@ class LibraryWallModel(private val container: AppContainer, private val rootId: 
  * [rootId] 为空时是全部位置合在一起（媒体库首页的「影视库」分段）。
  */
 @Composable
-fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifier: Modifier = Modifier, onGoDrives: (() -> Unit)? = null) {
+fun LibraryWall(
+    container: AppContainer,
+    nav: Navigator,
+    rootId: String?,
+    modifier: Modifier = Modifier,
+    onGoDrives: (() -> Unit)? = null,
+    topPadding: Dp = 0.dp,
+    bottomPadding: Dp = 0.dp,
+) {
     val model: LibraryWallModel = viewModel(key = "wall|$rootId") { LibraryWallModel(container, rootId) }
     val cards by model.cards.collectAsState()
     val category by model.category.collectAsState()
@@ -224,7 +240,7 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
 
     val myRoots = roots?.filter { rootId == null || it.id == rootId }
     if (myRoots != null && myRoots.isEmpty()) {
-        Column(modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(modifier.fillMaxSize().padding(top = topPadding, bottom = bottomPadding).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.Rounded.AutoAwesomeMosaic, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
             Text("把文件夹变成影视库", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
             Text(
@@ -243,8 +259,13 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
         }
         activeScans.forEach { s ->
             item(span = { GridItemSpan(maxLineSpan) }, key = "scan-" + s.rootId) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                // 手机（设计稿 `.scr-banner.glass`）：22 dp 圆角的玻璃横幅；电视保持实心色
+                Surface(
+                    color = tvOr(MaterialTheme.colorScheme.secondaryContainer),
+                    shape = RoundedCornerShape(if (tv) 12.dp else 22.dp),
+                    modifier = Modifier.fillMaxWidth().phoneGlass(RoundedCornerShape(22.dp)),
+                ) {
+                    Column(Modifier.padding(horizontal = if (tv) 14.dp else 16.dp, vertical = if (tv) 8.dp else 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -269,7 +290,7 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
                         WallCategory.Animation -> counts.animation
                         WallCategory.Other -> counts.other
                     }
-                    FilterChip(category == c, { model.category.value = c; selected = null }, label = { Text("${c.label} $n") })
+                    FilterChip(category == c, { model.category.value = c; selected = null }, label = { Text("${c.label} $n") }, colors = glassChipColors(), border = glassChipBorder(category == c))
                 }
                 if (counts.unmatched > 0) {
                     item {
@@ -278,6 +299,8 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
                             label = { Text("待确认") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Help, null, Modifier.size(18.dp)) },
                             trailingIcon = { Badge { Text(counts.unmatched.toString()) } },
+                            colors = glassAssistChipColors(),
+                            border = glassAssistChipBorder(),
                         )
                     }
                 }
@@ -287,7 +310,11 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 items(WallFilter.entries.size) { i ->
                     val f = WallFilter.entries[i]
-                    FilterChip(filter == f, { model.setFilter(f) }, label = { Text(f.label) }, leadingIcon = if (filter == f) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null)
+                    FilterChip(
+                        filter == f, { model.setFilter(f) }, label = { Text(f.label) },
+                        leadingIcon = if (filter == f) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+                        colors = glassChipColors(), border = glassChipBorder(filter == f),
+                    )
                 }
                 item {
                     Box {
@@ -313,9 +340,10 @@ fun LibraryWall(container: AppContainer, nav: Navigator, rootId: String?, modifi
         list = {
             LazyVerticalGrid(
                 GridCells.Adaptive(posterMinWidth()),
-                contentPadding = PaddingValues(start = gutter, end = gutter, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = gutter, end = gutter, top = 4.dp + topPadding, bottom = 24.dp + bottomPadding),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                // 手机（设计稿 `.c7-wall`）：海报行距放宽到 18 dp
+                verticalArrangement = Arrangement.spacedBy(if (tv) 14.dp else 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 header()
@@ -405,20 +433,26 @@ private fun TvHero(container: AppContainer, focused: WallCard?) {
 fun LibraryWallScreen(container: AppContainer, nav: Navigator, rootId: String?, title: String) {
     var menu by remember { mutableStateOf(false) }
     val root by produceState<LibraryRootEntity?>(null, rootId) { value = rootId?.let { container.media.library.root(it) } }
+    // 手机单栏：海报墙从大标题下面穿过；电视和双栏保持先让出顶栏
+    val inset = LocalIsTv.current || isTwoPane()
     LibraryPage(
         root?.name ?: title, nav::back,
         subtitle = root?.lastScanSummary,
         actions = {
-            root?.let { r -> IconButton(onClick = { nav.open(DriveBrowseRoute(r.driveId, r.path)) }) { Icon(Icons.Rounded.Folder, "文件夹视图") } }
+            root?.let { r -> PageAction(Icons.Rounded.Folder, "文件夹视图", onClick = { nav.open(DriveBrowseRoute(r.driveId, r.path)) }) }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
+                PageAction(Icons.Rounded.MoreVert, "更多", onClick = { menu = true })
                 DropdownMenu(menu, { menu = false }) {
                     LibraryMenuItems(container, nav, root, onDone = { menu = false })
                 }
             }
         },
     ) { padding ->
-        LibraryWall(container, nav, rootId, Modifier.padding(padding))
+        if (inset) {
+            LibraryWall(container, nav, rootId, Modifier.padding(padding))
+        } else {
+            LibraryWall(container, nav, rootId, topPadding = padding.calculateTopPadding(), bottomPadding = padding.calculateBottomPadding())
+        }
     }
 }
 

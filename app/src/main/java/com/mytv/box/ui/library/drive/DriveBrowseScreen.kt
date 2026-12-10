@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,7 +71,6 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,8 +83,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -129,7 +130,22 @@ import com.mytv.box.media.MediaPaths
 import com.mytv.box.media.SidecarSubtitle
 import com.mytv.box.media.alist.AListFileSystem
 import com.mytv.box.media.scrape.FilenameParser
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassBottomSheet
+import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.library.common.LibGroupItem
+import com.mytv.box.ui.library.common.LibPanel
+import com.mytv.box.ui.library.common.LibTextField
+import com.mytv.box.ui.library.common.ListIcon
+import com.mytv.box.ui.library.common.glassChipBorder
+import com.mytv.box.ui.library.common.glassChipColors
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.library.common.tvOr
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.library.DriveBrowseRoute
 import com.mytv.box.ui.library.DriveFormRoute
 import com.mytv.box.ui.library.LibrarySetupRoute
@@ -341,16 +357,16 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
     val folders = sortedRows.count { it.entry.isDirectory }
     val selected = shownRows.firstOrNull { it.entry.path == selectedPath }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
-                title = {
+    // 位置切换胶囊：电视放在小标题栏里；手机是压在氛围底上的玻璃胶囊（设计稿 `.source-pill.glass`）
+    val switcher: @Composable () -> Unit = {
                     Box {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
                             FocusBox(onClick = { switcherOpen = true }, shape = RoundedCornerShape(20.dp)) {
-                                Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.then(if (tv) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier.glass(RoundedCornerShape(20.dp)))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Icon(drive?.type?.icon() ?: Icons.Rounded.Folder, null, Modifier.size(20.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Column(Modifier.widthIn(max = 360.dp)) {
@@ -373,11 +389,11 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
                             }
                         }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) { Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, "在这个目录里找") }
+    }
+    val barActions: @Composable RowScope.() -> Unit = {
+                    PageAction(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, "在这个目录里找", onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" })
                     Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
+                        PageAction(Icons.Rounded.MoreVert, "更多", onClick = { menuOpen = true })
                         DropdownMenu(menuOpen, { menuOpen = false }) {
                             if (rootHere != null) {
                                 DropdownMenuItem(text = { Text("查看影视库「${rootHere.name}」") }, leadingIcon = { Icon(Icons.Rounded.AutoAwesomeMosaic, null) }, onClick = { menuOpen = false; nav.open(LibraryWallRoute(rootHere.id, rootHere.name)) })
@@ -390,14 +406,12 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
                             }
                         }
                     }
-                },
-            )
-        },
-    ) { padding ->
+    }
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Breadcrumbs(drive, route, onClick = { p -> nav.toDrivePath(route.driveId, p) })
             if (searchOpen) {
-                OutlinedTextField(
+                LibTextField(
                     query, { query = it }, singleLine = true, placeholder = { Text("在这个目录里找") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalGutter(), vertical = 4.dp),
                 )
@@ -465,9 +479,41 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
             }
         }
     }
+    if (tv) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
+                    title = switcher,
+                    actions = barActions,
+                )
+            },
+            content = body,
+        )
+    } else {
+        // 手机（设计稿 S16 v0.7）：氛围底上一行玻璃圆钮与位置胶囊，目录内容在下面
+        AmbientScaffold(
+            title = drive?.name.orEmpty(),
+            back = nav::back,
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onClick = nav::back)
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) { switcher() }
+                    barActions(this)
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+            content = body,
+        )
+    }
 
     sheetFor?.let { row ->
-        ModalBottomSheet(onDismissRequest = { sheetFor = null }) {
+        GlassBottomSheet(onDismissRequest = { sheetFor = null }) {
             PreviewPane(
                 container, route.driveId, drive, row, ready ?: BrowseListing(emptyList(), false), records[MediaPaths.normalize(row.entry.path)],
                 onPlay = { fromStart, sub, off, extra -> sheetFor = null; play(row, fromStart, sub, off, extra) },
@@ -486,7 +532,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
     }
     actionsFor?.let { row ->
         val e = row.entry
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { actionsFor = null },
             title = { Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
@@ -517,10 +563,10 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
     }
     renameFor?.let { e ->
         var name by remember(e.path) { mutableStateOf(e.name) }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { renameFor = null },
             title = { Text("重命名") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("新名称") }) },
+            text = { LibTextField(name, { name = it }, singleLine = true, label = { Text("新名称") }) },
             confirmButton = {
                 TextButton(enabled = name.isNotBlank() && name != e.name && !name.contains('/'), onClick = {
                     renameFor = null
@@ -532,13 +578,13 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
     }
     moveFor?.let { e ->
         var target by remember(e.path) { mutableStateOf(MediaPaths.parent(e.path)) }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { moveFor = null },
             title = { Text("移动到") },
             text = {
                 Column {
                     Text("在同一个位置里移动「${e.name}」。", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(target, { target = it }, singleLine = true, label = { Text("目标文件夹") }, modifier = Modifier.padding(top = 8.dp))
+                    LibTextField(target, { target = it }, singleLine = true, label = { Text("目标文件夹") }, modifier = Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = {
@@ -551,7 +597,7 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
         )
     }
     deleteFor?.let { e ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteFor = null },
             title = { Text("删除「${e.name}」？") },
             text = { Text("文件会从${drive?.name ?: "这个位置"}上删除，不能恢复。") },
@@ -566,11 +612,11 @@ fun DriveBrowseScreen(container: AppContainer, nav: Navigator, route: DriveBrows
     }
     if (askPassword) {
         var password by remember { mutableStateOf("") }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { askPassword = false },
             icon = { Icon(Icons.Rounded.Lock, null) },
             title = { Text("这个目录需要密码") },
-            text = { OutlinedTextField(password, { password = it }, singleLine = true, label = { Text("目录密码") }) },
+            text = { LibTextField(password, { password = it }, singleLine = true, label = { Text("目录密码") }) },
             confirmButton = { TextButton(enabled = password.isNotEmpty(), onClick = { askPassword = false; model.setPassword(password) }) { Text("打开") } },
             dismissButton = { TextButton(onClick = { askPassword = false }) { Text("取消") } },
         )
@@ -622,15 +668,17 @@ private fun Breadcrumbs(drive: Drive?, route: DriveBrowseRoute, onClick: (String
         itemsIndexed(shown, key = { _, c -> c.first }) { i, (p, label) ->
             val current = i == shown.lastIndex
             val ellipsis = p == BREADCRUMB_ELLIPSIS
+            val tv = LocalIsTv.current
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ellipsis) {
                     EllipsisCrumb(hidden, onClick)
                 } else {
-                    FocusBox(onClick = { if (!current) onClick(p) }, shape = RoundedCornerShape(8.dp)) {
+                    // 手机（设计稿 `.app.v7 .crumbs`）：34 dp 高的胶囊，非当前级透明，压在氛围底上
+                    FocusBox(onClick = { if (!current) onClick(p) }, shape = RoundedCornerShape(if (tv) 8.dp else 17.dp)) {
                         Row(
                             Modifier
-                                .background(if (current) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .background(if (current) MaterialTheme.colorScheme.secondaryContainer else tvOr(MaterialTheme.colorScheme.surface))
+                                .padding(horizontal = if (tv) 8.dp else 12.dp, vertical = if (tv) 6.dp else 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (i == 0 && drive != null) {
@@ -661,7 +709,7 @@ private fun EllipsisCrumb(hidden: List<Pair<String, String>>, onClick: (String) 
     Box {
         FocusBox(onClick = { open = true }, shape = RoundedCornerShape(8.dp)) {
             Row(
-                Modifier.background(MaterialTheme.colorScheme.surface).padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.background(tvOr(MaterialTheme.colorScheme.surface)).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -691,10 +739,15 @@ private fun SortBar(prefs: MediaPrefs, sort: BrowseSort, countText: String?, onS
                 onClick = { onSort(s) },
                 label = { Text(if (s == BrowseSort.Name && s == sort) "名称，文件夹在前" else s.label) },
                 leadingIcon = if (s == sort) ({ Icon(if (prefs.browseAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, if (prefs.browseAscending) "升序" else "降序", Modifier.size(18.dp)) }) else null,
+                colors = glassChipColors(), border = glassChipBorder(s == sort),
             )
         }
         item {
-            FilterChip(prefs.browseVideosOnly, onVideosOnly, label = { Text("只看视频") }, leadingIcon = if (prefs.browseVideosOnly) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null)
+            FilterChip(
+                prefs.browseVideosOnly, onVideosOnly, label = { Text("只看视频") },
+                leadingIcon = if (prefs.browseVideosOnly) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+                colors = glassChipColors(), border = glassChipBorder(prefs.browseVideosOnly),
+            )
         }
         item {
             IconButton(onClick = onGrid) { Icon(if (prefs.browseGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (prefs.browseGrid) "列表" else "网格") }
@@ -806,12 +859,14 @@ private fun BrowseList(
                 items(footer.size, span = { GridItemSpan(maxLineSpan) }) { i -> EmptyHint(footer[i]) }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = gutter - 8.dp, vertical = 4.dp)) {
-                items(rows, key = { it.entry.path }) { row ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = gutter - 8.dp, end = gutter - 8.dp, top = 4.dp, bottom = if (tv) 4.dp else Space.Section)) {
+                itemsIndexed(rows, key = { _, r -> r.entry.path }) { index, row ->
                     val e = row.entry
                     val record = records[MediaPaths.normalize(e.path)]
                     val thumb = rememberWatchedThumb(container, driveId, e, record)
                     val playable = e.isDirectory || e.kind == MediaKind.Video || e.kind == MediaKind.Audio
+                    // 手机（设计稿 S16）：目录里的文件拼成一张玻璃面板
+                    LibGroupItem(index, rows.size, Modifier.padding(horizontal = phoneDp(8.dp))) {
                     FocusListRow(
                         title = e.name,
                         subtitle = describe(row, record),
@@ -819,11 +874,11 @@ private fun BrowseList(
                         dimmed = !playable,
                         modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocusRow(row) },
                         leading = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.clip(RoundedCornerShape(14.dp))), contentAlignment = Alignment.Center) {
                                 if (thumb != null) {
                                     Image(bitmap = thumb.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 } else {
-                                    Icon(iconOf(e), null)
+                                    ListIcon(iconOf(e))
                                 }
                                 RecordProgress(record, Modifier.align(Alignment.BottomCenter))
                             }
@@ -836,6 +891,7 @@ private fun BrowseList(
                         onClick = { onClick(row, wide) },
                         onLongClick = { onLongClick(row, wide) },
                     )
+                    }
                 }
                 items(footer) { EmptyHint(it) }
             }
@@ -877,7 +933,7 @@ private fun PreviewPane(
     val frame = rememberWatchedThumb(container, driveId, e, record)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         if (resume != null) Text("上次停在 ${Fmt.clock(resume)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(vertical = 8.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(if (LocalIsTv.current) 12.dp else 20.dp), modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(vertical = 8.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 if (frame != null) {
                     Image(bitmap = frame.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -911,13 +967,15 @@ private fun PreviewPane(
         }
 
         SectionTitle("字幕")
+        // 手机：字幕选项放进一张玻璃面板
+        LibPanel {
         row.subtitles.forEach { s ->
             SubtitleChoice("${s.label}，同名 ${s.suffix.ifEmpty { "" }}.${s.format}", selected = !off && choice == s) { choice = s; off = false }
         }
-        if (row.subtitles.isEmpty()) Text("没有找到同名字幕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (row.subtitles.isEmpty()) Text("没有找到同名字幕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = phoneDp(20.dp), vertical = phoneDp(12.dp)))
         val strays = allSubs.filter { a -> row.subtitles.none { it.entry.path == a.entry.path } }
         if (strays.isNotEmpty()) {
-            TextButton(onClick = { browseAll = !browseAll }) {
+            TextButton(onClick = { browseAll = !browseAll }, modifier = Modifier.padding(horizontal = phoneDp(8.dp))) {
                 Icon(Icons.Rounded.FolderOpen, null)
                 Spacer(Modifier.width(6.dp))
                 Text("从当前目录选择（${strays.size}）")
@@ -925,6 +983,7 @@ private fun PreviewPane(
             if (browseAll) strays.forEach { s -> SubtitleChoice(s.entry.name, selected = !off && choice?.entry?.path == s.entry.path) { choice = s; off = false } }
         }
         SubtitleChoice("不加载", selected = off) { off = true }
+        }
 
         SectionTitle("文件信息")
         e.modified?.let { InfoLine("修改时间", Fmt.dateTime(it)) }

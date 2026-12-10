@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -51,7 +52,6 @@ import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -63,7 +63,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -91,7 +91,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mytv.box.AppContainer
 import com.mytv.box.library.db.LibraryRootEntity
 import com.mytv.box.library.drive.Drive
@@ -115,14 +118,25 @@ import com.mytv.box.ui.library.DriveFormRoute
 import com.mytv.box.ui.library.DriveSmbLoginRoute
 import com.mytv.box.ui.library.common.EmptyHint
 import com.mytv.box.ui.library.common.Fmt
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.PageAction
 import com.mytv.box.ui.library.common.FocusListRow
+import com.mytv.box.ui.library.common.GlassSegmented
+import com.mytv.box.ui.library.common.LibGroupItem
+import com.mytv.box.ui.library.common.LibTextField
 import com.mytv.box.ui.library.common.LibraryPage
+import com.mytv.box.ui.library.common.ListIcon
 import com.mytv.box.ui.library.common.SectionTitle
 import com.mytv.box.ui.library.common.horizontalGutter
+import com.mytv.box.ui.library.common.pageInset
+import com.mytv.box.ui.library.common.pagePadding
+import com.mytv.box.ui.library.common.phoneDp
+import com.mytv.box.ui.library.common.phoneGlass
 import com.mytv.box.ui.library.emby.backToLibrary
 import com.mytv.box.tvbox.LocalEndpoint
 import com.mytv.box.ui.navigation.Navigator
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.vod.QrCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -145,8 +159,31 @@ fun DriveType.tag(): String = when (this) {
     DriveType.Local -> "本机"
 }
 
+/** 类型标签的配色（设计稿 `.kind`：SMB 赭、WebDAV 青、AList 紫），其它的为空。 */
+private fun kindColors(text: String): Pair<Color, Color>? = when (text) {
+    "SMB", "SMB1", "仅 SMB1" -> Color(0xFF5C3B2E) to Color(0xFFFFD8C8)
+    "WebDAV" -> Color(0xFF2E4F57) to Color(0xFFC9F2FB)
+    "AList" -> Color(0xFF4C3570) to Color(0xFFEAD9FF)
+    else -> null
+}
+
+/** 位置图标方块的配色（设计稿 S16：SMB、WebDAV 用和类型标签同一组颜色，其它是默认的浅底）。 */
+fun DriveType.iconColors(): Pair<Color, Color>? = when (this) {
+    DriveType.Smb -> Color(0xFF5C3B2E) to Color(0xFFFFD8C8)
+    DriveType.WebDav -> Color(0xFF2E4F57) to Color(0xFFC9F2FB)
+    else -> null
+}
+
 @Composable
 fun TypeTag(text: String) {
+    if (!LocalIsTv.current) {
+        // 手机（设计稿 `.app.v7 .kind`）：20 dp 高、6 dp 圆角的彩色小标签
+        val (bg, fg) = kindColors(text) ?: (MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .6f) to MaterialTheme.colorScheme.onSurface)
+        Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(6.dp)) {
+            Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+        }
+        return
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.small) {
         Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
     }
@@ -179,7 +216,7 @@ private fun treeName(context: Context, uri: Uri): String {
  * 媒体库首页的「NAS、网盘与本地」分段：本机、NAS 与网盘、来自配置三组（S16 第二屏）。
  */
 @Composable
-fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = Modifier, header: LazyListScope.() -> Unit = {}) {
+fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = Modifier, bottomPadding: Dp = 0.dp, header: LazyListScope.() -> Unit = {}) {
     val repo = container.media.drives
     val context = LocalContext.current
     val tv = LocalIsTv.current
@@ -236,19 +273,23 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
 
     val gutter = horizontalGutter()
     val list = drives
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = gutter - 8.dp, vertical = 8.dp)) {
+    // 手机（设计稿 S16 v0.7）：每组一张玻璃面板，面板离屏幕边 16 dp，分组标题对齐 24 dp
+    val side = phoneDp(8.dp)
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = gutter - 8.dp, end = gutter - 8.dp, top = 8.dp, bottom = 8.dp + bottomPadding + phoneDp(Space.Section))) {
         header()
         if (list == null) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }
             return@LazyColumn
         }
+        val saf = list.filter { it.type == DriveType.Saf }
+        val localCount = 1 + saf.size
         item { SectionTitle("本机", Modifier.padding(horizontal = 8.dp)) }
         item(key = "mediastore") {
-            Column {
+            LibGroupItem(0, localCount, Modifier.padding(horizontal = side)) {
                 FocusListRow(
                     title = "手机存储",
                     subtitle = mediaSummaryText,
-                    leading = { Icon(Icons.Rounded.Smartphone, null) },
+                    leading = { ListIcon(Icons.Rounded.Smartphone) },
                     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                     onClick = {
                         if (hasMediaPermission(context)) openMediaStore()
@@ -258,7 +299,7 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
                 // S16：视频占用 / 设备容量条（只统计视频文件，不含其它数据）
                 mediaSummary?.takeIf { it.totalBytes > 0 }?.let { s ->
                     val used = (s.videoBytes.toDouble() / s.totalBytes).coerceIn(0.0, 1.0).toFloat()
-                    Column(Modifier.padding(start = 60.dp, end = 20.dp, bottom = 8.dp)) {
+                    Column(Modifier.padding(start = if (tv) 60.dp else 78.dp, end = 20.dp, bottom = if (tv) 8.dp else 12.dp)) {
                         LinearProgressIndicator(
                             progress = { used },
                             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -273,21 +314,29 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
                 }
             }
         }
-        items(list.filter { it.type == DriveType.Saf }, key = { it.id }) { d ->
-            DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = { menuFor = d })
+        itemsIndexed(saf, key = { _, d -> d.id }) { i, d ->
+            LibGroupItem(1 + i, localCount, Modifier.padding(horizontal = side)) {
+                DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = { menuFor = d })
+            }
         }
         val network = list.filter { it.group == DriveGroup.Network }
         item { SectionTitle("NAS 与网盘", Modifier.padding(horizontal = 8.dp)) }
         if (network.isEmpty()) item { EmptyHint("家里的 NAS、电脑共享和 WebDAV 网盘添加后出现在这里。") }
-        items(network, key = { it.id }) { d ->
-            DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = { menuFor = d })
+        itemsIndexed(network, key = { _, d -> d.id }) { i, d ->
+            LibGroupItem(i, network.size, Modifier.padding(horizontal = side)) {
+                DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = { menuFor = d })
+            }
         }
         list.filter { it.group == DriveGroup.Config }.groupBy { it.configName }.forEach { (configName, group) ->
             item(key = "cfg-$configName") { SectionTitle("来自配置「${configName ?: "当前配置"}」", Modifier.padding(horizontal = 8.dp)) }
-            items(group, key = { it.id }) { d -> DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = null) }
+            itemsIndexed(group, key = { _, d -> d.id }) { i, d ->
+                LibGroupItem(i, group.size, Modifier.padding(horizontal = side)) {
+                    DriveRow(d, roots, onClick = { nav.open(DriveBrowseRoute(d.id)) }, onLongClick = null)
+                }
+            }
         }
         item(key = "add") {
-            Box(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
+            Box(Modifier.padding(horizontal = 8.dp, vertical = if (tv) 12.dp else 20.dp)) {
                 FilledTonalButton(onClick = { addOpen = true }) {
                     Icon(Icons.Rounded.Add, null)
                     Spacer(Modifier.width(6.dp))
@@ -314,7 +363,7 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
     }
 
     menuFor?.let { d ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { menuFor = null },
             title = { Text(d.name) },
             text = {
@@ -332,17 +381,17 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
     }
     renaming?.let { d ->
         var name by remember(d.id) { mutableStateOf(d.name) }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("重命名") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) },
+            text = { LibTextField(name, { name = it }, singleLine = true, label = { Text("名称") }) },
             confirmButton = { TextButton(onClick = { scope.launch { repo.rename(d.id, name.trim().ifEmpty { d.name }) }; renaming = null }) { Text("保存") } },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("取消") } },
         )
     }
     removing?.let { d ->
         val dRoots = roots.filter { it.driveId == d.id }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("删除「${d.name}」？") },
             text = {
@@ -364,7 +413,7 @@ fun DrivesSection(container: AppContainer, nav: Navigator, modifier: Modifier = 
         )
     }
     message?.let { m ->
-        AlertDialog(onDismissRequest = { message = null }, confirmButton = { TextButton(onClick = { message = null }) { Text("知道了") } }, text = { Text(m) })
+        GlassAlertDialog(onDismissRequest = { message = null }, confirmButton = { TextButton(onClick = { message = null }) { Text("知道了") } }, text = { Text(m) })
     }
 }
 
@@ -379,7 +428,7 @@ private fun DriveRow(d: Drive, roots: List<LibraryRootEntity>, onClick: () -> Un
     FocusListRow(
         title = d.name,
         subtitle = subtitle,
-        leading = { Icon(d.type.icon(), null) },
+        leading = { d.type.iconColors().let { c -> ListIcon(d.type.icon(), c?.first, c?.second) } },
         trailing = {
             if (d.lastOkAt > 0 || d.lastError != null) StatusDot(d.lastError == null)
             TypeTag(d.info?.takeIf { d.type == DriveType.Smb && it.startsWith("SMB1") }?.let { "SMB1" } ?: d.type.tag())
@@ -412,6 +461,7 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
     var address by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var smb1 by remember { mutableStateOf<SmbDevice?>(null) }
+    val tv = LocalIsTv.current
     // S16「文件名编码」：只对 SMB1 老设备显示，默认 GBK（简体中文旧设备最常见）
     var smb1Encoding by rememberSaveable { mutableStateOf("GBK") }
     var help by remember { mutableStateOf(false) }
@@ -427,10 +477,11 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
 
     LibraryPage("添加 SMB 共享", nav::back, actions = {
         if (searching) CircularWavyProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp))
-        else IconButton(onClick = { round++ }) { Icon(Icons.Rounded.Refresh, "重新查找") }
+        else PageAction(Icons.Rounded.Refresh, "重新查找", onClick = { round++ })
     }) { padding ->
         val gutter = horizontalGutter()
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = gutter - 8.dp, vertical = 8.dp)) {
+        val side = phoneDp(8.dp)
+        LazyColumn(Modifier.fillMaxSize().pageInset(padding), contentPadding = pagePadding(padding, PaddingValues(horizontal = gutter - 8.dp, vertical = 8.dp), phoneHorizontal = 8.dp)) {
             item {
                 SectionTitle(
                     when {
@@ -442,23 +493,25 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
                     Modifier.padding(horizontal = 8.dp),
                 )
             }
-            items(devices, key = { it.host }) { dev ->
+            itemsIndexed(devices, key = { _, d -> d.host }) { i, dev ->
                 val added = drives.filter { it.type == DriveType.Smb && it.summary.contains(dev.host) }
-                FocusListRow(
-                    title = dev.name ?: dev.host,
-                    subtitle = listOfNotNull(dev.kind.label, dev.host, dev.dialect?.takeIf { !dev.smb1Only }, added.takeIf { it.isNotEmpty() }?.let { a -> "已添加" + a.joinToString("、") { "「${it.name}」" } }).joinToString("，"),
-                    leading = { Icon(dev.kind.icon(), null) },
-                    trailing = {
-                        if (dev.smb1Only) TypeTag("仅 SMB1")
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                    },
-                    onClick = { if (dev.smb1Only) smb1 = dev else nav.open(DriveSmbLoginRoute(dev.host, name = dev.name)) },
-                )
+                LibGroupItem(i, devices.size, Modifier.padding(horizontal = side)) {
+                    FocusListRow(
+                        title = dev.name ?: dev.host,
+                        subtitle = listOfNotNull(dev.kind.label, dev.host, dev.dialect?.takeIf { !dev.smb1Only }, added.takeIf { it.isNotEmpty() }?.let { a -> "已添加" + a.joinToString("、") { "「${it.name}」" } }).joinToString("，"),
+                        leading = { ListIcon(dev.kind.icon(), DriveType.Smb.iconColors()?.first, DriveType.Smb.iconColors()?.second) },
+                        trailing = {
+                            if (dev.smb1Only) TypeTag("仅 SMB1")
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+                        },
+                        onClick = { if (dev.smb1Only) smb1 = dev else nav.open(DriveSmbLoginRoute(dev.host, name = dev.name)) },
+                    )
+                }
             }
             item {
                 Column(Modifier.padding(horizontal = 8.dp)) {
                     SectionTitle("或者手动输入")
-                    OutlinedTextField(
+                    LibTextField(
                         address, { address = it; error = null },
                         label = { Text("地址") },
                         placeholder = { Text("smb://192.168.1.10/影视") },
@@ -469,7 +522,7 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
                         keyboardActions = KeyboardActions(onGo = { connectManual() }),
                         modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
                     )
-                    Button(onClick = ::connectManual, enabled = address.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("连接") }
+                    Button(onClick = ::connectManual, enabled = address.isNotBlank(), modifier = Modifier.padding(top = 8.dp).then(if (tv) Modifier else Modifier.fillMaxWidth().widthIn(max = 640.dp).height(52.dp))) { Text("连接") }
                     TextButton(onClick = { help = !help }, modifier = Modifier.padding(top = 8.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.HelpOutline, null)
                         Spacer(Modifier.width(6.dp))
@@ -488,7 +541,7 @@ fun DriveAddSmbScreen(container: AppContainer, nav: Navigator) {
     }
 
     smb1?.let { dev ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { smb1 = null },
             icon = { Icon(Icons.Rounded.GppMaybe, null) },
             title = { Text("这台设备只支持 SMB1") },
@@ -626,11 +679,15 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
 
     LibraryPage(route.name ?: route.host, nav::back) { padding ->
         val gutter = horizontalGutter()
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = gutter, vertical = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().pageInset(padding), contentPadding = pagePadding(padding, PaddingValues(horizontal = gutter, vertical = 8.dp))) {
             item {
                 Column(Modifier.widthIn(max = 640.dp)) {
                     val info = result?.first
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 手机（设计稿 `.c7-chip.glass`）：协商到的版本放进一枚玻璃胶囊
+                    Row(
+                        Modifier.phoneGlass(RoundedCornerShape(20.dp)).padding(start = phoneDp(12.dp), end = phoneDp(16.dp), top = phoneDp(10.dp), bottom = phoneDp(10.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Icon(if (info?.encrypted == true) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
@@ -638,14 +695,18 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        SegmentedButton(!guest, { guest = false; result = null }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("账号登录") }
-                        SegmentedButton(guest, { guest = true; result = null }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("访客") }
+                    if (tv) {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            SegmentedButton(!guest, { guest = false; result = null }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("账号登录") }
+                            SegmentedButton(guest, { guest = true; result = null }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("访客") }
+                        }
+                    } else {
+                        GlassSegmented(listOf("账号登录", "访客"), if (guest) 1 else 0, { guest = it == 1; result = null }, Modifier.fillMaxWidth().padding(vertical = 14.dp), fill = true)
                     }
                     if (!guest) {
-                        OutlinedTextField(username, { username = it; error = null }, label = { Text("用户名") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                        LibTextField(username, { username = it; error = null }, label = { Text("用户名") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
+                        LibTextField(
                             password, { password = it; error = null }, label = { Text("密码") }, singleLine = true,
                             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = { IconButton(onClick = { showPassword = !showPassword }) { Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (showPassword) "隐藏密码" else "显示密码") } },
@@ -660,7 +721,7 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                         Text("域 / 工作组：${domain.ifBlank { "WORKGROUP" }}，一般不用改")
                     }
                     if (domainOpen) {
-                        OutlinedTextField(domain, { domain = it }, label = { Text("域 / 工作组") }, placeholder = { Text("WORKGROUP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        LibTextField(domain, { domain = it }, label = { Text("域 / 工作组") }, placeholder = { Text("WORKGROUP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     if (route.smb1) {
                         EncodingPicker(encoding) { encoding = it }
@@ -699,7 +760,7 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                         }
                     }
                     if (result == null) {
-                        Button(onClick = ::connect, enabled = !busy && (guest || username.isNotBlank()), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Button(onClick = ::connect, enabled = !busy && (guest || username.isNotBlank()), modifier = Modifier.fillMaxWidth().padding(top = 8.dp).then(if (tv) Modifier else Modifier.height(52.dp))) {
                             if (busy) LoadingIndicator(Modifier.size(20.dp)) else Text("登录并列出共享")
                         }
                     }
@@ -709,15 +770,17 @@ fun DriveSmbLoginScreen(container: AppContainer, nav: Navigator, route: DriveSmb
                 val visible = shares.filter { it.isDisk && !it.isSpecial }
                 item { SectionTitle("选择要添加的共享") }
                 if (visible.isEmpty()) item { EmptyHint("这个账号看不到任何共享。换一个账号，或在 NAS 上给它分配共享的读取权限。") }
-                items(visible, key = { it.name }) { share ->
+                itemsIndexed(visible, key = { _, s -> s.name }) { i, share ->
                     val checked = share.name in selected
-                    FocusListRow(
-                        title = share.name,
-                        subtitle = listOfNotNull(share.remark.ifBlank { null }, share.freeSpace?.let { "剩余 ${Fmt.size(it)}" }).joinToString("，").ifEmpty { null },
-                        leading = { Checkbox(checked, null) },
-                        selected = checked,
-                        onClick = { if (checked) selected.remove(share.name) else selected.add(share.name) },
-                    )
+                    LibGroupItem(i, visible.size) {
+                        FocusListRow(
+                            title = share.name,
+                            subtitle = listOfNotNull(share.remark.ifBlank { null }, share.freeSpace?.let { "剩余 ${Fmt.size(it)}" }).joinToString("，").ifEmpty { null },
+                            leading = { Checkbox(checked, null) },
+                            selected = checked,
+                            onClick = { if (checked) selected.remove(share.name) else selected.add(share.name) },
+                        )
+                    }
                 }
                 item {
                     Column {
@@ -845,27 +908,28 @@ fun DriveFormScreen(container: AppContainer, nav: Navigator, route: DriveFormRou
     }
 
     val title = (if (route.editId != null) "编辑 " else "添加 ") + if (type == DriveType.AList) "AList 网盘" else "WebDAV"
+    val tv = LocalIsTv.current
     LibraryPage(title, nav::back) { padding ->
         if (!loaded) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
             return@LibraryPage
         }
         val gutter = horizontalGutter()
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(horizontal = gutter, vertical = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().pageInset(padding), contentPadding = pagePadding(padding, PaddingValues(horizontal = gutter, vertical = 8.dp))) {
             item {
-                Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("名称") }, placeholder = { Text(if (type == DriveType.AList) "AList 网盘" else "NAS 影音") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
+                Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 12.dp)) {
+                    LibTextField(name, { name = it }, label = { Text("名称") }, placeholder = { Text(if (type == DriveType.AList) "AList 网盘" else "NAS 影音") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LibTextField(
                         url, { url = it; result = null }, label = { Text("服务器地址") }, singleLine = true,
                         placeholder = { Text(if (type == DriveType.AList) "http://192.168.1.10:5244" else "http://192.168.1.10:5244/dav/") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (type == DriveType.AList) {
-                        OutlinedTextField(path, { path = it; result = null }, label = { Text("起始目录（可不填）") }, placeholder = { Text("/阿里分享") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        LibTextField(path, { path = it; result = null }, label = { Text("起始目录（可不填）") }, placeholder = { Text("/阿里分享") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
-                    OutlinedTextField(username, { username = it; result = null }, label = { Text("用户名") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
+                    LibTextField(username, { username = it; result = null }, label = { Text("用户名") }, singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                    LibTextField(
                         password, { password = it; result = null }, label = { Text("密码") }, singleLine = true,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = { IconButton(onClick = { showPassword = !showPassword }) { Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (showPassword) "隐藏密码" else "显示密码") } },
@@ -873,7 +937,7 @@ fun DriveFormScreen(container: AppContainer, nav: Navigator, route: DriveFormRou
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (type == DriveType.AList) {
-                        OutlinedTextField(token, { token = it; result = null }, label = { Text("令牌（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        LibTextField(token, { token = it; result = null }, label = { Text("令牌（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     Text(
                         if (type == DriveType.AList) "填了用户名和密码会自动登录拿令牌；只读分享的网盘全部留空。"
