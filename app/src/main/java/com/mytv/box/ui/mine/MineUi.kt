@@ -143,20 +143,6 @@ fun GlassSearchField(
     )
 }
 
-/**
- * 列表里一组连续的行拼成一张玻璃面板（设计稿 S14「按日期分组，每组一张玻璃面板」）：
- * 每行是一个 Lazy 项，首行带上圆角、末行带下圆角，中间直角，着色层连成一片。
- * 面板很长时也只组合看得见的行。
- */
-@Composable
-fun Modifier.glassSegment(index: Int, count: Int, level: GlassLevel = GlassLevel.Regular): Modifier {
-    val r = Space.Panel
-    val top = if (index == 0) r else 0.dp
-    val bottom = if (index == count - 1) r else 0.dp
-    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-    return this.clip(shape).background(glassColor(level), shape)
-}
-
 /** 日期分组标题（设计稿 `.b7-date`）：17 sp 粗体，右边一条细线延伸到页边。 */
 @Composable
 fun DateHeader(label: String, modifier: Modifier = Modifier) {

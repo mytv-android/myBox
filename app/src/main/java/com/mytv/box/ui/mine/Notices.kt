@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import com.mytv.box.ui.theme.sheetGlassColor
 
 /*
  * 配置公告（`notice`）与「我的」右上角的铃铛（设计稿 S14 标注 1）：v0.7 起首页海报上不再放公告，
@@ -190,11 +191,4 @@ private fun UpdateMessageRow(col: VodCollect, onClick: () -> Unit) {
         onClick = onClick,
     )
 }
-
-/**
- * 底部面板的厚玻璃色（设计稿 2.2 浮层：底部面板用 thick）。面板在独立窗口里，Haze 取不到下面的内容，
- * 这里只铺 88% 的着色层，透出压暗后的页面。
- */
-@Composable
-fun sheetGlassColor(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f)
 

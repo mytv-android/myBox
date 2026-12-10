@@ -87,7 +87,6 @@ import com.mytv.box.ui.live.LiveSourceItem
 import com.mytv.box.ui.live.liveUrlLabel
 import com.mytv.box.ui.mine.GlassChip
 import com.mytv.box.ui.mine.GlassSearchField
-import com.mytv.box.ui.mine.sheetGlassColor
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.SectionTitleStyle
 import com.mytv.box.vod.SiteEntry
@@ -96,6 +95,7 @@ import com.mytv.box.vod.db.ConfigMeta
 import com.mytv.box.vod.db.Health
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.mytv.box.ui.theme.sheetGlassColor
 
 /** 切源面板的类型筛选 Chip。 */
 private enum class SiteFilter(val label: String) { All("全部"), Searchable("可搜索"), Cms("采集"), Spider("爬虫"), Pan("网盘") }

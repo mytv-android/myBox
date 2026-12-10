@@ -117,6 +117,7 @@ import com.mytv.box.ui.remote.NearbyTvsRoute
 import com.mytv.box.ui.remote.ReceivedLogRoute
 import com.mytv.box.ui.remote.RemoteMineSection
 import com.mytv.box.ui.remote.RemoteManageRoute
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.theme.AmbientBackdrop
 import com.mytv.box.ui.theme.FrostLevel
 import com.mytv.box.ui.theme.GlassLevel

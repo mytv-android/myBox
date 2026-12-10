@@ -97,13 +97,13 @@ import com.mytv.box.ui.components.AmbientScaffold
 import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.mine.DateHeader
 import com.mytv.box.ui.mine.GlassChip
-import com.mytv.box.ui.mine.glassSegment
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.DownloadsRoute
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SearchQueryRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.theme.GlassLevel
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.glass

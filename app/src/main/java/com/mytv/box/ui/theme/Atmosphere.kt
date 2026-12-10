@@ -260,3 +260,24 @@ fun Modifier.glassOver(state: HazeState, shape: Shape = PanelShape, level: Glass
     }
     return this.clip(shape).frosted(state, frost).border(1.dp, glassEdge(), shape)
 }
+
+/**
+ * 列表里一组连续的行拼成一张玻璃面板（设计稿 S14「按日期分组，每组一张玻璃面板」）：
+ * 每行是一个 Lazy 项，首行带上圆角、末行带下圆角，中间直角，着色层连成一片。
+ * 面板很长时也只组合看得见的行。
+ */
+@Composable
+fun Modifier.glassSegment(index: Int, count: Int, level: GlassLevel = GlassLevel.Regular): Modifier {
+    val r = Space.Panel
+    val top = if (index == 0) r else 0.dp
+    val bottom = if (index == count - 1) r else 0.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    return this.clip(shape).background(glassColor(level), shape)
+}
+
+/**
+ * 底部面板的厚玻璃色（设计稿 2.2 浮层：底部面板用 thick）。面板在独立窗口里，Haze 取不到下面的内容，
+ * 这里只铺 88% 的着色层，透出压暗后的页面。
+ */
+@Composable
+fun sheetGlassColor(): Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .88f)

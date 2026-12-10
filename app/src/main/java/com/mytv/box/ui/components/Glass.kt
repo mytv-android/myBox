@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,8 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -33,13 +36,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -49,12 +57,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.theme.AmbientBackdrop
 import com.mytv.box.ui.theme.AmbientShade
 import com.mytv.box.ui.theme.FrostLevel
@@ -67,6 +77,7 @@ import com.mytv.box.ui.theme.SectionTitleStyle
 import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.theme.frosted
 import com.mytv.box.ui.theme.glass
+import com.mytv.box.ui.theme.sheetGlassColor
 import com.mytv.box.ui.vod.tvFocus
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -336,4 +347,114 @@ fun StatXl(value: String, label: String, modifier: Modifier = Modifier, unit: St
         }
         Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/**
+ * 列表里连续的几行拼成一张玻璃面板（设计稿 `.group-card.glass`）：[index] / [count] 决定上下圆角，
+ * 行与行之间画 35% 的细分隔线。电视上不加面板，保持原来的透明行。
+ */
+@Composable
+fun GlassGroupItem(index: Int, count: Int, modifier: Modifier = Modifier, divider: Boolean = true, inset: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val tv = LocalIsTv.current
+    Column(modifier.fillMaxWidth().then(if (tv) Modifier else Modifier.glassSegment(index, count))) {
+        if (!tv && divider && index > 0) PanelDivider(inset)
+        content()
+    }
+}
+
+/**
+ * 页面右上角的操作按钮：手机是 44 dp 的玻璃圆钮（设计稿 `.icon-btn.gl`），电视保持原来的图标按钮。
+ */
+@Composable
+fun PageAction(icon: ImageVector, contentDescription: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (LocalIsTv.current) {
+        IconButton(onClick = onClick, modifier = modifier) { Icon(icon, contentDescription) }
+    } else {
+        GlassIconButton(icon, contentDescription, onClick = onClick, modifier = modifier.padding(horizontal = 4.dp))
+    }
+}
+
+/** 对话框与底部面板的大圆角（设计稿 2.2 浮层：28–32 dp）。 */
+val GlassDialogShape = RoundedCornerShape(32.dp)
+
+/**
+ * 对话框的厚玻璃色（设计稿 2.2 浮层）：对话框在独立窗口里，Haze 取不到下面的内容，只铺 88% 的着色层，
+ * 透出系统压暗后的页面。电视上保持原来的实心色。
+ */
+@Composable
+fun glassDialogColor(): Color =
+    if (LocalIsTv.current) AlertDialogDefaults.containerColor else sheetGlassColor()
+
+/**
+ * v0.7 的对话框（设计稿 2.2「浮层用厚材质」）：参数与 M3 [AlertDialog] 一致，只换成厚玻璃色与 32 dp 大圆角；
+ * 电视上原样是不透明的 M3 对话框。设置、源中心、同步、反馈等工具页的对话框都走这里。
+ */
+@Composable
+fun GlassAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
+) {
+    val tv = LocalIsTv.current
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        shape = if (tv) AlertDialogDefaults.shape else GlassDialogShape,
+        containerColor = glassDialogColor(),
+        properties = properties,
+    )
+}
+
+/**
+ * 玻璃输入框的配色（设计稿 S02 `.a7-field.glass`）：容器是 46% 的玻璃色、没有下划线；电视上是实心的容器色。
+ * 配合 [TextField] 与 [GlassFieldShape] 使用。
+ */
+@Composable
+fun glassFieldColors(): TextFieldColors {
+    val c = MaterialTheme.colorScheme
+    val container = if (LocalIsTv.current) c.surfaceContainerHigh else c.surfaceContainerHighest.copy(alpha = .46f)
+    return TextFieldDefaults.colors(
+        focusedContainerColor = container, unfocusedContainerColor = container,
+        disabledContainerColor = container, errorContainerColor = container,
+        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
+    )
+}
+
+/** 玻璃输入框的圆角（设计稿 `.a7-field`：22 dp）。 */
+val GlassFieldShape = RoundedCornerShape(22.dp)
+
+/**
+ * 底部面板（设计稿 `.sheet.glass.thick`）：面板在独立窗口里，Haze 取不到下面的内容，
+ * 手机上铺 88% 的厚着色层、32 dp 圆角；电视保持默认的实心面板。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlassBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tv = LocalIsTv.current
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        shape = if (tv) BottomSheetDefaults.ExpandedShape else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = if (tv) BottomSheetDefaults.ContainerColor else glassDialogColor(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        scrimColor = if (tv) BottomSheetDefaults.ScrimColor else Color.Black.copy(alpha = .36f),
+        content = content,
+    )
 }

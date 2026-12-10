@@ -58,8 +58,8 @@ import com.mytv.box.AppContainer
 import com.mytv.box.ui.components.AmbientScaffold
 import com.mytv.box.ui.components.GlassIconButton
 import com.mytv.box.ui.components.PanelDivider
-import com.mytv.box.ui.mine.glassSegment
 import com.mytv.box.ui.navigation.UrlPlayerRoute
+import com.mytv.box.ui.theme.glassSegment
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.ListSkeleton
