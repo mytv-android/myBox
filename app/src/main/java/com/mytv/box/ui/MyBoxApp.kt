@@ -20,15 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Person
@@ -36,7 +32,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,8 +59,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -95,10 +88,9 @@ import com.mytv.box.ui.home.vodEntries
 import com.mytv.box.ui.library.libraryEntries
 import com.mytv.box.ui.live.liveEntries
 import com.mytv.box.ui.mine.mineEntries
-import com.mytv.box.data.ConfigState
+import com.mytv.box.ui.mine.pendingNotices
 import com.mytv.box.ui.navigation.AddSourceRoute
 import com.mytv.box.ui.navigation.DetailRoute
-import com.mytv.box.ui.navigation.DiscoverRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.navigation.LibraryRoute
 import com.mytv.box.ui.navigation.LivePlayerRoute
@@ -123,7 +115,6 @@ import com.mytv.box.ui.theme.CoverColor
 import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.theme.LocalReduceMotion
 import com.mytv.box.ui.vod.LocalVodSharedTransitionScope
-import com.mytv.box.ui.vod.SiteAvatar
 import com.mytv.box.ui.vod.SourceSwitchPanel
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.update.UpdateHost
@@ -168,16 +159,17 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val update by container.updates.state.collectAsStateWithLifecycle()
     // 设计稿 S14：追更只在打开 App 时用角标提示，不发系统通知
     val followUpdates by container.follow.updates.collectAsStateWithLifecycle(emptyList())
-    val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall || followUpdates.isNotEmpty()
+    // 设计稿 S14 v0.7：配置公告从首页挪进「我的」，没处理的公告同样在「我的」上亮红点
+    val notices by remember(container) { pendingNotices(container) }.collectAsStateWithLifecycle(emptyList())
+    val hasUpdate = update is UpdateUiState.Available || update is UpdateUiState.ReadyToInstall ||
+        followUpdates.isNotEmpty() || notices.isNotEmpty()
     val isTv = LocalIsTv.current
     val tvNavigation by remember { container.settings.settings.map { it.tvNavigation }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(TvNavLayout.defaults())
-    val discoverEnabled by remember { container.settings.settings.map { it.discover.enabled }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(true)
 
     // 电视用 64dp 自定义图标栏；手机和平板仍由 NavigationSuiteScaffold 选择底部栏或导航轨。
-    // 发现页不是五个一级页面之一，但电视在发现页仍保留侧栏（设计稿 S24）。
-    val showTvNavigation = isTv && (TOP_LEVEL.any { it.key == top } || top is DiscoverRoute)
+    // v0.7 起电视侧栏只放五个一级入口，发现页（S24）和其它二级页面一样不显示侧栏。
+    val showTvNavigation = isTv && TOP_LEVEL.any { it.key == top }
     val layoutType = when {
         TOP_LEVEL.none { it.key == top } -> NavigationSuiteType.None
         isTv -> NavigationSuiteType.None
@@ -234,7 +226,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         wasPlaying = playing
     }
 
-    // 电视侧栏最上面的「当前源」：点头像呼出与首页相同的切源面板（设计稿 S03 标注 10）
+    // 电视菜单键在非首页、非播放页呼出与首页相同的切源面板（设计稿 S04）；侧栏不再放当前站点头像（S14 v0.7）
     var tvSourcePanel by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -259,13 +251,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         },
     ) {        Row(Modifier.fillMaxSize()) {
             if (showTvNavigation) {
-                TvNavigationRail(
-                    tvNavigation, currentTop, hasUpdate, nav::switchTo, container,
-                    onSource = { tvSourcePanel = true },
-                    discoverEnabled = discoverEnabled,
-                    discoverSelected = top is DiscoverRoute,
-                    onDiscover = { nav.open(DiscoverRoute()) },
-                )
+                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo)
             }
             Box(
                 Modifier.weight(1f).fillMaxHeight().onPreviewKeyEvent { e ->
@@ -344,24 +330,17 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     }
 }
 
-/** 电视一级页面的 64dp 图标栏；最上面是当前源（曲奇形头像 + 测速点），入口名称保留在无障碍语义里。 */
+/**
+ * 电视一级页面的 64dp 图标栏（设计稿 S14 v0.7）：只放五个一级入口，「我的」是独立一级入口（人像图标）。
+ * 当前站点头像与「发现」入口都从侧栏拿掉了：切源在「我的」第一项和菜单键，发现从首页进入。入口名称保留在无障碍语义里。
+ */
 @Composable
 private fun TvNavigationRail(
     items: List<TvNavItem>,
     currentTop: NavKey,
     hasUpdate: Boolean,
     onClick: (NavKey) -> Unit,
-    container: AppContainer,
-    onSource: () -> Unit,
-    discoverEnabled: Boolean,
-    discoverSelected: Boolean,
-    onDiscover: () -> Unit,
 ) {
-    val sourcesState by container.sources.state.collectAsStateWithLifecycle()
-    val activeSiteKey by container.sources.activeSiteKey.collectAsStateWithLifecycle(null)
-    val siteDir by container.sites.collectAsStateWithLifecycle()
-    val ready = sourcesState as? ConfigState.Ready
-    val site = ready?.let { container.sources.pickSite(it.config, activeSiteKey) }
     Column(
         Modifier.width(64.dp).fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
@@ -369,34 +348,11 @@ private fun TvNavigationRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (site != null) {
-            val entry = siteDir.entries.firstOrNull { it.key == site.key }
-            val sourceShape = RoundedCornerShape(16.dp)
-            Surface(
-                onClick = onSource, shape = sourceShape, color = Color.Transparent,
-                modifier = Modifier.size(48.dp).tvFocus(sourceShape, 1.04f)
-                    .semantics(mergeDescendants = true) { contentDescription = "当前站点 ${site.name}，打开切源面板" },
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    SiteAvatar(
-                        name = site.name, key = site.key, size = 36.dp, image = ready.config.logo,
-                        health = entry?.let { if (it.latencyMs != null) true else if (it.failed) false else null },
-                        // 设计稿 S04：电视站点头像按类型形变
-                        kind = entry?.kind,
-                    )
-                }
-            }
-            HorizontalDivider(Modifier.width(32.dp).padding(bottom = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        }
         items.filterNot { it.hidden }.forEach { navItem ->
             val t = TOP_LEVEL.first { it.destination == navItem.destination }
-            val selected = t.key == currentTop && !discoverSelected
+            val selected = t.key == currentTop
             val shape = RoundedCornerShape(16.dp)
-            // 设计稿 S14：电视把「我的」并入「历史与收藏」入口；内容仍是历史、收藏、追更、下载与本机数据。
-            val isMine = navItem.destination == TvNavDestination.Mine
-            val label = if (isMine) "历史与收藏" else t.destination.label
-            val idleIcon = if (isMine) Icons.Outlined.History else t.icon
-            val activeIcon = if (isMine) Icons.Rounded.History else t.selectedIcon
+            val label = t.destination.label
             Surface(
                 onClick = { onClick(t.key) },
                 shape = shape,
@@ -406,31 +362,12 @@ private fun TvNavigationRail(
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val icon: @Composable () -> Unit = {
-                        Icon(if (selected) activeIcon else idleIcon, label, Modifier.size(24.dp))
+                        Icon(if (selected) t.selectedIcon else t.icon, label, Modifier.size(24.dp))
                     }
                     if (t.key == MineRoute && hasUpdate) {
                         BadgedBox(badge = { Badge() }) { icon() }
                     } else {
                         icon()
-                    }
-                }
-            }
-            // 发现（S24）：电视侧栏独立入口，位于首页之后；不是五个一级页面，手机上仍从首页顶栏进入。
-            if (navItem.destination == TvNavDestination.Home && discoverEnabled) {
-                val shape = RoundedCornerShape(16.dp)
-                Surface(
-                    onClick = onDiscover,
-                    shape = shape,
-                    color = if (discoverSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                    contentColor = if (discoverSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(48.dp).tvFocus(shape, 1.04f)
-                        .semantics(mergeDescendants = true) { contentDescription = "发现" },
-                ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (discoverSelected) Icons.Rounded.Explore else Icons.Outlined.Explore,
-                            "发现", Modifier.size(24.dp),
-                        )
                     }
                 }
             }

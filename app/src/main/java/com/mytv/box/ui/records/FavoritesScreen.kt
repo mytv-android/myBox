@@ -2,9 +2,9 @@ package com.mytv.box.ui.records
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,19 +17,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.BookmarkRemove
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
@@ -38,21 +42,16 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -74,9 +75,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -86,10 +87,15 @@ import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.db.VodCollect
-import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.mine.GlassChip
+import com.mytv.box.ui.mine.GlassSearchField
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.HomeRoute
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.SectionTitleStyle
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.vod.ChangeSourceSheet
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.PosterGridSkeleton
@@ -195,7 +201,11 @@ class FavoritesViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-/** 收藏与追更（设计稿 S14）：有更新的追更置顶并标「新 N 集」；站点没了的收藏变灰，点它进入同名换源，换到的站点写回收藏。 */
+/**
+ * 收藏与追更（设计稿 S14 v0.7「手机：收藏」）：氛围底取自有更新的那部（没有就用最近收藏），大标题「收藏」/「追更」；
+ * 有更新的追更以「新 N 集」海报行置顶；站点没了的收藏变灰并标「站点已移除 / 找其他站点」，点它进入同名换源，
+ * 换到的站点写回收藏。电视保持原来的不透明列表与海报。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey) -> Unit, back: () -> Unit) {
@@ -211,6 +221,7 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
     var kind by rememberSaveable { mutableStateOf(CollectKind.All) }
     var sort by rememberSaveable { mutableStateOf(CollectSort.Recent) }
     var sortMenu by remember { mutableStateOf(false) }
+    var headerSortMenu by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var rebind by remember { mutableStateOf<VodCollect?>(null) }
@@ -245,35 +256,28 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    if (searching) {
-                        OutlinedTextField(
-                            query, { query = it }, singleLine = true, placeholder = { Text("片名或拼音首字母") },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else Text(if (onlyFollow) "追更" else "收藏")
-                },
-                navigationIcon = { BackButton(back) },
-                actions = {
-                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }, modifier = Modifier.tvFocus(CircleShape)) {
-                        Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "关闭搜索" else "搜索收藏")
-                    }
-                    IconButton(onClick = vm::checkNow, enabled = !checking, modifier = Modifier.tvFocus(CircleShape)) {
-                        if (checking) LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Rounded.Refresh, "立即检查更新")
-                    }
-                    Box {
-                        IconButton(onClick = { sortMenu = true }, modifier = Modifier.tvFocus(CircleShape)) { Icon(Icons.AutoMirrored.Rounded.Sort, "排序") }
-                        DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
-                            CollectSort.entries.forEach { s ->
-                                DropdownMenuItem(text = { Text(s.label + if (s == sort) " ✓" else "") }, onClick = { sort = s; sortMenu = false })
-                            }
-                        }
-                    }
-                },
-            )
+    AmbientScaffold(
+        title = if (onlyFollow) "追更" else "收藏",
+        subtitle = "跨站点汇总，点开直接回到原站点",
+        back = back,
+        ambient = updates.firstOrNull { !it.collect.pic.isNullOrBlank() }?.collect?.pic
+            ?: all.firstOrNull { !it.collect.pic.isNullOrBlank() }?.collect?.pic,
+        actions = {
+            Row(Modifier.padding(end = if (tv) 0.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassIconButton(
+                    if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "关闭搜索" else "搜索收藏",
+                    onClick = { searching = !searching; if (!searching) query = "" },
+                )
+                if (checking) {
+                    Box(Modifier.size(44.dp).glass(CircleShape), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(28.dp)) }
+                } else {
+                    GlassIconButton(Icons.Rounded.Refresh, "立即检查更新", onClick = vm::checkNow)
+                }
+                Box {
+                    GlassIconButton(Icons.AutoMirrored.Rounded.Sort, "排序", onClick = { sortMenu = true })
+                    SortMenu(sortMenu, sort, onPick = { sort = it }, onDismiss = { sortMenu = false })
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -292,42 +296,59 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
                 )
             }
             else -> LazyVerticalGrid(
-                columns, Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                columns, Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp,
+                    top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                if (searching) item(span = { GridItemSpan(maxLineSpan) }, key = "search") {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    GlassSearchField(query, { query = it }, "片名或拼音首字母", Modifier.padding(top = 4.dp).focusRequester(focus))
+                }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "chips") {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
                     ) {
-                        FilterChip(kind == CollectKind.All && !onlyFollow, { kind = CollectKind.All; onlyFollow = false }, { Text("全部 ${all.size}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
-                        FilterChip(onlyFollow, { onlyFollow = true; kind = CollectKind.All }, { Text("追更 ${all.count { it.collect.follow }}") }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
-                        CollectKind.Movie.let { k ->
-                            FilterChip(kind == k, { kind = k; onlyFollow = false }, { Text(k.label) }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
-                        }
-                        CollectKind.Series.let { k ->
-                            FilterChip(kind == k, { kind = k; onlyFollow = false }, { Text(k.label) }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
-                        }
-                        CollectKind.Anime.let { k ->
-                            FilterChip(kind == k, { kind = k; onlyFollow = false }, { Text(k.label) }, Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                        GlassChip(kind == CollectKind.All && !onlyFollow, { kind = CollectKind.All; onlyFollow = false }, "全部 ${all.size}")
+                        GlassChip(onlyFollow, { onlyFollow = true; kind = CollectKind.All }, "追更 ${all.count { it.collect.follow }}")
+                        listOf(CollectKind.Movie, CollectKind.Series, CollectKind.Anime).forEach { k ->
+                            GlassChip(kind == k, { kind = k; onlyFollow = false }, k.label)
                         }
                     }
                 }
                 if (updates.isNotEmpty() && query.isBlank()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("有更新", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "updatesHead") {
+                        GridHeader("有更新") {
                             TextButton(onClick = { vm.markAllSeen() }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
                                 Icon(Icons.Rounded.DoneAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("标为已读")
                             }
                         }
                     }
-                    items(updates, key = { "u#${it.collect.id}" }, span = { GridItemSpan(maxLineSpan) }) { r ->
-                        UpdateRow(r, onClick = { openRow(r) })
+                    if (tv) {
+                        items(updates, key = { "u#${it.collect.id}" }, span = { GridItemSpan(maxLineSpan) }) { r ->
+                            UpdateRow(r, onClick = { openRow(r) })
+                        }
+                    } else {
+                        // 设计稿 `.shelf`：有更新的追剧排成一行海报，「新 N 集」红标
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "updatesShelf") {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(updates, key = { "u#${it.collect.id}" }) { r -> UpdatePoster(r, onClick = { openRow(r) }) }
+                            }
+                        }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(if (onlyFollow) "全部追更" else "全部收藏", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "allHead") {
+                        GridHeader(if (onlyFollow) "全部追更" else "全部收藏") {
+                            Box {
+                                TextButton(onClick = { headerSortMenu = true }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+                                    Text(sort.label); Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+                                }
+                                SortMenu(headerSortMenu, sort, onPick = { sort = it }, onDismiss = { headerSortMenu = false })
+                            }
+                        }
                     }
                 }
                 if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -356,6 +377,68 @@ fun FavoritesScreen(container: AppContainer, followOnly: Boolean, open: (NavKey)
     }
 }
 
+@Composable
+private fun SortMenu(expanded: Boolean, sort: CollectSort, onPick: (CollectSort) -> Unit, onDismiss: () -> Unit) {
+    DropdownMenu(expanded, onDismissRequest = onDismiss) {
+        CollectSort.entries.forEach { s ->
+            DropdownMenuItem(
+                text = { Text(s.label) },
+                trailingIcon = if (s == sort) ({ Icon(Icons.Rounded.Check, "当前排序") }) else null,
+                onClick = { onPick(s); onDismiss() },
+            )
+        }
+    }
+}
+
+/** 网格里的分区标题（设计稿 `.row-head`）：粗体标题，右边放动作。 */
+@Composable
+private fun GridHeader(title: String, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = SectionTitleStyle, modifier = Modifier.weight(1f), maxLines = 1)
+        trailing()
+    }
+}
+
+/** 有更新的追剧海报（设计稿 `.shelf .card`）：左上「新 N 集」红标，底部角标是最新进度，下面片名与「站点，时间」。 */
+@Composable
+private fun UpdatePoster(r: CollectRow, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.width(112.dp).tvFocus(shape).clickable(onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(c.surfaceContainerHigh)) {
+            if (!r.collect.pic.isNullOrBlank()) AsyncImage(r.collect.pic, r.collect.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Icon(Icons.Rounded.Movie, null, Modifier.align(Alignment.Center), tint = c.onSurfaceVariant)
+            Surface(color = c.error, shape = RoundedCornerShape(6.dp), modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                Text(
+                    "新 ${r.newEpisodes.coerceAtLeast(1)} 集", color = c.onError, style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            PosterRemark(r.collect.remarks?.takeIf(String::isNotBlank) ?: "共 ${r.collect.episodeCount} 集", Modifier.align(Alignment.BottomCenter))
+        }
+        Text(r.collect.name, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        val sub = listOfNotNull(
+            r.collect.siteName.takeIf(String::isNotBlank),
+            r.collect.lastCheck.takeIf { it > 0 }?.let { RecordGroups.timeLabel(it, System.currentTimeMillis()) },
+        ).joinToString("，")
+        if (sub.isNotEmpty()) {
+            Text(sub, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 海报底部的角标文字（设计稿 `.poster .remark`）：黑色渐隐上的白字。 */
+@Composable
+private fun PosterRemark(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .65f))))) {
+        Text(
+            text, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
+        )
+    }
+}
+
+/** 电视上的「有更新」行（保持原来的不透明列表）。 */
 @Composable
 private fun UpdateRow(r: CollectRow, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
@@ -386,12 +469,18 @@ private fun UpdateRow(r: CollectRow, onClick: () -> Unit) {
     }
 }
 
+/**
+ * 收藏海报（设计稿 `.b7-grid .card`）：手机左上角是站点标签（`.src-tag`），站点没了时换成「站点已移除」、
+ * 底部写「找其他站点」、整张变灰、片名用次要色；追更中的右上角是主色铃铛。电视保持原来的底部站点名。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CollectCard(r: CollectRow, onClick: () -> Unit, onRemove: () -> Unit, onFollow: () -> Unit, onRebind: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val tv = LocalIsTv.current
     var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
+    val siteName = r.collect.siteName.ifBlank { r.collect.sourceKey }
     Box {
         Column(
             Modifier.onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { menu = true; true } else false },
@@ -399,16 +488,28 @@ private fun CollectCard(r: CollectRow, onClick: () -> Unit, onRemove: () -> Unit
             Box(
                 Modifier.fillMaxWidth().aspectRatio(2f / 3f).tvFocus(shape).clip(shape)
                     .combinedClickable(onClick = onClick, onLongClick = { menu = true })
-                    .background(c.surfaceContainerHigh)
-                    .alpha(if (r.exists) 1f else .45f),
+                    .background(c.surfaceContainerHigh),
             ) {
-                if (!r.collect.pic.isNullOrBlank()) AsyncImage(r.collect.pic, r.collect.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(Icons.Rounded.Movie, null, tint = c.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
-                Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .65f))))) {
-                    Text(
-                        r.collect.siteName.ifBlank { r.collect.sourceKey }, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
-                    )
+                Box(Modifier.fillMaxSize().alpha(if (r.exists) 1f else .45f)) {
+                    if (!r.collect.pic.isNullOrBlank()) AsyncImage(r.collect.pic, r.collect.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Icon(Icons.Rounded.Movie, null, tint = c.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                }
+                if (tv) {
+                    PosterRemark(siteName, Modifier.align(Alignment.BottomCenter))
+                } else {
+                    Surface(
+                        color = if (r.exists) Color.Black.copy(alpha = .5f) else c.errorContainer,
+                        contentColor = if (r.exists) Color.White else c.onErrorContainer,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                    ) {
+                        Text(
+                            if (r.exists) siteName else "站点已移除", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                    if (!r.exists) PosterRemark("找其他站点", Modifier.align(Alignment.BottomCenter))
+                    else r.collect.remarks?.takeIf(String::isNotBlank)?.let { PosterRemark(it, Modifier.align(Alignment.BottomCenter)) }
                 }
                 if (r.collect.follow) {
                     Icon(
@@ -417,12 +518,13 @@ private fun CollectCard(r: CollectRow, onClick: () -> Unit, onRemove: () -> Unit
                     )
                 }
             }
-            if (!r.exists) {
+            if (tv && !r.exists) {
                 Text("站点已移除 · 找其他站点", style = MaterialTheme.typography.labelSmall, color = c.error, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
             }
             Text(
                 r.collect.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = if (r.exists) 6.dp else 0.dp),
+                color = if (r.exists) c.onSurface else c.onSurfaceVariant,
+                modifier = Modifier.padding(top = if (tv && !r.exists) 0.dp else 6.dp),
             )
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {

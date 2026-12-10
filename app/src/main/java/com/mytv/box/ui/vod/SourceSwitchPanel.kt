@@ -1,6 +1,7 @@
 package com.mytv.box.ui.vod
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -72,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mytv.box.AppContainer
@@ -81,11 +85,16 @@ import com.mytv.box.data.UserLiveSources
 import com.mytv.box.tvbox.Depot
 import com.mytv.box.ui.live.LiveSourceItem
 import com.mytv.box.ui.live.liveUrlLabel
+import com.mytv.box.ui.mine.GlassChip
+import com.mytv.box.ui.mine.GlassSearchField
+import com.mytv.box.ui.mine.sheetGlassColor
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.SectionTitleStyle
 import com.mytv.box.vod.SiteEntry
 import com.mytv.box.vod.SiteKind
 import com.mytv.box.vod.db.ConfigMeta
 import com.mytv.box.vod.db.Health
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** 切源面板的类型筛选 Chip。 */
@@ -148,13 +157,13 @@ fun SourceSwitchPanel(
     val model = PanelModel(
         subs = subs, currentSub = currentSub, currentLine = ready?.url, lines = lines, lineHealth = lineHealth, metas = metas,
         entries = dir.entries.filter { !it.hidden || it.key == currentSite }, currentSite = currentSite,
-        recent = recentKeys.mapNotNull { k -> dir.entries.firstOrNull { it.key == k } }.take(3), testing = dir.testing,
+        recent = recentSites(dir.entries, recentKeys, currentSite), testing = dir.testing,
     )
     val actions = PanelActions(
         selectSub = { sub -> container.sources.select(sub); onDismiss() },
         selectLine = { line -> subs.firstOrNull { it.url == currentSub }?.let { container.sources.selectLine(it, line) }; onDismiss() },
         selectSite = { key -> onSite(key); onDismiss() },
-        speedTest = { list -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.speedTest(k, list.map { it.site }) } } },
+        speedTest = { list -> speedTestSites(container, scope, dir.configKey, list) },
         testLines = { scope.launch { container.sources.testLines(lines) } },
         pin = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setPinned(k, e.key, !e.pinned) } } },
         hide = { e -> dir.configKey?.let { k -> scope.launch { container.siteDirectory.setHidden(k, e.key, true) } } },
@@ -172,12 +181,21 @@ fun SourceSwitchPanel(
 
     if (tv || expanded) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .65f))) {
+            // 电视背景压暗到 35%（不模糊）；平板展开用浅一些的遮罩，面板是厚玻璃（设计稿 S04 三栏）
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (tv) .65f else .36f))) {
                 WidePanel(model, actions, tv, onDismiss, liveTab, { liveTab = it }, lives, currentLive, onLive != null)
             }
         }
     } else {
-        ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
+        // 设计稿 S04 手机：厚玻璃底部面板，32 dp 上圆角，遮罩压暗 36%。面板在独立窗口里，Haze 取不到下面的页面，
+        // 用 88% 的着色层代替（与「我的」铃铛面板同一档）。
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = sheetGlassColor(),
+            scrimColor = Color.Black.copy(alpha = .36f),
+        ) {
             CompactPanel(model, actions, liveTab, { liveTab = it }, lives, currentLive, onLive != null)
         }
     }
@@ -195,19 +213,7 @@ private data class PanelModel(
     val recent: List<SiteEntry>,
     val testing: Set<String>,
 ) {
-    /**
-     * 线路的展示顺序（设计稿 S04「超时线路沉底」）：健康的最好（延迟升序），
-     * 没测过的次之，测速失败的排最后但仍可选。当前线路不做特殊提权。
-     */
-    val orderedLines: List<Depot>
-        get() = lines.sortedWith(
-            compareBy<Depot> {
-                when (val h = lineHealth[it.url]) {
-                    null -> 1
-                    else -> if (h.ok) 0 else 2
-                }
-            }.thenBy { lineHealth[it.url]?.takeIf { h -> h.ok }?.latencyMs ?: Long.MAX_VALUE },
-        )
+    val orderedLines: List<Depot> get() = orderLines(lines, lineHealth)
 }
 
 private class PanelActions(
@@ -226,6 +232,46 @@ private class PanelActions(
     val addLive: (() -> Unit)?,
 )
 
+/**
+ * 线路的展示顺序（设计稿 S04「超时线路沉底」）：健康的最好（延迟升序），
+ * 没测过的次之，测速失败的排最后但仍可选。当前线路不做特殊提权。「我的 › 片源」用同一个顺序。
+ */
+internal fun orderLines(lines: List<Depot>, health: Map<String, Health>): List<Depot> = lines.sortedWith(
+    compareBy<Depot> {
+        when (val h = health[it.url]) {
+            null -> 1
+            else -> if (h.ok) 0 else 2
+        }
+    }.thenBy { health[it.url]?.takeIf { h -> h.ok }?.latencyMs ?: Long.MAX_VALUE },
+)
+
+/** 线路摘要（设计稿 S04「我的 › 片源」）：「线路一 86 ms · 线路二 132 ms · 线路三 超时」，没测过的只写名字。 */
+internal fun linesSummary(lines: List<Depot>, health: Map<String, Health>): String =
+    orderLines(lines, health).joinToString(" · ") { line ->
+        val h = health[line.url]
+        if (h == null) line.name else "${line.name} ${latencyText(h.latencyMs, !h.ok)}"
+    }
+
+/**
+ * 最近用过的站点（设计稿 S04 标注 5 / 8）：当前站点在前，最多 3 个，跳过隐藏与不支持的站点。
+ * 切源面板的「最近使用」与「我的」片源卡片上的最近站点是同一份列表。
+ */
+internal fun recentSites(entries: List<SiteEntry>, recentKeys: List<String>, current: String?): List<SiteEntry> {
+    val byKey = entries.associateBy { it.key }
+    return (listOfNotNull(current) + recentKeys).distinct().mapNotNull { byKey[it] }
+        .filter { it.supported && (!it.hidden || it.key == current) }.take(3)
+}
+
+/** 测速（设计稿 S04「全部测速」）：并发请求各站点首页，结果写进站点目录的健康度。 */
+internal fun speedTestSites(container: AppContainer, scope: CoroutineScope, configKey: String?, list: List<SiteEntry>) {
+    val key = configKey ?: return
+    scope.launch { container.siteDirectory.speedTest(key, list.map { it.site }) }
+}
+
+/**
+ * 手机底部面板（设计稿 S04 手机第一屏）：26 sp 标题，点播 / 直播胶囊页签，仓库卡片横排，
+ * 线路按钮组，玻璃搜索框与类型 Chip，「最近使用」在「全部站点」之上。
+ */
 @Composable
 private fun CompactPanel(
     m: PanelModel,
@@ -241,14 +287,14 @@ private fun CompactPanel(
     val filtered = m.entries.filter { filter.matches(it) && matchesQuery(it, query) }
     LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("切换源", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("切换源", style = SectionTitleStyle.copy(fontSize = 26.sp, lineHeight = 32.sp), modifier = Modifier.weight(1f))
                 IconButton(onClick = { a.speedTest(m.entries.filter { it.supported }); if (m.lines.isNotEmpty()) a.testLines() }) { Icon(Icons.Rounded.Speed, "全部测速") }
                 a.scan?.let { scan -> IconButton(onClick = scan) { Icon(Icons.Rounded.QrCodeScanner, "扫码添加") } }
                 TextButton(onClick = a.manage) { Text("管理") }
             }
         }
-        if (showLiveTab) item { SourceTabs(live, onTab) }
+        if (showLiveTab) item { PillTabs(live, onTab) }
         if (live) {
             items(lives, key = { it.index }) { item -> LiveRow(item, item.index == currentLive, a.selectLive) }
             if (lives.isEmpty()) item {
@@ -263,34 +309,38 @@ private fun CompactPanel(
             return@LazyColumn
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                items(m.subs, key = { it.url }) { sub -> RepoChip(sub, m.metas[sub.url], sub.url == m.currentSub) { a.selectSub(sub) } }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                items(m.subs, key = { it.url }) { sub -> RepoTile(sub, m.metas[sub.url], sub.url == m.currentSub) { a.selectSub(sub) } }
                 item {
-                    Surface(onClick = a.add, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.height(56.dp)) {
-                        Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "添加仓库") }
+                    // 添加仓库：只有描边的窄卡片（设计稿 `.a7-repo.add`）
+                    Surface(
+                        onClick = a.add, shape = RoundedCornerShape(22.dp), color = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.width(64.dp).height(RepoTileHeight),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "添加仓库") }
                     }
                 }
             }
         }
         if (m.lines.isNotEmpty()) item {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Text("线路", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("线路", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(end = 16.dp)) {
                     // 超时线路沉底但仍可选（设计稿 S04）
-                    items(m.orderedLines, key = { it.url }) { line -> LineChip(line, m.lineHealth[line.url], line.url == m.currentLine) { a.selectLine(line) } }
+                    items(m.orderedLines, key = { it.url }) { line -> LineButton(line, m.lineHealth[line.url], line.url == m.currentLine) { a.selectLine(line) } }
                 }
             }
         }
         item {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("在 ${m.entries.size} 个站点中查找") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            GlassSearchField(
+                query, { query = it }, "在 ${m.entries.size} 个站点中查找",
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        item { FilterChips(m.entries, filter) { filter = it } }
+        item { FilterChips(m.entries, filter, glass = true) { filter = it } }
         if (query.isBlank() && filter == SiteFilter.All && m.recent.isNotEmpty()) {
             item { SectionLabel("最近使用") }
             items(m.recent, key = { "recent#" + it.key }) { e -> SiteRow(e, e.key == m.currentSite, e.key in m.testing, a) }
@@ -299,6 +349,77 @@ private fun CompactPanel(
         items(filtered, key = { it.key }) { e -> SiteRow(e, e.key == m.currentSite, e.key in m.testing, a) }
         if (filtered.isEmpty()) item {
             Text("没有匹配的站点", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
+        }
+    }
+}
+
+private val RepoTileHeight = 104.dp
+
+/** 仓库卡片（设计稿 `.a7-repo`）：形状头像在上，名称与站点数在下；当前仓库换成 secondaryContainer。 */
+@Composable
+private fun RepoTile(sub: Subscription, meta: ConfigMeta?, current: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
+    Surface(
+        onClick = onClick, shape = shape,
+        color = if (current) c.secondaryContainer else c.surfaceContainerHighest.copy(alpha = .4f),
+        contentColor = if (current) c.onSecondaryContainer else c.onSurface,
+        modifier = Modifier.width(124.dp).height(RepoTileHeight).tvFocus(shape),
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SiteAvatar(sub.name, sub.url, 34.dp)
+            Spacer(Modifier.height(2.dp))
+            Text(sub.name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val count = meta?.siteCount?.takeIf { it > 0 }?.let { "$it 个站点" } ?: "未加载"
+            Text(count, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = .78f), maxLines = 1)
+        }
+    }
+}
+
+/** 线路按钮（设计稿 S04 `.btn-group`）：当前线路实心主色全圆角，其余浅色；超时的延迟标红。 */
+@Composable
+private fun LineButton(line: Depot, health: Health?, current: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val failed = health != null && !health.ok
+    val shape = if (current) RoundedCornerShape(20.dp) else RoundedCornerShape(10.dp)
+    Surface(
+        onClick = onClick, shape = shape,
+        color = if (current) c.primary else c.surfaceContainerHighest.copy(alpha = .5f),
+        contentColor = if (current) c.onPrimary else c.onSurface,
+        modifier = Modifier.height(36.dp).tvFocus(shape),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(line.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            if (health != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    latencyText(health.latencyMs, failed), style = MaterialTheme.typography.labelMedium,
+                    color = if (failed && !current) c.error else LocalContentColor.current.copy(alpha = .8f),
+                )
+            }
+        }
+    }
+}
+
+/** 手机面板的「点播 | 直播」胶囊页签（设计稿 `.tabs.pills.a7-pills`）：选中的是反色实心胶囊。 */
+@Composable
+private fun PillTabs(live: Boolean, onTab: (Boolean) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(false to "点播", true to "直播").forEach { (isLive, label) ->
+            val on = live == isLive
+            Surface(
+                onClick = { onTab(isLive) }, shape = CircleShape,
+                color = if (on) c.onSurface else c.surfaceContainerHighest.copy(alpha = .42f),
+                contentColor = if (on) c.surface else c.onSurface,
+                modifier = Modifier.height(40.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (isLive) Icons.Rounded.LiveTv else Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                }
+            }
         }
     }
 }
@@ -344,57 +465,30 @@ private fun matchesQuery(e: SiteEntry, q: String): Boolean {
     return e.site.name.contains(t, ignoreCase = true) || e.key.contains(t, ignoreCase = true)
 }
 
+/** 「最近使用」「全部站点」小标题（设计稿 `.a7-h`）：14 sp 半粗主色。 */
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
+    Text(
+        text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 6.dp),
+    )
 }
 
+/** 站点类型筛选；[glass] 时用玻璃 Chip（手机底部面板，设计稿 `.chip.gl`），平板与电视保持 FilterChip。 */
 @Composable
-private fun FilterChips(entries: List<SiteEntry>, current: SiteFilter, onPick: (SiteFilter) -> Unit) {
+private fun FilterChips(entries: List<SiteEntry>, current: SiteFilter, glass: Boolean = false, onPick: (SiteFilter) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(SiteFilter.entries.toList()) { f ->
             val n = entries.count { f.matches(it) }
             if (n > 0 || f == SiteFilter.All) {
-                FilterChip(selected = f == current, onClick = { onPick(f) }, label = { Text("${f.label} $n") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                if (glass) {
+                    GlassChip(f == current, { onPick(f) }, "${f.label} $n")
+                } else {
+                    FilterChip(selected = f == current, onClick = { onPick(f) }, label = { Text("${f.label} $n") }, modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)))
+                }
             }
         }
     }
-}
-
-@Composable
-private fun RepoChip(sub: Subscription, meta: ConfigMeta?, current: Boolean, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick, shape = RoundedCornerShape(16.dp),
-        color = if (current) c.secondaryContainer else c.surfaceContainerHigh,
-        modifier = Modifier.height(56.dp).tvFocus(RoundedCornerShape(16.dp)),
-    ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteAvatar(sub.name, sub.url, 36.dp)
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(sub.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                val count = meta?.siteCount?.takeIf { it > 0 }?.let { "$it 个站点" } ?: "未加载"
-                Text(count, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LineChip(line: Depot, health: Health?, current: Boolean, onClick: () -> Unit) {
-    val failed = health != null && !health.ok
-    FilterChip(
-        selected = current, onClick = onClick,
-        label = {
-            Text(line.name)
-            if (health != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(latencyText(health.latencyMs, failed), color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            }
-        },
-        modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
-    )
 }
 
 /** 站点行：形状头像、名称、类型徽章、能力图标、健康点与延迟；当前站点整行容器色并打勾。 */
@@ -499,8 +593,8 @@ private fun WidePanel(
     var focused by remember { mutableStateOf(m.entries.firstOrNull { it.key == m.currentSite }) }
     val filtered = m.entries.filter { filter.matches(it) && matchesQuery(it, query) }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxSize().padding(if (tv) 0.dp else 24.dp).clip(RoundedCornerShape(if (tv) 0.dp else 28.dp)),
+        color = if (tv) MaterialTheme.colorScheme.surfaceContainerLow else sheetGlassColor(),
+        modifier = Modifier.fillMaxSize().padding(if (tv) 0.dp else 24.dp).clip(RoundedCornerShape(if (tv) 0.dp else 32.dp)),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = if (tv) 48.dp else 16.dp, vertical = if (tv) 27.dp else 16.dp)) {
         if (showLiveTab) SourceTabs(live, onTab)

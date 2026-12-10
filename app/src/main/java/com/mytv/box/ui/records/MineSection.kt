@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storage
@@ -34,13 +35,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,12 +57,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
+import com.mytv.box.data.AppSettings
 import com.mytv.box.data.ConfigState
 import com.mytv.box.data.db.VodCollect
+import com.mytv.box.data.db.VodRecord
+import com.mytv.box.ui.components.SectionTitle
 import com.mytv.box.ui.home.ContinueCard
 import com.mytv.box.ui.navigation.DetailRoute
 import com.mytv.box.ui.navigation.DownloadsRoute
@@ -65,21 +76,58 @@ import com.mytv.box.ui.navigation.HistoryRoute
 import com.mytv.box.ui.navigation.LocalDataRoute
 import com.mytv.box.ui.navigation.SourcesRoute
 import com.mytv.box.ui.navigation.VodPlayerRoute
+import com.mytv.box.ui.theme.GlassLevel
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
 import com.mytv.box.ui.vod.WidthClass
 import com.mytv.box.ui.vod.tvFocus
 import com.mytv.box.ui.vod.widthClass
 import com.mytv.box.vod.RecordGroups
 import com.mytv.box.vod.db.DownloadState
+import com.mytv.box.vod.db.DownloadTask
 import com.mytv.box.vod.follow.FollowCheck
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
 /**
- * 「我的」页里点播的部分（设计稿 S14）：本机身份、统计、继续观看，以及观看历史、收藏、追更、下载、本机数据入口。
- * 没有账号：头像与名字只用来区分设备。宽屏把左栏目录与右侧概览拆开。
+ * 「我的」页要的记录数据（设计稿 S14）：历史、收藏、下载、继续观看、追更更新、本月时长。
+ * 手机、平板、电视三种布局共用。
  */
+class MineData(
+    val history: List<VodRecord>,
+    val collects: List<VodCollect>,
+    val tasks: List<DownloadTask>,
+    /** 当前配置里的站点 key（继续观看只列还在的站点）。 */
+    val siteKeys: Set<String>,
+    val continueList: List<VodRecord>,
+    /** 追更中的收藏：有更新的在前。 */
+    val followList: List<VodCollect>,
+    val running: List<DownloadTask>,
+    val deviceName: String,
+    val monthMs: Long,
+    /** `sourceKey|vodId` → 已看过的集数（算「新 N 集」）。 */
+    val seen: Map<String, Int>,
+) {
+    val follows: Int get() = followList.size
+    val updateList: List<VodCollect> get() = followList.filter { it.hasUpdate }
+    val updates: Int get() = updateList.size
+
+    /** 最近在看的封面：氛围底取它（设计稿 S14「氛围底取自最近在看的封面」）。 */
+    val ambient: String? get() = history.firstOrNull { !it.vodPic.isNullOrBlank() }?.vodPic
+
+    fun newEpisodes(c: VodCollect): Int = FollowCheck.newEpisodes(c, seen[RecordGroups.key(c.sourceKey, c.vodId)] ?: -1)
+
+    /** 本月时长：满 1 小时按小时，否则按分钟（设计稿 `.stat-xl`「23 小时」）。 */
+    val monthStat: Pair<String, String>
+        get() = when {
+            monthMs >= 3_600_000 -> "${monthMs / 3_600_000}" to "小时"
+            else -> "${monthMs / 60_000}" to "分钟"
+        }
+}
+
 @Composable
-fun VodMineSection(container: AppContainer, open: (NavKey) -> Unit) {
+fun rememberMineData(container: AppContainer): MineData {
     val history by container.history.observe().collectAsStateWithLifecycle(emptyList())
     val collects by container.favorites.observe().collectAsStateWithLifecycle(emptyList())
     val tasks by container.downloads.tasks.collectAsStateWithLifecycle(emptyList())
@@ -87,101 +135,234 @@ fun VodMineSection(container: AppContainer, open: (NavKey) -> Unit) {
     val hidden by container.vodExtras.vodPrefs().observeHidden().collectAsStateWithLifecycle(emptyList())
     val prefs by container.vodExtras.vodPrefs().observeAll().collectAsStateWithLifecycle(emptyList())
     val keys = (config as? ConfigState.Ready)?.config?.sites?.map { it.key }?.toSet().orEmpty()
-    val hiddenMap = hidden.associate { RecordGroups.key(it.sourceKey, it.vodId) to it.hiddenAt }
-    val continueList = history.filter { !it.finished && it.sourceKey in keys && (hiddenMap[RecordGroups.key(it.sourceKey, it.vodId)] ?: 0L) < it.updateTime }.take(10)
-    val follows = collects.count { it.follow }
-    val updates = collects.count { it.follow && it.hasUpdate }
-    val updateList = collects.filter { it.follow && it.hasUpdate }
-    val running = tasks.filter { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED }
     val deviceName = remember(container) { container.media.settings.deviceName().trim().ifEmpty { "本机" } }
     val monthMs = remember(history) {
         val monthStart = Instant.now().atZone(ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         history.filter { it.updateTime >= monthStart }.sumOf { it.positionMs }
     }
-    val monthLabel = when {
-        monthMs >= 3_600_000 -> "${monthMs / 3_600_000} 时"
-        monthMs >= 60_000 -> "${monthMs / 60_000} 分"
-        else -> "0 分"
+    val continueList = remember(history, hidden, keys) {
+        val hiddenMap = hidden.associate { RecordGroups.key(it.sourceKey, it.vodId) to it.hiddenAt }
+        history.filter { !it.finished && it.sourceKey in keys && (hiddenMap[RecordGroups.key(it.sourceKey, it.vodId)] ?: 0L) < it.updateTime }.take(10)
     }
-    val seen = prefs.associate { RecordGroups.key(it.sourceKey, it.vodId) to it.seenEpisodes }
+    return MineData(
+        history = history,
+        collects = collects,
+        tasks = tasks,
+        siteKeys = keys,
+        continueList = continueList,
+        followList = collects.filter { it.follow }.sortedByDescending { it.hasUpdate },
+        running = tasks.filter { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED },
+        deviceName = deviceName,
+        monthMs = monthMs,
+        seen = prefs.associate { RecordGroups.key(it.sourceKey, it.vodId) to it.seenEpisodes },
+    )
+}
+
+/** 继续观看卡片的点击：直接续播；长按进详情。 */
+private fun resume(r: VodRecord) = VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex)
+
+/** 继续观看的横向书架（设计稿 S14 标注 4）：与首页同一份数据，左右留 24 dp 页边距。 */
+@Composable
+fun ContinueShelf(list: List<VodRecord>, open: (NavKey) -> Unit, cardWidth: Int = 240, modifier: Modifier = Modifier) {
+    LazyRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = Space.Page, vertical = 4.dp),
+    ) {
+        items(list, key = { it.id }) { r ->
+            ContinueCard(
+                r, Modifier.width(cardWidth.dp),
+                onClick = { open(resume(r)) },
+                onLongClick = { open(DetailRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic)) },
+            )
+        }
+    }
+}
+
+/**
+ * 平板概览（设计稿 S14 平板「概览」）：继续观看、追更、下载与本机数据拼成一页，
+ * 下载和本机数据是两张玻璃卡片。左边目录由调用方放。
+ */
+@Composable
+fun MineOverview(container: AppContainer, data: MineData, open: (NavKey) -> Unit) {
+    val settings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
+    val scope = rememberCoroutineScope()
+    val free = remember(data.tasks.size) { container.downloads.freeSpace() }
+    Column {
+        if (data.continueList.isNotEmpty()) {
+            SectionTitle("继续观看", action = "全部", onAction = { open(HistoryRoute) })
+            ContinueShelf(data.continueList, open, cardWidth = 260)
+        }
+        SectionTitle(
+            if (data.updates > 0) "追更：${data.updates} 部有更新" else "追更",
+            modifier = Modifier.padding(top = 8.dp),
+            action = "管理追更", onAction = { open(FavoritesRoute(followOnly = true)) },
+        )
+        if (data.followList.isEmpty()) {
+            Text(
+                "还没有追更的剧。在详情页点「追更」即可。",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Space.Page, vertical = 8.dp),
+            )
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Space.Page, vertical = 4.dp)) {
+                items(data.followList, key = { it.id }) { c ->
+                    FollowUpdateCard(c, data.newEpisodes(c), wide = true) { open(DetailRoute(c.sourceKey, c.vodId, c.name, c.pic)) }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = Space.Section),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OverviewCard(Icons.Rounded.Download, "下载", Modifier.weight(1f), trailing = "剩余空间 ${formatBytes(free)}") {
+                if (data.running.isEmpty()) {
+                    Text(
+                        if (data.tasks.isEmpty()) "还没有下载。在详情页点「缓存」选几集。" else "没有进行中的下载，共 ${data.tasks.size} 集。",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    data.running.take(2).forEach { t -> DownloadLine(t) }
+                }
+                TextButton(onClick = { open(DownloadsRoute) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("打开下载") }
+            }
+            OverviewCard(Icons.Rounded.Storage, "本机数据", Modifier.weight(1f)) {
+                Text("历史保留条数", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    HISTORY_LIMITS.forEachIndexed { i, n ->
+                        SegmentedButton(
+                            selected = settings.historyLimit == n || (n == -1 && settings.historyLimit <= 0),
+                            onClick = { scope.launch { container.settings.setHistoryLimit(n) } },
+                            shape = SegmentedButtonDefaults.itemShape(i, HISTORY_LIMITS.size),
+                            modifier = Modifier.tvFocus(RoundedCornerShape(50)),
+                        ) { Text(if (n < 0) "不限" else "$n") }
+                    }
+                }
+                Text(
+                    "看过 ${data.history.size} 部，收藏 ${data.collects.size} 部，追更 ${data.follows} 部。",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { open(LocalDataRoute) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("备份与恢复") }
+                    TextButton(onClick = { open(SourcesRoute) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("源中心") }
+                }
+            }
+        }
+    }
+}
+
+/** 平板概览底部的玻璃卡片（设计稿 `.b7-tcard`）：28 dp 圆角，主色图标 + 16 sp 标题。 */
+@Composable
+private fun OverviewCard(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: String? = null,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(
+            modifier.glass(RoundedCornerShape(Space.Panel), GlassLevel.Regular).padding(horizontal = 22.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (trailing != null) Text(trailing, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DownloadLine(t: DownloadTask) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(64.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+            if (!t.vodPic.isNullOrBlank()) AsyncImage(t.vodPic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row {
+                Text(
+                    "${t.vodName} ${t.episodeName}".trim(), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (t.state == DownloadState.QUEUED) "等待中" else "${(t.progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                )
+            }
+            LinearWavyProgressIndicator(progress = { t.progress }, modifier = Modifier.fillMaxWidth().height(6.dp))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 电视（保持原来的不透明布局）
+
+/**
+ * 电视「我的」（设计稿 S14 电视）：左栏本机身份、统计与入口，右侧概览；不透明。
+ * [top] 放在左栏最上面，电视上是片源入口（按确认打开全屏切源面板）。
+ */
+@Composable
+fun VodMineSection(container: AppContainer, open: (NavKey) -> Unit, top: (@Composable () -> Unit)? = null) {
+    val data = rememberMineData(container)
     val width = widthClass()
+    val follows = data.follows
+    val updates = data.updates
+    val (monthValue, monthUnit) = data.monthStat
+    val monthLabel = "$monthValue ${if (monthUnit == "小时") "时" else "分"}"
 
     val stats: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Stat("${history.size}", "看过", Modifier.weight(1f)) { open(HistoryRoute) }
-            Stat("${collects.size}", "收藏", Modifier.weight(1f)) { open(FavoritesRoute()) }
+            Stat("${data.history.size}", "看过", Modifier.weight(1f)) { open(HistoryRoute) }
+            Stat("${data.collects.size}", "收藏", Modifier.weight(1f)) { open(FavoritesRoute()) }
             Stat("$follows", "追更", Modifier.weight(1f), badge = updates > 0) { open(FavoritesRoute(followOnly = true)) }
             Stat(monthLabel, "本月", Modifier.weight(1f)) { open(HistoryRoute) }
         }
     }
     val entries: @Composable () -> Unit = {
         Card {
-            EntryRow(Icons.Rounded.History, "观看历史", "${history.size} 条") { open(HistoryRoute) }
-            EntryRow(Icons.Rounded.Bookmarks, "收藏", "${collects.size} 部") { open(FavoritesRoute()) }
+            EntryRow(Icons.Rounded.History, "观看历史", "${data.history.size} 条") { open(HistoryRoute) }
+            EntryRow(Icons.Rounded.Bookmarks, "收藏", "${data.collects.size} 部") { open(FavoritesRoute()) }
             EntryRow(Icons.Rounded.NotificationsActive, "追更", if (updates > 0) "$updates 部有更新" else "$follows 部", badge = updates > 0) { open(FavoritesRoute(followOnly = true)) }
-            EntryRow(Icons.Rounded.Download, "下载", if (running.isNotEmpty()) "${running.size} 个进行中" else "${tasks.size} 集") { open(DownloadsRoute) }
-            // 设计稿 S14：源中心与帮助反馈也在「我的」的入口列表里
-            EntryRow(Icons.Rounded.Dns, "源中心", "${keys.size} 个站点，配置与直播源") { open(SourcesRoute) }
+            EntryRow(Icons.Rounded.Download, "下载", if (data.running.isNotEmpty()) "${data.running.size} 个进行中" else "${data.tasks.size} 集") { open(DownloadsRoute) }
+            EntryRow(Icons.Rounded.Dns, "源中心", "${data.siteKeys.size} 个站点，配置与直播源") { open(SourcesRoute) }
             EntryRow(Icons.Rounded.Storage, "本机数据", "保留条数、备份与恢复") { open(LocalDataRoute) }
             EntryRow(Icons.Rounded.BugReport, "帮助与反馈", "崩溃报告、运行日志与诊断") { open(FeedbackRoute) }
         }
     }
 
     if (width != WidthClass.Compact) {
-        // 平板 / 宽屏 / 电视（≥600 dp）：左侧目录，右侧一页看完继续观看、追更、下载与本机数据
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(Modifier.width(if (width == WidthClass.Expanded) 300.dp else 240.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                IdentityHeader(deviceName)
+                top?.invoke()
+                IdentityHeader(data.deviceName)
                 stats()
                 entries()
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Overview(
-                    continueList = continueList,
-                    updates = updateList,
-                    seen = seen,
-                    running = running,
-                    allTasks = tasks.size,
-                    history = history.size,
-                    collects = collects.size,
-                    follows = follows,
-                    freeBytes = remember(tasks.size) { container.downloads.freeSpace() },
-                    open = open,
-                )
+                TvOverview(data, free = remember(data.tasks.size) { container.downloads.freeSpace() }, open = open)
             }
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            IdentityHeader(deviceName)
+            top?.invoke()
+            IdentityHeader(data.deviceName)
             stats()
-            if (continueList.isNotEmpty()) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("继续观看", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { open(HistoryRoute) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("全部") }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                        items(continueList, key = { it.id }) { r ->
-                            ContinueCard(
-                                r, Modifier.width(200.dp),
-                                onClick = { open(VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex)) },
-                                onLongClick = { open(DetailRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic)) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (updateList.isNotEmpty()) {
+            if (data.continueList.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("追更：$updates 部有更新", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { open(FavoritesRoute(followOnly = true)) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("管理追更") }
+                    Text("继续观看", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { open(HistoryRoute) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("全部") }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    items(updateList, key = { it.id }) { c ->
-                        FollowUpdateCard(c, FollowCheck.newEpisodes(c, seen[RecordGroups.key(c.sourceKey, c.vodId)] ?: -1)) {
-                            open(DetailRoute(c.sourceKey, c.vodId, c.name, c.pic))
-                        }
+                    items(data.continueList, key = { it.id }) { r ->
+                        ContinueCard(
+                            r, Modifier.width(200.dp),
+                            onClick = { open(resume(r)) },
+                            onLongClick = { open(DetailRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic)) },
+                        )
                     }
                 }
             }
@@ -217,30 +398,20 @@ private fun IdentityHeader(name: String) {
     }
 }
 
-/** 宽屏概览：继续观看、追更更新、下载与本机数据。 */
+/** 电视概览：继续观看、追更更新、下载与本机数据。 */
 @Composable
-private fun Overview(
-    continueList: List<com.mytv.box.data.db.VodRecord>,
-    updates: List<VodCollect>,
-    seen: Map<String, Int>,
-    running: List<com.mytv.box.vod.db.DownloadTask>,
-    allTasks: Int,
-    history: Int,
-    collects: Int,
-    follows: Int,
-    freeBytes: Long,
-    open: (NavKey) -> Unit,
-) {
-    if (continueList.isNotEmpty()) {
+private fun TvOverview(data: MineData, free: Long, open: (NavKey) -> Unit) {
+    val updates = data.updateList
+    if (data.continueList.isNotEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("继续观看", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { open(HistoryRoute) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text("全部") }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-            items(continueList, key = { it.id }) { r ->
+            items(data.continueList, key = { it.id }) { r ->
                 ContinueCard(
                     r, Modifier.width(240.dp),
-                    onClick = { open(VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex)) },
+                    onClick = { open(resume(r)) },
                     onLongClick = { open(DetailRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic)) },
                 )
             }
@@ -255,9 +426,7 @@ private fun Overview(
     } else {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
             items(updates, key = { it.id }) { c ->
-                FollowUpdateCard(c, FollowCheck.newEpisodes(c, seen[RecordGroups.key(c.sourceKey, c.vodId)] ?: -1), wide = true) {
-                    open(DetailRoute(c.sourceKey, c.vodId, c.name, c.pic))
-                }
+                FollowUpdateCard(c, data.newEpisodes(c), wide = true) { open(DetailRoute(c.sourceKey, c.vodId, c.name, c.pic)) }
             }
         }
     }
@@ -268,12 +437,12 @@ private fun Overview(
                     Icon(Icons.Rounded.Download, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
                     Text("下载", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("剩余空间 ${formatBytes(freeBytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("剩余空间 ${formatBytes(free)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (running.isEmpty()) {
-                    Text(if (allTasks == 0) "还没有下载。" else "没有进行中的下载。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (data.running.isEmpty()) {
+                    Text(if (data.tasks.isEmpty()) "还没有下载。" else "没有进行中的下载。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    running.take(2).forEach { t ->
+                    data.running.take(2).forEach { t ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row {
                                 Text(
@@ -297,7 +466,7 @@ private fun Overview(
                     Text("本机数据", style = MaterialTheme.typography.titleMedium)
                 }
                 Text(
-                    "看过 $history 部，收藏 $collects 部，追更 $follows 部。备份与保留条数在这里。",
+                    "看过 ${data.history.size} 部，收藏 ${data.collects.size} 部，追更 ${data.follows} 部。备份与保留条数在这里。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,24 +478,34 @@ private fun Overview(
     }
 }
 
+/**
+ * 追更海报卡（设计稿 S14 `.card` + `.upd`）：有更新的左上角红标「新 N 集」；
+ * 没有更新的只写角标（「每周四更新」「已完结」）。
+ */
 @Composable
-private fun FollowUpdateCard(collect: VodCollect, newEpisodes: Int, wide: Boolean = false, onClick: () -> Unit) {
+fun FollowUpdateCard(collect: VodCollect, newEpisodes: Int, wide: Boolean = false, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(Modifier.width(if (wide) 118.dp else 108.dp).tvFocus(shape).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(c.surfaceContainerHigh)) {
-            if (!collect.pic.isNullOrBlank()) AsyncImage(collect.pic, collect.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Surface(color = c.error, shape = RoundedCornerShape(6.dp), modifier = Modifier.padding(6.dp)) {
-                Text(
-                    "新 ${newEpisodes.coerceAtLeast(1)} 集", color = c.onError, style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                )
+            if (!collect.pic.isNullOrBlank()) {
+                AsyncImage(collect.pic, collect.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(Icons.Rounded.Movie, null, Modifier.align(Alignment.Center), tint = c.onSurfaceVariant)
+            }
+            if (collect.hasUpdate) {
+                Surface(color = c.error, shape = RoundedCornerShape(6.dp), modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                    Text(
+                        "新 ${newEpisodes.coerceAtLeast(1)} 集", color = c.onError, style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
             }
         }
-        Text(collect.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(collect.name, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(
             collect.remarks?.takeIf(String::isNotBlank) ?: "共 ${collect.episodeCount} 集",
-            style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }

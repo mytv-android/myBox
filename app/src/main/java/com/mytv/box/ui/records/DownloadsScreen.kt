@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,11 +34,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,15 +45,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.mytv.box.AppContainer
-import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.components.PanelDivider
+import com.mytv.box.ui.mine.glassSegment
 import com.mytv.box.ui.navigation.UrlPlayerRoute
+import com.mytv.box.ui.theme.LocalIsTv
 import com.mytv.box.ui.vod.EmptyState
 import com.mytv.box.ui.vod.ListSkeleton
 import com.mytv.box.ui.vod.tvFocus
@@ -88,28 +93,35 @@ fun downloadStatus(t: DownloadTask): String = when (t.state) {
 /** 完成的、或已经有几段的 HLS 都能边下边播（本地服务按已下载的分片生成列表）。 */
 fun canPlay(t: DownloadTask): Boolean = t.state == DownloadState.DONE || (t.kind == "hls" && t.segmentsDone > 0)
 
-/** 下载（设计稿 S14）：按片分组，显示进度、暂停 / 继续 / 删除；完成的经本地服务播放。 */
+/**
+ * 下载（设计稿 S14 v0.7）：氛围底取自最近下载的那部，大标题「下载」，副标题写剩余空间；
+ * 按片分组，每部一张玻璃面板（片头 + 各集），显示进度、暂停 / 继续 / 删除；完成的经本地服务播放。
+ * 电视保持原来的不透明列表。
+ */
 @Composable
 fun DownloadsScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> Unit) {
     val tasks by container.downloads.tasks.collectAsStateWithLifecycle(null)
     val free = remember(tasks?.size) { container.downloads.freeSpace() }
     var confirm by remember { mutableStateOf<DownloadTask?>(null) }
+    val tv = LocalIsTv.current
     val list = tasks.orEmpty()
     val active = list.count { it.state == DownloadState.RUNNING || it.state == DownloadState.QUEUED }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("下载") },
-                navigationIcon = { BackButton(back) },
-                actions = {
-                    if (active > 0) {
-                        TextButton(onClick = { container.downloads.pauseAll() }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
-                            Icon(Icons.Rounded.PauseCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("全部暂停")
-                        }
+    AmbientScaffold(
+        title = "下载",
+        subtitle = "剩余空间 ${formatBytes(free)}" + if (active > 0) "，$active 个进行中" else "",
+        back = back,
+        ambient = list.filter { !it.vodPic.isNullOrBlank() }.maxByOrNull { it.updatedAt }?.vodPic,
+        actions = {
+            if (active > 0) {
+                if (tv) {
+                    TextButton(onClick = { container.downloads.pauseAll() }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+                        Icon(Icons.Rounded.PauseCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("全部暂停")
                     }
-                },
-            )
+                } else {
+                    GlassIconButton(Icons.Rounded.PauseCircle, "全部暂停", onClick = { container.downloads.pauseAll() }, modifier = Modifier.padding(end = 12.dp))
+                }
+            }
         },
     ) { padding ->
         when {
@@ -120,8 +132,11 @@ fun DownloadsScreen(container: AppContainer, open: (NavKey) -> Unit, back: () ->
                     shape = MaterialShapes.Pill,
                 )
             }
-            else -> LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 32.dp)) {
-                item {
+            else -> LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp),
+            ) {
+                if (tv) item {
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.SdStorage, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(8.dp))
@@ -132,39 +147,36 @@ fun DownloadsScreen(container: AppContainer, open: (NavKey) -> Unit, back: () ->
                     }
                 }
                 val groups = list.groupBy { it.siteKey + "|" + it.vodId }.values.sortedByDescending { g -> g.maxOf { it.updatedAt } }
-                groups.forEach { g ->
+                groups.forEachIndexed { gi, g ->
                     val head = g.first()
+                    val eps = g.sortedBy { it.episodeIndex }
+                    // 片头 + 各集拼成一张玻璃面板
+                    val count = eps.size + 1
                     item(key = "g#${head.siteKey}|${head.vodId}") {
-                        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(40.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                                if (!head.vodPic.isNullOrBlank()) AsyncImage(head.vodPic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                else Icon(Icons.Rounded.Movie, null, Modifier.align(Alignment.Center))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(head.vodName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    listOf(head.siteName.ifBlank { head.siteKey }, head.flag, "${g.size} 集").joinToString(" · "),
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    items(g.sortedBy { it.episodeIndex }, key = { it.id }) { t ->
-                        TaskRow(
-                            t,
-                            onPlay = {
-                                open(
-                                    UrlPlayerRoute(
-                                        title = "${t.vodName} ${t.episodeName}".trim(), urls = listOf(container.downloads.localUrl(t)),
-                                        sourceKey = "download", itemId = t.id, pic = t.vodPic,
-                                    ),
-                                )
-                            },
-                            onPause = { container.downloads.pause(t.id) },
-                            onResume = { container.downloads.resume(t.id) },
-                            onDelete = { confirm = t },
+                        GroupHead(
+                            head, g.size,
+                            if (tv) Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
+                            else Modifier.padding(start = 16.dp, end = 16.dp, top = if (gi == 0) 8.dp else 16.dp).glassSegment(0, count),
                         )
+                    }
+                    itemsIndexed(eps, key = { _, t -> t.id }) { i, t ->
+                        Column(if (tv) Modifier else Modifier.padding(horizontal = 16.dp).glassSegment(i + 1, count)) {
+                            if (!tv) PanelDivider(inset = false)
+                            TaskRow(
+                                t,
+                                onPlay = {
+                                    open(
+                                        UrlPlayerRoute(
+                                            title = "${t.vodName} ${t.episodeName}".trim(), urls = listOf(container.downloads.localUrl(t)),
+                                            sourceKey = "download", itemId = t.id, pic = t.vodPic,
+                                        ),
+                                    )
+                                },
+                                onPause = { container.downloads.pause(t.id) },
+                                onResume = { container.downloads.resume(t.id) },
+                                onDelete = { confirm = t },
+                            )
+                        }
                     }
                 }
             }
@@ -182,17 +194,43 @@ fun DownloadsScreen(container: AppContainer, open: (NavKey) -> Unit, back: () ->
     }
 }
 
+/** 一部片的片头：小封面、片名、「站点 · 线路 · N 集」。手机上是玻璃面板的第一行。 */
+@Composable
+private fun GroupHead(head: DownloadTask, size: Int, modifier: Modifier) {
+    val tv = LocalIsTv.current
+    Row(modifier.fillMaxWidth().then(if (tv) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 14.dp)), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(if (tv) 40.dp else 44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            if (!head.vodPic.isNullOrBlank()) AsyncImage(head.vodPic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Icon(Icons.Rounded.Movie, null, Modifier.align(Alignment.Center))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                head.vodName, style = MaterialTheme.typography.titleMedium, fontWeight = if (tv) null else FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOf(head.siteName.ifBlank { head.siteKey }, head.flag, "$size 集").joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 一集：手机上是玻璃面板里的透明行，电视保持原来的卡片行。 */
 @Composable
 private fun TaskRow(t: DownloadTask, onPlay: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onDelete: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val tv = LocalIsTv.current
     val shape = RoundedCornerShape(14.dp)
     val playable = canPlay(t)
     Surface(
         onClick = { if (playable) onPlay() else if (t.state == DownloadState.PAUSED || t.state == DownloadState.FAILED) onResume() else onPause() },
-        shape = shape, color = c.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).tvFocus(shape, 1.02f),
+        shape = if (tv) shape else RectangleShape,
+        color = if (tv) c.surfaceContainerLow else Color.Transparent,
+        modifier = if (tv) Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).tvFocus(shape, 1.02f) else Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = if (tv) 14.dp else 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.episodeName.ifBlank { "第 ${t.episodeIndex + 1} 集" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
