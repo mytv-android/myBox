@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -102,6 +101,15 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.TextField
+import androidx.compose.material3.ProgressIndicatorDefaults
+import com.mytv.box.ui.components.GlassAlertDialog
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.glassFieldColors
+import com.mytv.box.ui.player.VideoTint
+import com.mytv.box.ui.player.videoGlass
+import com.mytv.box.ui.player.onVideoAccent
 
 // ---------------------------------------------------------------------------------------------
 // 直播页和直播播放页共用的零件：播放（含连接超时自动换线、网页线路嗅探）、台标、频道行、节目单列表、PIN 键盘、信息条。
@@ -281,6 +289,10 @@ fun FocusSurface(
     shape: RoundedCornerShape = RoundedCornerShape(12.dp),
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    /** 手机上选中后的形状（设计稿 2.3：选中项变得更圆）；电视忽略。 */
+    selectedShape: RoundedCornerShape? = null,
+    /** 手机上选中项的底色与字色（默认主色容器）；电视忽略。 */
+    selectedColors: Pair<Color, Color>? = null,
     content: @Composable (Color) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -289,16 +301,20 @@ fun FocusSurface(
     LaunchedEffect(focused) { if (focused) focusedCallback?.invoke() }
     val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "focus")
     val colors = focusColors()
+    val tv = LocalIsTv.current
+    val pick = selectedColors.takeIf { !tv }
     val bg = when {
         focused -> colors.focusBg
-        selected -> MaterialTheme.colorScheme.primaryContainer
+        selected -> pick?.first ?: MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
     val fg = when {
         focused -> colors.focusFg
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        selected -> pick?.second ?: MaterialTheme.colorScheme.onPrimaryContainer
         else -> colors.base
     }
+    @Suppress("NAME_SHADOWING")
+    val shape = if (!tv && selected && selectedShape != null) selectedShape else shape
     Surface(
         onClick = onClick,
         modifier = modifier.scale(scale).then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -310,14 +326,25 @@ fun FocusSurface(
 /** 分组栏的一项：「收藏」「最近」带图标；加锁分组只显示锁，不显示频道数。 */
 @Composable
 fun GroupRow(group: GroupItem, selected: Boolean, unlocked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onFocused: (() -> Unit)? = null, focusRequester: FocusRequester? = null) {
-    FocusSurface(onClick, modifier.fillMaxWidth(), selected, onFocused = onFocused, focusRequester = focusRequester) { fg ->
+    // 手机：46 dp 的胶囊行，选中是 secondaryContainer（设计稿 S12 `.b7-lvgrp`）
+    val tv = LocalIsTv.current
+    val c = MaterialTheme.colorScheme
+    FocusSurface(
+        onClick, modifier.fillMaxWidth().then(if (tv) Modifier else Modifier.heightIn(min = 46.dp)), selected,
+        shape = if (tv) RoundedCornerShape(12.dp) else RoundedCornerShape(23.dp),
+        onFocused = onFocused, focusRequester = focusRequester,
+        selectedColors = c.secondaryContainer to c.onSecondaryContainer,
+    ) { fg ->
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 group.virtual && group.name == "收藏" -> Icon(Icons.Rounded.Star, null, Modifier.size(18.dp).padding(end = 2.dp), tint = fg)
                 group.virtual -> Icon(Icons.Rounded.History, null, Modifier.size(18.dp).padding(end = 2.dp), tint = fg)
                 else -> Unit
             }
-            Text(group.name, Modifier.weight(1f).padding(start = if (group.virtual) 6.dp else 0.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                group.name, Modifier.weight(1f).padding(start = if (group.virtual) 6.dp else 0.dp), style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (!tv && selected) FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             if (group.locked && !unlocked) Icon(Icons.Rounded.Lock, "加锁", Modifier.size(16.dp), tint = fg)
             else Text("${group.channels.size}", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = .6f))
         }
@@ -338,7 +365,14 @@ fun ChannelRow(
     onFocused: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
 ) {
-    FocusSurface(onClick, modifier.fillMaxWidth(), playing, onFocused = onFocused, focusRequester = focusRequester) { fg ->
+    // 手机：58 dp 起的行、圆角 18，正在播的变成 29 dp 的胶囊（设计稿 S12 `.b7-lvch`）
+    val tv = LocalIsTv.current
+    FocusSurface(
+        onClick, modifier.fillMaxWidth().then(if (tv) Modifier else Modifier.heightIn(min = 58.dp)), playing,
+        shape = if (tv) RoundedCornerShape(12.dp) else RoundedCornerShape(18.dp),
+        onFocused = onFocused, focusRequester = focusRequester,
+        selectedShape = RoundedCornerShape(29.dp),
+    ) { fg ->
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (number != null) Text(number, Modifier.width(40.dp), style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = .7f))
             ChannelLogo(logo, channel.name, Modifier.size(width = 52.dp, height = 36.dp))
@@ -385,7 +419,23 @@ fun EpgDateRow(
         if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) state.animateScrollToItem((index - 1).coerceAtLeast(0))
     }
     LazyRow(modifier, state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(dates) { d -> FilterChip(d == selected, { onSelect(d) }, label = { Text(dateLabel(d, today)) }, colors = contentChipColors()) }
+        items(dates) { d ->
+            if (LocalIsTv.current) {
+                FilterChip(d == selected, { onSelect(d) }, label = { Text(dateLabel(d, today)) }, colors = contentChipColors())
+            } else {
+                // 手机：没有描边的胶囊，未选中是一层随内容色走的淡底（画面上是白、页面上是深色）
+                val base = LocalContentColor.current
+                FilterChip(
+                    d == selected, { onSelect(d) }, label = { Text(dateLabel(d, today), fontWeight = if (d == selected) FontWeight.Bold else null) },
+                    shape = RoundedCornerShape(50), border = null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = base.copy(alpha = .1f), labelColor = base.copy(alpha = .85f),
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                )
+            }
+        }
     }
 }
 
@@ -445,7 +495,7 @@ fun ProgrammeRow(
     }
     Surface(
         onClick = onClick, modifier = modifier.fillMaxWidth().bringIntoViewRequester(bring).focusRequester(requester),
-        shape = RoundedCornerShape(10.dp), color = bg, contentColor = fg, interactionSource = interaction,
+        shape = RoundedCornerShape(if (tv) 10.dp else if (live || catchupPlaying) 22.dp else 16.dp), color = bg, contentColor = fg, interactionSource = interaction,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -503,17 +553,22 @@ fun PinPadDialog(groupName: String, onSubmit: (String, Boolean) -> Boolean, onDi
             }
         }
     }
-    AlertDialog(
+    val tv = LocalIsTv.current
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Lock, null) },
-        title = { Text(groupName) },
+        title = { Text(groupName, fontWeight = if (tv) null else FontWeight.Bold) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text("输入密码后显示这个分组的频道", style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.padding(vertical = 12.dp).graphicsLayer { translationX = shake * 12.dp.toPx() * if (wrong % 4 == 1) 1 else -1 }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(4) { i ->
+                        // 手机：PIN 格是圆（设计稿 S12 `.b7-pin`）
+                        val cell = if (tv) RoundedCornerShape(10.dp) else CircleShape
                         Box(
-                            Modifier.size(40.dp).border(2.dp, if (i == pin.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
+                            Modifier.size(if (tv) 40.dp else 48.dp)
+                                .then(if (tv) Modifier else Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = .06f), cell))
+                                .border(2.dp, if (i == pin.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = if (tv) 1f else .5f), cell),
                             contentAlignment = Alignment.Center,
                         ) { if (i < pin.length) Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape)) }
                     }
@@ -528,7 +583,8 @@ fun PinPadDialog(groupName: String, onSubmit: (String, Boolean) -> Boolean, onDi
                                     Surface(
                                         onClick = { if (k == "⌫") pin = pin.dropLast(1) else press(k) },
                                         modifier = Modifier.size(64.dp, 48.dp).then(if (k == "1") Modifier.focusRequester(first) else Modifier),
-                                        shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        shape = RoundedCornerShape(if (tv) 12.dp else 24.dp),
+                                        color = if (tv) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.onSurface.copy(alpha = .08f),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             if (k == "⌫") Icon(Icons.AutoMirrored.Rounded.Backspace, "删除") else Text(k, style = MaterialTheme.typography.titleLarge)
@@ -593,7 +649,13 @@ fun ChannelInfoBar(
             clock = System.currentTimeMillis()
         }
     }
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color(0xE6141518), contentColor = Color.White) {
+    // 手机上是画面上的 regular 玻璃（设计稿 S12 `.b7-lvinfo`）；电视保持原来的深色条
+    val tv = LocalIsTv.current
+    val barShape = RoundedCornerShape(if (tv) 24.dp else 28.dp)
+    Surface(
+        if (tv) modifier else modifier.videoGlass(barShape, VideoTint.Regular), shape = barShape,
+        color = if (tv) Color(0xE6141518) else Color.Transparent, contentColor = Color.White,
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             ChannelLogo(logo, channel.name, Modifier.size(width = 96.dp, height = 64.dp))
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
@@ -612,7 +674,10 @@ fun ChannelInfoBar(
                         Text("${hm(now.startMs, zone)} ${now.title}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("剩 ${((now.endMs - clock) / 60_000).coerceAtLeast(0)} 分", style = MaterialTheme.typography.labelMedium)
                     }
-                    LinearProgressIndicator(progress = { now.progress(clock) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                    LinearProgressIndicator(
+                        progress = { now.progress(clock) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        color = if (tv) ProgressIndicatorDefaults.linearColor else onVideoAccent(),
+                    )
                 } else {
                     Text("暂无节目信息", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .6f))
                 }
@@ -638,19 +703,34 @@ fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: Strin
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     val valid = url.trim().let { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }
-    AlertDialog(
+    val tv = LocalIsTv.current
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("添加直播地址") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 10.dp)) {
                 Text("m3u 或 txt（「频道名,地址」）频道列表。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    url, { url = it }, label = { Text("地址") }, singleLine = true,
-                    isError = url.isNotBlank() && !valid,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (tv) {
+                    OutlinedTextField(
+                        url, { url = it }, label = { Text("地址") }, singleLine = true,
+                        isError = url.isNotBlank() && !valid,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                } else {
+                    // 手机：玻璃输入框（设计稿 S02 `.a7-field.glass`）
+                    TextField(
+                        url, { url = it }, label = { Text("地址") }, singleLine = true,
+                        isError = url.isNotBlank() && !valid,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(), shape = GlassFieldShape, colors = glassFieldColors(),
+                    )
+                    TextField(
+                        name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        shape = GlassFieldShape, colors = glassFieldColors(),
+                    )
+                }
             }
         },
         confirmButton = {

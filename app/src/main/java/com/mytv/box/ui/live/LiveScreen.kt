@@ -83,6 +83,22 @@ import com.mytv.box.ui.player.rememberPlayerEngine
 import com.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.TextField
+import androidx.compose.material3.LinearProgressIndicator
+import com.mytv.box.ui.components.GlassIconButton
+import com.mytv.box.ui.components.GlassFieldShape
+import com.mytv.box.ui.components.glassFieldColors
+import com.mytv.box.ui.player.VideoGlassButton
+import com.mytv.box.ui.theme.AmbientBackdrop
+import com.mytv.box.ui.theme.AmbientShade
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
+import androidx.compose.foundation.layout.height
 
 /**
  * 直播页（设计稿 S12）：手机竖屏画面固定在顶部，下面分组与频道两栏；平板 / 横屏 / 电视三栏并排（分组、频道、画面与节目单）。
@@ -192,6 +208,29 @@ private fun LiveContent(
     }
 
     val sourceChip: @Composable () -> Unit = {
+        if (!tv) {
+            // 手机：52 dp 的玻璃胶囊（设计稿 S12 `.b7-lvsrc`），左边是直播源首字的小方块
+            val shape = RoundedCornerShape(26.dp)
+            val c = MaterialTheme.colorScheme
+            Surface(
+                onClick = { sourceSheet = true }, shape = shape, color = Color.Transparent, contentColor = c.onSurface,
+                modifier = Modifier.heightIn(min = 52.dp).glass(shape),
+            ) {
+                Row(Modifier.padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(c.primaryContainer, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        Text((ui.live?.name ?: "直").take(1), color = c.onPrimaryContainer, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.padding(start = 10.dp).widthIn(max = 220.dp)) {
+                        Text("直播源", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                        Text(
+                            listOfNotNull(ui.live?.name ?: "直播", ui.playlist?.let { "${it.channels.size} 个频道" }).joinToString(" "),
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = 6.dp).size(20.dp), tint = c.onSurfaceVariant)
+                }
+            }
+        } else {
         Surface(onClick = { sourceSheet = true }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column {
@@ -201,10 +240,11 @@ private fun LiveContent(
                 Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = 4.dp).size(18.dp))
             }
         }
+        }
     }
 
     val groupList: @Composable (Modifier) -> Unit = { m ->
-        LazyColumn(m, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(m, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 2.dp else 4.dp)) {
             itemsIndexed(ui.groups, key = { i, g -> "$i|${g.name}" }) { i, g ->
                 if (g.virtual && g.channels.isEmpty() && i != ui.groupIndex) return@itemsIndexed
                 GroupRow(g, i == ui.groupIndex && query.isBlank(), g.name in ui.unlocked, { selectGroup(i) }, onFocused = if (tv) ({ if (!g.locked || g.name in ui.unlocked) vm.selectGroup(i) }) else null)
@@ -258,17 +298,58 @@ private fun LiveContent(
             LiveVideo(vm, ui, player, fsEngine.takeIf { kernel == PlaybackKernel.FsPlayer }, prefs, settings.render, sniffer, Modifier.fillMaxSize())
             Text(
                 if (ui.playing?.catchup != null) "回看" else "直播", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(8.dp).background(if (ui.playing?.catchup != null) MaterialTheme.colorScheme.tertiary else Color(0xFFE53935), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(if (tv) 8.dp else 12.dp)
+                    .background(if (ui.playing?.catchup != null) MaterialTheme.colorScheme.tertiary else Color(0xFFE53935), RoundedCornerShape(if (tv) 6.dp else 50.dp))
+                    .padding(horizontal = if (tv) 6.dp else 10.dp, vertical = 2.dp),
             )
             if (!tv && ui.playing != null) {
-                IconButton({ fullscreen() }, Modifier.align(Alignment.BottomEnd)) { Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White) }
+                VideoGlassButton(Icons.Rounded.Fullscreen, "全屏", { fullscreen() }, Modifier.align(Alignment.BottomEnd).padding(10.dp), size = 40.dp, iconSize = 22.dp)
             }
         }
     }
 
     val nowPlaying: @Composable () -> Unit = {
         val p = ui.playing
-        if (p != null) {
+        if (p != null && !tv) {
+            // 手机（设计稿 S12 竖屏）：大台标、24 sp 频道名、玻璃圆钮，下面一条 6 dp 的节目进度
+            val nn = ui.nowNext[p.channel.name]
+            val c = MaterialTheme.colorScheme
+            Column(Modifier.fillMaxWidth().padding(start = Space.Page, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ChannelLogo(ui.live?.let { container.live.logo(it, ui.playlist, p.channel) }, p.channel.name, Modifier.size(60.dp, 42.dp))
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(p.channel.name, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val cu = p.catchup
+                        Text(
+                            when {
+                                cu != null -> "回看 ${cu.programme.title}"
+                                nn?.now != null -> "正在播 ${nn.now!!.title}"
+                                else -> "暂无节目信息"
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (p.catchup != null) TextButton(vm::backToLive) { Text("回到直播") }
+                    GlassIconButton(Icons.AutoMirrored.Rounded.EventNote, "节目单", { showEpg = !showEpg; vm.loadProgrammes(p.channel, vm.today()) }, Modifier.padding(start = 6.dp))
+                    val fav = vm.isFavourite(p.channel)
+                    GlassIconButton(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, "收藏", { vm.toggleFavourite(p.channel) }, Modifier.padding(start = 8.dp))
+                }
+                val prog = nn?.now
+                if (p.catchup == null && prog != null) {
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LinearProgressIndicator(
+                            progress = { prog.progress(now) }, modifier = Modifier.weight(1f).height(6.dp),
+                            color = c.primary, trackColor = c.onSurface.copy(alpha = .14f), drawStopIndicator = {},
+                        )
+                        Text("剩 ${((prog.endMs - now) / 60_000).coerceAtLeast(0)} 分", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                    }
+                }
+                p.catchup?.let { cu ->
+                    val behind = (now - (cu.programme.startMs + player.currentPosition)).coerceAtLeast(0)
+                    Text("回看中 ${formatBehind(behind)}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = c.tertiary)
+                }
+            }
+        } else if (p != null) {
             val nn = ui.nowNext[p.channel.name]
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(ui.live?.let { container.live.logo(it, ui.playlist, p.channel) }, p.channel.name, Modifier.size(48.dp, 34.dp))
@@ -321,29 +402,37 @@ private fun LiveContent(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 手机 / 平板铺品牌色氛围底，分组与频道列表落在玻璃上（设计稿 S12）；电视保持原来的纯色底
+        if (!tv) AmbientBackdrop(null, Modifier.fillMaxSize(), AmbientShade.Deep)
         val compact = !tv && maxWidth < 600.dp
         if (compact) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                video(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            // 手机竖屏（设计稿 S12）：画面固定在顶部，下面分组与频道两栏；频道表是一块一直延伸到底部的玻璃
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding()) {
+                    video(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                }
                 nowPlaying()
                 if (showEpg) {
                     epgColumn(Modifier.fillMaxWidth().weight(1f), ui.playing?.channel)
                 } else {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (searching) {
-                            OutlinedTextField(
+                            TextField(
                                 query, { query = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("频道名或频道号") },
-                                keyboardOptions = KeyboardOptions.Default,
+                                keyboardOptions = KeyboardOptions.Default, shape = GlassFieldShape, colors = glassFieldColors(),
                             )
                         } else {
-                            sourceChip()
-                            Box(Modifier.weight(1f))
+                            Box(Modifier.weight(1f)) { sourceChip() }
                         }
-                        IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "搜索频道") }
+                        GlassIconButton(Icons.Rounded.Search, "搜索频道", { searching = !searching; if (!searching) query = "" }, Modifier.padding(start = 10.dp))
                     }
                     Row(Modifier.fillMaxWidth().weight(1f)) {
                         if (query.isBlank()) groupList(Modifier.width(112.dp).fillMaxHeight())
-                        channelList(Modifier.weight(1f).fillMaxHeight(), false)
+                        channelList(
+                            Modifier.weight(1f).fillMaxHeight().padding(start = if (query.isBlank()) 0.dp else 16.dp)
+                                .glass(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)),
+                            false,
+                        )
                     }
                 }
             }
@@ -354,18 +443,28 @@ private fun LiveContent(
                     sourceChip()
                     Box(Modifier.weight(1f))
                     if (!tv) {
-                        IconButton({ open(EpgGuideRoute(ui.liveIndex)) }) { Icon(Icons.AutoMirrored.Rounded.EventNote, "节目单") }
-                        IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "搜索频道") }
+                        GlassIconButton(Icons.AutoMirrored.Rounded.EventNote, "节目单", { open(EpgGuideRoute(ui.liveIndex)) })
+                        GlassIconButton(Icons.Rounded.Search, "搜索频道", { searching = !searching; if (!searching) query = "" }, Modifier.padding(start = 8.dp))
                     }
                 }
                 if (searching) {
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, placeholder = { Text("频道名或频道号") })
+                    if (tv) {
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, placeholder = { Text("频道名或频道号") })
+                    } else {
+                        TextField(
+                            query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true, placeholder = { Text("频道名或频道号") },
+                            shape = GlassFieldShape, colors = glassFieldColors(),
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     groupList(Modifier.width(if (tv) 200.dp else 180.dp).fillMaxHeight())
-                    channelList(Modifier.weight(1f).fillMaxHeight(), true)
+                    channelList(Modifier.weight(1f).fillMaxHeight().then(if (tv) Modifier else Modifier.glass(PanelShape)), true)
                     Column(Modifier.weight(if (tv) 1.1f else 1.2f).fillMaxHeight().padding(8.dp)) {
-                        video(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, RoundedCornerShape(16.dp)))
+                        video(
+                            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                .then(if (tv) Modifier.background(Color.Black, RoundedCornerShape(16.dp)) else Modifier.clip(RoundedCornerShape(24.dp))),
+                        )
                         if (!tv) nowPlaying()
                         epgColumn(Modifier.fillMaxWidth().weight(1f), if (tv) ui.epgChannel else ui.playing?.channel)
                     }

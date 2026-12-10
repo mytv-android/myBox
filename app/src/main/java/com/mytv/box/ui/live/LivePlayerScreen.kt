@@ -131,6 +131,17 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.FilterChipDefaults
+import com.mytv.box.ui.player.ControlScrims
+import com.mytv.box.ui.player.VideoGlassButton
+import com.mytv.box.ui.player.PlayerTitleStyle
+import com.mytv.box.ui.player.VideoTint
+import com.mytv.box.ui.player.videoGlass
+import com.mytv.box.ui.player.onVideoAccent
 
 private enum class LiveOverlay { Channels, Epg, Settings }
 
@@ -372,9 +383,12 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
             if (numberText.isNotEmpty()) {
                 Text(numberText, color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Bold)
             }
-            if ((prefs.showTime || prefs.showNetSpeed) && !touchControls) {
+            if ((prefs.showTime || prefs.showNetSpeed) && !touchControls && (tv || overlay == null)) {
                 Row(
-                    Modifier.background(Color.Black.copy(alpha = .4f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    Modifier.then(
+                        if (tv) Modifier.background(Color.Black.copy(alpha = .4f), RoundedCornerShape(10.dp))
+                        else Modifier.videoGlass(RoundedCornerShape(16.dp), VideoTint.Thin),
+                    ).padding(horizontal = if (tv) 10.dp else 12.dp, vertical = if (tv) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (prefs.showTime) Text(SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(now)), color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -388,14 +402,19 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
 
         // 触摸控制层
         AnimatedVisibility(touchControls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+            // 手机全屏（设计稿 S12 横屏）：上下渐变压暗，顶栏是玻璃圆钮 + 一枚工具胶囊，底部是整块 ultrathin 玻璃控制条
             Box(Modifier.fillMaxSize()) {
+                ControlScrims()
                 Row(
-                    Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .45f)).safeDrawingPadding().padding(horizontal = 4.dp),
+                    Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = Color.White) }
-                    Column(Modifier.weight(1f)) {
-                        Text(playing?.channel?.name.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", back)
+                    Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                        Text(
+                            playing?.channel?.name.orEmpty(), color = Color.White, maxLines = 1,
+                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, shadow = PlayerTitleStyle.shadow), fontWeight = FontWeight.Bold,
+                        )
                         // 回看时显示正在回看的节目，直播时显示当前节目
                         val replay = playing?.catchup?.programme
                         val subtitle = if (replay != null) {
@@ -405,24 +424,34 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                         }
                         subtitle?.let { Text(it, color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall, maxLines = 1) }
                     }
-                    IconButton({ vm.retry() }) { Icon(Icons.Rounded.Refresh, "刷新", tint = Color.White) }
-                    if ((playing?.lineCount ?: 1) > 1) {
-                        Surface(onClick = { vm.switchLine(1) }, shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = .12f), contentColor = Color.White) {
-                            Text("线路 ${(playing?.line ?: 0) + 1} / ${playing?.lineCount}", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        Modifier.heightIn(min = 48.dp).videoGlass(RoundedCornerShape(24.dp), VideoTint.UltraThin).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton({ vm.retry() }) { Icon(Icons.Rounded.Refresh, "刷新", tint = Color.White) }
+                        if ((playing?.lineCount ?: 1) > 1) {
+                            Surface(onClick = { vm.switchLine(1) }, shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = .14f), contentColor = Color.White) {
+                                Text("线路 ${(playing?.line ?: 0) + 1} / ${playing?.lineCount}", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            }
                         }
+                        IconButton({ overlay = LiveOverlay.Epg }) { Icon(Icons.AutoMirrored.Rounded.EventNote, "节目单", tint = Color.White) }
+                        IconButton({ overlay = LiveOverlay.Channels }) { Icon(Icons.AutoMirrored.Rounded.List, "频道", tint = Color.White) }
+                        IconButton({ overlay = LiveOverlay.Settings }) { Icon(Icons.Rounded.Settings, "直播设置", tint = Color.White) }
                     }
-                    IconButton({ overlay = LiveOverlay.Epg }) { Icon(Icons.AutoMirrored.Rounded.EventNote, "节目单", tint = Color.White) }
-                    IconButton({ overlay = LiveOverlay.Channels }) { Icon(Icons.AutoMirrored.Rounded.List, "频道", tint = Color.White) }
-                    IconButton({ overlay = LiveOverlay.Settings }) { Icon(Icons.Rounded.Settings, "直播设置", tint = Color.White) }
                 }
                 if (playing?.catchup == null) {
                     Row(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .45f)).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp)
+                            .videoGlass(RoundedCornerShape(30.dp), VideoTint.UltraThin).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton({ if (player.isPlaying) player.pause() else player.play() }) {
                             Icon(if (pb.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White)
                         }
+                        Text(
+                            "直播", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(end = 10.dp).background(Color(0xFFE53935), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 2.dp),
+                        )
                         val nn = playing?.channel?.name?.let { ui.nowNext[it] }?.now
                         val days = playing?.channel?.let { vm.catchupDays(it) } ?: 0
                         if (nn != null) {
@@ -445,7 +474,10 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                                     livePointMs = window,
                                 )
                             } else {
-                                LinearProgressIndicator(progress = { nn.progress(now) }, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                                LinearProgressIndicator(
+                                    progress = { nn.progress(now) }, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                    color = onVideoAccent(), trackColor = Color.White.copy(alpha = .24f),
+                                )
                             }
                         } else {
                             Spacer(Modifier.weight(1f))
@@ -460,7 +492,11 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
         AnimatedVisibility(showInfo, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
             val p = playing ?: return@AnimatedVisibility
             val nn = ui.nowNext[p.channel.name]
-            Row(Modifier.padding(horizontal = if (tv) 48.dp else 16.dp, vertical = if (tv) 27.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 手机：触摸控制条出现时信息条抬到玻璃控制条上方，两层玻璃不叠在一起
+            Row(
+                Modifier.padding(horizontal = if (tv) 48.dp else 16.dp).padding(top = if (tv) 27.dp else 16.dp, bottom = if (tv) 27.dp else if (touchControls) 92.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (p.lineCount > 1) Icon(Icons.Rounded.ChevronLeft, null, tint = Color.White.copy(alpha = .7f))
                 ChannelInfoBar(
                     p.channel, numberOf(p.channel), ui.live?.let { container.live.logo(it, ui.playlist, p.channel) }, quality,
@@ -473,9 +509,14 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
 
         // 回看条
         playing?.catchup?.let { cu ->
+            // 手机：第三色的半透明玻璃条，圆角 30（设计稿 S13 回看条）；电视保持实心
             Surface(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(if (tv) 40.dp else 12.dp).safeDrawingPadding(),
-                shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(if (tv) 40.dp else 12.dp).safeDrawingPadding()
+                    .then(if (tv) Modifier else Modifier.padding(horizontal = 8.dp)),
+                shape = RoundedCornerShape(if (tv) 20.dp else 30.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (tv) 1f else .82f),
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                border = if (tv) null else BorderStroke(1.dp, Color.White.copy(alpha = .12f)),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -757,18 +798,29 @@ private fun ChannelTable(
     }
 
     if (!tv) {
-        Surface(Modifier.fillMaxHeight().width(380.dp), color = Color(0xF0141518), contentColor = Color.White) {
-            Column(Modifier.safeDrawingPadding().padding(top = 8.dp)) {
-                Text("频道", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
-                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(ui.groups) { i, g ->
-                        if (g.virtual && g.channels.isEmpty()) return@itemsIndexed
-                        FilterChip(i == ui.groupIndex, { if (g.locked && g.name !in ui.unlocked) onLocked(i) else vm.selectGroup(i) }, label = {
-                            Text(g.name + if (g.locked && g.name !in ui.unlocked) " 🔒" else "")
-                        }, colors = contentChipColors())
+        // 手机：四边留出画面的 regular 玻璃抽屉（设计稿 S12 横屏频道抽屉，圆角 32）
+        Box(Modifier.fillMaxHeight().safeDrawingPadding().padding(12.dp).width(360.dp).videoGlass(RoundedCornerShape(32.dp), VideoTint.Regular)) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                Column(Modifier.padding(top = 16.dp)) {
+                    Text("频道", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), fontWeight = FontWeight.Bold)
+                    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(ui.groups) { i, g ->
+                            if (g.virtual && g.channels.isEmpty()) return@itemsIndexed
+                            val sel = i == ui.groupIndex
+                            FilterChip(
+                                sel, { if (g.locked && g.name !in ui.unlocked) onLocked(i) else vm.selectGroup(i) },
+                                label = { Text(g.name + if (g.locked && g.name !in ui.unlocked) " 🔒" else "", fontWeight = if (sel) FontWeight.Bold else null) },
+                                shape = RoundedCornerShape(50), border = null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = Color.White.copy(alpha = .12f), labelColor = Color.White.copy(alpha = .9f),
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                            )
+                        }
                     }
+                    channelColumn(Modifier.weight(1f))
                 }
-                channelColumn(Modifier.weight(1f))
             }
         }
         return
