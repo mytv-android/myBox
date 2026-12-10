@@ -1,5 +1,6 @@
 package com.mytv.box.ui.home
 
+import com.mytv.box.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -360,7 +361,7 @@ private fun HomeReady(
                 tags = tags, onTag = onTag, onRefreshRec = refreshRec, actions = actions,
             )
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp + LocalBottomBarInset.current))
     }
 
     detail?.let { item ->

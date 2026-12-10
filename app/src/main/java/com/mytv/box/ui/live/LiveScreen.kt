@@ -1,5 +1,6 @@
 package com.mytv.box.ui.live
 
+import com.mytv.box.ui.components.LocalBottomBarInset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -99,13 +100,16 @@ fun LiveScreen(container: AppContainer, open: (NavKey) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    when {
-        ui.lives.isEmpty() -> MessageBox(
-            Icons.Rounded.LiveTv, "没有直播源", "添加一个 m3u / txt 频道列表地址，或换一个带直播（lives）的订阅。",
-            primary = "添加直播地址" to { adding = true },
-            secondary = "管理订阅" to { open(SourcesRoute) },
-        )
-        else -> LiveContent(container, vm, ui, settings, sniffer, open, onAddLive = { adding = true })
+    // 手机底部导航浮在内容上（设计稿 2.2）；直播页的频道列表与预览窗还没铺到导航下面，先整体让出这一段
+    Box(Modifier.fillMaxSize().padding(bottom = LocalBottomBarInset.current)) {
+        when {
+            ui.lives.isEmpty() -> MessageBox(
+                Icons.Rounded.LiveTv, "没有直播源", "添加一个 m3u / txt 频道列表地址，或换一个带直播（lives）的订阅。",
+                primary = "添加直播地址" to { adding = true },
+                secondary = "管理订阅" to { open(SourcesRoute) },
+            )
+            else -> LiveContent(container, vm, ui, settings, sniffer, open, onAddLive = { adding = true })
+        }
     }
     if (adding) {
         AddLiveAddressDialog(onDismiss = { adding = false }) { name, url -> scope.launch { container.userLives.add(name, url) } }

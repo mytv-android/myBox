@@ -1,5 +1,6 @@
 package com.mytv.box.ui.mine
 
+import com.mytv.box.ui.components.LocalBottomBarInset
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -242,12 +243,12 @@ private fun MinePhone(
                         }
                     }
                 },
-                snackbarHost = { SnackbarHost(snackbar) },
+                snackbarHost = { Box(Modifier.padding(bottom = LocalBottomBarInset.current)) { SnackbarHost(snackbar) } },
             ) { padding ->
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().hazeSource(haze),
-                    contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp),
+                    contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp + LocalBottomBarInset.current),
                 ) {
                     item { IdentityRow(data.deviceName, Modifier.padding(horizontal = Space.Page).padding(top = 4.dp)) }
                     item { StatsRow(data, a, Modifier.padding(start = Space.Page, end = Space.Page, top = Space.Section)) }

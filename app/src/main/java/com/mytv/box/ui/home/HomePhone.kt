@@ -1,5 +1,6 @@
 package com.mytv.box.ui.home
 
+import com.mytv.box.ui.components.LocalBottomBarInset
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -412,7 +413,7 @@ internal fun PhoneHome(
                                 onRetry = { reloadCatalog(dvm, ch.def, tag) },
                                 onItem = actions.onDetail,
                                 state = gridStates.getOrPut(ch.id) { LazyGridState() },
-                                contentPadding = PaddingValues(top = dockDp),
+                                contentPadding = PaddingValues(top = dockDp, bottom = LocalBottomBarInset.current),
                             )
                         }
                     }
@@ -593,7 +594,7 @@ private fun RecPage(
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = if (skeleton || hero != null) 0.dp else dockDp + 4.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = if (skeleton || hero != null) 0.dp else dockDp + 4.dp, bottom = 24.dp + LocalBottomBarInset.current),
         ) {
             if (skeleton) {
                 item("skeleton") { HomeSkeleton(heroHeight = heroHeight.value.roundToInt()) }
@@ -1109,7 +1110,7 @@ private fun LibPage(
         onLoadMore = { vm.loadMore(cls.typeId) },
         onRetry = { vm.loadCategory(cls.typeId, reset = true) },
         onItem = { openItem(vm, open, site, it, cls) },
-        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp),
+        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp + LocalBottomBarInset.current),
         gridState = gridStates.getOrPut("${site.key}|lib|${cls.typeId}") { LazyGridState() },
         forceList = if (cls.folder) true else null,
         onOtherSites = { openPanel(false) },
@@ -1150,7 +1151,7 @@ private fun ClassPage(
         onLoadMore = { vm.loadMore(cls.typeId) },
         onRetry = { vm.loadCategory(cls.typeId, reset = true) },
         onItem = { openItem(vm, open, site, it, cls) },
-        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp),
+        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp + LocalBottomBarInset.current),
         gridState = gridStates.getOrPut("${site.key}|cls|${cls.typeId}") { LazyGridState() },
         forceList = if (cls.folder) true else null,
         onOtherSites = { openPanel(false) },

@@ -9,7 +9,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +59,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import com.mytv.box.ui.components.LocalBottomBarInset
+import com.mytv.box.ui.theme.FrostLevel
+import com.mytv.box.ui.theme.frosted
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -175,6 +191,13 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         isTv -> NavigationSuiteType.None
         else -> NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
     }
+    // 设计稿 2.2「底部导航栏 thin」：手机的底部导航不再占一块不透明的地方，而是浮在内容上的磨砂层，
+    // 内容一直画到屏幕底边，滚到下面时透出颜色。平板的导航轨仍交给 NavigationSuiteScaffold。
+    val bottomBar = layoutType == NavigationSuiteType.NavigationBar ||
+        layoutType == NavigationSuiteType.ShortNavigationBarCompact ||
+        layoutType == NavigationSuiteType.ShortNavigationBarMedium
+    val navHaze = rememberHazeState()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     // 封面取色：打开详情或播放时，用那部片子的海报算主题种子色（设计稿 S18「封面取色 · 跟随正在看的影片」）
     val context = LocalContext.current
@@ -231,7 +254,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val scope = rememberCoroutineScope()
 
     NavigationSuiteScaffold(
-        layoutType = layoutType,
+        layoutType = if (bottomBar) NavigationSuiteType.None else layoutType,
         navigationSuiteItems = {
             TOP_LEVEL.forEach { t ->
                 val selected = t.key == currentTop
@@ -271,7 +294,11 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 val reduceMotion = LocalReduceMotion.current
                 val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
                 // 设计稿 2.5：把 NavDisplay 放进 SharedTransitionLayout，卡片与详情封面用 sharedElement 过渡
-                SharedTransitionLayout(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalBottomBarInset provides if (bottomBar) BottomBarHeight + navInset else 0.dp) {
+                SharedTransitionLayout(
+                    Modifier.fillMaxSize().hazeSource(navHaze)
+                        .then(if (bottomBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                ) {
                     val sharedScope = this
                     CompositionLocalProvider(LocalVodSharedTransitionScope provides sharedScope) {
                         NavDisplay(
@@ -304,6 +331,15 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                         )
                     }
                 }
+                }
+                // 进出二级页面时导航栏向下滑出 / 滑回
+                val barShift by animateFloatAsState(if (bottomBar) 0f else 1f, label = "bottomBar")
+                if (bottomBar || barShift < 1f) {
+                    GlassNavigationBar(
+                        navHaze, currentTop, hasUpdate, nav::switchTo,
+                        Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = size.height * barShift },
+                    )
+                }
                 // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
                 RemoteOverlay(container, nav)
                 // 运行组件（Python / BT / JS 引擎）按需下载时的进度
@@ -312,7 +348,8 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 UpdateHost(
                     container,
                     Modifier.align(if (isTv) Alignment.BottomEnd else Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = if (isTv) 24.dp else 12.dp),
+                        .padding(horizontal = 16.dp, vertical = if (isTv) 24.dp else 12.dp)
+                        .padding(bottom = if (bottomBar) BottomBarHeight + navInset else 0.dp),
                 )
             }
         }
@@ -327,6 +364,47 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
             // 设计稿 S04：电视同理，直播页签选中后直接切到直播页
             onLive = { index -> container.live.rememberLiveIndex(index); nav.switchTo(LiveRoute) },
         )
+    }
+}
+
+/** 手机底部导航栏的高度（M3 NavigationBar 80 dp，不含系统导航条）。 */
+private val BottomBarHeight = 80.dp
+
+/**
+ * 手机底部导航（设计稿 2.2 / S03 `.navbar.haze-thin`）：M3 NavigationBar 本身透明，底下是 thin 磨砂，
+ * 模糊源是整个页面区域；上沿一条 5% 的白色细线把它和内容分开。不能实时模糊时 [frosted] 退成 65% 着色层。
+ */
+@Composable
+private fun GlassNavigationBar(
+    haze: dev.chrisbanes.haze.HazeState,
+    currentTop: NavKey,
+    hasUpdate: Boolean,
+    onClick: (NavKey) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val edge = Color.White.copy(alpha = .05f)
+    NavigationBar(
+        modifier = modifier.fillMaxWidth().frosted(haze, FrostLevel.Thin).drawBehind {
+            drawLine(edge, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+        },
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+    ) {
+        TOP_LEVEL.forEach { t ->
+            val selected = t.key == currentTop
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onClick(t.key) },
+                icon = {
+                    if (t.key == MineRoute && hasUpdate) {
+                        BadgedBox(badge = { Badge() }) { Icon(if (selected) t.selectedIcon else t.icon, null) }
+                    } else {
+                        Icon(if (selected) t.selectedIcon else t.icon, null)
+                    }
+                },
+                label = { Text(t.destination.label) },
+            )
+        }
     }
 }
 

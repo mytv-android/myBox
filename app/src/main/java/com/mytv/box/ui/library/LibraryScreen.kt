@@ -1,5 +1,6 @@
 package com.mytv.box.ui.library
 
+import com.mytv.box.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +73,7 @@ fun LibraryScreen(container: AppContainer, nav: Navigator) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalBottomBarInset.current)) {
             // 设计稿 S16：顶部是「媒体服务器 | NAS、网盘与本地」页签，S21 再加「影视库」
             PrimaryScrollableTabRow(selectedTabIndex = current.ordinal, edgePadding = horizontalGutter(), containerColor = Color.Transparent) {
                 Segment.entries.forEach { s ->

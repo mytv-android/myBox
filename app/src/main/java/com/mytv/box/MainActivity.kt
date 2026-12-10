@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
+        // 三键导航时系统默认在导航条下垫一层对比度遮罩；底部导航本身是磨砂层（设计稿 2.2），一直铺到屏幕底边
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { !settingsReady }
         val container = appContainer

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +42,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +71,13 @@ import com.mytv.box.ui.vod.tvFocus
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+
+/**
+ * 手机底部导航是一层浮在内容上的 thin 磨砂（设计稿 2.2「底部导航栏 thin：内容滚到下面时透出颜色」），
+ * 内容一直画到屏幕底边。一级页面的列表、悬浮条和提示条底部要多留出这一段：导航栏高度 + 系统导航条。
+ * 二级页面、平板导航轨与电视上为 0。
+ */
+val LocalBottomBarInset = compositionLocalOf { 0.dp }
 
 /**
  * v0.7 的一级 / 工具页骨架（设计稿 2.2、2.6「大标题与玻璃面板」）：
@@ -93,6 +104,7 @@ fun AmbientScaffold(
     val tv = LocalIsTv.current
     val haze = rememberHazeState()
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val barInset = LocalBottomBarInset.current
     Box(modifier.fillMaxSize()) {
         AmbientBackdrop(ambient, Modifier.fillMaxSize(), shade)
         CompositionLocalProvider(LocalOnAmbient provides !tv) {
@@ -111,10 +123,15 @@ fun AmbientScaffold(
                     }
                 },
                 bottomBar = bottomBar,
-                snackbarHost = snackbarHost,
-                floatingActionButton = floatingActionButton,
+                snackbarHost = { Box(Modifier.padding(bottom = barInset)) { snackbarHost() } },
+                floatingActionButton = { Box(Modifier.padding(bottom = barInset)) { floatingActionButton() } },
             ) { padding ->
-                Box(Modifier.fillMaxSize().hazeSource(haze)) { content(padding) }
+                val dir = LocalLayoutDirection.current
+                val inner = if (barInset == 0.dp) padding else PaddingValues(
+                    start = padding.calculateStartPadding(dir), top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(dir), bottom = padding.calculateBottomPadding() + barInset,
+                )
+                Box(Modifier.fillMaxSize().hazeSource(haze)) { content(inner) }
             }
         }
     }

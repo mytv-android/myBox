@@ -1,5 +1,6 @@
 package com.mytv.box.ui.search
 
+import com.mytv.box.ui.components.LocalBottomBarInset
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -392,7 +393,7 @@ private fun GlassChip(
 @Composable
 private fun SearchHome(ui: SearchUiState, history: List<String>, scopeCount: Int, fast: Boolean, vm: SearchViewModel, onScope: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + LocalBottomBarInset.current)) {
         item(key = "scope") {
             // 设计稿 S07 标注 1：参与站点数（点开调范围）与快速模式
             Row(Modifier.padding(start = Space.Page, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -489,7 +490,7 @@ private fun Suggestions(ui: SearchUiState, history: List<String>, vm: SearchView
     val local = (history + ui.hot).distinct().filter { it.contains(q, ignoreCase = true) && it != q }.take(4)
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 32.dp + LocalBottomBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (local.isNotEmpty()) {
@@ -762,7 +763,7 @@ private fun ResultsBody(
                 columns = if (grid) GridCells.Adaptive(96.dp) else GridCells.Adaptive(340.dp),
                 contentPadding = PaddingValues(
                     start = if (grid) Space.Page else 12.dp, end = if (grid) Space.Page else 12.dp,
-                    top = 16.dp, bottom = if (waiting) 104.dp else 32.dp,
+                    top = 16.dp, bottom = (if (waiting) 104.dp else 32.dp) + LocalBottomBarInset.current,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (grid) 18.dp else 10.dp),
