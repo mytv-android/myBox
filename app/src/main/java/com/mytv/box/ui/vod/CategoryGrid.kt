@@ -73,6 +73,10 @@ import com.mytv.box.ui.home.CategoryState
 import com.mytv.box.ui.home.KeyHint
 import com.mytv.box.ui.home.isSort
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.PanelShape
+import com.mytv.box.ui.theme.Space
+import com.mytv.box.ui.theme.glass
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 
 /** 网格的列宽：按卡片形态和比例决定每行几列（设计稿 S06「ratio 直接决定比例和每行列数」）。 */
@@ -177,7 +181,8 @@ fun CategoryPane(
                     state = gridState,
                     columns = cells,
                     contentPadding = PaddingValues(
-                        start = 16.dp, end = 16.dp,
+                        // v0.7：手机海报网格放宽到 24 dp 页边（设计稿 S06）；电视由外层缩进
+                        start = if (tv) 16.dp else Space.Page, end = if (tv) 16.dp else Space.Page,
                         top = contentPadding.calculateTopPadding() + 4.dp,
                         bottom = contentPadding.calculateBottomPadding() + 24.dp,
                     ),
@@ -185,6 +190,8 @@ fun CategoryPane(
                     verticalArrangement = Arrangement.spacedBy(if (list) 4.dp else 16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // 页头（首页片库频道的片源行与分类 Chip，设计稿 S03）排在分类标题前面
+                    header?.invoke(this)
                     // 设计稿 S06：分类标题 + 精确总数（只有全部加载完才知道准确总数）+ 网格 / 列表切换
                     if (!tv && title != null) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "#title") {
@@ -196,7 +203,6 @@ fun CategoryPane(
                             )
                         }
                     }
-                    header?.invoke(this)
                     if (showFilters && (!wide || tv)) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "#filters") {
                             if (tv) {
@@ -339,14 +345,14 @@ fun FilterCountBadge(count: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** 手机：常驻的筛选入口（设计稿 S06「筛选入口常驻」），收起时也显示当前条件。 */
+/** 手机：常驻的筛选入口（设计稿 S06「筛选入口常驻」，v0.7 是一条玻璃条），收起时也显示当前条件。 */
 @Composable
 private fun FilterEntry(summary: String, changed: Int, onOpen: () -> Unit) {
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(20.dp)
     Surface(
         onClick = onOpen, shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().tvFocus(shape).padding(bottom = 4.dp),
+        color = Color.Transparent,
+        modifier = Modifier.padding(bottom = 4.dp).fillMaxWidth().tvFocus(shape).glass(shape),
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -380,7 +386,8 @@ private fun InlineFilterPanel(
     onClose: () -> Unit,
     refreshing: Boolean,
 ) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+    // v0.7：整块是一张玻璃面板（设计稿 S06「页面内直接展开」）
+    Surface(shape = PanelShape, color = Color.Transparent, modifier = Modifier.padding(bottom = 4.dp).fillMaxWidth().glass(PanelShape)) {
         Column {
             Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("分类筛选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

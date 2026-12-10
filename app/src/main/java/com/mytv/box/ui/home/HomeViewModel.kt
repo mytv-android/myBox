@@ -478,6 +478,12 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
 
     fun loadMore(typeId: String) = loadCategory(typeId, reset = false)
 
+    /** 站点分类频道（设计稿 S03「站点分类频道」）露出来时按需请求第 1 页；已加载、正在加载或出过错时不重复请求。 */
+    fun ensureCategory(typeId: String) {
+        val st = _ui.value.category(typeId)
+        if (!st.loaded && !st.loading && st.error == null) loadCategory(typeId, reset = true)
+    }
+
     /** 点选即生效：每次改筛选都重新请求第 1 页。 */
     fun setFilter(typeId: String, key: String, value: String) {
         val st = _ui.value.category(typeId)
@@ -509,7 +515,7 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
         }
     }
 
-    /** 源胶囊左右滑动：在最近 3 个站点里前后切换。 */
+    /** 遥控器频道 ±：在最近 3 个站点里前后切换。 */
     fun cycleSite(forward: Boolean) {
         val s = _ui.value
         val list = s.recentSites
@@ -542,7 +548,7 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
         _ui.update { it.copy(notices = emptyList()) }
     }
 
-    /** 首次进入首页提示一次源胶囊的用法（设计稿 S02「添加之后」）。 */
+    /** 首次进入首页提示一次去哪里切换站点（设计稿 S02「添加之后」；v0.6 起切源在「我的 › 片源」）。 */
     suspend fun consumeSourceTip(): Boolean {
         if (c.vodPrefs.sourceTipShown.first()) return false
         c.vodPrefs.markSourceTipShown()

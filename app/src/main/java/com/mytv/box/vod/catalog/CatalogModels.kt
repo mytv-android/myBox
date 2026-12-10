@@ -104,3 +104,18 @@ fun snapshotAgeLabel(savedAt: Long, now: Long = System.currentTimeMillis()): Str
         else -> "${minutes / (24 * 60)} 天前的数据"
     }
 }
+
+/** 豆瓣榜单在缓存里的 id（设计稿 S03 目录频道）：`board:movie:热门`。 */
+fun boardId(type: String, tag: String): String = "board:$type:$tag"
+
+/** 目录频道顶部「豆瓣 · 23 分钟前更新」里的时间部分；没成功过返回 null。 */
+fun updatedAgoLabel(fetchedAt: Long, now: Long = System.currentTimeMillis()): String? {
+    if (fetchedAt <= 0) return null
+    val minutes = (now - fetchedAt).coerceAtLeast(0) / 60_000
+    return when {
+        minutes < 1 -> "刚刚更新"
+        minutes < 60 -> "$minutes 分钟前更新"
+        minutes < 24 * 60 -> "${minutes / 60} 小时前更新"
+        else -> "${minutes / (24 * 60)} 天前更新"
+    }
+}

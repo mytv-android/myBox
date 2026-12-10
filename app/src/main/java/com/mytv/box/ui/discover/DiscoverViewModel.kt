@@ -10,6 +10,7 @@ import com.mytv.box.vod.catalog.CatalogItem
 import com.mytv.box.vod.catalog.CatalogRepository
 import com.mytv.box.vod.catalog.CatalogSection
 import com.mytv.box.vod.catalog.DiscoverSnapshot
+import com.mytv.box.vod.catalog.boardId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,21 @@ data class CatalogSearchState(
     val error: String? = null,
 )
 
+/**
+ * 首页一个豆瓣榜单频道的状态（设计稿 S03 目录频道）：先出上次快照，再按 TTL 刷新。
+ * [section] 是最近一次成功的快照；刷新失败时保留它，只把错误写上。
+ */
+data class BoardState(
+    val section: CatalogSection? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+) {
+    val items: List<CatalogItem> get() = section?.items.orEmpty()
+
+    /** 从未成功过、这次也失败了：频道与标签直接隐藏（设计稿 S03「从未成功过时频道隐藏」）。 */
+    val dead: Boolean get() = !loading && error != null && items.isEmpty()
+}
+
 data class DiscoverUiState(
     val prefs: DiscoverPrefs = DiscoverPrefs(),
     val snapshot: DiscoverSnapshot? = null,
@@ -38,6 +54,8 @@ data class DiscoverUiState(
     /** 当前 Hero 的豆瓣简介：榜单接口不带简介，切页时按需补拉。 */
     val heroIntro: String? = null,
     val heroIntroId: String? = null,
+    /** 首页目录频道的豆瓣榜单：[boardId] → 状态。 */
+    val boards: Map<String, BoardState> = emptyMap(),
 )
 
 /**
@@ -55,6 +73,7 @@ class DiscoverViewModel(
     private var loadJob: Job? = null
     private var searchJob: Job? = null
     private var introJob: Job? = null
+    private val boardJobs = HashMap<String, Job>()
 
     init {
         viewModelScope.launch {
@@ -104,6 +123,35 @@ class DiscoverViewModel(
             _ui.update { if (it.heroIntroId == item.id) it.copy(heroIntro = text) else it }
         }
     }
+
+    // ------------------------------------------------------------------ 首页目录频道
+
+    /**
+     * 取一个豆瓣榜单（设计稿 S03）：第一次先出磁盘快照，再请求；已有快照且没出错时不重复请求，
+     * [force]（下拉刷新）时忽略 TTL。豆瓣来源关掉时不发请求。
+     */
+    fun loadBoard(type: String, tag: String, force: Boolean = false) {
+        if (!_ui.value.prefs.enabled || DiscoverProvider.Douban !in _ui.value.prefs.providers) return
+        val id = boardId(type, tag)
+        val current = _ui.value.boards[id]
+        if (current?.loading == true) return
+        if (!force && current != null && (current.section != null || current.error != null)) return
+        setBoard(id) { it.copy(loading = true) }
+        boardJobs[id] = viewModelScope.launch {
+            if (current?.section == null) repo.cachedBoard(type, tag)?.let { cached -> setBoard(id) { it.copy(section = cached) } }
+            try {
+                val section = repo.board(type, tag, force)
+                setBoard(id) { it.copy(section = section, loading = false, error = section.error) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                setBoard(id) { it.copy(loading = false, error = e.message ?: "加载失败") }
+            }
+        }
+    }
+
+    private fun setBoard(id: String, block: (BoardState) -> BoardState) =
+        _ui.update { it.copy(boards = it.boards + (id to block(it.boards[id] ?: BoardState()))) }
 
     // ------------------------------------------------------------------ 目录搜索
 

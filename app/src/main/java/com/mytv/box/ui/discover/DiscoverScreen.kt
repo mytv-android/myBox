@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -94,6 +95,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mytv.box.ui.theme.SectionTitleStyle
+import com.mytv.box.ui.theme.Space
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -120,8 +124,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalTime
-import java.util.Locale
 
 /**
  * 发现（S24）：独立的元数据目录，不依赖当前站点。手机是 Hero + 横向内容架；电视是背景跟随精选、
@@ -464,8 +466,6 @@ private fun TvDiscover(
                     Icon(Icons.Rounded.Explore, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("发现", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.weight(1f))
-                    TvClock()
                 }
 
                 if (hero != null) {
@@ -541,22 +541,6 @@ private fun TvDiscover(
 }
 
 @Composable
-private fun TvClock() {
-    var now by remember { mutableStateOf(LocalTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            now = LocalTime.now()
-        }
-    }
-    Text(
-        String.format(Locale.US, "%02d:%02d", now.hour, now.minute),
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
 private fun TvHeroDots(count: Int, selected: Int, onSelect: (Int) -> Unit) {
     if (count <= 1) return
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -585,28 +569,29 @@ private fun TvHeroDots(count: Int, selected: Int, onSelect: (Int) -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onCalendar: () -> Unit) {
+internal fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onCalendar: () -> Unit) {
+    val pad = rowPadding(tv)
     Column {
-        SectionHead(section.title, "完整日历", onCalendar)
+        CatalogRowHead(section.title, "播出日历", onCalendar, tv)
         if (section.items.isEmpty()) {
             Text(
                 "本周没有追更",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = if (tv) 0.dp else 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = pad, vertical = 6.dp),
             )
             section.error?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f),
-                    modifier = Modifier.padding(horizontal = if (tv) 0.dp else 16.dp),
+                    modifier = Modifier.padding(horizontal = pad),
                 )
             }
         } else {
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
-                contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
+                contentPadding = PaddingValues(horizontal = pad),
             ) {
                 rowItems(section.items, key = { it.id }) { item ->
                     AiringCard(item, tv = tv, onClick = { onDetail(item) })
@@ -653,27 +638,41 @@ private fun AiringCard(item: CatalogItem, tv: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PosterRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onMore: () -> Unit) {
+internal fun PosterRow(
+    section: CatalogSection,
+    tv: Boolean,
+    onDetail: (CatalogItem) -> Unit,
+    onMore: () -> Unit,
+    title: String = section.title,
+    action: String = "更多",
+    tag: (@Composable () -> Unit)? = null,
+) {
     Column {
-        SectionHead(section.title, "更多", onMore)
+        CatalogRowHead(title, action, onMore, tv, tag)
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
-            contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
+            contentPadding = PaddingValues(horizontal = rowPadding(tv)),
         ) {
             rowItems(section.items, key = { it.id }) { item ->
-                CatalogPosterCard(item, width = if (tv) 138.dp else 104.dp, onClick = { onDetail(item) })
+                CatalogPosterCard(item, width = if (tv) 138.dp else 108.dp, onClick = { onDetail(item) })
             }
         }
     }
 }
 
 @Composable
-private fun LandscapeRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogItem) -> Unit, onMore: () -> Unit) {
+internal fun LandscapeRow(
+    section: CatalogSection,
+    tv: Boolean,
+    onDetail: (CatalogItem) -> Unit,
+    onMore: () -> Unit,
+    tag: (@Composable () -> Unit)? = null,
+) {
     Column {
-        SectionHead(section.title, "更多", onMore)
+        CatalogRowHead(section.title, "更多", onMore, tv, tag)
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
-            contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
+            contentPadding = PaddingValues(horizontal = rowPadding(tv)),
         ) {
             rowItems(section.items, key = { it.id }) { item ->
                 CatalogLandscapeCard(item, width = if (tv) 238.dp else 176.dp, onClick = { onDetail(item) })
@@ -683,12 +682,12 @@ private fun LandscapeRow(section: CatalogSection, tv: Boolean, onDetail: (Catalo
 }
 
 @Composable
-private fun GenreRow(section: CatalogSection, tv: Boolean, onGenre: (CatalogGenreCard) -> Unit, onMore: () -> Unit) {
+internal fun GenreRow(section: CatalogSection, tv: Boolean, onGenre: (CatalogGenreCard) -> Unit, onMore: () -> Unit) {
     Column {
-        SectionHead(section.title, "全部题材", onMore)
+        CatalogRowHead(section.title, "全部题材", onMore, tv)
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp),
-            contentPadding = PaddingValues(horizontal = if (tv) 0.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
+            contentPadding = PaddingValues(horizontal = rowPadding(tv)),
         ) {
             rowItems(section.genres, key = { it.id }) { card ->
                 GenreCard(card, onClick = { onGenre(card) })
@@ -697,25 +696,69 @@ private fun GenreRow(section: CatalogSection, tv: Boolean, onGenre: (CatalogGenr
     }
 }
 
+/** 内容行左右留白：手机按 v0.7 页边距 24 dp；电视由外层列表统一缩进。 */
+private fun rowPadding(tv: Boolean): Dp = if (tv) 0.dp else Space.Page
+
+/** 卡片间距：v0.7 内容架 14 dp，电视 18 dp。 */
+private fun rowGap(tv: Boolean): Dp = if (tv) 18.dp else 14.dp
+
+/**
+ * 内容行标题（设计稿 v0.7 `.row-head`）：手机是 21 sp 粗体分区标题、页边 24 dp，标题后可跟来源标签 [tag]
+ * （`.row-from`），右侧「更多 ›」；电视保持原来的 titleLarge。
+ */
 @Composable
-private fun SectionHead(title: String, action: String?, onAction: (() -> Unit)?) {
+internal fun CatalogRowHead(title: String, action: String?, onAction: (() -> Unit)?, tv: Boolean, tag: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(
+            start = if (tv) 20.dp else Space.Page, end = if (tv) 16.dp else 12.dp,
+            top = if (tv) 10.dp else 22.dp, bottom = 8.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.weight(1f))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title, style = if (tv) MaterialTheme.typography.titleLarge else SectionTitleStyle,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            if (tag != null) {
+                Spacer(Modifier.width(8.dp))
+                tag()
+            }
+        }
         if (action != null && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(action)
-                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+            TextButton(onClick = onAction, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
+                Text(action, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp))
             }
         }
     }
 }
 
+/**
+ * 行标题旁的来源标签（设计稿 S03 `.row-from`）：站点内容是头像 + 站点名、表面色底；
+ * 目录内容（[catalog]）是第三色小字，写明评分与榜单来自哪里，不与站点内容混排。
+ */
 @Composable
-private fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
+internal fun RowSourceTag(text: String, catalog: Boolean, leading: (@Composable () -> Unit)? = null) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(7.dp),
+        color = if (catalog) c.tertiary.copy(alpha = .16f) else c.surfaceContainerHigh,
+        contentColor = if (catalog) c.tertiary else c.onSurfaceVariant,
+    ) {
+        Row(
+            Modifier.height(20.dp).padding(start = if (leading != null) 4.dp else 7.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            leading?.invoke()
+            Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp), fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
         Box(
@@ -755,7 +798,7 @@ private fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit)
 }
 
 @Composable
-private fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
+internal fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
         Box(
@@ -790,7 +833,7 @@ private fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> Un
 }
 
 @Composable
-private fun GenreCard(card: CatalogGenreCard, onClick: () -> Unit) {
+internal fun GenreCard(card: CatalogGenreCard, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.width(176.dp).height(86.dp).clip(shape)
@@ -873,7 +916,7 @@ private fun DiscoverTopBar(
 }
 
 @Composable
-private fun HeroKicker(text: String) {
+internal fun HeroKicker(text: String) {
     Surface(color = Color.White.copy(alpha = .16f), contentColor = Color.White, shape = RoundedCornerShape(9.dp)) {
         Row(
             Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -887,7 +930,7 @@ private fun HeroKicker(text: String) {
 }
 
 @Composable
-private fun HeroMeta(item: CatalogItem) {
+internal fun HeroMeta(item: CatalogItem) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val muted = Color.White.copy(alpha = .85f)
         item.year?.let { Text(it.toString(), color = muted, style = MaterialTheme.typography.bodyMedium) }
@@ -981,8 +1024,8 @@ private fun DiscoverDisabled(onSettings: () -> Unit) {
 }
 
 @Composable
-private fun DiscoverFooter(showTmdb: Boolean, onEdit: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun DiscoverFooter(showTmdb: Boolean, onEdit: () -> Unit, editLabel: String = "编辑发现页") {
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (LocalIsTv.current) 20.dp else Space.Page, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HorizontalDivider(Modifier.padding(bottom = 8.dp))
         if (showTmdb) {
             Text(
@@ -999,7 +1042,7 @@ private fun DiscoverFooter(showTmdb: Boolean, onEdit: () -> Unit) {
         TextButton(onClick = onEdit) {
             Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("编辑发现页")
+            Text(editLabel)
         }
     }
 }
@@ -1010,7 +1053,7 @@ private fun DiscoverFooter(showTmdb: Boolean, onEdit: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogDetailSheet(item: CatalogItem, onDismiss: () -> Unit, onSearch: () -> Unit) {
+internal fun CatalogDetailSheet(item: CatalogItem, onDismiss: () -> Unit, onSearch: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 680.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             item {
@@ -1064,7 +1107,7 @@ private fun CatalogDetailSheet(item: CatalogItem, onDismiss: () -> Unit, onSearc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GenreSheet(
+internal fun GenreSheet(
     card: CatalogGenreCard,
     onDismiss: () -> Unit,
     onDetail: (CatalogItem) -> Unit,
@@ -1095,7 +1138,7 @@ private fun GenreSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogListSheet(
+internal fun CatalogListSheet(
     section: CatalogSection,
     onDismiss: () -> Unit,
     onDetail: (CatalogItem) -> Unit,
@@ -1128,7 +1171,7 @@ private fun CatalogListSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AiringCalendarSheet(
+internal fun AiringCalendarSheet(
     section: CatalogSection,
     onDismiss: () -> Unit,
     onDetail: (CatalogItem) -> Unit,
@@ -1306,8 +1349,7 @@ private fun CatalogSearchSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DiscoverEditorSheet(ui: DiscoverUiState, vm: DiscoverViewModel, onDismiss: () -> Unit) {
-    val tv = LocalIsTv.current
+internal fun DiscoverEditorSheet(ui: DiscoverUiState, vm: DiscoverViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1322,6 +1364,25 @@ private fun DiscoverEditorSheet(ui: DiscoverUiState, vm: DiscoverViewModel, onDi
                 IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "关闭") }
             }
             Spacer(Modifier.height(6.dp))
+            DiscoverEditorContent(ui, vm)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = vm::resetLayout) { Text("恢复默认") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = onDismiss, modifier = Modifier.width(140.dp)) { Text("完成") }
+            }
+        }
+    }
+}
+
+/**
+ * 「编辑发现页」的主体：数据来源开关 + 内容区排序与显隐。
+ * 发现页的编辑弹层与首页「频道管理 › 推荐页内容」（设计稿 S03）共用。
+ */
+@Composable
+internal fun DiscoverEditorContent(ui: DiscoverUiState, vm: DiscoverViewModel) {
+    val tv = LocalIsTv.current
+    Column(Modifier.fillMaxWidth()) {
             Text("数据来源", style = MaterialTheme.typography.titleSmall)
             DiscoverProvider.entries.forEach { provider ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1390,12 +1451,5 @@ private fun DiscoverEditorSheet(ui: DiscoverUiState, vm: DiscoverViewModel, onDi
                     Switch(checked = layout.isVisible(id), onCheckedChange = { vm.setSectionVisible(id, it) })
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = vm::resetLayout) { Text("恢复默认") }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = onDismiss, modifier = Modifier.width(140.dp)) { Text("完成") }
-            }
-        }
     }
 }

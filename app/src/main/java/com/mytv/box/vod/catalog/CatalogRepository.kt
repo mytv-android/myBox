@@ -18,6 +18,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -38,6 +40,13 @@ class CatalogRepository(
 
     @Volatile
     private var memory: DiscoverSnapshot? = null
+
+    /** 首页目录频道的豆瓣榜单（设计稿 S03）：每个「类型 + 标签」一行，和发现页快照分开存。 */
+    private val boardCache = DiscoverCache(File(context.cacheDir, "discover/boards.json"))
+    private val boardLock = Mutex()
+
+    @Volatile
+    private var boardMemory: Map<String, CatalogSection>? = null
 
     suspend fun cached(): DiscoverSnapshot? = withContext(Dispatchers.IO) {
         memory ?: cache.read()?.also { memory = it }
@@ -63,6 +72,9 @@ class CatalogRepository(
         coroutineScope {
             val doubanMovie = if (DiscoverProvider.Douban in prefs.providers) async { attempt { DoubanHot.fetch(okHttp, "movie") } } else null
             val doubanTv = if (DiscoverProvider.Douban in prefs.providers) async { attempt { DoubanHot.fetch(okHttp, "tv") } } else null
+            // 精选与豆瓣热榜取到的就是「热门」榜单：顺手存成首页的热门电影 / 热门剧集频道，不再多请求一次豆瓣
+            launch { doubanMovie?.await()?.getOrNull()?.let { seedBoard("movie", HOT_TAG, it) } }
+            launch { doubanTv?.await()?.getOrNull()?.let { seedBoard("tv", HOT_TAG, it) } }
             val specs = specs(tmdb, tmdbError, doubanMovie, doubanTv)
 
             val done = LinkedHashMap<String, CatalogSection>()
@@ -104,6 +116,53 @@ class CatalogRepository(
             cache.write(snapshot)
             snapshot
         }
+    }
+
+    /** 豆瓣榜单的上次快照：首页目录频道先出它，再按 TTL 刷新（设计稿 S03「先本地后网络」）。 */
+    suspend fun cachedBoard(type: String, tag: String): CatalogSection? = boards()[boardId(type, tag)]
+
+    /**
+     * 一个豆瓣榜单（设计稿 S03 热门电影 / 热门剧集 / 综艺 / 动漫频道与它们的二级标签）。
+     * 一小时内的快照直接返回；失败时有旧快照就带着错误返回旧条目，从未成功过才抛出，由频道决定隐藏。
+     */
+    suspend fun board(type: String, tag: String, force: Boolean = false): CatalogSection {
+        val id = boardId(type, tag)
+        val prev = boards()[id]
+        val now = System.currentTimeMillis()
+        if (!force && prev != null && prev.hasContent && now - prev.fetchedAt < BOARD_TTL) return prev
+        val items = try {
+            DoubanHot.fetch(okHttp, type, tag).mapNotNull { it.toCatalogItem(type) }.distinctBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            prev?.takeIf { it.hasContent }?.let { return it.copy(error = e.message ?: "加载失败") }
+            throw CatalogException(e.message ?: "豆瓣榜单取不到")
+        }
+        if (items.isEmpty()) {
+            prev?.takeIf { it.hasContent }?.let { return it.copy(error = "豆瓣没有返回内容") }
+            throw CatalogException("豆瓣没有返回内容")
+        }
+        return boardSection(type, tag, items, now).also { storeBoard(it) }
+    }
+
+    private fun boardSection(type: String, tag: String, items: List<CatalogItem>, now: Long) = CatalogSection(
+        id = boardId(type, tag), title = tag, subtitle = "豆瓣",
+        layout = CatalogLayout.Portrait, items = items, fetchedAt = now,
+    )
+
+    private suspend fun seedBoard(type: String, tag: String, list: List<VodItem>) {
+        val items = list.mapNotNull { it.toCatalogItem(type) }.distinctBy { it.id }
+        if (items.isNotEmpty()) storeBoard(boardSection(type, tag, items, System.currentTimeMillis()))
+    }
+
+    private suspend fun boards(): Map<String, CatalogSection> = boardMemory ?: withContext(Dispatchers.IO) {
+        boardCache.read()?.sections?.associateBy { it.id }.orEmpty()
+    }.also { if (boardMemory == null) boardMemory = it }
+
+    private suspend fun storeBoard(section: CatalogSection) = boardLock.withLock {
+        val map = boards() + (section.id to section)
+        boardMemory = map
+        withContext(Dispatchers.IO) { boardCache.write(DiscoverSnapshot(map.values.toList(), savedAt = System.currentTimeMillis())) }
     }
 
     /** 精选 Hero 的中文简介：豆瓣榜单接口不带简介，按片名 + 年份单独取（失败返回 null）。 */
@@ -279,6 +338,8 @@ class CatalogRepository(
     )
 
     private companion object {
+        const val HOT_TAG = "热门"
+        val BOARD_TTL = 60 * 60_000L
         val DOUBAN_SCORE = Regex("""豆瓣\s*([0-9]+(?:\.[0-9]+)?)""")
         fun minutes(n: Int): Long = n * 60_000L
         fun hours(n: Int): Long = n * 60 * 60_000L
