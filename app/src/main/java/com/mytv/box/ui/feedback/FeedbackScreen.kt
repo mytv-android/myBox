@@ -3,7 +3,6 @@ package com.mytv.box.ui.feedback
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,22 +24,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,10 +47,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
@@ -66,9 +63,13 @@ import com.mytv.box.diag.CrashReport
 import com.mytv.box.diag.CrashReporter
 import com.mytv.box.diag.DiagItem
 import com.mytv.box.diag.DiagnosticBundle
-import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassPanel
+import com.mytv.box.ui.components.PanelDivider
+import com.mytv.box.ui.components.PanelRow
 import com.mytv.box.ui.navigation.CrashReportRoute
 import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.Space
 import com.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,7 @@ import kotlinx.coroutines.withContext
 /**
  * 问题反馈（设计稿 S23，设置 › 关于与更新 › 问题反馈）：上次崩溃报告、运行日志、播放器调试信息、
  * 诊断包（逐项勾选，导出 zip 或分享）、到 GitHub 提问。都只存在本机，发不发由用户决定。
+ * v0.7：品牌色网格氛围底、34 sp 大标题，三组内容各放一张玻璃面板（电视上退成实心面板）。
  * 手机单列；平板和电视宽屏时左右两栏，电视上所有行都能用方向键选中。
  */
 @Composable
@@ -172,29 +174,28 @@ fun FeedbackScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
     val firstRow = remember { FocusRequester() }
     LaunchedEffect(tv) { if (tv) runCatching { firstRow.requestFocus() } }
 
+    // 设计稿 S23：第一张玻璃面板是崩溃报告、运行日志、播放器调试信息三行
     val general: @Composable ColumnScope.() -> Unit = {
-        Card(Modifier.fillMaxWidth()) {
+        GlassPanel {
             val r = report
-            FeedbackRow(
-                title = "上次崩溃报告",
+            PanelRow(
+                "上次崩溃报告",
                 subtitle = if (r == null) "没有：最近没有意外退出" else crashRowSummary(r),
-                trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 onClick = { open(CrashReportRoute) },
                 modifier = Modifier.focusRequester(firstRow),
             )
-            SwitchRow(
+            PanelDivider(inset = false)
+            FeedbackSwitchRow(
                 title = "运行日志", subtitle = "只留最近 ${AppLog.MAX_ENTRIES} 条，不写网址参数和账号",
                 checked = settings.internalLog,
                 onChange = { v -> scope.launch { container.settings.setInternalLog(v) } },
             )
             if (settings.internalLog) {
-                FeedbackRow(
-                    title = "查看运行日志", subtitle = "现在有 $logCount 条，可以复制",
-                    trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    onClick = { open(AppLogRoute) },
-                )
+                PanelDivider(inset = false)
+                PanelRow("查看运行日志", subtitle = "现在有 $logCount 条，可以复制", onClick = { open(AppLogRoute) })
             }
-            SwitchRow(
+            PanelDivider(inset = false)
+            FeedbackSwitchRow(
                 title = "播放器调试信息", subtitle = "在画面上显示内核、码率、丢帧和缓冲",
                 checked = settings.debugOpen,
                 onChange = { v -> scope.launch { container.settings.setDebugOpen(v) } },
@@ -202,15 +203,16 @@ fun FeedbackScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
         }
     }
 
+    // 设计稿 S23「诊断包」：面板内的小标题、逐项勾选，底部两个 tonal 按钮
     val bundle: @Composable ColumnScope.() -> Unit = {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
-                Text("诊断包", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "勾选要装进去的内容，打成一个 zip。配置摘要只有站点名、类型和域名，不含完整地址和 ext 参数。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        GlassPanel {
+            PanelTitle("诊断包")
+            Text(
+                "勾选要装进去的内容，打成一个 zip。配置摘要只有站点名、类型和域名，不含完整地址和 ext 参数。",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 6.dp),
+            )
             DiagItem.entries.forEach { item ->
                 val hint = when (item) {
                     DiagItem.Device -> "型号、Android 版本、ABI"
@@ -226,20 +228,20 @@ fun FeedbackScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
                 )
             }
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(
                     onClick = ::export, enabled = busy == null && effective.isNotEmpty(),
-                    modifier = Modifier.weight(1f).tvFocus(RoundedCornerShape(50)),
+                    modifier = Modifier.weight(1f).height(48.dp).tvFocus(RoundedCornerShape(50)),
                 ) { Icon(Icons.Rounded.Archive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("导出 zip") }
                 FilledTonalButton(
                     onClick = ::share, enabled = busy == null && effective.isNotEmpty(),
-                    modifier = Modifier.weight(1f).tvFocus(RoundedCornerShape(50)),
+                    modifier = Modifier.weight(1f).height(48.dp).tvFocus(RoundedCornerShape(50)),
                 ) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("分享") }
             }
             busy?.let {
-                Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     LoadingIndicator(Modifier.size(24.dp)); Spacer(Modifier.width(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -247,51 +249,59 @@ fun FeedbackScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
     }
 
     val ask: @Composable ColumnScope.() -> Unit = {
-        Card(Modifier.fillMaxWidth()) {
-            FeedbackRow(
-                title = "到 GitHub 提问", subtitle = "标题里自动带上版本、系统和 ABI；没有崩溃也能用",
-                trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        GlassPanel {
+            PanelRow(
+                "到 GitHub 提问", subtitle = "标题里自动带上版本、系统和 ABI；没有崩溃也能用",
+                chevron = false,
+                trailing = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 onClick = { askOnGitHub(context) },
             )
         }
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("问题反馈") }, navigationIcon = { BackButton(back) }) },
+    // 设计稿 S23：品牌色网格氛围底，大标题「问题反馈」，说明写在标题下方
+    AmbientScaffold(
+        title = "问题反馈",
+        back = back,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 840.dp
             val side = if (tv) 48.dp else 16.dp
+            val top = padding.calculateTopPadding() + if (tv) 0.dp else 4.dp
+            val bottom = padding.calculateBottomPadding() + if (tv) 27.dp else 32.dp
             val intro: @Composable () -> Unit = {
                 Text(
                     "遇到问题时，把下面这些附在反馈里，能更快找到原因。它们都只存在本机，发不发由你决定。",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = if (tv) 0.dp else 8.dp),
                 )
             }
             if (wide) {
                 Row(
-                    Modifier.fillMaxSize().padding(horizontal = side).padding(bottom = if (tv) 27.dp else 16.dp),
+                    Modifier.fillMaxSize().padding(horizontal = side),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         intro()
                         general()
                         ask()
                     }
                     Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) { bundle() }
                 }
             } else {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 16.dp)
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(start = side, end = side, top = top, bottom = bottom)
                         .widthIn(max = 720.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     intro()
                     general()
@@ -309,44 +319,59 @@ private fun crashRowSummary(r: CrashReport): String {
     return friendlyTime(r.crashedAt) + (if (short.isNotBlank()) "，$short" else "") + "；已去掉 Cookie 和令牌"
 }
 
+/** 面板里的小标题（设计稿 S23 `.set-card > .sc-t`：14 sp 半粗）。 */
 @Composable
-private fun FeedbackRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        // 整行可点：电视上整行获得焦点
-        modifier = modifier.tvFocus(RoundedCornerShape(12.dp), scale = 1.02f).clickable(role = Role.Button, onClick = onClick),
+private fun PanelTitle(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp), fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 4.dp),
     )
 }
 
+/** 面板里的开关行（设计稿 `.set-row`）：60 dp 起，整行可点，电视上整行获得焦点。 */
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.tvFocus(RoundedCornerShape(12.dp), scale = 1.02f).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-    )
+private fun FeedbackSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .tvFocus(RoundedCornerShape(20.dp), scale = 1.02f)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = Space.RowMin)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp), fontWeight = FontWeight.Medium)
+            Text(
+                subtitle, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
+/** 诊断包的勾选行（设计稿 `.chk-row`：46 dp 起，15 sp，右边写条数）。 */
 @Composable
 private fun CheckRow(title: String, hint: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     val dim = if (enabled) 1f else 0.5f
-    ListItem(
-        leadingContent = { Checkbox(checked = checked, onCheckedChange = null, enabled = enabled) },
-        headlineContent = { Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim)) },
-        trailingContent = { Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim)) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.tvFocus(RoundedCornerShape(12.dp), scale = 1.02f)
-            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
-    )
+    Row(
+        Modifier.fillMaxWidth()
+            .tvFocus(RoundedCornerShape(16.dp), scale = 1.02f)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+            .heightIn(min = 48.dp)
+            .padding(start = 10.dp, end = 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(horizontal = 10.dp))
+        Text(
+            title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim), modifier = Modifier.weight(1f).padding(start = 4.dp),
+        )
+        Text(
+            hint, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp),
+        )
+    }
 }

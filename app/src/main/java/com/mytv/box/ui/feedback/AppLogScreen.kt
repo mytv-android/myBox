@@ -3,15 +3,11 @@ package com.mytv.box.ui.feedback
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -19,13 +15,8 @@ import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SubtitlesOff
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,15 +30,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.mytv.box.AppContainer
 import com.mytv.box.data.AppSettings
 import com.mytv.box.diag.AppLog
-import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAction
+import com.mytv.box.ui.components.GlassActionRow
 import com.mytv.box.ui.components.MessageBox
 import com.mytv.box.ui.theme.LocalIsTv
-import com.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,7 +54,7 @@ import java.util.Locale
 
 /**
  * 当前的运行日志（内存里最近 [AppLog.MAX_ENTRIES] 条，写入时已脱敏）：最新的在最下面，可以复制、清空。
- * 运行日志关着时给一个打开的按钮。
+ * 运行日志关着时给一个打开的按钮。v0.7（设计稿 S23）：品牌色网格氛围底、大标题，四个动作是一排玻璃按钮，日志压在厚玻璃上。
  */
 @Composable
 fun AppLogScreen(container: AppContainer, back: () -> Unit) {
@@ -80,7 +73,7 @@ fun AppLogScreen(container: AppContainer, back: () -> Unit) {
 
     val enableLog: () -> Unit = { scope.launch { container.settings.setInternalLog(true) } }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("运行日志") }, navigationIcon = { BackButton(back) }) }) { padding ->
+    AmbientScaffold(title = "运行日志", back = back) { padding ->
         if (!settings.internalLog) {
             MessageBox(
                 Icons.Rounded.SubtitlesOff, "运行日志已关闭",
@@ -88,27 +81,29 @@ fun AppLogScreen(container: AppContainer, back: () -> Unit) {
                 Modifier.padding(padding),
                 primary = "打开运行日志" to enableLog,
             )
-            return@Scaffold
+            return@AmbientScaffold
         }
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = if (tv) 48.dp else 16.dp).padding(bottom = if (tv) 27.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = if (tv) 48.dp else 16.dp)
+                .padding(top = if (tv) 0.dp else 4.dp, bottom = if (tv) 27.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
                 "共 ${lines.size} 条，最多留 ${AppLog.MAX_ENTRIES} 条。凭据已换成 <redacted>，网址参数换成 …；崩溃时会一起写进报告。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = if (tv) 0.dp else 8.dp),
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                    onClick = { refresh++ },
-                    modifier = Modifier.focusRequester(first).tvFocus(RoundedCornerShape(50)),
-                ) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("刷新") }
-                FilledTonalButton(
+            // 刷新、复制、分享、清空：一排玻璃按钮（设计稿 `.gbtn-row`）
+            GlassActionRow(Modifier.widthIn(max = 640.dp)) {
+                GlassAction(Icons.Rounded.Refresh, "刷新", onClick = { refresh++ }, modifier = Modifier.focusRequester(first))
+                GlassAction(
+                    Icons.Rounded.ContentCopy, "复制",
                     onClick = { copyToClipboard(context, "myBox 运行日志", lines.joinToString("\n"), "已复制 ${lines.size} 条日志") },
                     enabled = lines.isNotEmpty(),
-                    modifier = Modifier.tvFocus(RoundedCornerShape(50)),
-                ) { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("复制") }
-                FilledTonalButton(
+                )
+                GlassAction(
+                    Icons.Rounded.Share, "分享",
                     onClick = {
                         val text = AppLog.exportText()
                         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
@@ -121,13 +116,8 @@ fun AppLogScreen(container: AppContainer, back: () -> Unit) {
                         }
                     },
                     enabled = lines.isNotEmpty(),
-                    modifier = Modifier.tvFocus(RoundedCornerShape(50)),
-                ) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("分享") }
-                OutlinedButton(
-                    onClick = { AppLog.clear(); refresh++ },
-                    enabled = lines.isNotEmpty(),
-                    modifier = Modifier.tvFocus(RoundedCornerShape(50)),
-                ) { Icon(Icons.Rounded.DeleteSweep, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("清空") }
+                )
+                GlassAction(Icons.Rounded.DeleteSweep, "清空", onClick = { AppLog.clear(); refresh++ }, enabled = lines.isNotEmpty())
             }
             if (lines.isEmpty()) {
                 MessageBox(Icons.Rounded.Notes, "还没有日志", "播放、加载配置、出错时会记在这里。", Modifier.weight(1f))

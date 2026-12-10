@@ -10,13 +10,9 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -29,16 +25,10 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +36,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,11 +54,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytv.box.diag.CrashReport
 import com.mytv.box.diag.CrashReportText
 import com.mytv.box.diag.CrashReporter
-import com.mytv.box.ui.components.BackButton
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.GlassAction
+import com.mytv.box.ui.components.GlassActionRow
+import com.mytv.box.ui.components.GlassAlertDialog
 import com.mytv.box.ui.components.LoadingBox
 import com.mytv.box.ui.components.MessageBox
+import com.mytv.box.ui.theme.GlassLevel
 import com.mytv.box.ui.theme.LocalIsTv
-import com.mytv.box.ui.vod.tvFocus
+import com.mytv.box.ui.theme.glass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -84,6 +77,7 @@ private sealed interface ReportLoad {
 
 /**
  * 上次崩溃报告全文（设计稿 S23「崩溃报告」：只保留最近一份，可以查看、复制、分享或删除）。
+ * v0.7：品牌色网格氛围底、大标题；复制 / 分享 / 删除是一排玻璃按钮，全文放在厚玻璃面板上。
  * 全文按行懒加载、可选中，等宽字体；电视上方向键滚动。
  */
 @Composable
@@ -110,7 +104,7 @@ fun CrashReportScreen(back: () -> Unit) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("崩溃报告") }, navigationIcon = { BackButton(back) }) }) { padding ->
+    AmbientScaffold(title = "崩溃报告", back = back) { padding ->
         when (val l = load) {
             ReportLoad.Loading -> LoadingBox(Modifier.padding(padding))
             ReportLoad.None -> MessageBox(
@@ -123,28 +117,30 @@ fun CrashReportScreen(back: () -> Unit) {
                 val firstAction = remember { FocusRequester() }
                 LaunchedEffect(tv) { if (tv) runCatching { firstAction.requestFocus() } }
                 Column(
-                    Modifier.fillMaxSize().padding(padding).padding(horizontal = if (tv) 48.dp else 16.dp).padding(bottom = if (tv) 27.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.fillMaxSize().padding(padding).padding(horizontal = if (tv) 48.dp else 16.dp)
+                        .padding(top = if (tv) 0.dp else 4.dp, bottom = if (tv) 27.dp else 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Column(Modifier.widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        Modifier.widthIn(max = 900.dp).padding(horizontal = if (tv) 0.dp else 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(crashWhenSentence(r.crashedAt, r.activity), style = MaterialTheme.typography.titleMedium)
                         Text(r.exception, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                         Text(
                             "已去掉 Cookie、令牌和网址里的密码。发出去之前看一眼有没有个人信息。",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(
+                    // 设计稿 S23「崩溃报告：可以查看、复制、分享或删除」：三个次要动作排成一行玻璃按钮
+                    GlassActionRow(Modifier.widthIn(max = 560.dp)) {
+                        GlassAction(
+                            Icons.Rounded.ContentCopy, "复制",
                             onClick = { copyToClipboard(context, "myBox 崩溃报告", r.text, "已复制完整报告") },
-                            modifier = Modifier.focusRequester(firstAction).tvFocus(RoundedCornerShape(50)),
-                        ) { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("复制") }
-                        FilledTonalButton(onClick = { share(r) }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
-                            Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("分享")
-                        }
-                        OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.tvFocus(RoundedCornerShape(50))) {
-                            Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("删除")
-                        }
+                            modifier = Modifier.focusRequester(firstAction),
+                        )
+                        GlassAction(Icons.Rounded.Share, "分享", onClick = { share(r) })
+                        GlassAction(Icons.Rounded.Delete, "删除", onClick = { confirmDelete = true })
                     }
                     val lines = remember(r.text) { r.text.lines() }
                     MonoLines(lines, Modifier.weight(1f).fillMaxWidth())
@@ -154,7 +150,7 @@ fun CrashReportScreen(back: () -> Unit) {
     }
 
     if (confirmDelete && report != null) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除这份崩溃报告？") },
             text = { Text("删除后就找不回来了。还没反馈的话，可以先复制或分享。") },
@@ -189,11 +185,13 @@ fun MonoLines(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = if (tv) 14.sp else 12.sp, lineHeight = if (tv) 21.sp else 17.sp)
-    val shape = RoundedCornerShape(16.dp)
+    // 设计稿 S23：手机上全文压在厚玻璃上（氛围底透上来但不影响读字），电视上保持实心
+    val shape = RoundedCornerShape(if (tv) 16.dp else 22.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (tv) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
         shape = shape,
         modifier = modifier
+            .then(if (tv) Modifier else Modifier.glass(shape, GlassLevel.Thick))
             .then(if (focused) Modifier.border(BorderStroke(3.dp, if (tv) Color.White else MaterialTheme.colorScheme.primary), shape) else Modifier)
             .then(
                 if (tv) {
