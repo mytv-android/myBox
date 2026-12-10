@@ -138,7 +138,7 @@ class RoomLibraryStoreTest {
                 "/剧集/深海回声/Season 1/深海回声.S01E02.黑暗森林.mkv" to ByteArray(10),
             ),
         )
-        val report = LibraryScanner(fs, store, null, ScanOptions(roots = listOf("/"), minVideoBytes = 0)) { clock }.scan { }
+        val report = LibraryScanner(fs, store, null, ScanOptions(roots = listOf("/"), minVideoBytes = 0), now = { clock }).scan { }
         assertEquals(4, report.videoFiles)
         val cards = store.observeCards().first()
         val titles = cards.map { it.title }.toSet()

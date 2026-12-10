@@ -112,7 +112,11 @@ class LibraryScanner(
         val inScope = previous.keys.filter { p -> roots.any { MediaPaths.isUnder(p, it) } }
         val baseline = HashMap(previous)
         val current = ConcurrentHashMap<String, FileFingerprint>()
-        for (e in walk.videos) current[e.path] = previous[e.path] ?: FileFingerprint(e.size, e.modified)
+        // 用这次列目录拿到的大小 / 修改时间；只有两者都没变时才沿用旧指纹（含头尾哈希）
+        for (e in walk.videos) {
+            val old = previous[e.path]
+            current[e.path] = if (old != null && old.size == e.size && old.modified == e.modified) old else FileFingerprint(e.size, e.modified)
+        }
 
         // ---- 1b. 改名 / 挪目录恢复：旧路径不见了，按「大小 + 头尾 64 KB 哈希」找回
         val missing = inScope.filter { !current.containsKey(it) && walk.failed.none { dir -> MediaPaths.isUnder(it, dir) } }

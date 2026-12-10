@@ -29,9 +29,9 @@ class SettingsSummaryTest {
     @Test
     fun `播放摘要是内核、解码、渲染`() {
         val s = SettingsSnapshot(player = PlayerSettings(decoder = DecoderMode.Hardware, render = RenderMode.Texture))
-        assertEquals("Exo，硬解码，TextureView", SettingsSummary.of(SettingsGroup.Playback, s))
+        assertEquals("Media3，硬解码，TextureView", SettingsSummary.of(SettingsGroup.Playback, s))
         val soft = SettingsSnapshot(player = PlayerSettings(decoder = DecoderMode.Software, render = RenderMode.Surface))
-        assertEquals("Exo，软解码，SurfaceView", SettingsSummary.of(SettingsGroup.Playback, soft))
+        assertEquals("Media3，软解码，SurfaceView", SettingsSummary.of(SettingsGroup.Playback, soft))
     }
 
     @Test

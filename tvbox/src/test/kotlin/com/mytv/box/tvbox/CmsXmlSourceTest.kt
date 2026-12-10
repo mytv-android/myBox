@@ -65,7 +65,7 @@ class CmsXmlSourceTest {
         }.use { server ->
             val home = CmsVodSource(site(server.url("/api.php/provide/vod/at/xml/")), testClient()).home()
             assertEquals(listOf(VodClass("1", "动作片"), VodClass("2", "喜剧片")), home.classes)
-            assertEquals(listOf(VodItem("12345", "影片名称", "https://img.example.com/cover.jpg", "共40集")), home.items)
+            assertEquals(listOf(VodItem("12345", "影片名称", "https://img.example.com/cover.jpg", "共40集", typeName = "动作片")), home.items)
         }
     }
 

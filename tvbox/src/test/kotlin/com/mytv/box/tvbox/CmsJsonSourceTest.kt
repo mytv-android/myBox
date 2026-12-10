@@ -69,8 +69,8 @@ class CmsJsonSourceTest {
             assertEquals(listOf(VodClass("3", "综艺"), VodClass("1", "电影")), home.classes)
             assertEquals(
                 listOf(
-                    VodItem("1", "甲", "https://img/1.jpg", "HD"),
-                    VodItem("2", "乙", server.url("/upload/2.jpg"), "更新至5集"),
+                    VodItem("1", "甲", "https://img/1.jpg", "HD", typeName = "电影"),
+                    VodItem("2", "乙", server.url("/upload/2.jpg"), "更新至5集", typeName = "剧集"),
                 ),
                 home.items,
             )
