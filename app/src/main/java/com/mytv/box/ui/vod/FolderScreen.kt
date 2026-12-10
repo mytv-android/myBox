@@ -56,6 +56,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import com.mytv.box.ui.components.AmbientScaffold
+import com.mytv.box.ui.components.PageAction
+import com.mytv.box.ui.theme.LocalIsTv
+import com.mytv.box.ui.theme.glass
 
 /** 每一级文件夹的滚动位置：返回上一级时恢复（设计稿 S06）。 */
 private val folderGridStates = HashMap<String, LazyGridState>()
@@ -131,33 +138,12 @@ fun FolderScreen(container: AppContainer, route: FolderRoute, open: (NavKey) -> 
     // 返回上一级时恢复滚动位置（设计稿 S06）
     val gridKey = route.siteKey + "|" + route.crumbs.joinToString("/") { it.typeId }
     val gridState = remember(gridKey) { folderGridStates.getOrPut(gridKey) { LazyGridState() } }
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(crumb.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                vm.siteName() + if (state.loaded) "，" + listOfNotNull(folders.takeIf { it > 0 }?.let { "$it 个文件夹" }, videos.takeIf { it > 0 }?.let { "$it 个视频" }).joinToString("，") else "",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
-                    actions = {
-                        IconButton(onClick = { list = !asList }) {
-                            Icon(if (asList) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda, if (asList) "网格" else "列表")
-                        }
-                    },
-                )
-                Breadcrumbs(route.crumbs) { index ->
-                    // 每进一级都压一个页面，跳回第 index 级就是返回 (层数 - 1 - index) 次
-                    repeat(route.crumbs.size - 1 - index) { back() }
-                }
-            }
-        },
-    ) { padding ->
+    val subtitle = vm.siteName() + if (state.loaded) "，" + listOfNotNull(folders.takeIf { it > 0 }?.let { "$it 个文件夹" }, videos.takeIf { it > 0 }?.let { "$it 个视频" }).joinToString("，") else ""
+    val jump: (Int) -> Unit = { index ->
+        // 每进一级都压一个页面，跳回第 index 级就是返回 (层数 - 1 - index) 次
+        repeat(route.crumbs.size - 1 - index) { back() }
+    }
+    val pane: @Composable (PaddingValues, (LazyGridScope.() -> Unit)?) -> Unit = { padding, header ->
         CategoryPane(
             state = sorted,
             groups = emptyList(),
@@ -177,8 +163,46 @@ fun FolderScreen(container: AppContainer, route: FolderRoute, open: (NavKey) -> 
             forceList = asList,
             gridState = gridState,
             modifier = Modifier.fillMaxSize(),
+            header = header,
         )
     }
+    if (!LocalIsTv.current) {
+        // 手机（设计稿 S06 v0.7）：氛围底 + 大标题，网格 / 列表切换是玻璃圆钮，面包屑是一排玻璃胶囊，跟着内容滚动
+        AmbientScaffold(
+            title = crumb.name,
+            subtitle = subtitle,
+            back = back,
+            actions = {
+                PageAction(if (asList) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda, if (asList) "网格" else "列表", { list = !asList })
+            },
+        ) { padding ->
+            pane(padding) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "#crumbs") { Breadcrumbs(route.crumbs, jump) }
+            }
+        }
+        return
+    }
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(crumb.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") } },
+                    actions = {
+                        IconButton(onClick = { list = !asList }) {
+                            Icon(if (asList) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda, if (asList) "网格" else "列表")
+                        }
+                    },
+                )
+                Breadcrumbs(route.crumbs, jump)
+            }
+        },
+    ) { padding -> pane(padding, null) }
 }
 
 @Composable
@@ -189,23 +213,30 @@ private fun Breadcrumbs(crumbs: List<Crumb>, onJump: (Int) -> Unit) {
     } else {
         crumbs.mapIndexed { i, c -> i to c.name }
     }
+    val tv = LocalIsTv.current
+    // 手机：40 dp 的玻璃胶囊，当前一级是 secondaryContainer 实心（设计稿 S06 `.crumb`）；放在网格页头里，左右已有页边
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tv) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (tv) 12.dp else 0.dp, vertical = 4.dp),
     ) {
         itemsIndexed(shown) { pos, (index, name) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (pos > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 val last = pos == shown.lastIndex
+                val shape = RoundedCornerShape(if (tv) 8.dp else 20.dp)
                 Surface(
                     onClick = { if (index >= 0 && !last) onJump(index) },
                     enabled = index >= 0 && !last,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = shape,
                     color = if (last) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                    modifier = Modifier.tvFocus(RoundedCornerShape(8.dp)),
+                    contentColor = if (last) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.tvFocus(shape).then(if (tv) Modifier else Modifier.height(40.dp)).then(if (tv || last) Modifier else Modifier.glass(shape)),
                 ) {
-                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.padding(horizontal = if (tv) 8.dp else 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (pos == 0) Icon(Icons.Rounded.Home, null, Modifier.size(16.dp).padding(end = 2.dp))
                         Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
