@@ -6,8 +6,10 @@ import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -73,6 +75,42 @@ class DepotFetchTest {
             fail()
         } catch (e: ConfigLoadException) {
             assertTrue(e.message!!.contains("网页"))
+        }
+    }
+
+    @Test
+    fun `md5 checksum of a spider is not mistaken for a keyed config`() = runTest {
+        server.enqueue(MockResponse.Builder().body("97ef55fda60bb81cde44413eca8affd4").build())
+        try {
+            fetcher.fetch(server.url("/cat/index.js.md5").toString())
+            fail()
+        } catch (e: ConfigLoadException) {
+            assertTrue(e.message!!.contains("md5 校验文件"))
+            assertFalse(e.needsKey)
+        }
+    }
+
+    @Test
+    fun `javascript spider is reported as a script`() = runTest {
+        server.enqueue(MockResponse.Builder().body("var Dft=Object.create;function a(){}").build())
+        try {
+            fetcher.fetch(server.url("/cat/index.js").toString())
+            fail()
+        } catch (e: ConfigLoadException) {
+            assertTrue(e.message!!.contains("爬虫脚本"))
+            assertFalse(e.needsKey)
+        }
+    }
+
+    @Test
+    fun `jar bytes are reported as a spider package`() = runTest {
+        server.enqueue(MockResponse.Builder().body(Buffer().write(byteArrayOf(0x50, 0x4b, 0x03, 0x04, 0, 0))).build())
+        try {
+            fetcher.fetch(server.url("/cat/spider.jar").toString())
+            fail()
+        } catch (e: ConfigLoadException) {
+            assertTrue(e.message!!.contains("爬虫包"))
+            assertFalse(e.needsKey)
         }
     }
 

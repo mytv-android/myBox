@@ -93,6 +93,8 @@ class RecordsLogicTest {
         assertEquals(listOf(ConfigUrls.Hint.Key, ConfigUrls.Hint.Http), ConfigUrls.hints("http://a/b;pk;k"))
         assertEquals(listOf(ConfigUrls.Hint.NoScheme), ConfigUrls.hints("a.com/tv.json"))
         assertEquals(emptyList<ConfigUrls.Hint>(), ConfigUrls.hints("https://a.com/tv.json"))
+        assertEquals(listOf(ConfigUrls.Hint.Checksum), ConfigUrls.hints("https://a.com/cat/index.js.md5"))
+        assertEquals(listOf(ConfigUrls.Hint.Script), ConfigUrls.hints("https://a.com/cat/index.js"))
         assertEquals("a.com/tv.json;pk;••••••", ConfigUrls.short("https://a.com/tv.json;pk;secret"))
     }
 

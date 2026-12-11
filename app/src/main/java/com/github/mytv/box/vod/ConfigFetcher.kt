@@ -123,6 +123,11 @@ class ConfigFetcher(client: OkHttpClient, private val assets: ((String) -> ByteA
         val trimmed = text.trimStart()
         if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
             val raw = String(bytes, Charsets.UTF_8).trim()
+            val wrongKind = wrongKindMessage(bytes, raw, address)
+            if (wrongKind != null) {
+                onStep(1, LoadStep("解密", LoadStep.Status.FAILED, wrongKind))
+                throw ConfigLoadException(wrongKind, text = text.take(MAX_TEXT))
+            }
             val looksCipher = raw.length >= 32 && raw.all { it.isLetterOrDigit() || it in "+/=_-\r\n" }
             val message = when {
                 looksCipher && key == null -> "这份配置是加密的，地址里没有带密钥"
@@ -175,6 +180,22 @@ class ConfigFetcher(client: OkHttpClient, private val assets: ((String) -> ByteA
             key != null -> ";pk; 密钥，AES-ECB"
             else -> "Base64"
         }
+    }
+
+    /**
+     * 爬虫包一侧的文件常被当成配置地址贴进来：`index.js.md5` 校验文件、爬虫脚本、jar。
+     * md5 文件是 32 位十六进制，不先拦下来会被「密文」判断误报成缺密钥。
+     */
+    private fun wrongKindMessage(bytes: ByteArray, raw: String, address: String): String? {
+        val zip = bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte() &&
+            bytes[2] == 3.toByte() && bytes[3] == 4.toByte()
+        val dex = bytes.size >= 4 && String(bytes, 0, 4, Charsets.ISO_8859_1) == "dex\n"
+        if (zip || dex) return "这是爬虫包（jar），不是配置地址；mybox 需要的是配置 JSON"
+        if (CHECKSUM_PATH.containsMatchIn(address) && raw.length <= 128) {
+            return "这是爬虫包的 md5 校验文件（JS 源地址），不是配置地址；mybox 需要的是配置 JSON"
+        }
+        if (SCRIPT_HEAD.containsMatchIn(raw)) return "这是爬虫脚本（JS 源），不是配置地址；mybox 需要的是配置 JSON"
+        return null
     }
 
     private suspend fun download(address: String): Pair<ByteArray, String> {
@@ -256,6 +277,10 @@ class ConfigFetcher(client: OkHttpClient, private val assets: ((String) -> ByteA
         private val COLUMN = Regex("第\\s*(\\d+)\\s*列")
         private val UNKNOWN_CHAR = Regex("无法识别的字符 '(.)'")
         private val MARKER = Regex("[A-Za-z0-9]{8}\\*\\*")
+        private val CHECKSUM_PATH = Regex("(?i)\\.(md5|sha1|sha256)(?:[?#].*)?$")
+        private val SCRIPT_HEAD = Regex(
+            "^(?:#!|var\\s|let\\s|const\\s|function\\s|class\\s|import\\s|export\\s|async\\s+function\\b|\"use strict\"|'use strict'|!function|\\(function\\b)",
+        )
 
         fun normalize(address: String): String =
             if (Regex("^[A-Za-z][A-Za-z0-9+.\\-]*://").containsMatchIn(address)) address else "http://$address"
