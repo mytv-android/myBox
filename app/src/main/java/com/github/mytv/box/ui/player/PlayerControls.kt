@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
@@ -94,6 +95,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
@@ -126,6 +128,10 @@ class PlaybackState(val player: KernelPlayer) {
         internal set
     var videoSize: VideoSize by mutableStateOf(VideoSize.UNKNOWN)
         internal set
+    var videoFormat: Format? by mutableStateOf(player.videoFormat)
+        internal set
+    var audioFormat: Format? by mutableStateOf(player.audioFormat)
+        internal set
     var tracks: Tracks by mutableStateOf(Tracks.EMPTY)
         internal set
     var trackSelection by mutableStateOf(player.trackSelection)
@@ -149,6 +155,8 @@ class PlaybackState(val player: KernelPlayer) {
         state = player.playbackState
         speed = player.speed
         videoSize = player.videoSize
+        videoFormat = player.videoFormat
+        audioFormat = player.audioFormat
         tracks = player.tracks
         trackSelection = player.trackSelection
         position = player.currentPosition.coerceAtLeast(0)
@@ -247,6 +255,7 @@ fun PlayerTopBar(
     onBack: () -> Unit,
     onPip: (() -> Unit)?,
     onMore: () -> Unit,
+    onInfo: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     clock: String? = null,
     /** 投屏（设计稿 S17）；电视上在功能行里，不在这里。 */
@@ -293,6 +302,7 @@ fun PlayerTopBar(
             }
             onCast?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.Cast, "投屏", Modifier.size(22.dp), tint = OnVideo) } }
             onPip?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.PictureInPictureAlt, "画中画", Modifier.size(22.dp), tint = OnVideo) } }
+            onInfo?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.Info, "播放信息", Modifier.size(22.dp), tint = OnVideo) } }
             IconButton(onMore, Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, "更多", Modifier.size(22.dp), tint = OnVideo) }
         }
         clock?.let {

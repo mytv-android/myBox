@@ -108,7 +108,7 @@ import kotlin.math.roundToInt
 // 压暗的 thick 材质，画面在后面继续播放；电视上同一套内容改成焦点操作。竖屏播放页把同样的内容放在画面下方。
 // ---------------------------------------------------------------------------------------------
 
-enum class PlayerPanel { Episodes, Lines, Quality, Subtitle, Danmaku, More, Cast }
+enum class PlayerPanel { Episodes, Lines, Quality, Subtitle, Danmaku, Info, More, Cast }
 
 /**
  * 面板内容的配色。默认是压在画面上的白字（右侧面板、直播设置，设计稿 S10 `.pl-panel`）；
@@ -517,7 +517,7 @@ fun ColumnScope.QualityContent(
 /** 一个可选的轨道。 */
 data class TrackOption(val group: Tracks.Group, val index: Int, val label: String, val detail: String, val selected: Boolean)
 
-private fun languageName(lang: String?): String? {
+internal fun languageName(lang: String?): String? {
     val l = lang?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() && it != "und" } ?: return null
     return when {
         l.startsWith("yue") || l == "zh-hk" || l.contains("cantonese") -> "粤语"
@@ -530,7 +530,7 @@ private fun languageName(lang: String?): String? {
     }
 }
 
-private fun codecName(f: Format): String? {
+internal fun codecName(f: Format): String? {
     val mime = f.sampleMimeType ?: return f.codecs?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
     return when (mime) {
         MimeTypes.VIDEO_H264 -> "H.264"
@@ -575,13 +575,15 @@ private fun codecName(f: Format): String? {
     }
 }
 
-private fun channelsName(c: Int) = when (c) {
+internal fun channelsName(c: Int) = when (c) {
     1 -> "单声道"; 2 -> "2.0"; 6 -> "5.1"; 8 -> "7.1"; else -> if (c > 0) "$c 声道" else null
 }
 
 /** 视频轨的清晰度标签（按短边判断，竖屏视频也对）。 */
-private fun resolutionName(f: Format): String? {
-    val h = minOf(f.width, f.height)
+internal fun resolutionName(f: Format): String? = resolutionName(f.width, f.height)
+
+internal fun resolutionName(width: Int, height: Int): String? {
+    val h = minOf(width, height)
     if (h <= 0) return null
     return when {
         h >= 2000 -> "4K"
@@ -591,7 +593,7 @@ private fun resolutionName(f: Format): String? {
     }
 }
 
-private fun hdrName(f: Format): String? = when {
+internal fun hdrName(f: Format): String? = when {
     f.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> "杜比视界"
     f.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
     f.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"

@@ -99,6 +99,7 @@ class FsPlayerEngine(
     override val speed: Float get() = speedValue
     override val videoSize: VideoSize get() = videoSizeValue
     override val videoFormat: Format? get() = videoFormatValue
+    override val audioFormat: Format? get() = selectedTrackFormat(tracksValue, C.TRACK_TYPE_AUDIO)
     override val tracks: Tracks get() = tracksValue
     override val trackSelection: TrackSelectionParameters get() = selectionValue
 
@@ -488,6 +489,8 @@ class FsPlayerEngine(
                     C.TRACK_TYPE_AUDIO -> {
                         val sampleRate = runCatching { fmt?.getInteger(FSMeta.IJKM_KEY_SAMPLE_RATE) ?: 0 }.getOrDefault(0)
                         if (sampleRate > 0) setSampleRate(sampleRate)
+                        val channelLayout = runCatching { fmt?.getInteger(FSMeta.IJKM_KEY_CHANNEL_LAYOUT) ?: 0 }.getOrDefault(0)
+                        if (channelLayout > 0) setChannelCount(Integer.bitCount(channelLayout))
                     }
                 }
             }

@@ -111,6 +111,7 @@ import com.github.mytv.box.ui.player.KeyHints
 import com.github.mytv.box.ui.player.MediaSessionEffect
 import com.github.mytv.box.ui.player.PlaybackMeta
 import com.github.mytv.box.ui.player.OrientationLock
+import com.github.mytv.box.ui.player.MediaInfoContent
 import com.github.mytv.box.ui.player.PipController
 import com.github.mytv.box.ui.player.SectionTitle
 import com.github.mytv.box.ui.player.SeekBar
@@ -621,6 +622,7 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
                     }
                 }
                 TrackSwitchers(pb.tracks, pb.trackSelection, player, showEmptySubtitle = false)
+                MediaInfoContent(pb.tracks, pb.videoFormat, pb.audioFormat, pb.videoSize)
                 SectionTitle("画面比例")
                 ChoiceChips(AspectMode.entries, prefs.aspect, { it.label }, { a -> scope.launch { container.playerSettings.setLive { it.copy(aspect = a) } } })
                 StepperRow(

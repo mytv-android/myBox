@@ -34,6 +34,7 @@ interface KernelPlayer {
     val speed: Float
     val videoSize: VideoSize
     val videoFormat: Format?
+    val audioFormat: Format?
     val tracks: Tracks
     val trackSelection: TrackSelectionParameters
 
@@ -74,6 +75,8 @@ class Media3KernelPlayer(
     override val videoSize: VideoSize get() = p.videoSize
     override val videoFormat: Format?
         get() = runCatching { (p as? ExoPlayer)?.videoFormat }.getOrNull()
+    override val audioFormat: Format?
+        get() = runCatching { (p as? ExoPlayer)?.audioFormat }.getOrNull()
     override val tracks: Tracks get() = p.currentTracks
     override val trackSelection: TrackSelectionParameters get() = p.trackSelectionParameters
     override val exoPlayer: ExoPlayer? get() = p as? ExoPlayer

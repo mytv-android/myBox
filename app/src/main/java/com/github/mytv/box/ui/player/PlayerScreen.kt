@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -916,7 +917,7 @@ private fun PlayerContent(
         }
 
         val badges = buildList {
-            val fmt = player.videoFormat
+            val fmt = pb.videoFormat
             if (fmt != null) {
                 when {
                     fmt.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> add("杜比视界")
@@ -985,6 +986,9 @@ private fun PlayerContent(
                     onSearch = vm::searchDanmaku, onChoose = vm::chooseDanmaku,
                     onSend = { vm.sendDanmaku(it, player.currentPosition) },
                 )
+                PlayerPanel.Info -> MediaInfoContent(
+                    tracks = pb.tracks, videoFormat = pb.videoFormat, audioFormat = pb.audioFormat, videoSize = pb.videoSize,
+                )
                 PlayerPanel.More -> MoreContent(
                     kernel = kernel, onKernel = ::switchKernel,
                     decoder = decoder, onDecoder = { if (it != decoder) { resumeAt = player.currentPosition; decoder = it } },
@@ -1018,6 +1022,7 @@ private fun PlayerContent(
                 PlayerPanel.Quality -> "画质、倍速与画面"
                 PlayerPanel.Subtitle -> "字幕、音轨与画面"
                 PlayerPanel.Danmaku -> "弹幕"
+                PlayerPanel.Info -> "播放信息"
                 PlayerPanel.More -> "更多"
                 PlayerPanel.Cast -> "投屏"
             }
@@ -1037,6 +1042,7 @@ private fun PlayerContent(
             add(Triple(formatSpeed(speed), if (isTv) Icons.Rounded.Speed else null, { panel = PlayerPanel.Quality }))
             if (route is VodPlayerRoute) add(Triple("换源", Icons.Rounded.SwapHoriz, { openChangeSource() }))
             if (isTv && media != null) add(Triple("投屏", Icons.Rounded.Cast, { panel = PlayerPanel.Cast }))
+            if (isTv) add(Triple("信息", Icons.Rounded.Info, { panel = PlayerPanel.Info }))
             if (isTv) add(Triple("更多", Icons.Rounded.MoreHoriz, { panel = PlayerPanel.More }))
         }
 
@@ -1244,6 +1250,7 @@ private fun PlayerContent(
                         title = ui.title, subtitle = ui.subtitle, source = sourceLine, badges = badges, onBack = back,
                         onPip = if (context.supportsPip()) ({ context.findActivity()?.enterPip(pb.aspect, pb.isPlaying) }) else null,
                         onMore = { panel = PlayerPanel.More },
+                        onInfo = { panel = PlayerPanel.Info },
                         onCast = { castSheet = true },
                         modifier = Modifier.align(Alignment.TopCenter).then(if (isTv) Modifier.padding(horizontal = 40.dp, vertical = 20.dp) else Modifier.safeDrawingPadding()),
                         clock = if (isTv || fullscreen) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()) else null,
@@ -1498,6 +1505,7 @@ private fun PortraitPlayer(
         add(PlayerPanel.Subtitle to if (multiTracks) "轨道" else "字幕")
         add(PlayerPanel.Danmaku to "弹幕")
         add(PlayerPanel.Quality to formatSpeed(speed))
+        add(PlayerPanel.Info to "信息")
     }
     var tab by rememberSaveable { mutableStateOf(tabs.first().first) }
     val c = MaterialTheme.colorScheme
