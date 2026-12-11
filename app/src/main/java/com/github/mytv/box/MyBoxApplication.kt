@@ -44,7 +44,10 @@ class MyBoxApplication : Application(), SingletonImageLoader.Factory {
     // 海报和直播台标都走同一个 OkHttp：共用连接池和 DNS 缓存
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp })) }
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
+                add(CoverImageInterceptor)
+            }
             .crossfade(true)
             .build()
 

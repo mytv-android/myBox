@@ -116,7 +116,6 @@ import com.github.mytv.box.ui.components.GlassAction
 import com.github.mytv.box.ui.components.GlassActionRow
 import com.github.mytv.box.ui.components.GlassPanel
 import com.github.mytv.box.ui.components.SectionTitle
-import com.github.mytv.box.ui.components.heroImageUrl
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.theme.AmbientBackdrop
 import com.github.mytv.box.ui.theme.AmbientShade
@@ -323,7 +322,7 @@ private fun HeroBackdrop(pic: String?, sharedId: String?, haze: HazeState?, ligh
             .then(if (sharedId != null) Modifier.vodPosterSharedElement(sharedId) else Modifier)
             .heroFade(),
     ) {
-        if (!pic.isNullOrBlank()) AsyncImage(heroImageUrl(pic), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (!pic.isNullOrBlank()) AsyncImage(pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(HeroTopShade))
         if (light) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.3f to Color.Transparent, 1f to surface.copy(alpha = .72f))))
     }

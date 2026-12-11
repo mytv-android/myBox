@@ -99,7 +99,6 @@ import com.github.mytv.box.data.DiscoverProvider
 import com.github.mytv.box.data.DiscoverSections
 import com.github.mytv.box.ui.components.GlassBottomSheet
 import com.github.mytv.box.ui.components.MessageBox
-import com.github.mytv.box.ui.components.heroImageUrl
 import com.github.mytv.box.ui.library.LibrarySettingsRoute
 import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.SearchQueryRoute
@@ -346,7 +345,7 @@ private fun PhoneHero(
             val item = items[page]
             Box(Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = heroImageUrl(item.backdrop ?: item.poster), contentDescription = item.title,
+                    model = item.backdrop ?: item.poster, contentDescription = item.title,
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -429,7 +428,7 @@ private fun TvDiscover(
     Box(Modifier.fillMaxSize()) {
         if (hero != null) {
             AsyncImage(
-                model = heroImageUrl(hero.backdrop ?: hero.poster), contentDescription = hero.title,
+                model = hero.backdrop ?: hero.poster, contentDescription = hero.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
             Box(
