@@ -223,10 +223,10 @@ fun onVideoAccent(): Color {
     return if (c.surface.luminance() < .5f) c.primary else c.inversePrimary
 }
 
-/** 播放器顶栏的片名（设计稿 S10 `.b7-ttl b`：宋体 900 / 26 sp，白字带柔和投影）。 */
+/** 播放器顶栏的片名（设计稿 S10 `.b7-ttl b`：宋体 900 / 20 sp，白字带柔和投影）。 */
 val PlayerTitleStyle = TextStyle(
     fontFamily = FilmTitleFont, fontWeight = FontWeight.Black,
-    fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 1.sp,
+    fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = 0.5.sp,
     shadow = Shadow(color = Color.Black.copy(alpha = .45f), offset = Offset(0f, 2f), blurRadius = 16f),
 )
 
@@ -274,7 +274,7 @@ fun PlayerTopBar(
             val line = listOf(subtitle.takeIf { title.isNotBlank() }.orEmpty(), source).filter(String::isNotBlank).joinToString(" · ")
             if (line.isNotBlank()) {
                 Text(
-                    line, color = OnVideoDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, shadow = PlayerTitleStyle.shadow),
+                    line, color = OnVideoDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, shadow = PlayerTitleStyle.shadow),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -298,7 +298,7 @@ fun PlayerTopBar(
         clock?.let {
             Text(
                 it, color = OnVideo, modifier = Modifier.padding(start = 14.dp, end = 4.dp),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, shadow = PlayerTitleStyle.shadow), fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp, shadow = PlayerTitleStyle.shadow), fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -488,12 +488,12 @@ fun TimeLine(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) 
     )
 }
 
-/** 手机底部控制条里的大号时间（设计稿 S10 `.b7-time`：当前 26 sp 粗体，总长 14 sp 半透明）。 */
+/** 手机底部控制条里的时间（设计稿 S10 `.b7-time`：当前 18 sp 粗体，总长 12 sp 半透明）。 */
 @Composable
 fun DockTime(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(formatTime(positionMs), color = OnVideo, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold)
-        Text(" / ${formatTime(durationMs)}", color = OnVideoDim, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 3.dp))
+        Text(formatTime(positionMs), color = OnVideo, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 18.sp, lineHeight = 22.sp), fontWeight = FontWeight.Bold)
+        Text(" / ${formatTime(durationMs)}", color = OnVideoDim, style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 16.sp), modifier = Modifier.padding(bottom = 2.dp))
     }
 }
 
@@ -503,7 +503,7 @@ fun DanmakuPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(onClick = onClick, modifier = modifier.height(40.dp), shape = RoundedCornerShape(20.dp), color = Color.White.copy(alpha = .12f), contentColor = OnVideoDim) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Subtitles, null, Modifier.size(18.dp))
-            Text("发一条弹幕", Modifier.padding(start = 8.dp, end = 10.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text("发一条弹幕", Modifier.padding(start = 8.dp, end = 10.dp), style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp), maxLines = 1)
         }
     }
 }
@@ -528,7 +528,7 @@ fun FunctionButton(label: String, icon: ImageVector?, onClick: () -> Unit, modif
         ) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (label.isBlank()) icon?.let { Icon(it, null, Modifier.size(20.dp)) }
-                Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
         return
