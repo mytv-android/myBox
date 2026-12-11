@@ -65,7 +65,8 @@ jobs:
             SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f | head -1)
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
+          # Node 运行组件用 NDK 把 JNI 小库和 libnode.so 链起来，版本与 components/node 的 ndkVersion 一致
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Add signing properties
         run: |
           echo ${{ secrets.SIGNING_PROPERTIES }} > encoded_signing_properties
@@ -78,7 +79,7 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
         run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --no-daemon -Porg.gradle.jvmargs=-Xmx3g
-      # 运行组件（Python 运行时 / BT 引擎 / JS 引擎）不在安装包里，按 ABI 单独打包，发布在固定的 components 标签下；
+      # 运行组件（Python 运行时 / BT 引擎 / JS 引擎 / Node 运行时）不在安装包里，按 ABI 单独打包，发布在固定的 components 标签下；
       # 只构建还没发布过的 compat / revision。app 只按清单里的 SHA-256 校验，不看签名，所以与 app 的签名无关
       - name: Build runtime components
         id: components
@@ -109,7 +110,7 @@ jobs:
         run: |
           if ! gh release view components > /dev/null 2>&1; then
             gh release create components --target "$GITHUB_SHA" --latest=false --title "运行组件" \
-              --notes "myBox 的运行组件（Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核），按 ABI 打包。app 用到时自动下载并校验 SHA-256，不用手动安装。"
+              --notes "myBox 的运行组件（Python 运行时、BT 引擎、JS 引擎、Node 运行时、FSPlayer 播放内核），按 ABI 打包。app 用到时自动下载并校验 SHA-256，不用手动安装。"
           fi
           # 先传 APK，最后传清单：客户端不会拿到指向还没上传的文件的清单
           gh release upload components dist-components/*.apk --clobber
