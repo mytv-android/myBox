@@ -749,6 +749,15 @@
       "copyright": "Copyright (c) 2012 Benjamin Diedrichsen"
     },
     {
+      "name": "Node.js / nodejs-mobile（编进 libnode.so，随 Node 运行组件下发）",
+      "artifacts": [],
+      "version": "18.20.4",
+      "license": "MIT（内置 V8 BSD-3-Clause、libuv MIT、OpenSSL Apache-2.0 等，全文见该文件）",
+      "licenseFile": "MIT-NodeJS.txt",
+      "url": "https://nodejs.org/",
+      "copyright": "Copyright Node.js contributors"
+    },
+    {
       "name": "OkHttp",
       "artifacts": [
         "com.squareup.okhttp3:okhttp",

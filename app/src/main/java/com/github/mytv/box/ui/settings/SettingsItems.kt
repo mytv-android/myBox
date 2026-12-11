@@ -719,7 +719,7 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 ActionItem(
                     "data.component.${s.component.key}", s.component.title, componentDescription(s),
                     value = componentValue(s), icon = Icons.Rounded.Extension, navigates = false,
-                    keywords = "运行组件 组件 插件 下载 ${s.component.key} Python BT 磁力 QuickJS JS 引擎",
+                    keywords = "运行组件 组件 插件 下载 ${s.component.key} Python BT 磁力 QuickJS JS 引擎 Node.js CatVodOpen",
                 ) { env.showDialog(SettingsDialog.Component(s.component)) },
             )
         }

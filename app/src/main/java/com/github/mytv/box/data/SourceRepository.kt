@@ -94,11 +94,15 @@ class SourceRepository(
     private val scope: CoroutineScope,
     /** 站点是否有可用实现（[VodProviders.isSupported]）。 */
     private val isSupported: (Site) -> Boolean,
+    /** CatVodOpen Node 源（`index.js.md5`）的加载器；为 null 时这类地址按普通配置处理。 */
+    nodeSources: ConfigFetcher.NodeConfigSource? = null,
 ) {
     // assets:// 配置从 APK 内置资源读取（设计稿 S01，规范 §3.1.1）
-    private val fetcher = ConfigFetcher(okHttp) { path ->
-        runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull()
-    }
+    private val fetcher = ConfigFetcher(
+        okHttp,
+        assets = { path -> runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull() },
+        nodes = nodeSources,
+    )
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val cacheDir = File(context.filesDir, "config")
     private val prefs = VodPrefs(context)

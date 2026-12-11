@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
 import com.github.mytv.box.component.ComponentManager
+import com.github.mytv.box.component.ComponentNodeEngine
 import com.github.mytv.box.component.ComponentPythonEngine
 import com.github.mytv.box.component.RuntimeComponent
 import com.github.mytv.box.data.AppNetwork
@@ -42,6 +43,8 @@ import com.github.mytv.box.update.UpdateRepository
 import com.github.mytv.box.vod.AutoChange
 import com.github.mytv.box.vod.ChangeSourceRepository
 import com.github.mytv.box.vod.NetworkMonitor
+import com.github.mytv.box.vod.NodeSourceLoader
+import com.github.mytv.box.vod.NodeSourceUrl
 import com.github.mytv.box.vod.SiteDirectory
 import com.github.mytv.box.vod.SiteDirectoryState
 import com.github.mytv.box.vod.VodPrefs
@@ -99,9 +102,15 @@ class AppContainer(context: Context) {
     val favorites = FavoriteRepository(db)
     val searchHistory = SearchHistoryRepository(db)
 
+    /** 运行组件（Python 运行时、BT 引擎、JS 引擎、Node 运行时、FSPlayer 播放内核）：不在安装包里，第一次用到时从 GitHub Releases 下载。 */
+    val components = ComponentManager(appContext, okHttp, appScope)
+
+    /** CatVodOpen Node 源（`index.js.md5`）：下载/校验 JS，启动本机 Node，再把它的 /config 当普通配置加载。 */
+    val nodeSources = NodeSourceLoader(appContext, okHttp) { ComponentNodeEngine(appContext, components) }
+
     /** 站点实现注册表：爬虫模块在 [MyBoxApplication] 里注册到这里。 */
     val providers = VodProviders()
-    val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported)
+    val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported, nodeSources)
     val vod = VodRepository(okHttp, sources, providers)
     /** 播放、解析、嗅探、直播用的 OkHttp（配置的 hosts / 请求头 / 代理 / 广告拦截，不写磁盘缓存）。 */
     val mediaHttp = MediaHttp(okHttp, sources) { appNetwork.options }
@@ -122,9 +131,6 @@ class AppContainer(context: Context) {
 
     /** 需要 Digest 认证的 WebDAV 文件经本地服务转发（`/relay/<令牌>/<文件名>`）。 */
     val httpRelay = HttpRelayRoute()
-
-    /** 运行组件（Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核）：不在安装包里，第一次用到时从 GitHub Releases 下载。 */
-    val components = ComponentManager(appContext, okHttp, appScope)
 
     /** type 3（jar / JS / drpy2 / Python）爬虫与 type 4 接口；构造时只初始化运行时，爬虫按站点懒加载。 */
     val spiders = SpiderVodSourceProvider(appContext, okHttp, pythonEngine = ComponentPythonEngine(appContext, components))
@@ -167,10 +173,12 @@ class AppContainer(context: Context) {
             .map { (it as? ConfigState.Ready)?.url }
             .distinctUntilChanged()
             .drop(1)
-            .onEach {
+            .onEach { url ->
                 vod.closeAll()
                 spiders.destroyAll()
                 live.clearCache()
+                // 换到普通配置时把本机的 Node 源停掉（Node 进程留给下一条 Node 源）
+                if (url == null || !NodeSourceUrl.isSource(url)) nodeSources.unload()
             }
             .launchIn(appScope)
 

@@ -68,7 +68,18 @@ class ConfigLoadException(
  * 解密与解析直接用 [TvBoxConfigParser]，外部规则合并用 [TvBoxConfigLoader.resolveIncludes]，行为与协议层一致；
  * 这里多做的只是计时、保留解密后的原文（源中心「原始配置」要用）和更具体的失败原因。
  */
-class ConfigFetcher(client: OkHttpClient, private val assets: ((String) -> ByteArray?)? = null) {
+class ConfigFetcher(
+    client: OkHttpClient,
+    private val assets: ((String) -> ByteArray?)? = null,
+    /** Node 源（CatVodOpen `index.js.md5`）的加载器；app 注入，null 时只走普通配置。 */
+    private val nodes: NodeConfigSource? = null,
+) {
+
+    /** Node 源加载器（app 的 `NodeSourceLoader`）；返回与普通配置相同的 [Fetched]。 */
+    interface NodeConfigSource {
+        fun handles(url: String): Boolean
+        suspend fun fetch(url: String, onStep: (index: Int, step: LoadStep) -> Unit): Fetched
+    }
     // 设计稿 S01：配置下载 15 秒；爬虫 jar 的 30 秒超时在 :spider 的 JarLoader 里单独设置
     private val http = client.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
     private val loader = TvBoxConfigLoader(client)
@@ -84,6 +95,7 @@ class ConfigFetcher(client: OkHttpClient, private val assets: ((String) -> ByteA
     suspend fun fetch(url: String, onStep: (index: Int, step: LoadStep) -> Unit = { _, _ -> }): Fetched {
         val input = url.trim()
         if (input.isEmpty()) throw ConfigLoadException("配置地址为空")
+        nodes?.takeIf { it.handles(input) }?.let { return it.fetch(input, onStep) }
         val address = input.substringBefore(PK).trim()
         val key = input.substringAfter(PK, "").trim().takeIf(String::isNotEmpty)
         val start = System.currentTimeMillis()

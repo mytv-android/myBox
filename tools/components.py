@@ -53,11 +53,19 @@ def published_entry(published, cid, compat, revision):
     return None
 
 
+def expected_abis(info):
+    """组件要发布的 ABI：默认全部；info 里带 abis（逗号分隔）时只发那几个。"""
+    value = (info.get("abis") or "").strip()
+    if not value:
+        return list(ABIS.values())
+    return [abi.strip() for abi in value.split(",") if abi.strip()]
+
+
 def cmd_plan(args):
     published = load_published(args.published)
     for info in load_info(args.info):
         entry = published_entry(published, info["id"], info["compat"], int(info["revision"]))
-        if entry is None or set(entry.get("files", {})) != set(ABIS.values()):
+        if entry is None or set(entry.get("files", {})) != set(expected_abis(info)):
             print(info["id"])
 
 
@@ -79,6 +87,8 @@ def cmd_collect(args):
         compat, revision = info["compat"], int(info["revision"])
         files = {}
         for flavor, abi in ABIS.items():
+            if abi not in expected_abis(info):
+                continue
             if args.abis and abi not in args.abis:
                 continue
             name = f"{cid}-{compat}-r{revision}-{abi}.apk"

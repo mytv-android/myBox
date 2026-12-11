@@ -35,13 +35,21 @@ val runtimeComponents: Map<String, Map<String, String>> = listOf(
         "version" to "QuickJS wrapper ${libs.versions.quickjs.get()}",
     ),
     mapOf(
+        "id" to "node",
+        "compat" to componentProperties.getProperty("node.compat"),
+        "version" to componentProperties.getProperty("node.version"),
+    ),
+    mapOf(
         "id" to "fsplayer",
         "compat" to componentProperties.getProperty("fsplayer.compat"),
         "version" to componentProperties.getProperty("fsplayer.version"),
     ),
 ).associate { info ->
     val id = info.getValue("id")
-    id to info + ("revision" to componentProperties.getProperty("$id.revision"))
+    val extra = mutableMapOf("revision" to componentProperties.getProperty("$id.revision"))
+    // 某些组件官方预编译包不全 ABI（如 nodejs-mobile 没有 x86）：只发布 properties 里列出的 ABI
+    componentProperties.getProperty("$id.abis")?.takeIf(String::isNotBlank)?.let { extra["abis"] = it.trim() }
+    id to (info + extra)
 }
 extra["runtimeComponents"] = runtimeComponents
 extra["componentAbis"] = linkedMapOf("armv7" to "armeabi-v7a", "arm64" to "arm64-v8a", "x86" to "x86", "x86_64" to "x86_64")

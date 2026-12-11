@@ -29,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** 站点类型徽章（设计稿 S04 / S05）：由 type 与 api 形态推断。 */
 enum class SiteKind(val label: String) {
-    Xml("采集 XML"), Json("采集 JSON"), Jar("JAR"), Js("JS"), Drpy("JS drpy2"), Python("Python"), Api("API"), Pan("网盘"), Other("其他");
+    Xml("采集 XML"), Json("采集 JSON"), Jar("JAR"), Js("JS"), Drpy("JS drpy2"), Python("Python"), Node("Node"), Api("API"), Pan("网盘"), Other("其他");
 
     val isCms: Boolean get() = this == Xml || this == Json
 
@@ -42,6 +42,7 @@ enum class SiteKind(val label: String) {
                 site.type == 4 -> Api
                 site.type == 3 && (api.contains("alist") || api.contains("pan") || api.contains("cloud") || api.contains("webdav") || api.contains("samba")) -> Pan
                 site.type == 3 && api.startsWith("csp_") -> Jar
+                site.type == 3 && com.github.mytv.box.spider.SpiderSpecs.isNodeHttp(site.api) -> Node
                 site.type == 3 && api.contains("drpy") -> Drpy
                 site.type == 3 && (api.endsWith(".js") || api.contains(".js?")) -> Js
                 site.type == 3 && (api.endsWith(".py") || api.contains(".py?")) -> Python

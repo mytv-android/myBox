@@ -3,7 +3,7 @@
 myBox 本身以 **GNU Affero General Public License v3.0**（SPDX：`AGPL-3.0-only`）发布，全文见仓库根目录的 [`LICENSE`](LICENSE)。
 Copyright (C) 2026 mytv-android contributors，源码：<https://github.com/mytv-android/myBox>。
 
-本文件列出随 APK 与在线下发的运行组件（Python 运行时、BT 引擎、JS 引擎、FSPlayer 播放内核，见下）分发的全部第三方组件，按许可证分组。每个许可证的完整文本都打包在应用里的
+本文件列出随 APK 与在线下发的运行组件（Python 运行时、BT 引擎、JS 引擎、Node.js 运行时、FSPlayer 播放内核，见下）分发的全部第三方组件，按许可证分组。每个许可证的完整文本都打包在应用里的
 `app/src/main/assets/licenses/`，在 **我的 → 开源许可与第三方声明** 中可以逐项查看；
 那一屏读取的 `app/src/main/assets/licenses/notices.json` 与本文件内容一一对应。
 
@@ -99,8 +99,9 @@ SMB 的 srvsvc 共享列举（`Srvsvc.kt` 按 MS-SRVS 规范实现）。
 - Material Icons 的图标图形来自 Google 的 [Material Design Icons](https://github.com/google/material-design-icons)，同为 Apache-2.0。
 - AndroidX DataStore 带有原生库 `libdatastore_shared_counter.so`（AOSP，Apache-2.0）。
 - `libtorrent4j.so` 静态链接了 OpenSSL 3.4.0（Apache-2.0），libtorrent 与 Boost 见下文 BSD、Boost 两节。
-- 运行组件不在安装包里：`libtorrent4j.so`（BT 引擎，`components/torrent`）、`libquickjs-android-wrapper.so`（JS 引擎，`components/quickjs`）
-  与 Python 运行时（`components/python`）按 ABI 单独打包，发布在 GitHub Releases 的 `components` 标签下，用到时下载；
+- 运行组件不在安装包里：`libtorrent4j.so`（BT 引擎，`components/torrent`）、`libquickjs-android-wrapper.so`（JS 引擎，`components/quickjs`）、
+  `libnode.so`（Node.js 运行时，`components/node`）与 Python 运行时（`components/python`）按 ABI 单独打包，
+  发布在 GitHub Releases 的 `components` 标签下，用到时下载；
   它们的 Java 绑定（`org.libtorrent4j:libtorrent4j`、`wang.harlon.quickjs:wrapper-java`）仍在安装包里。
   宿主里的 `com.whl.quickjs.android.QuickJSLoader` 按 `wrapper-android` 的同名类的接口重写，改为加载下载回来的原生库。
 - Python 爬虫运行时里的 Apache-2.0 组件（OpenSSL 3.5.9、requests、libc++）列在下文「Python 爬虫运行时」一节。
@@ -149,6 +150,7 @@ FFmpeg 的源码、构建脚本与 NDK/ABI/decoder 参数见 [`player-ffmpeg/REA
 | Colormath | `com.github.ajalt.colormath:colormath` | 3.7.1 | <https://github.com/ajalt/colormath> | Copyright 2021 AJ Alt | [`MIT-Colormath.txt`](app/src/main/assets/licenses/MIT-Colormath.txt) |
 | jsoup | `org.jsoup:jsoup` | 1.24.1 | <https://jsoup.org/> | Copyright (c) 2009-2026 Jonathan Hedley | [`MIT-jsoup.txt`](app/src/main/assets/licenses/MIT-jsoup.txt) |
 | QuickJS（编进 `libquickjs-android-wrapper.so`） | `wang.harlon.quickjs:wrapper-android` | 随 3.2.3 | <https://bellard.org/quickjs/> | Copyright (c) 2017-2021 Fabrice Bellard, Charlie Gordon | [`MIT-QuickJS.txt`](app/src/main/assets/licenses/MIT-QuickJS.txt) |
+| Node.js / nodejs-mobile（编进 `libnode.so`，随 Node 运行组件下发） | `components/node`（原生库取自 nodejs-mobile v18.20.4） | 18.20.4 | <https://nodejs.org/>、<https://github.com/nodejs-mobile/nodejs-mobile> | Copyright Node.js contributors | [`MIT-NodeJS.txt`](app/src/main/assets/licenses/MIT-NodeJS.txt) |
 | libtorrent4j（含 `libtorrent4j.so`） | `org.libtorrent4j:libtorrent4j`, `libtorrent4j-android-arm`, `-arm64`, `-x86`, `-x86_64` | 2.1.0-35 | <https://github.com/aldenml/libtorrent4j> | Copyright (c) 2018-2025 Alden Torres; Copyright (C) 2016 FrostWire, LLC. | [`MIT-libtorrent4j.txt`](app/src/main/assets/licenses/MIT-libtorrent4j.txt) |
 | Bouncy Castle（SMBJ 的依赖） | `org.bouncycastle:bcprov-jdk18on` | 1.87 | <https://www.bouncycastle.org/> | Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. | [`MIT-BouncyCastle.txt`](app/src/main/assets/licenses/MIT-BouncyCastle.txt) |
 | MBassador（SMBJ 的依赖） | `net.engio:mbassador` | 1.3.2 | <https://github.com/bennidi/mbassador> | Copyright (c) 2012 Benjamin Diedrichsen | [`MIT-MBassador.txt`](app/src/main/assets/licenses/MIT-MBassador.txt) |
@@ -157,6 +159,9 @@ FFmpeg 的源码、构建脚本与 NDK/ABI/decoder 参数见 [`player-ffmpeg/REA
 
 MaterialKolor 的 POM 同时声明了 MIT（MaterialKolor 自身）和 Apache-2.0（其中移植自 Google Material Color Utilities 的部分，见上一节）；
 Colormath 是 MaterialKolor 的传递依赖。两份 MIT 文本都取自各自仓库在对应版本的 `LICENSE`，保留了各自的版权行。
+
+`MIT-NodeJS.txt` 是 Node.js v18.20.4 仓库的 `LICENSE` 原文，除 Node.js 本身的 MIT 外，还包含编进 `libnode.so` 的内置依赖
+（V8、libuv、OpenSSL 3.0、zlib 等）各自的许可证全文；nodejs-mobile 是 Node.js 的 Android 分支，使用同一份许可证。
 
 ## BSD 3-Clause License
 

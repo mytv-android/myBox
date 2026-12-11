@@ -59,7 +59,7 @@ class SpiderRegistry internal constructor(private val context: Context, private 
                 val engine = python ?: throw TvBoxException("当前版本未包含 Python 运行时，无法加载 .py 爬虫")
                 engine.create(context, site.key, api, ext).also { recentPy = it }
             }
-            SpiderKind.REMOTE -> throw IllegalArgumentException("type 4 不是爬虫")
+            SpiderKind.REMOTE, SpiderKind.NODE -> throw IllegalArgumentException("${site.name} 不需要爬虫实例")
         }
         instances.put(site.key, Entry(kind, spider))?.let { old ->
             // 同一 key 的旧实例（换配置后重建）：非 jar 的直接销毁，jar 的由 JarLoader 按 jarKey+siteKey 复用

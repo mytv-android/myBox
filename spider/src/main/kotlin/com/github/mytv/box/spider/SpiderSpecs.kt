@@ -21,6 +21,9 @@ enum class SpiderKind {
 
     /** type 4：HTTP API 源。 */
     REMOTE,
+
+    /** CatVodOpen Node 源：`http://127.0.0.1:<port>/spider/<key>/<type>`，POST JSON 调用本地 Node 爬虫。 */
+    NODE,
 }
 
 /**
@@ -30,6 +33,7 @@ object SpiderSpecs {
 
     const val SPIDER_PACKAGE = "com.github.catvod.spider."
     private const val MD5_SEP = ";md5;"
+    private val NODE_HTTP = Regex("^https?://(?:127\\.0\\.0\\.1|localhost|\\[::1\\]):\\d+/spider/", RegexOption.IGNORE_CASE)
     private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
 
     /**
@@ -45,6 +49,7 @@ object SpiderSpecs {
                 api.contains("csp_") -> SpiderKind.JAR
                 isJs(api) -> SpiderKind.JS
                 isPy(api) -> SpiderKind.PY
+                isNodeHttp(api) -> SpiderKind.NODE
                 else -> null
             }
             4 -> if (api.startsWith("http://", true) || api.startsWith("https://", true)) SpiderKind.REMOTE else null
@@ -58,6 +63,9 @@ object SpiderSpecs {
     }
 
     fun isPy(api: String): Boolean = stripQuery(api).lowercase(Locale.ROOT).endsWith(".py")
+
+    /** CatVodOpen Node 源暴露在本机的爬虫接口；只认回环地址，避免把普通 HTTP 站点当成 Node 源。 */
+    fun isNodeHttp(api: String): Boolean = NODE_HTTP.containsMatchIn(api.trim())
 
     /** 规范 §4.3.2.2：`api` 含 `csp_` 取其后整段（不改大小写），否则原样当类名。 */
     fun className(api: String): String {

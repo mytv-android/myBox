@@ -19,6 +19,7 @@ enum class RuntimeComponent(val key: String, val title: String, val usage: Strin
     Python("python", "Python 运行时", "打开 .py 站点（Python 爬虫）时用", BuildConfig.COMPONENT_COMPAT_PYTHON),
     Torrent("torrent", "BT 引擎", "播放磁力、种子、迅雷链接时用", BuildConfig.COMPONENT_COMPAT_TORRENT),
     QuickJs("quickjs", "JS 引擎", "打开 JS / drpy 站点和部分 jar 站点时用", BuildConfig.COMPONENT_COMPAT_QUICKJS),
+    Node("node", "Node 运行时", "打开 CatVodOpen JS 源（index.js.md5）时用", BuildConfig.COMPONENT_COMPAT_NODE),
     FsPlayer("fsplayer", "FSPlayer 播放内核", "在播放器「更多 › 播放内核」里选 FSPlayer 时用", BuildConfig.COMPONENT_COMPAT_FSPLAYER),
     ;
 

@@ -55,6 +55,7 @@ class SpiderVodSourceProvider @JvmOverloads constructor(
 
     override fun create(site: Site, env: SourceEnv): VodSource = when (val kind = SpiderSpecs.kindOf(site)) {
         SpiderKind.REMOTE -> RemoteVodSource(site, env.client)
+        SpiderKind.NODE -> NodeVodSource(site, env.client)
         null -> throw IllegalArgumentException("「${site.name}」不是爬虫站点")
         else -> SpiderVodSource(site, kind, env, registry)
     }

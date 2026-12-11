@@ -12,7 +12,7 @@ object ConfigUrls {
         Assets("assets:// 内置资源地址"),
         NoScheme("地址缺少 http://，加载时自动补上"),
         Http("使用 http 明文传输"),
-        Checksum("这是 md5 校验文件，不是配置地址"),
+        Node("Node 源（index.js.md5）：会下载 JS 并启动本机 Node 运行时"),
         Script("这是爬虫包/脚本地址，不是配置地址"),
     }
 
@@ -60,7 +60,7 @@ object ConfigUrls {
         }
         val path = lower.substringBefore(';').substringBefore('?').substringBefore('#')
         when {
-            path.endsWith(".md5") || path.endsWith(".sha1") || path.endsWith(".sha256") -> out += Hint.Checksum
+            path.endsWith(".md5") -> out += Hint.Node
             path.endsWith(".js") || path.endsWith(".mjs") || path.endsWith(".jar") ||
                 path.endsWith(".zip") || path.endsWith(".dex") -> out += Hint.Script
         }

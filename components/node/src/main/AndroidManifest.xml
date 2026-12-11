@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 运行组件：不会被安装，app 下载后只读取其中的 dex 与原生库 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 控制通道只在本机 127.0.0.1 上，必须允许 cleartext（组件不装，仅用于寻址） -->
+    <application android:label="myBox Node" android:usesCleartextTraffic="true" />
+
+</manifest>
