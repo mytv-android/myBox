@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -43,7 +45,8 @@ import kotlinx.coroutines.delay
 /**
  * 播放画面：Media3 的 PlayerView 只当画布用（不要它的控制栏），画面比例六种（设计稿 S10）、字幕字号即时生效。
  * [render] 变了要换 SurfaceView / TextureView，只能重建视图（规范 §5.8.0 play_render）。
- * FSPlayer 内核自己渲染画面（Vulkan / GLES3），这里只把 Surface 交给它。
+ * FSPlayer 内核自己渲染画面（Vulkan / GLES3），这里只把 Surface 交给它；但硬解时窗口直出给
+ * MediaCodec、渲染器根本不参与，缩放模式无从生效，所以 FSPlayer 的画面框必须自己按视频比例算。
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -63,11 +66,13 @@ fun PlayerSurface(
             delay(250)
         }
     }
-    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
+        val parentRatio = maxWidth / maxHeight
+        val ratio = videoRatio(videoSize)
         val frame = when (aspect) {
-            AspectMode.Ratio16x9 -> Modifier.aspectRatio(16f / 9f, matchHeightConstraintsFirst = maxWidth / maxHeight > 16f / 9f)
-            AspectMode.Ratio4x3 -> Modifier.aspectRatio(4f / 3f, matchHeightConstraintsFirst = maxWidth / maxHeight > 4f / 3f)
+            AspectMode.Ratio16x9 -> Modifier.aspectRatio(16f / 9f, matchHeightConstraintsFirst = parentRatio > 16f / 9f)
+            AspectMode.Ratio4x3 -> Modifier.aspectRatio(4f / 3f, matchHeightConstraintsFirst = parentRatio > 4f / 3f)
             AspectMode.Original -> {
                 // 原始大小：按视频像素显示，超出屏幕时等比缩小
                 val w = videoSize.width
@@ -81,6 +86,18 @@ fun PlayerSurface(
                     Modifier.fillMaxSize()
                 }
             }
+            // FSPlayer 硬解把窗口直出给 MediaCodec（渲染器让出窗口），内核的缩放模式完全不生效，
+            // 画面比例只能由 Surface 自己的尺寸决定：默认按视频真实比例做框，裁剪填充做覆盖框。
+            AspectMode.Default -> if (fs != null) {
+                ratio?.let { Modifier.aspectRatio(it, matchHeightConstraintsFirst = parentRatio > it) }
+                    ?: Modifier.fillMaxSize()
+            } else Modifier.fillMaxSize()
+            AspectMode.Zoom -> if (fs != null) {
+                ratio?.let {
+                    if (it >= parentRatio) Modifier.requiredSize(maxWidth, maxWidth / it)
+                    else Modifier.requiredSize(maxHeight * it, maxHeight)
+                } ?: Modifier.fillMaxSize()
+            } else Modifier.fillMaxSize()
             else -> Modifier.fillMaxSize()
         }
         Box(frame) {
@@ -202,3 +219,10 @@ private fun FsSurface(fs: FsPlayerEngine, render: RenderMode, capture: PlayerCap
 
 /** 竖屏播放页顶部的固定 16:9 画面区域高度（随宽度）。 */
 fun portraitVideoHeight(widthDp: Float) = min((widthDp * 9f / 16f).dp, 420.dp)
+
+/** 视频显示宽高比（把像素宽高比算进宽度）；尺寸还没报上来时为 null。 */
+private fun videoRatio(size: VideoSize): Float? {
+    if (size.width <= 0 || size.height <= 0) return null
+    val sar = size.pixelWidthHeightRatio.takeIf { it > 0f && it.isFinite() } ?: 1f
+    return size.width * sar / size.height
+}
