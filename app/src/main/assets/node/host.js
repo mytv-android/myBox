@@ -42,6 +42,58 @@ let currentDir = null;
 let currentPort = 0;
 let queue = Promise.resolve();
 
+// CatVodOpen 源在 require 时不应自己启动（官方宿主同样设置这个变量）
+process.env.CATVOD_DISABLE_AUTOSTART = '1';
+
+// 官方 Node 宿主（FongMi nodejs/bootstrap.js）注入的两个全局：
+// 源用 catServerFactory 建 Nitro/Fastify 服务，用 catDartServerPort 给 messageToDart 用。
+// 我们不转发消息，catDartServerPort 返回 0，源里的 messageToDart 会直接变成 no-op。
+globalThis.catDartServerPort = function () {
+  return 0;
+};
+
+let factoryUsed = false;
+let factoryListening = null;
+
+globalThis.catServerFactory = function (handler) {
+  factoryUsed = true;
+  const server = http.createServer(handler);
+  const listen = server.listen.bind(server);
+  server.listen = function () {
+    const callback = typeof arguments[arguments.length - 1] === 'function'
+      ? arguments[arguments.length - 1] : undefined;
+    // 源自己会传 0.0.0.0 和固定端口；只监听本机、端口交给系统分配，避免暴露到局域网和端口冲突
+    return listen({ host: '127.0.0.1', port: 0, exclusive: true }, callback);
+  };
+  server.once('listening', function () {
+    const address = server.address();
+    if (address && typeof address === 'object' && address.port) {
+      currentPort = address.port;
+      if (factoryListening) {
+        const resolve = factoryListening;
+        factoryListening = null;
+        resolve();
+      }
+    }
+  });
+  return server;
+};
+
+/** 有的源（Nitro/Fastify）的 start() 在 listen 完成前就 resolve，等真正监听后再返回端口。 */
+function waitListening(timeoutMs) {
+  if (currentPort > 0) return Promise.resolve();
+  return new Promise(function (resolve) {
+    const timer = setTimeout(function () {
+      factoryListening = null;
+      resolve();
+    }, timeoutMs);
+    factoryListening = function () {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+}
+
 function describe(e) {
   return e && e.message ? e.message : String(e);
 }
@@ -51,6 +103,8 @@ async function stopCurrent() {
   current = null;
   currentDir = null;
   currentPort = 0;
+  factoryUsed = false;
+  factoryListening = null;
   if (mod && typeof mod.stop === 'function') {
     try {
       await mod.stop();
@@ -64,15 +118,28 @@ async function startSource(dir, port) {
   await stopCurrent();
   process.env.HOST = '127.0.0.1';
   process.env.PORT = String(port);
+  // 新版 CatVodOpen 源读 DEV_HTTP_PORT；有的源把缓存写到 HOME
+  process.env.DEV_HTTP_PORT = String(port);
+  process.env.HOME = dir;
   process.chdir(dir);
   const file = path.join(dir, 'index.js');
   delete require.cache[require.resolve(file)];
+  // CatVodOpen 的 index.config.js 是源的配置模块（账号、开关等），导出对象传给 start(config)
+  const configFile = path.join(dir, 'index.config.js');
+  let config;
+  if (fs.existsSync(configFile)) {
+    delete require.cache[require.resolve(configFile)];
+    const loaded = require(configFile);
+    config = loaded && loaded.default ? loaded.default : loaded;
+  }
   const mod = require(file);
-  if (!mod || typeof mod.start !== 'function') throw new Error('index.js 没有导出 start()');
-  current = mod;
+  const runtime = mod && mod.default ? mod.default : mod;
+  if (!runtime || typeof runtime.start !== 'function') throw new Error('index.js 没有导出 start()');
+  current = runtime;
   currentDir = dir;
-  const info = await mod.start();
-  currentPort = info && typeof info === 'object' && info.port ? Number(info.port) : port;
+  const info = await runtime.start(config);
+  if (factoryUsed && currentPort <= 0) await waitListening(20000);
+  if (currentPort <= 0) currentPort = info && typeof info === 'object' && info.port ? Number(info.port) : port;
   console.log('[mybox] 源已启动：' + currentDir + ' @ ' + currentPort);
   return currentPort;
 }

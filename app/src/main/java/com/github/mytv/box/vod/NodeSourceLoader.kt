@@ -18,6 +18,7 @@ import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.ByteString.Companion.encodeUtf8
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -103,16 +104,36 @@ class NodeSourceLoader internal constructor(
                 onStep(1, LoadStep("解密", LoadStep.Status.FAILED, message))
                 throw ConfigLoadException(message)
             }
-            dir.mkdirs()
-            val tmp = File(dir, "index.js.tmp")
-            tmp.writeBytes(fetched)
-            if (!tmp.renameTo(source)) {
-                source.delete()
-                tmp.renameTo(source)
+            writeAtomic(source, fetched)
+        }
+        // CatVodOpen 的 index.config.js：源的配置模块（账号、开关等），导出对象会传给 start(config)。
+        // 有的源没有这个文件（md5 也 404），这时不传配置。
+        val config = File(dir, "index.config.js")
+        val configMd5Url = NodeSourceUrl.companion(address, "index.config.js.md5")
+        val configMd5 = downloadOptionalText(configMd5Url, MAX_MD5_BYTES)?.trim()?.lowercase()
+            ?.takeIf(MD5::matches)
+        if (configMd5 != null) {
+            if (!(config.isFile && md5Of(config) == configMd5)) {
+                try {
+                    val bytes = downloadBytes(NodeSourceUrl.companion(address, "index.config.js"), MAX_BUNDLE_CONFIG_BYTES)
+                    val actual = md5Hex(bytes)
+                    if (actual != configMd5) {
+                        val message = "配置文件与 md5 不一致（$actual ≠ $configMd5），源可能正在更新，请稍后重试"
+                        onStep(1, LoadStep("解密", LoadStep.Status.FAILED, message))
+                        throw ConfigLoadException(message)
+                    }
+                    writeAtomic(config, bytes)
+                } catch (e: ConfigLoadException) {
+                    onStep(1, LoadStep("解密", LoadStep.Status.FAILED, e.message.orEmpty()))
+                    throw e
+                }
             }
+        } else {
+            config.delete()
         }
         onStep(1, LoadStep("解密", LoadStep.Status.DONE,
-            if (fetched == null) "md5 一致，用缓存" else "${formatSize(fetched.size.toLong())}，md5 校验通过"))
+            (if (fetched == null) "md5 一致，用缓存" else "${formatSize(fetched.size.toLong())}，md5 校验通过") +
+                if (config.isFile) "（含配置）" else ""))
 
         onStep(2, LoadStep("解析", LoadStep.Status.RUNNING))
         ensureHostScript()
@@ -191,9 +212,35 @@ class NodeSourceLoader internal constructor(
     private suspend fun downloadText(url: String, limit: Long, client: OkHttpClient = http): String =
         String(downloadBytes(url, limit, client), Charsets.UTF_8)
 
+    /** 伴生文件可能不存在（例如没有 index.config.js 的源），404 当作 null，其它错误照常抛。 */
+    private suspend fun downloadOptionalText(url: String, limit: Long): String? = try {
+        downloadText(url, limit)
+    } catch (e: ConfigLoadException) {
+        if (e.httpCode == 404 || e.httpCode == 410) null else throw e
+    }
+
+    private fun writeAtomic(target: File, bytes: ByteArray) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            tmp.renameTo(target)
+        }
+    }
+
     private suspend fun downloadBytes(url: String, limit: Long, client: OkHttpClient = http): ByteArray {
         val parsed = url.toHttpUrlOrNull() ?: throw ConfigLoadException("地址无效：$url")
-        val request = Request.Builder().url(parsed).header("User-Agent", "okhttp/3.12.13").build()
+        // `https://user:pass@host/...` 是 Basic 认证：OkHttp 不会把账号发出去，这里转成 Authorization 头，
+        // 请求 URL 本身去掉账号（也避免账号出现在日志/缓存里）。md5 与 index.js 都要带。
+        val authorization = parsed.username.takeIf(String::isNotEmpty)?.let {
+            "Basic " + "$it:${parsed.password}".encodeUtf8().base64()
+        }
+        val target = if (authorization == null) parsed else parsed.newBuilder().username("").password("").build()
+        val request = Request.Builder().url(target)
+            .header("User-Agent", "okhttp/3.12.13")
+            .apply { authorization?.let { header("Authorization", it) } }
+            .build()
         return try {
             runInterruptible(Dispatchers.IO) {
                 client.newCall(request).execute().use { res ->
@@ -229,6 +276,7 @@ class NodeSourceLoader internal constructor(
     private companion object {
         const val MAX_MD5_BYTES = 4L * 1024
         const val MAX_SOURCE_BYTES = 32L * 1024 * 1024
+        const val MAX_BUNDLE_CONFIG_BYTES = 16L * 1024 * 1024
         const val MAX_CONFIG_BYTES = 4L * 1024 * 1024
         val MD5 = Regex("[0-9a-f]{32}")
         val JSON = Json { ignoreUnknownKeys = true; explicitNulls = false }
@@ -254,6 +302,18 @@ object NodeSourceUrl {
             HOST.containsMatchIn(u) -> null
             else -> "http://$u"
         }
+    }
+
+    /** 同目录下的伴生文件：`.../index.js.md5` → `.../index.config.js`（保留查询串）。 */
+    fun companion(url: String, name: String): String {
+        val hash = url.indexOf('#').let { if (it < 0) url.length else it }
+        val beforeHash = url.substring(0, hash)
+        val suffix = url.substring(hash)
+        val q = beforeHash.indexOf('?').let { if (it < 0) beforeHash.length else it }
+        val path = beforeHash.substring(0, q)
+        val slash = path.lastIndexOf('/')
+        val replaced = if (slash < 0) name else path.substring(0, slash + 1) + name
+        return replaced + beforeHash.substring(q) + suffix
     }
 
     /** `.../index.js.md5?x=1` → `.../index.js?x=1`。 */
