@@ -34,8 +34,18 @@ header p{margin:0;color:var(--muted);font-size:13px}
 .chip{border:1px solid var(--line);background:none;color:var(--on);font:inherit;font-size:14px;padding:6px 14px;border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .chip[aria-pressed=true]{background:var(--primary-c);color:var(--on-primary-c);border-color:transparent}
 .chip svg{width:18px;height:18px}
-textarea,input[type=text]{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--on);border-radius:14px;padding:12px 14px;font:inherit;resize:vertical}
-textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;border-color:transparent}
+textarea,input[type=text],input[type=password],input[type=number],select{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--on);border-radius:14px;padding:12px 14px;font:inherit;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--primary);outline-offset:0;border-color:transparent}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:13px;color:var(--muted);margin:0 2px 4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:10px 0}
+.row label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary)}
+.row select{width:auto;padding:8px 12px}
+.badge{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:1px 6px;vertical-align:middle;font-weight:400}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.actions .btn{width:auto;padding:10px 18px}
 .hint{color:var(--muted);font-size:13px;margin:8px 2px 14px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;background:var(--primary);color:var(--on-primary);font:inherit;font-weight:600;padding:12px 20px;cursor:pointer;width:100%}
 .btn:disabled{opacity:.5}
@@ -79,6 +89,7 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="push">推送</button>
     <button role="tab" aria-selected="false" data-tab="files">文件</button>
+    <button role="tab" aria-selected="false" data-tab="drives">存储</button>
   </div>
 
   <section id="tab-push">
@@ -111,6 +122,59 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
     </div>
     <p class="foot">json 文件可以直接设为点播配置，m3u / txt 设为直播源，电视上会先弹确认。</p>
   </section>
+
+  <section id="tab-drives" hidden>
+    <div class="card">
+      <h2>电视上的网络位置</h2>
+      <div class="chips">
+        <button class="chip" id="addSmb"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M11 13H5v-2h6V5h2v6h6v2h-6v6h-2v-6Z"/></svg>SMB 服务器</button>
+        <button class="chip" id="addWebdav"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M11 13H5v-2h6V5h2v6h6v2h-6v6h-2v-6Z"/></svg>WebDAV 账号</button>
+      </div>
+      <ul class="list" id="drives"></ul>
+      <div class="empty" id="drivesEmpty" hidden>还没有添加 SMB 或 WebDAV</div>
+    </div>
+    <div class="card" id="driveForm" hidden>
+      <h2 id="driveFormTitle">添加 SMB 服务器</h2>
+      <div id="smbFields">
+        <div class="grid2">
+          <div class="field"><label for="dHost">服务器</label><input id="dHost" type="text" placeholder="192.168.1.10" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="dPort">端口</label><input id="dPort" type="number" inputmode="numeric" placeholder="445"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="dShare">共享名</label><input id="dShare" type="text" placeholder="影视"></div>
+          <div class="field"><label for="dPath">子目录（可不填）</label><input id="dPath" type="text" placeholder="电影"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="dUser">用户名（可不填）</label><input id="dUser" type="text" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="dDomain">域（可不填）</label><input id="dDomain" type="text" autocapitalize="off" spellcheck="false" placeholder="WORKGROUP"></div>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="dGuest">访客登录</label>
+          <label><input type="checkbox" id="dEncrypt">强制加密</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="dSmb1">老设备用 SMB1</label>
+          <select id="dEncoding" title="文件名编码（仅 SMB1）">
+            <option value="">UTF-8</option><option value="GBK">GBK</option><option value="GB18030">GB18030</option><option value="Big5">Big5</option>
+          </select>
+        </div>
+      </div>
+      <div id="davFields" hidden>
+        <div class="field"><label for="dUrl">服务器地址</label><input id="dUrl" type="text" placeholder="http://192.168.1.10:5244/dav/" autocapitalize="off" spellcheck="false"></div>
+        <div class="field"><label for="dDavUser">用户名（可不填）</label><input id="dDavUser" type="text" autocapitalize="off" spellcheck="false"></div>
+      </div>
+      <div class="field"><label for="dName">名称（可不填）</label><input id="dName" type="text" placeholder="NAS 影音"></div>
+      <div class="field"><label for="dPass">密码</label><input id="dPass" type="password" autocomplete="new-password" spellcheck="false"></div>
+      <div class="row" id="dClearRow" hidden><label><input type="checkbox" id="dClear">清除已保存的密码（改成匿名）</label></div>
+      <div class="result" id="driveResult"></div>
+      <div class="actions">
+        <button class="btn" id="driveSave">保存</button>
+        <button class="btn tonal" id="driveTest">测试连接</button>
+        <button class="btn text" id="driveCancel">取消</button>
+      </div>
+    </div>
+    <p class="foot">保存后电视上的「NAS 与网盘」会立刻出现这个位置；密码留空表示不修改。</p>
+  </section>
 </div>
 
 <script>
@@ -133,6 +197,11 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
     warn: 'M1 21 12 2l11 19H1Zm11-3q.425 0 .713-.288T13 17q0-.425-.288-.712T12 16q-.425 0-.712.288T11 17q0 .425.288.713T12 18Zm-1-3h2v-5h-2v5Z'
   };
   const svg = (name, size) => `<svg viewBox="0 0 24 24" width="${size||20}" height="${size||20}"><path fill="currentColor" d="${icons[name]}"/></svg>`;
+  // 隐私模式 / 禁用存储的浏览器里访问 localStorage 会抛错，页面不能因此整页失灵
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* 忽略 */ } }
+  };
 
   // ---------------------------------------------------------------- 设备
   let deviceName = '电视';
@@ -147,7 +216,9 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
     document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
     $('#tab-push').hidden = b.dataset.tab !== 'push';
     $('#tab-files').hidden = b.dataset.tab !== 'files';
+    $('#tab-drives').hidden = b.dataset.tab !== 'drives';
     if (b.dataset.tab === 'files' && !loaded) openDefault();
+    if (b.dataset.tab === 'drives' && !drivesLoaded) loadDrives();
   });
 
   // ---------------------------------------------------------------- 推送
@@ -158,7 +229,7 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
     {id:'liveApi', icon:'live', label:'直播源', ph:'直播源地址（m3u / txt）', hint:'电视上的直播源会被替换，电视会先弹窗确认。'},
     {id:'danmuApi', icon:'chat', label:'弹幕源', ph:'弹幕接口地址', hint:'对方是 myBox 或新版 TVBox 才支持。'}
   ];
-  let type = localStorage.getItem('mybox.type') || 'search';
+  let type = ls.get('mybox.type') || 'search';
   const chips = $('#types');
   types.forEach(t => {
     const c = document.createElement('button');
@@ -167,7 +238,7 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
     chips.appendChild(c);
   });
   function selectType(id) {
-    type = id; localStorage.setItem('mybox.type', id);
+    type = id; ls.set('mybox.type', id);
     const t = types.find(x => x.id === id) || types[0];
     chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.id === t.id));
     $('#input').placeholder = t.ph; $('#hint').textContent = t.hint;
@@ -209,11 +280,11 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
   };
   $('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && type === 'search') { e.preventDefault(); $('#send').click(); } });
 
-  function recentList() { try { return JSON.parse(localStorage.getItem('mybox.recent') || '[]'); } catch { return []; } }
+  function recentList() { try { return JSON.parse(ls.get('mybox.recent') || '[]'); } catch { return []; } }
   function remember(t, v) {
     const list = recentList().filter(x => !(x.t === t && x.v === v));
     list.unshift({t, v, at: Date.now()});
-    localStorage.setItem('mybox.recent', JSON.stringify(list.slice(0, 8)));
+    ls.set('mybox.recent', JSON.stringify(list.slice(0, 8)));
     renderRecent();
   }
   function renderRecent() {
@@ -342,6 +413,118 @@ textarea:focus,input:focus{outline:2px solid var(--primary);outline-offset:0;bor
     xhr.onerror = () => { li.querySelector('.s').textContent = '上传失败：连接中断'; };
     xhr.send(form);
   }
+
+  // ---------------------------------------------------------------- 存储（SMB / WebDAV）
+  let drivesLoaded = false, editId = '', editType = 'smb';
+  const dv = id => document.getElementById(id);
+  async function loadDrives() {
+    try {
+      const r = await fetch('/drives');
+      if (!r.ok) throw new Error((await r.text()) || r.status);
+      const d = await r.json();
+      drivesLoaded = true;
+      renderDrives(d.drives || []);
+    } catch (e) {
+      $('#drivesEmpty').hidden = false;
+      $('#drivesEmpty').textContent = '读不到网络位置：' + e.message;
+    }
+  }
+  function renderDrives(list) {
+    const ul = $('#drives'); ul.innerHTML = '';
+    $('#drivesEmpty').hidden = list.length > 0;
+    $('#drivesEmpty').textContent = '还没有添加 SMB 或 WebDAV';
+    list.forEach(a => {
+      const label = a.type === 'smb' ? 'SMB' : 'WebDAV';
+      const li = document.createElement('li');
+      const sub = [a.summary, a.lastError ? '最近失败：' + a.lastError : ''].filter(Boolean).join(' · ');
+      li.innerHTML = `<div class="ic">${svg('folder')}</div><div class="main"><div class="t">${esc(a.name || label)} <span class="badge">${label}</span></div><div class="s">${esc(sub)}</div></div>`;
+      li.appendChild(btn('编辑', 'text', () => openDriveForm(a.type, a)));
+      li.appendChild(btn(svg('del'), 'danger', async () => {
+        if (!confirm(`删除「${a.name || label}」？`)) return;
+        try { await post('/drive/delete', {id: a.id}); loadDrives(); } catch (e) { alert('删除失败：' + e.message); }
+      }, '删除'));
+      ul.appendChild(li);
+    });
+  }
+  function openDriveForm(type, a) {
+    editId = a ? a.id : ''; editType = type;
+    $('#driveForm').hidden = false;
+    $('#driveFormTitle').textContent = (a ? '编辑 ' : '添加 ') + (type === 'smb' ? 'SMB 服务器' : 'WebDAV 账号');
+    $('#smbFields').hidden = type !== 'smb';
+    $('#davFields').hidden = type !== 'webdav';
+    dv('dName').value = a ? a.name : '';
+    dv('dPass').value = '';
+    dv('dPass').placeholder = a && a.hasPassword ? '留空保持原密码' : '密码（可留空）';
+    dv('dClear').checked = false;
+    dv('dClearRow').hidden = !(a && a.hasPassword);
+    $('#driveResult').className = 'result';
+    if (type === 'smb') {
+      dv('dHost').value = a ? a.host : '';
+      dv('dPort').value = a && a.port ? a.port : '';
+      dv('dShare').value = a ? a.share : '';
+      dv('dPath').value = a ? a.path : '';
+      dv('dUser').value = a ? a.username : '';
+      dv('dDomain').value = a ? a.domain : '';
+      dv('dGuest').checked = !!(a && a.guest);
+      dv('dEncrypt').checked = !!(a && a.encrypt);
+      dv('dSmb1').checked = !!(a && a.smb1);
+      dv('dEncoding').value = a && a.encoding ? a.encoding : '';
+    } else {
+      dv('dUrl').value = a ? a.url : '';
+      dv('dDavUser').value = a ? a.username : '';
+    }
+    $('#driveForm').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+  function driveParams() {
+    const p = {id: editId, type: editType, name: dv('dName').value.trim(), password: dv('dPass').value};
+    if (editType === 'smb') {
+      p.host = dv('dHost').value.trim();
+      p.port = dv('dPort').value.trim();
+      p.share = dv('dShare').value.trim();
+      p.path = dv('dPath').value.trim();
+      p.username = dv('dUser').value.trim();
+      p.domain = dv('dDomain').value.trim();
+      p.guest = dv('dGuest').checked ? '1' : '0';
+      p.encrypt = dv('dEncrypt').checked ? '1' : '0';
+      p.smb1 = dv('dSmb1').checked ? '1' : '0';
+      p.encoding = dv('dEncoding').value;
+    } else {
+      p.url = dv('dUrl').value.trim();
+      p.username = dv('dDavUser').value.trim();
+    }
+    if (dv('dClear').checked) p.clearPassword = '1';
+    return p;
+  }
+  async function drivePost(path) {
+    const r = await fetch(path, {method:'POST', body: new URLSearchParams(driveParams())});
+    const text = (await r.text()).trim();
+    if (!r.ok) throw new Error(text || ('HTTP ' + r.status));
+    try { return JSON.parse(text); } catch { return {}; }
+  }
+  function showDriveResult(ok, text) {
+    const el = $('#driveResult');
+    el.className = 'result ' + (ok ? 'ok' : 'err');
+    el.innerHTML = svg(ok ? 'check' : 'warn', 18) + esc(text);
+  }
+  $('#addSmb').onclick = () => openDriveForm('smb');
+  $('#addWebdav').onclick = () => openDriveForm('webdav');
+  $('#driveCancel').onclick = () => { $('#driveForm').hidden = true; };
+  $('#driveSave').onclick = async () => {
+    try {
+      await drivePost('/drive/save');
+      $('#driveForm').hidden = true;
+      await loadDrives();
+    } catch (e) { showDriveResult(false, '保存失败：' + e.message); }
+  };
+  $('#driveTest').onclick = async () => {
+    const b = $('#driveTest'); b.disabled = true;
+    showDriveResult(true, '正在连接…');
+    try {
+      const r = await drivePost('/drive/test');
+      showDriveResult(true, r.message || '连接成功');
+    } catch (e) { showDriveResult(false, '连接失败：' + e.message); }
+    b.disabled = false;
+  };
 
   // ---------------------------------------------------------------- 工具
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }

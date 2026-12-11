@@ -265,7 +265,7 @@ class AppContainer(context: Context) {
      * 管理网页、`/action` 推送、`/device`、文件管理、DLNA 渲染端、遥控按键与当前播放器登记处（[RemoteHub.bridge]），
      * 以及发送端的投屏与推送（[RemoteHub.cast]）。
      */
-    val remote = RemoteHub(appContext, appScope, okHttp, server, sources, liveApi, playerSettings, media.localStream, httpRelay)
+    val remote = RemoteHub(appContext, appScope, okHttp, server, sources, liveApi, playerSettings, media.localStream, httpRelay, media.drives)
 
     init {
         remote.start()

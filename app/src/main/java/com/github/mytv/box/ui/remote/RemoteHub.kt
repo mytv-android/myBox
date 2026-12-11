@@ -23,6 +23,7 @@ import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.LiveApiRepository
 import com.github.mytv.box.data.PlayerSettingsRepository
 import com.github.mytv.box.data.SourceRepository
+import com.github.mytv.box.library.drive.DriveRepository
 import com.github.mytv.box.library.drive.LocalStreamRoute
 import com.github.mytv.box.media.stream.HttpRelayRoute
 import com.github.mytv.box.media.stream.RandomAccessSource
@@ -38,6 +39,7 @@ import com.github.mytv.box.remote.control.RemoteKey
 import com.github.mytv.box.remote.control.RemoteSender
 import com.github.mytv.box.remote.dlna.DidlItem
 import com.github.mytv.box.remote.dlna.DlnaController
+import com.github.mytv.box.remote.drives.DriveAccountRoutes
 import com.github.mytv.box.remote.files.FileRoutes
 import com.github.mytv.box.server.LocalHttpServer
 import com.github.mytv.box.tvbox.LocalEndpoint
@@ -74,7 +76,8 @@ sealed interface NavRequest {
 /**
  * 投屏与远程管理的总线（设计稿 S17 / S19）：挂在 [com.github.mytv.box.AppContainer.remote]。
  *
- * - 本地服务上的 `/`（管理网页）、`/action`、`/device`、`/file` 等文件管理路由，「允许局域网设备管理」关掉时局域网 403；
+ * - 本地服务上的 `/`（管理网页）、`/action`、`/device`、`/file` 等文件管理与 `/drives` 账号编辑路由，
+ *   「允许局域网设备管理」关掉时局域网 403；
  * - 推送接收（[MyBoxReceiver]）、DLNA 渲染端（[DlnaHost]）、遥控按键注入（[KeyInjector]）；
  * - 发送端（[CastManager]）：发现电视、投屏、推送；
  * - 当前播放器的登记处 [bridge]：播放页登记进来，遥控和投屏都从这里拿状态、发命令。
@@ -89,6 +92,7 @@ class RemoteHub(
     private val playerSettings: PlayerSettingsRepository,
     private val localStream: LocalStreamRoute,
     private val httpRelay: HttpRelayRoute,
+    private val drives: DriveRepository,
 ) {
     private val main = Handler(Looper.getMainLooper())
     val isTv: Boolean = context.isTelevision()
@@ -190,6 +194,7 @@ class RemoteHub(
         server.register(ActionRoute({ receiver }, gate))
         server.register(DeviceRoute(::deviceInfo, gate))
         FileRoutes({ fileRoot }, gate, ::onFileReceived).routes.forEach(server::register)
+        DriveAccountRoutes(DriveAccountBridge(drives), gate).routes.forEach(server::register)
 
         scope.launch(Dispatchers.IO) { runCatching { settings.ensureIds() } }
         scope.launch { for (entry in logQueue) runCatching { settings.putReceived(entry) } }
