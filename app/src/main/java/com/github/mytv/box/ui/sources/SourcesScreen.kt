@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Devices
@@ -125,6 +126,7 @@ import com.github.mytv.box.ui.mine.GlassChip
 import com.github.mytv.box.ui.navigation.AddSourceRoute
 import com.github.mytv.box.ui.navigation.LibraryRoute
 import com.github.mytv.box.ui.navigation.LiveRoute
+import com.github.mytv.box.ui.navigation.NetdiskRoute
 import com.github.mytv.box.ui.scan.QrScanRoute
 import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.theme.PanelShape
@@ -549,6 +551,12 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                                 "媒体服务器与网盘", icon = Icons.Rounded.Dns,
                                 subtitle = "Emby、Jellyfin、SMB、WebDAV、AList 在「媒体库」里管理",
                                 onClick = { open(LibraryRoute) },
+                            )
+                            PanelDivider()
+                            PanelRow(
+                                "网盘账号", icon = Icons.Rounded.CloudSync,
+                                subtitle = "夸克、UC、百度、阿里云盘等 10 个网盘的扫码登录与 Cookie",
+                                onClick = { open(NetdiskRoute) },
                             )
                             PanelDivider()
                             PanelRow(

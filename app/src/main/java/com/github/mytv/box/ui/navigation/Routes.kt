@@ -18,6 +18,9 @@ import kotlinx.serialization.Serializable
 /** 发现（S24）：独立元数据目录；不是底部 / 侧栏的五个一级页面，从首页顶栏或电视侧栏进入。[query] 用来从搜索无结果页带着关键词直接搜目录。 */
 @Serializable data class DiscoverRoute(val query: String? = null) : NavKey
 
+/** 网盘与配置中心：10 个网盘账号的扫码 / Cookie 登录、同步到全部源与网盘顺序。 */
+@Serializable data object NetdiskRoute : NavKey
+
 /** 电视上的目录详情二级页面；手机目录详情仍使用底部面板。 */
 @Serializable data class CatalogDetailRoute(val item: CatalogItem) : NavKey
 

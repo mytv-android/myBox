@@ -31,6 +31,9 @@ import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.library.MediaLibrary
 import com.github.mytv.box.media.smb.SmbStreamRoute
 import com.github.mytv.box.media.stream.HttpRelayRoute
+import com.github.mytv.box.netdisk.NetdiskAuth
+import com.github.mytv.box.netdisk.NetdiskMirror
+import com.github.mytv.box.netdisk.NetdiskStore
 import com.github.mytv.box.server.LocalHttpServer
 import com.github.mytv.box.share.ShareInbox
 import com.github.mytv.box.share.SharedSubtitle
@@ -157,6 +160,10 @@ class AppContainer(context: Context) {
 
     /** 媒体库：Emby / Jellyfin、NAS 与网盘、本机文件、刮削（S15 / S16 / S21），数据在单独的 media.db。 */
     val media = MediaLibrary(appContext, okHttp, sources, history, smbStream, httpRelay, appScope)
+
+    /** 网盘账号中心：夸克、UC、百度、阿里云盘等 10 个网盘的扫码 / Cookie 登录，凭据加密在本机。 */
+    val netdisk = NetdiskStore(appContext, media.cipher, NetdiskMirror(appContext))
+    val netdiskAuth = NetdiskAuth(okHttp)
 
     init {
         // QuickJS 的原生库也是运行组件：JS 站点、自己调用 QuickJSLoader.init() 的 jar 都从这里拿

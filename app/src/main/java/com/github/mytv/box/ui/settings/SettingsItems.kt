@@ -57,6 +57,7 @@ import com.github.mytv.box.ui.navigation.FeedbackRoute
 import com.github.mytv.box.ui.navigation.LicensesRoute
 import com.github.mytv.box.ui.navigation.LibraryRoute
 import com.github.mytv.box.ui.navigation.LocalDataRoute
+import com.github.mytv.box.ui.navigation.NetdiskRoute
 import com.github.mytv.box.ui.navigation.SourcesRoute
 import com.github.mytv.box.ui.navigation.SyncRoute
 import com.github.mytv.box.ui.navigation.TvNavigationRoute
@@ -149,6 +150,17 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                     value = snap.configName ?: "未添加", icon = Icons.Rounded.Inventory2,
                     keywords = "api_url home_api 配置 切换 订阅 多仓",
                 ) { env.open(SourcesRoute) },
+            )
+            add(SettingSection("sources.netdisk", "网盘账号"))
+            add(
+                ActionItem(
+                    "sources.netdisk.center", "网盘与配置中心",
+                    "夸克、UC、百度、阿里云盘、115、PikPak、迅雷、天翼、移动、123 的扫码登录与 Cookie，登录后可同步到全部源",
+                    value = runCatching { vm.container.netdisk.state.value.loggedIn.size }.getOrNull()
+                        ?.let { if (it > 0) "$it/10 已登录" else "未登录" },
+                    icon = Icons.Rounded.CloudSync,
+                    keywords = "网盘 夸克 夸父 UC 优汐 百度 嘟嘟 阿里 阿狸 115 PikPak 光鸭 迅雷 天翼 189 移动 139 123 Cookie 扫码 登录",
+                ) { env.open(NetdiskRoute) },
             )
             // 分享出去（设计稿 S23）：发的是订阅地址（多仓时是整个仓库），本机文件发不出去
             val shareUrl = (sub?.url ?: ready?.url)?.takeIf { it.startsWith("http", ignoreCase = true) }
