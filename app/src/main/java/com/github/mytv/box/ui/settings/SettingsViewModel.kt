@@ -11,8 +11,11 @@ import com.github.mytv.box.component.RuntimeComponent
 import com.github.mytv.box.data.AppSettings
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.ParseStat
+import com.github.mytv.box.data.DEFAULT_VIDEO_TAG_GROUPS
 import com.github.mytv.box.data.PlayerSettings
 import com.github.mytv.box.data.Subscription
+import com.github.mytv.box.data.VideoTagGroup
+import com.github.mytv.box.data.VideoTagState
 import com.github.mytv.box.data.UserLive
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.tvbox.TvBoxConfig
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,8 +58,14 @@ data class SettingsUiState(
     val components: List<ComponentStatus> = emptyList(),
     /** 配置 `ijk` 选项组里选中的组名（设计稿 S18）；空 = 配置没有提供或还没选过。 */
     val ijkGroup: String = "",
+    /** 视频标签目录（badges-noframe.json）的加载状态。 */
+    val videoTags: VideoTagState = VideoTagState(),
 ) {
     val readyConfig: TvBoxConfig? get() = (config as? ConfigState.Ready)?.config
+
+    /** 设置页要列的分组：配置加载好了用配置的，否则用内置的 15 组 + 硬件解码。 */
+    val tagGroups: List<VideoTagGroup>
+        get() = videoTags.catalog.groups.ifEmpty { DEFAULT_VIDEO_TAG_GROUPS }
 
     val snapshot: SettingsSnapshot
         get() {
@@ -132,6 +142,7 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
             syncSummary = d.sync, liveApiUrl = d.liveApi, remote = d.remote, components = d.components,
         )
     }.combine(ijkGroup) { s, g -> s.copy(ijkGroup = g) }
+        .combine(container.videoTags.state) { s, tags -> s.copy(videoTags = tags) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     /** 记住配置 ijk 选项组的选择（只在本机，跟播放内核有关，不同步）。 */
@@ -143,6 +154,11 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
     init {
         // 运行组件的清单：打开设置时取一次（十分钟内取过就不取），好显示「有更新」和下载大小
         viewModelScope.launch { container.components.refreshIfStale() }
+        // 视频标签：进设置页先亮缓存，再后台拉最新
+        viewModelScope.launch {
+            val url = container.playerSettings.settings.first().videoTags.configUrl
+            container.videoTags.ensureLoaded(url)
+        }
     }
 
     /** 删除运行组件；本进程已经加载的删不掉（对话框里也不给删）。 */
@@ -160,6 +176,7 @@ class SettingsViewModel(val container: AppContainer, private val context: Contex
         when (group) {
             SettingsGroup.Sources -> settings.resetSourcesGroup()
             SettingsGroup.Playback -> playerSettings.resetPlayback()
+            SettingsGroup.VideoTags -> playerSettings.resetVideoTags()
             SettingsGroup.Parse -> playerSettings.resetParse()
             SettingsGroup.Live -> { playerSettings.resetLive(); settings.resetLiveGroup() }
             SettingsGroup.Subtitle -> playerSettings.resetSubtitleDanmaku()

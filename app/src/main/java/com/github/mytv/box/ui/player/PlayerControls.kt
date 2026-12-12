@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -100,6 +103,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import com.github.mytv.box.data.VideoTag
+import com.github.mytv.box.data.VideoTagSize
+import com.github.mytv.box.data.VideoTagStyle
 import com.github.mytv.box.ui.theme.FilmTitleFont
 import com.github.mytv.box.ui.theme.LocalIsTv
 import kotlinx.coroutines.delay
@@ -251,7 +259,6 @@ fun PlayerTopBar(
     title: String,
     subtitle: String,
     source: String,
-    badges: List<String>,
     onBack: () -> Unit,
     onPip: (() -> Unit)?,
     onMore: () -> Unit,
@@ -270,7 +277,6 @@ fun PlayerTopBar(
                 )
                 if (source.isNotBlank()) Text(source, color = OnVideoDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            badges.forEach { Badge(it) }
             clock?.let { Text(it, color = OnVideo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
         }
         return
@@ -292,14 +298,6 @@ fun PlayerTopBar(
             Modifier.heightIn(min = 48.dp).videoGlass(RoundedCornerShape(24.dp), VideoTint.UltraThin).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (badges.isNotEmpty()) Spacer(Modifier.width(6.dp))
-            badges.forEach { b ->
-                Text(
-                    b, color = OnVideo, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 3.dp).border(1.dp, Color.White.copy(alpha = .7f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-            }
             onCast?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.Cast, "投屏", Modifier.size(22.dp), tint = OnVideo) } }
             onPip?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.PictureInPictureAlt, "画中画", Modifier.size(22.dp), tint = OnVideo) } }
             onInfo?.let { IconButton(it, Modifier.size(40.dp)) { Icon(Icons.Rounded.Info, "播放信息", Modifier.size(22.dp), tint = OnVideo) } }
@@ -330,12 +328,60 @@ fun VideoGlassButton(
     }
 }
 
+/** 图片徽章的高宽比还没读到时的占位：配置里的图基本都在 1.2–3.7 之间。 */
+private const val TAG_IMAGE_FALLBACK_RATIO = 3.2f
+
+/** 一枚视频标签：[VideoTagStyle.Badge] 画配置里的图片（取不到图就退回文字），[VideoTagStyle.Text] 画彩色文字标签。 */
 @Composable
-fun Badge(text: String, color: Color = Color.White.copy(alpha = .16f)) {
+fun VideoTagChip(tag: VideoTag, style: VideoTagStyle, size: VideoTagSize, modifier: Modifier = Modifier) {
+    val imageUrl = tag.imageUrl
+    if (style == VideoTagStyle.Badge && !imageUrl.isNullOrBlank()) {
+        val painter = rememberAsyncImagePainter(imageUrl)
+        val state by painter.state.collectAsState()
+        when (state) {
+            is AsyncImagePainter.State.Error -> Unit // 落到下面的文字
+            else -> {
+                val intrinsic = painter.intrinsicSize
+                val ratio = if (intrinsic.height.isFinite() && intrinsic.height > 0f && intrinsic.width.isFinite() && intrinsic.width > 0f) {
+                    intrinsic.width / intrinsic.height
+                } else {
+                    TAG_IMAGE_FALLBACK_RATIO
+                }
+                Image(
+                    painter, contentDescription = tag.label,
+                    modifier = modifier.height(size.heightDp.dp).width((size.heightDp * ratio).dp),
+                    contentScale = ContentScale.Fit,
+                )
+                return
+            }
+        }
+    }
     Text(
-        text, color = OnVideo, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(horizontal = 4.dp).background(color, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        tag.label, color = Color(tag.textColor),
+        style = MaterialTheme.typography.labelMedium.copy(fontSize = size.textSp.sp),
+        fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier
+            .background(Color(tag.background), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     )
+}
+
+/** 画面上的标签行：横向可滚，点出控制层时出现，随控制层一起淡出。 */
+@Composable
+fun VideoTagRow(
+    tags: List<VideoTag>,
+    style: VideoTagStyle,
+    size: VideoTagSize,
+    modifier: Modifier = Modifier,
+) {
+    if (tags.isEmpty()) return
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tags.forEach { VideoTagChip(it, style, size) }
+    }
 }
 
 /** 中央播放 / 暂停：播放时是圆角方形的「暂停」，暂停时形变成圆形的「播放」，按下有弹簧回弹。 */

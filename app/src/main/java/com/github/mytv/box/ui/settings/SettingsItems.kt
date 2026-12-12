@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MovieFilter
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.Share
@@ -26,6 +27,7 @@ import com.github.mytv.box.component.RuntimeComponent
 import com.github.mytv.box.data.AppNetwork
 import com.github.mytv.box.data.AspectMode
 import com.github.mytv.box.data.ColorSource
+import com.github.mytv.box.data.DEFAULT_VIDEO_TAG_URL
 import com.github.mytv.box.data.DanmakuArea
 import com.github.mytv.box.data.DecoderMode
 import com.github.mytv.box.data.DiscoverProvider
@@ -42,6 +44,8 @@ import com.github.mytv.box.data.RenderMode
 import com.github.mytv.box.data.ThemeMode
 import com.github.mytv.box.data.UiScale
 import com.github.mytv.box.data.UpdateChannel
+import com.github.mytv.box.data.VideoTagSize
+import com.github.mytv.box.data.VideoTagStyle
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.tvbox.Doh
 import com.github.mytv.box.tvbox.net.TvBoxNetwork
@@ -97,6 +101,7 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
     fun of(group: SettingsGroup): List<SettingNode> = when (group) {
         SettingsGroup.Sources -> sources()
         SettingsGroup.Playback -> playback()
+        SettingsGroup.VideoTags -> videoTags()
         SettingsGroup.Parse -> parse()
         SettingsGroup.Live -> live()
         SettingsGroup.Subtitle -> subtitle()
@@ -382,6 +387,93 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
             )
         }
     }
+
+    // ---------------------------------------------------------------- 视频标签
+
+    private fun videoTags(): List<SettingNode> {
+        val t = player.videoTags
+        val url = t.configUrl.ifBlank { DEFAULT_VIDEO_TAG_URL }
+        val state = ui.videoTags
+        val status = when {
+            state.loading -> if (state.filterCount > 0) "已加载 ${state.filterCount} 个标签，正在更新…" else "正在获取标签配置…"
+            state.error != null -> state.error
+            state.filterCount > 0 -> "已加载 ${state.filterCount} 个标签（${state.source}）"
+            else -> "还没获取标签配置"
+        }
+        return buildList {
+            add(
+                CustomItem(
+                    "videoTags.preview", "预览", "播放时点出控制层，标签显示在画面左上角",
+                    value = if (t.enabled) null else "已关闭", keywords = "预览 标签 徽章 样式",
+                ) { VideoTagPreview(ui, player) },
+            )
+            add(
+                ToggleItem(
+                    "videoTags.open", "显示视频标签", "点出播放控制层时，显示当前画面的分辨率、编码、HDR 和声道",
+                    t.enabled, keywords = "显示 标签 徽章",
+                ) { v -> vm.launch { playerSettings.setVideoTags { it.copy(enabled = v) } } },
+            )
+            add(SettingSection("videoTags.style", "样式"))
+            add(
+                ChoiceItem(
+                    "videoTags.styleMode", "样式", "徽章用配置里的图片，文字是彩色小标签",
+                    options = VideoTagStyle.entries.map { ChoiceOption(it.label) },
+                    selected = VideoTagStyle.entries.indexOf(t.style), enabled = t.enabled,
+                    keywords = "样式 徽章 文字 badge",
+                ) { i -> vm.launch { playerSettings.setVideoTags { it.copy(style = VideoTagStyle.entries[i]) } } },
+            )
+            add(
+                ChoiceItem(
+                    "videoTags.sizeMode", "大小", null,
+                    options = VideoTagSize.entries.map { ChoiceOption(it.label) },
+                    selected = VideoTagSize.entries.indexOf(t.size), enabled = t.enabled,
+                    keywords = "大小 徽章 字号",
+                ) { i -> vm.launch { playerSettings.setVideoTags { it.copy(size = VideoTagSize.entries[i]) } } },
+            )
+            add(SettingSection("videoTags.groups", "标签"))
+            // 硬件解码不是配置里的分组，由播放器当前解码方式直接得出
+            add(
+                ToggleItem(
+                    "videoTags.group.hw", "硬件解码", "当前用硬解时显示 HW",
+                    t.enabled && t.isGroupEnabled("hw"), enabled = t.enabled, keywords = "硬件解码 HW 硬解",
+                ) { v -> vm.launch { playerSettings.setVideoTags { s -> s.copy(disabledGroups = s.disabledGroups.withGroup("hw", v)) } } },
+            )
+            ui.tagGroups.filter { it.id != "hw" }.forEach { g ->
+                add(
+                    ToggleItem(
+                        "videoTags.group.${g.id}", g.name, null,
+                        t.enabled && t.isGroupEnabled(g.id), enabled = t.enabled,
+                        keywords = "标签 ${g.name} ${g.id}",
+                    ) { v -> vm.launch { playerSettings.setVideoTags { s -> s.copy(disabledGroups = s.disabledGroups.withGroup(g.id, v)) } } },
+                )
+            }
+            add(SettingSection("videoTags.config", "配置"))
+            add(
+                TextItem(
+                    "videoTags.url", "标签配置", "决定可用标签、颜色和图片；清空恢复内置地址",
+                    text = url, placeholder = DEFAULT_VIDEO_TAG_URL, emptyLabel = DEFAULT_VIDEO_TAG_URL,
+                    keywords = "JSON 地址 badges-noframe 标签配置",
+                    onSubmit = { value ->
+                        val next = value.trim()
+                        vm.launch {
+                            playerSettings.setVideoTags { it.copy(configUrl = if (next == DEFAULT_VIDEO_TAG_URL) "" else next) }
+                            videoTags.refresh(next, force = true)
+                        }
+                    },
+                ),
+            )
+            add(
+                ActionItem(
+                    "videoTags.refresh", "重新获取", status, value = if (state.loading) "更新中" else null,
+                    icon = Icons.Rounded.Refresh, navigates = false, enabled = !state.loading,
+                    keywords = "刷新 重新获取 标签配置",
+                ) { vm.container.videoTags.refresh(url, force = true) },
+            )
+        }
+    }
+
+    private fun Set<String>.withGroup(id: String, enabled: Boolean): Set<String> =
+        if (enabled) this - id else this + id
 
     private fun sitePlayersSummary(): String {
         val sites = ui.readyConfig?.sites.orEmpty().filter { it.playerType >= 0 }

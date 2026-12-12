@@ -95,6 +95,29 @@ data class DanmakuPrefs(
     val api: String = "",
 )
 
+/** 视频标签样式：徽章 = 配置里的图片，文字 = 彩色小标签。 */
+enum class VideoTagStyle(val label: String) { Badge("徽章"), Text("文字") }
+
+/** 视频标签大小；[heightDp] 是徽章高度，[textSp] 是文字档的字号。 */
+enum class VideoTagSize(val label: String, val heightDp: Int, val textSp: Int) {
+    Small("小", 14, 10),
+    Medium("中", 18, 11),
+    Large("大", 24, 13),
+}
+
+/** 视频标签（设计稿「视频标签样式」）：开关、样式、大小、关掉的分组和配置地址。 */
+data class VideoTagPrefs(
+    val enabled: Boolean = true,
+    val style: VideoTagStyle = VideoTagStyle.Badge,
+    val size: VideoTagSize = VideoTagSize.Large,
+    /** 用户关掉的分组 id；默认全开。 */
+    val disabledGroups: Set<String> = emptySet(),
+    /** 标签目录地址；空 = 用内置地址。 */
+    val configUrl: String = "",
+) {
+    fun isGroupEnabled(id: String): Boolean = id !in disabledGroups
+}
+
 /** 直播设置（规范 §5.8.0 的 live_* 键，设计稿 S12）。 */
 data class LivePrefs(
     /** 上下键换台方向反转（`live_channel_reverse`）。 */
@@ -146,6 +169,8 @@ data class PlayerSettings(
     val autoChangeMode: AutoChangeMode = AutoChangeMode.Auto,
     /** 默认解析器（`parse_default`）：配置 `parses[]` 里的名字；空 = 自动。 */
     val parseDefault: String = "",
+    /** 播放时点出控制层显示的技术标签（分辨率、编码、HDR、声道…）。 */
+    val videoTags: VideoTagPrefs = VideoTagPrefs(),
 ) {
     /** 旧字段的只读视图：仍按「是否自动换源」判断（设置页以前用 Boolean）。 */
     val autoChangeSource: Boolean get() = autoChangeMode != AutoChangeMode.Off
@@ -197,6 +222,12 @@ class PlayerSettingsRepository(private val context: Context) {
         val autoChangeSource = booleanPreferencesKey("auto_change_source")
         val autoChangeMode = intPreferencesKey("auto_change_mode")
         val parseDefault = stringPreferencesKey("parse_default")
+
+        val tagOpen = booleanPreferencesKey("video_tags_open")
+        val tagStyle = intPreferencesKey("video_tags_style")
+        val tagSize = intPreferencesKey("video_tags_size")
+        val tagDisabled = stringPreferencesKey("video_tags_disabled")
+        val tagUrl = stringPreferencesKey("video_tags_url")
     }
 
     val settings: Flow<PlayerSettings> = context.playerStore.data.map { it.toSettings() }.distinctUntilChanged()
@@ -224,6 +255,7 @@ class PlayerSettingsRepository(private val context: Context) {
     suspend fun setDanmaku(transform: (DanmakuPrefs) -> DanmakuPrefs) = edit { it.copy(danmaku = transform(it.danmaku)) }
     suspend fun setLive(transform: (LivePrefs) -> LivePrefs) = edit { it.copy(live = transform(it.live)) }
     suspend fun setAutoChangeMode(mode: AutoChangeMode) = edit { it.copy(autoChangeMode = mode) }
+    suspend fun setVideoTags(transform: (VideoTagPrefs) -> VideoTagPrefs) = edit { it.copy(videoTags = transform(it.videoTags)) }
 
     /** 兼容旧调用：true = 自动换源，false = 关。 */
     suspend fun setAutoChangeSource(enabled: Boolean) = setAutoChangeMode(if (enabled) AutoChangeMode.Auto else AutoChangeMode.Off)
@@ -250,6 +282,8 @@ class PlayerSettingsRepository(private val context: Context) {
         val def = PlayerSettings()
         d.copy(subtitleSize = def.subtitleSize, subtitleDelayMs = def.subtitleDelayMs, danmaku = DanmakuPrefs())
     }
+
+    suspend fun resetVideoTags() = edit { it.copy(videoTags = VideoTagPrefs()) }
 
     // ---- 同步（S23）：播放器内核、解码、渲染、外部播放器跟设备有关，不同步 ----
 
@@ -282,6 +316,11 @@ class PlayerSettingsRepository(private val context: Context) {
             put("live_show_time", s.live.showTime.toString())
             put("live_play_type", s.live.kernel.name)
             put("epg_url", s.live.epgUrl)
+            put("video_tags_open", s.videoTags.enabled.toString())
+            put("video_tags_style", s.videoTags.style.name)
+            put("video_tags_size", s.videoTags.size.name)
+            put("video_tags_disabled", s.videoTags.disabledGroups.joinToString(","))
+            put("video_tags_url", s.videoTags.configUrl)
         }
     }
 
@@ -320,6 +359,13 @@ class PlayerSettingsRepository(private val context: Context) {
                 showTime = b("live_show_time") ?: s.live.showTime,
                 kernel = v["live_play_type"]?.let { n -> LiveKernel.entries.firstOrNull { it.name == n } } ?: s.live.kernel,
                 epgUrl = v["epg_url"] ?: s.live.epgUrl,
+            ),
+            videoTags = s.videoTags.copy(
+                enabled = b("video_tags_open") ?: s.videoTags.enabled,
+                style = v["video_tags_style"]?.let { n -> VideoTagStyle.entries.firstOrNull { it.name == n } } ?: s.videoTags.style,
+                size = v["video_tags_size"]?.let { n -> VideoTagSize.entries.firstOrNull { it.name == n } } ?: s.videoTags.size,
+                disabledGroups = v["video_tags_disabled"]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: s.videoTags.disabledGroups,
+                configUrl = v["video_tags_url"] ?: s.videoTags.configUrl,
             ),
         )
     }
@@ -372,6 +418,11 @@ class PlayerSettingsRepository(private val context: Context) {
         this[Keys.autoChangeSource] = s.autoChangeSource
         this[Keys.autoChangeMode] = s.autoChangeMode.ordinal
         this[Keys.parseDefault] = s.parseDefault
+        this[Keys.tagOpen] = s.videoTags.enabled
+        this[Keys.tagStyle] = s.videoTags.style.ordinal
+        this[Keys.tagSize] = s.videoTags.size.ordinal
+        this[Keys.tagDisabled] = s.videoTags.disabledGroups.sorted().joinToString(",")
+        this[Keys.tagUrl] = s.videoTags.configUrl.trim()
     }
 
     private fun Preferences.toSettings() = PlayerSettings(
@@ -414,6 +465,13 @@ class PlayerSettingsRepository(private val context: Context) {
         autoChangeMode = this[Keys.autoChangeMode]?.let { AutoChangeMode.entries.getOrNull(it) }
             ?: if (this[Keys.autoChangeSource] == false) AutoChangeMode.Off else AutoChangeMode.Auto,
         parseDefault = this[Keys.parseDefault].orEmpty(),
+        videoTags = VideoTagPrefs(
+            enabled = this[Keys.tagOpen] ?: true,
+            style = this[Keys.tagStyle]?.let { VideoTagStyle.entries.getOrNull(it) } ?: VideoTagStyle.Badge,
+            size = this[Keys.tagSize]?.let { VideoTagSize.entries.getOrNull(it) } ?: VideoTagSize.Large,
+            disabledGroups = this[Keys.tagDisabled]?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+            configUrl = this[Keys.tagUrl].orEmpty(),
+        ),
     )
 
     companion object {

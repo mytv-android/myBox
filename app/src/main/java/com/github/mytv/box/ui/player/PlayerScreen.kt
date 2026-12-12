@@ -85,6 +85,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -110,7 +111,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -118,6 +118,11 @@ import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.DecoderMode
+import com.github.mytv.box.data.MediaFacts
+import com.github.mytv.box.data.VideoTag
+import com.github.mytv.box.data.VideoTagEngine
+import com.github.mytv.box.data.VideoTagSize
+import com.github.mytv.box.data.VideoTagStyle
 import com.github.mytv.box.data.db.VodRecord
 import com.github.mytv.box.data.ExternalPlayer
 import com.github.mytv.box.data.PlaybackKernel
@@ -312,6 +317,29 @@ private fun PlayerContent(
         playAfterOpen = true
     }
     LaunchedEffect(media == null) { if (media == null) player.stop() }
+
+    // 视频标签：目录先亮缓存再后台更新；实际参数来自播放内核，片名和地址用配置里的正则补来源 / 片源 / 语言
+    val tagState by remember { container.videoTags.state }.collectAsStateWithLifecycle()
+    LaunchedEffect(settings.videoTags.configUrl) { container.videoTags.ensureLoaded(settings.videoTags.configUrl) }
+    val tagTexts = remember(ui.title, ui.subtitle, ui.episodeName, media?.url) {
+        VideoTagEngine.matchTexts(ui.title, ui.subtitle, ui.episodeName, media?.url)
+    }
+    val tagFacts = MediaFacts(
+        width = maxOf(pb.videoFormat?.width ?: 0, pb.videoSize.width),
+        height = maxOf(pb.videoFormat?.height ?: 0, pb.videoSize.height),
+        videoMime = pb.videoFormat?.sampleMimeType,
+        audioMime = pb.audioFormat?.sampleMimeType,
+        colorTransfer = pb.videoFormat?.colorInfo?.colorTransfer ?: 0,
+        frameRate = pb.videoFormat?.frameRate ?: 0f,
+        audioChannels = pb.audioFormat?.channelCount ?: 0,
+        hardwareDecode = decoder == DecoderMode.Hardware,
+    )
+    val videoTags by produceState(emptyList<VideoTag>(), tagState.matcher, tagTexts, tagFacts, settings.videoTags.enabled, settings.videoTags.disabledGroups) {
+        val prefs = settings.videoTags
+        value = if (!prefs.enabled) emptyList() else withContext(Dispatchers.Default) {
+            VideoTagEngine.tags(tagState.catalog, tagState.matcher, tagTexts, tagFacts, prefs.disabledGroups)
+        }
+    }
     var longPressing by remember { mutableStateOf(false) }
     LaunchedEffect(player, speed, longPressing) { player.setPlaybackSpeed(if (longPressing) settings.longPressSpeed else speed) }
 
@@ -916,23 +944,6 @@ private fun PlayerContent(
             }
         }
 
-        val badges = buildList {
-            val fmt = pb.videoFormat
-            if (fmt != null) {
-                when {
-                    fmt.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> add("杜比视界")
-                    fmt.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> add("HDR10")
-                    fmt.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> add("HLG")
-                }
-                val h = minOf(fmt.width, fmt.height)
-                when {
-                    h >= 2000 -> add("4K")
-                    h >= 1000 -> add("1080P")
-                    h >= 700 -> add("720P")
-                }
-            }
-            ui.qualities.getOrNull(ui.qualityIndex)?.name?.takeIf { ui.qualities.size > 1 && it !in this }?.let(::add)
-        }
         val sourceLine = listOf(ui.siteName, ui.lineFlag).filter(String::isNotBlank).joinToString(" / ")
         val panelSubtitle = listOf(ui.title, ui.episodeName.takeIf { ui.episodes.size > 1 }).filterNotNull().filter(String::isNotBlank).joinToString("，")
         val skipInfo = when {
@@ -1200,7 +1211,9 @@ private fun PlayerContent(
                 onSeek = { player.seekTo(it) }, onSeekPreview = { seekPreview = it }, seekPreview = seekPreview,
                 seekThumbnail = seekThumbnail,
                 markers = plan.markers(pb.duration), panelContent = panelContent, onNext = if (ui.hasNext) ({ playEpisode(ui.episodeIndex + 1) }) else null,
-                sourceLine = sourceLine, speed = speed, onCast = if (media != null) ({ castSheet = true }) else null,
+                sourceLine = sourceLine, speed = speed, tags = videoTags,
+                tagStyle = settings.videoTags.style, tagSize = settings.videoTags.size,
+                onCast = if (media != null) ({ castSheet = true }) else null,
                 onPerson = { open(SearchQueryRoute(it)) },
                 onOpenItem = { item -> (route as? VodPlayerRoute)?.let { open(DetailRoute(it.siteKey, item.vodId, item.vodName, item.vodPic)) } },
             )
@@ -1226,6 +1239,7 @@ private fun PlayerContent(
                     ) {
                         Text(ui.title, color = OnVideo, style = PlayerTitleStyle.copy(fontSize = 22.sp, lineHeight = 28.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (ui.subtitle.isNotBlank()) Text(ui.subtitle, color = OnVideoDim, style = MaterialTheme.typography.bodySmall)
+                        VideoTagRow(videoTags, settings.videoTags.style, settings.videoTags.size)
                         SeekBar(pb.position.takeIf { seekPreview == null } ?: seekPreview!!, pb.duration, pb.buffered, plan.markers(pb.duration), { seekPreview = it }, { player.seekTo(it) })
                         TimeLine(seekPreview ?: pb.position, pb.duration)
                         CenterControls(
@@ -1247,13 +1261,21 @@ private fun PlayerContent(
                 Box(Modifier.fillMaxSize()) {
                     ControlScrims()
                     PlayerTopBar(
-                        title = ui.title, subtitle = ui.subtitle, source = sourceLine, badges = badges, onBack = back,
+                        title = ui.title, subtitle = ui.subtitle, source = sourceLine, onBack = back,
                         onPip = if (context.supportsPip()) ({ context.findActivity()?.enterPip(pb.aspect, pb.isPlaying) }) else null,
                         onMore = { panel = PlayerPanel.More },
                         onInfo = { panel = PlayerPanel.Info },
                         onCast = { castSheet = true },
                         modifier = Modifier.align(Alignment.TopCenter).then(if (isTv) Modifier.padding(horizontal = 40.dp, vertical = 20.dp) else Modifier.safeDrawingPadding()),
                         clock = if (isTv || fullscreen) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date()) else null,
+                    )
+                    // 视频标签：顶栏下方、画面左上角；横向可滚，随控制层淡出
+                    VideoTagRow(
+                        videoTags, settings.videoTags.style, settings.videoTags.size,
+                        Modifier.align(Alignment.TopStart).then(
+                            if (isTv) Modifier.padding(start = 44.dp, top = 84.dp)
+                            else Modifier.safeDrawingPadding().padding(start = 16.dp, top = 68.dp),
+                        ),
                     )
                     if (!isTv) {
                         CenterControls(
@@ -1360,9 +1382,9 @@ private fun PlayerContent(
             overlayPhase(Modifier.fillMaxSize())
             // 设计稿 S10：面板打开时左上角常驻动态范围角标（关掉面板随顶栏一起收起）
             if (panel != null) {
-                badges.firstOrNull { it == "杜比视界" || it == "HDR10" || it == "HLG" }?.let { label ->
+                videoTags.firstOrNull { it.groupId == "video-tech" }?.let { tag ->
                     Text(
-                        label,
+                        tag.label,
                         Modifier.align(Alignment.TopStart).padding(if (isTv) 48.dp else 24.dp)
                             .background(Color.White, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
                         color = Color(0xFF111111), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
@@ -1494,6 +1516,9 @@ private fun PortraitPlayer(
     onNext: (() -> Unit)?,
     sourceLine: String,
     speed: Float,
+    tags: List<VideoTag> = emptyList(),
+    tagStyle: VideoTagStyle = VideoTagStyle.Badge,
+    tagSize: VideoTagSize = VideoTagSize.Large,
     onCast: (() -> Unit)? = null,
     onPerson: ((String) -> Unit)? = null,
     onOpenItem: ((com.github.mytv.box.tvbox.VodItem) -> Unit)? = null,
@@ -1522,6 +1547,7 @@ private fun PortraitPlayer(
                             VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onBack, Modifier.align(Alignment.TopStart).padding(10.dp), size = 40.dp, iconSize = 22.dp)
                             onCast?.let { VideoGlassButton(Icons.Rounded.Cast, "投屏", it, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 40.dp, iconSize = 20.dp) }
                             PlayPauseButton(pb.isPlaying, onToggle, 60.dp, Modifier.align(Alignment.Center))
+                            VideoTagRow(tags, tagStyle, tagSize, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 56.dp))
                             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(formatTime(seekPreview ?: pb.position), color = OnVideo, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 SeekBar(seekPreview ?: pb.position, pb.duration, pb.buffered, markers, onSeekPreview, onSeek, Modifier.weight(1f).padding(horizontal = 10.dp))

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.TravelExplore
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 enum class SettingsGroup(val id: String, val title: String, val icon: ImageVector, val intro: String) {
     Sources("sources", "源与配置", Icons.Rounded.Hub, "配置地址、直播地址、首页推荐。"),
     Playback("playback", "播放", Icons.Rounded.PlayCircle, "播放内核、解码和画面。站点可以单独指定播放器，优先于这里的设置。"),
+    VideoTags("videoTags", "视频标签", Icons.Rounded.Sell, "点出播放控制层时，在画面上显示分辨率、编码、HDR 和声道等标签。"),
     Parse("parse", "解析", Icons.Rounded.TravelExplore, "需要解析的线路先用哪个解析，以及每个解析最近的成功率。"),
     Live("live", "直播", Icons.Rounded.LiveTv, "直播源打开后的默认行为。"),
     Subtitle("subtitle", "字幕与弹幕", Icons.Rounded.Subtitles, "顶部预览随调节实时变化；播放中改的和这里同步。"),

@@ -23,6 +23,7 @@ import com.github.mytv.box.data.SearchHistoryRepository
 import com.github.mytv.box.data.SettingsRepository
 import com.github.mytv.box.data.SourceRepository
 import com.github.mytv.box.data.UserLiveSources
+import com.github.mytv.box.data.VideoTagRepository
 import com.github.mytv.box.data.VodProviders
 import com.github.mytv.box.data.VodRepository
 import com.github.mytv.box.data.db.AppDatabase
@@ -122,6 +123,8 @@ class AppContainer(context: Context) {
     /** 单独设置的直播地址（手机推送、管理网页「设为直播源」）：设了就替换配置里的直播源。 */
     val liveApi = LiveApiRepository(appContext, okHttp)
     val playerSettings = PlayerSettingsRepository(appContext)
+    /** 视频标签目录（badges-noframe.json）：磁盘缓存 + 后台刷新；设置页和播放器共用。 */
+    val videoTags = VideoTagRepository(appContext, okHttp, appScope)
     val parseStats = ParseStats(appContext)
     val playResolver = PlayResolver(vod, mediaHttp, parseStats)
     val mediaExtras = MediaExtras(appContext.cacheDir, mediaHttp)

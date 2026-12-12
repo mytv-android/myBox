@@ -63,10 +63,13 @@ import com.github.mytv.box.data.AppSettings
 import com.github.mytv.box.data.ColorSource
 import com.github.mytv.box.data.DanmakuArea
 import com.github.mytv.box.data.LiveApiRepository
+import com.github.mytv.box.data.MediaFacts
 import com.github.mytv.box.data.PaletteChoice
 import com.github.mytv.box.data.PlayerSettings
+import com.github.mytv.box.data.VideoTagEngine
 import com.github.mytv.box.tvbox.danmaku.DanmakuSettings
 import com.github.mytv.box.ui.components.AppIcon
+import com.github.mytv.box.ui.player.VideoTagRow
 import com.github.mytv.box.ui.theme.BrandSeed
 import com.github.mytv.box.ui.theme.LocalCoverSeed
 import com.github.mytv.box.ui.theme.LocalIsTv
@@ -167,6 +170,51 @@ fun SubtitleDanmakuPreview(player: PlayerSettings) {
                 "字幕 ${SettingsSummary.delayLabel(player.subtitleDelayMs)}",
                 color = Color.White, fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 视频标签预览
+
+/** 预览里用的示例参数：4K、HDR10、HEVC、DDP 5.1、60 帧、硬解。 */
+private val PreviewFacts = MediaFacts(
+    width = 3840, height = 2160, videoMime = "video/hevc", audioMime = "audio/eac3",
+    colorTransfer = 6, frameRate = 60f, audioChannels = 6, hardwareDecode = true,
+)
+
+private const val PreviewTagText = "4K UHD BluRay HEVC HDR10 DDP5.1 60fps 中字"
+
+/**
+ * 视频标签预览（设计稿「视频标签样式」）：样式、大小和各个标签开关实时反映在这张 16:9 的画面上。
+ * 参数是固定的示例，不看当前播的是什么。
+ */
+@Composable
+fun VideoTagPreview(ui: SettingsUiState, player: PlayerSettings) {
+    val prefs = player.videoTags
+    val tags = remember(ui.videoTags, prefs, ui.tagGroups) {
+        if (!prefs.enabled) emptyList() else VideoTagEngine.tags(
+            catalog = ui.videoTags.catalog,
+            matcher = ui.videoTags.matcher,
+            texts = listOf(PreviewTagText),
+            facts = PreviewFacts,
+            disabledGroups = prefs.disabledGroups,
+        )
+    }
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF18212B), Color(0xFF2B2433), Color(0xFF0D1117)))),
+    ) {
+        if (!prefs.enabled) {
+            Text(
+                "视频标签已关闭", color = Color.White.copy(alpha = .8f),
+                modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .35f), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        } else {
+            VideoTagRow(
+                tags, prefs.style, prefs.size,
+                Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp),
             )
         }
     }

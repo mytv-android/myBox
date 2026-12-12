@@ -42,6 +42,7 @@ object SettingsSummary {
     fun of(group: SettingsGroup, s: SettingsSnapshot): String = when (group) {
         SettingsGroup.Sources -> sources(s)
         SettingsGroup.Playback -> playback(s)
+        SettingsGroup.VideoTags -> videoTags(s)
         SettingsGroup.Parse -> parse(s)
         SettingsGroup.Live -> live(s)
         SettingsGroup.Subtitle -> subtitle(s)
@@ -65,6 +66,12 @@ object SettingsSummary {
         if (s.player.decoder == DecoderMode.Hardware) "硬解码" else "软解码",
         if (s.player.render == RenderMode.Texture) "TextureView" else "SurfaceView",
     ).joinToString("，")
+
+    fun videoTags(s: SettingsSnapshot): String {
+        val t = s.player.videoTags
+        if (!t.enabled) return "不显示标签"
+        return "${t.style.label} · ${t.size.label}"
+    }
 
     fun parse(s: SettingsSnapshot): String {
         val chosen = s.player.parseDefault.takeIf { it.isNotBlank() && it in s.parseNames }
