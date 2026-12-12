@@ -25,6 +25,11 @@
 -keep class com.github.mytv.box.spider.js.** { *; }
 -keep class com.github.mytv.box.spider.py.** { *; }
 
+# Node 运行时组件的接口：components/node 的 NodeComponent 在下载来的 APK 里实现它，
+# 宿主里没有实现类，R8 会把这个接口删掉并把 engine 字段、check-cast 改成 ComponentNodeEngine，
+# 组件一加载就 ClassCastException
+-keep interface com.github.mytv.box.spider.node.NodeEngine { *; }
+
 -dontwarn com.google.re2j.**
 -dontwarn org.jspecify.annotations.**
 -dontwarn javax.annotation.**
