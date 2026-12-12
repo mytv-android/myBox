@@ -116,8 +116,8 @@ internal fun TvHome(
     // 每个站点 / 频道各自保留滚动位置（设计稿 S04 撤销切换时回到原位置、S06 分类之间保留各自的滚动位置）
     val listStates = remember { HashMap<String, LazyListState>() }
     val gridStates = remember { HashMap<String, LazyGridState>() }
-    // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06 电视）
-    var filtersOpen by rememberSaveable { mutableStateOf(true) }
+    // 分类筛选面板：默认收起，展开状态本次会话记住（设计稿 S06 电视）
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focused) { delay(300); backdrop = focused }
     val context = LocalContext.current
     // 设计稿 S03 电视：焦点停留 300 ms、背景换图后，按当前海报换主题色

@@ -128,7 +128,7 @@ fun CategoryPane(
     val tv = LocalIsTv.current
     val wide = widthClass() == WidthClass.Expanded
     val showFilters = filterable && groups.isNotEmpty()
-    var localExpanded by rememberSaveable { mutableStateOf(true) }
+    var localExpanded by rememberSaveable { mutableStateOf(false) }
     val expanded = filtersExpanded ?: localExpanded
     val toggleFilters: () -> Unit = onFiltersToggle ?: { localExpanded = !localExpanded }
     val selected = state.filters

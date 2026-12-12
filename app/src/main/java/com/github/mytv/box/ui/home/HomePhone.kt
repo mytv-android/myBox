@@ -311,8 +311,8 @@ internal fun PhoneHome(
     // 每个站点 / 每个频道各自保留滚动位置（设计稿 S03「每个频道保留各自的滚动位置」、S04 撤销切换）
     val listStates = remember { HashMap<String, LazyListState>() }
     val gridStates = remember { HashMap<String, LazyGridState>() }
-    // 分类筛选面板：首次进入分类时展开，收起后本次会话记住（设计稿 S06）
-    var filtersOpen by rememberSaveable { mutableStateOf(true) }
+    // 分类筛选面板：默认收起，展开状态本次会话记住（设计稿 S06）
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val recState = listStates.getOrPut("${site.key}|rec") { LazyListState() }
 
     val ids = channels.map { it.id }
