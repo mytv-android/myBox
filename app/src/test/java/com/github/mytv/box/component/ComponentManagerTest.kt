@@ -8,6 +8,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import com.github.mytv.box.data.MirrorKind
+import com.github.mytv.box.data.MirrorRoute
+import com.github.mytv.box.data.TIER_FAST
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -45,6 +48,8 @@ class ComponentManagerTest {
     private lateinit var scope: CoroutineScope
     private val files = mutableMapOf<String, ByteArray>()
     private var manifest = ComponentsManifest(schema = ComponentsManifest.SCHEMA)
+    /** 本地服务收到的请求路径，按顺序记录：用来确认下载走了哪条线路。 */
+    private val requestPaths = mutableListOf<String>()
 
     @Before
     fun setUp() {
@@ -53,7 +58,16 @@ class ComponentManagerTest {
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                requestPaths += request.url.encodedPath
+                // /blocked/ 模拟被劫持、证书链校验失败的线路
+                if (request.url.encodedPath.startsWith("/blocked/")) return MockResponse.Builder().code(404).build()
                 val name = request.url.pathSegments.last()
+                // /tampered/ 模拟返回 200 但内容被改过的镜像（大小对得上，只有 SHA-256 能发现）
+                if (request.url.encodedPath.startsWith("/tampered/")) {
+                    val real = files.getValue(name)
+                    val tampered = real.copyOf().also { it[0] = (it[0] + 1).toByte() }
+                    return MockResponse.Builder().body(Buffer().write(tampered)).build()
+                }
                 val body = if (name == "components.json") json.encodeToString(ComponentsManifest.serializer(), manifest).toByteArray() else files[name]
                 return if (body == null) MockResponse.Builder().code(404).build() else MockResponse.Builder().body(Buffer().write(body)).build()
             }
@@ -72,7 +86,7 @@ class ComponentManagerTest {
     private fun manager() = ComponentManager(app, OkHttpClient(), scope, server.url("/components/").toString(), abi)
 
     /** 发布一个组件：APK 里放 lib/<abi>/ 下的 .so。 */
-    private fun publish(c: RuntimeComponent, revision: Int, lib: String, sha256: String? = null) {
+    private fun publish(c: RuntimeComponent, revision: Int, lib: String, sha256: String? = null): String {
         val name = "${c.key}-${c.compat}-r$revision-$abi.apk"
         val bytes = ByteArrayOutputStream().also { out ->
             ZipOutputStream(out).use { zip ->
@@ -87,6 +101,46 @@ class ComponentManagerTest {
         files[name] = bytes
         val file = ComponentFile(name, bytes.size.toLong(), sha256 ?: ComponentVerifier.sha256(bytes))
         manifest = manifest.copy(components = manifest.components + ComponentRelease(c.key, c.compat, revision, "v$revision", mapOf(abi to file)))
+        return name
+    }
+
+    private fun route(id: String, prefix: String) = MirrorRoute(id, id, prefix, MirrorKind.PREFIX, proxiesApi = false, tier = TIER_FAST)
+
+    /** 直连/被拦截的线路失败后继续换镜像线路；镜像优先的顺序由 [ComponentManager] 决定。 */
+    @Test fun `线路失败时继续用镜像地址下载`() {
+        val name = publish(bt, 1, "libtorrent4j.so")
+        val m = ComponentManager(
+            app, OkHttpClient(), scope, server.url("/components/").toString(), abi,
+            mirrorRoutes = { target ->
+                if (target.endsWith(".apk")) {
+                    listOf(route("blocked", server.url("/blocked/").toString()), route("mirror", server.url("/mirror/").toString()))
+                } else {
+                    emptyList()
+                }
+            },
+        )
+        val files = m.ensureBlocking(bt)
+        assertEquals("r1", File(files.libDir, "libtorrent4j.so").readText())
+        assertTrue(requestPaths.toString(), requestPaths.any { it.startsWith("/mirror/") && it.endsWith(name) })
+        assertFalse(requestPaths.toString(), requestPaths.any { it == "/components/$name" })
+    }
+
+    /** 镜像返回 200 的错误页时不能当成组件装上，要换下一条线路。 */
+    @Test fun `镜像内容校验不过时换下一条线路`() {
+        val name = publish(bt, 1, "libtorrent4j.so")
+        val m = ComponentManager(
+            app, OkHttpClient(), scope, server.url("/components/").toString(), abi,
+            mirrorRoutes = { target ->
+                if (target.endsWith(".apk")) {
+                    listOf(route("tampered", server.url("/tampered/").toString()), route("mirror", server.url("/mirror/").toString()))
+                } else {
+                    emptyList()
+                }
+            },
+        )
+        val files = m.ensureBlocking(bt)
+        assertEquals("r1", File(files.libDir, "libtorrent4j.so").readText())
+        assertTrue(requestPaths.toString(), requestPaths.any { it.startsWith("/mirror/") && it.endsWith(name) })
     }
 
     @Test fun `第一次用到时下载、校验并解压本机 ABI 的原生库`() {

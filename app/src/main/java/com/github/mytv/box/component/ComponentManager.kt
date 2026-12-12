@@ -2,6 +2,9 @@ package com.github.mytv.box.component
 
 import android.content.Context
 import com.github.mytv.box.BuildConfig
+import com.github.mytv.box.data.GithubMirror
+import com.github.mytv.box.data.GithubMirrors
+import com.github.mytv.box.data.MirrorRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,19 @@ class ComponentManager(
     componentsUrl: String = BuildConfig.COMPONENTS_URL,
     /** 本进程运行的 ABI：组件按它下载。 */
     val abi: String = DeviceAbi.current(context),
+    /**
+     * 同一地址的备用线路。GitHub 的发布资产会重定向到 `release-assets.githubusercontent.com`，
+     * 这个域在国内常被劫持或 TLS 拦截（表现为证书链校验失败、超时），所以与「检查更新」共用
+     * 同一份镜像清单：镜像优先、直连兜底。本地 / 自建组件地址不走镜像。
+     */
+    private val mirrorRoutes: (String) -> List<MirrorRoute> = { target ->
+        if (target.startsWith(GITHUB_URL_PREFIX)) {
+            runCatching { GithubMirrors.candidates(context.applicationContext, target, GithubMirror.Auto) }
+                .getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+    },
 ) {
 
     private val app = context.applicationContext
@@ -52,8 +68,8 @@ class ComponentManager(
     private val manifestFile = File(root, "manifest.json")
     private val baseUrl = componentsUrl.let { if (it.endsWith("/")) it else "$it/" }
 
-    /** 下载不进 HTTP 缓存（几十 MB），读超时放宽。 */
-    private val http = okHttp.newBuilder().cache(null).readTimeout(60, TimeUnit.SECONDS).build()
+    /** 下载不进 HTTP 缓存（几十 MB），读超时放宽；镜像可能不可达，连接超时收紧一点，别让一条线路拖太久。 */
+    private val http = okHttp.newBuilder().cache(null).connectTimeout(8, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     private val locks = RuntimeComponent.entries.associateWith { ReentrantLock() }
     private val calls = ConcurrentHashMap<RuntimeComponent, Call>()
@@ -118,15 +134,23 @@ class ComponentManager(
         return lib
     }
 
-    /** 拉取最新清单（失败抛出），成功后缓存。 */
+    /** 拉取最新清单（失败抛出），成功后缓存。镜像可能返回错误页，解析不出清单就换下一条线路。 */
     fun refreshBlocking(): ComponentsManifest {
-        val text = fetchText("components.json")
-        val m = json.decodeFromString(ComponentsManifest.serializer(), text)
-        if (m.schema.isNotEmpty() && m.schema != ComponentsManifest.SCHEMA) throw ComponentException("组件清单格式不对（${m.schema}）")
-        root.mkdirs()
-        writeAtomic(manifestFile, text)
-        manifest.value = m
-        return m
+        var last: Exception? = null
+        for (candidate in candidateUrls(baseUrl + "components.json", manifest.value?.mirrors.orEmpty())) {
+            try {
+                val text = fetchText(candidate)
+                val m = json.decodeFromString(ComponentsManifest.serializer(), text)
+                if (m.schema.isNotEmpty() && m.schema != ComponentsManifest.SCHEMA) throw ComponentException("组件清单格式不对（${m.schema}）")
+                root.mkdirs()
+                writeAtomic(manifestFile, text)
+                manifest.value = m
+                return m
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw ComponentException(last?.message ?: "拿不到组件清单", last)
     }
 
     /**
@@ -153,7 +177,6 @@ class ComponentManager(
                 val apk = File(staging, "component.apk")
                 download(c, m, file, apk)
                 setTask(c, ComponentTask.Verifying)
-                ComponentVerifier.checkSha256(apk, file.sha256)
                 ComponentVerifier.extractLibraries(apk, abi, File(staging, "lib"))
                 apk.setReadOnly() // Android 14 起动态加载的 dex 必须只读
                 val target = File(componentDir, dirName)
@@ -219,23 +242,31 @@ class ComponentManager(
     // ---- 内部 --------------------------------------------------------------------------------
 
     private fun download(c: RuntimeComponent, m: ComponentsManifest, file: ComponentFile, target: File) {
-        val url = baseUrl + file.name
-        val urls = listOf(url) + m.mirrors.filter { it.isNotBlank() }.map { it + url }
         var last: Exception? = null
-        for (candidate in urls) {
-            // 大文件（播放内核几十 MB）在移动网络、模拟器 NAT 上偶尔会断在半路，重试一次再放弃
-            repeat(2) { attempt ->
-                if (c in cancelled) throw ComponentException("已取消")
-                try {
-                    downloadFrom(c, candidate, file, target)
-                    return
-                } catch (e: IOException) {
-                    last = e
-                    if (attempt == 1) return@repeat
-                }
+        for (candidate in candidateUrls(baseUrl + file.name, m.mirrors)) {
+            if (c in cancelled) throw ComponentException("已取消")
+            try {
+                setTask(c, ComponentTask.Downloading(0, 0))
+                downloadFrom(c, candidate, file, target)
+                setTask(c, ComponentTask.Verifying)
+                // 镜像可能把错误页当文件返回：SHA-256 对上才算下载成功，否则换下一条线路
+                ComponentVerifier.checkSha256(target, file.sha256)
+                return
+            } catch (e: Exception) {
+                last = e
+                target.delete()
             }
         }
         throw ComponentException("下载失败：${last?.message ?: "没有可用地址"}", last)
+    }
+
+    /** 同一地址的候选线路：清单自带的前缀 → GitHub 镜像（镜像优先、直连兜底）。 */
+    private fun candidateUrls(target: String, prefixes: List<String>): List<String> {
+        val urls = LinkedHashSet<String>()
+        prefixes.filter { it.isNotBlank() }.forEach { urls += it + target }
+        mirrorRoutes(target).forEach { route -> route.urlFor(target)?.let(urls::add) }
+        urls += target
+        return urls.toList()
     }
 
     private fun downloadFrom(c: RuntimeComponent, url: String, file: ComponentFile, target: File) {
@@ -247,6 +278,9 @@ class ComponentManager(
                 val total = resp.body.contentLength().takeIf { it > 0 } ?: file.size
                 var read = 0L
                 var reported = 0L
+                // 连上了但一直很慢的镜像 5 秒就踢掉，免得卡在一条线路上把整次安装拖死
+                val gateBytes = minOf(GithubMirrors.SPEED_GATE_MIN_BYTES, if (total > 0) total else Long.MAX_VALUE)
+                val gateDeadline = System.currentTimeMillis() + GithubMirrors.SPEED_GATE_MS
                 resp.body.byteStream().use { input ->
                     target.outputStream().use { out ->
                         val buf = ByteArray(64 * 1024)
@@ -259,6 +293,9 @@ class ComponentManager(
                                 reported = read
                                 setTask(c, ComponentTask.Downloading(read, total))
                             }
+                            if (read < gateBytes && System.currentTimeMillis() > gateDeadline) {
+                                throw IOException("前 ${GithubMirrors.SPEED_GATE_MS / 1000} 秒只下载了 ${read / 1024} KB，低于速度门槛")
+                            }
                         }
                     }
                 }
@@ -269,23 +306,12 @@ class ComponentManager(
         }
     }
 
-    private fun fetchText(name: String): String {
-        val url = baseUrl + name
-        val mirrors = manifest.value?.mirrors.orEmpty().filter { it.isNotBlank() }
-        var last: Exception? = null
-        for (candidate in listOf(url) + mirrors.map { it + url }) {
-            try {
-                http.newCall(Request.Builder().url(candidate).header("Cache-Control", "no-cache").build()).execute().use { resp ->
-                    if (resp.code == 404) throw IOException("还没有发布运行组件")
-                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    return resp.body.string()
-                }
-            } catch (e: IOException) {
-                last = e
-            }
+    private fun fetchText(url: String): String =
+        http.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { resp ->
+            if (resp.code == 404) throw IOException("还没有发布运行组件")
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+            resp.body.string()
         }
-        throw ComponentException(last?.message ?: "拿不到组件清单", last)
-    }
 
     private fun setTask(c: RuntimeComponent, task: ComponentTask) = tasks.update { it + (c to task) }
 
@@ -345,6 +371,7 @@ class ComponentManager(
     }
 
     private companion object {
+        const val GITHUB_URL_PREFIX = "https://github.com/"
         val INSTALLED = MapSerializer(String.serializer(), InstalledComponent.serializer())
     }
 }
