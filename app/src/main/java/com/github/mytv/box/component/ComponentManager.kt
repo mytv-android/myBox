@@ -1,10 +1,12 @@
 package com.github.mytv.box.component
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.github.mytv.box.BuildConfig
 import com.github.mytv.box.data.GithubMirror
 import com.github.mytv.box.data.GithubMirrors
 import com.github.mytv.box.data.MirrorRoute
+import com.github.mytv.box.diag.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,9 +25,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.withLock
 
 /**
@@ -70,6 +79,29 @@ class ComponentManager(
 
     /** 下载不进 HTTP 缓存（几十 MB），读超时放宽；镜像可能不可达，连接超时收紧一点，别让一条线路拖太久。 */
     private val http = okHttp.newBuilder().cache(null).connectTimeout(8, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+
+    /**
+     * 只在正常线路都因证书校验失败时才用来下载**组件文件**：网络被劫持时仍能把文件拿回来，
+     * 但内容必须与清单里的 SHA-256 一致才算数。清单（[refreshBlocking]）永远走 [http]，不受影响——
+     * 清单是信任根，忽略证书就等于允许别人同时伪造清单和文件。
+     */
+    private val insecureHttp: OkHttpClient by lazy { buildInsecureHttp() }
+
+    @SuppressLint("TrustAllX509TrustManager")
+    private fun buildInsecureHttp(): OkHttpClient {
+        val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val socketFactory = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf<TrustManager>(trustAll), null)
+        }.socketFactory
+        return http.newBuilder()
+            .sslSocketFactory(socketFactory, trustAll)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+    }
 
     private val locks = RuntimeComponent.entries.associateWith { ReentrantLock() }
     private val calls = ConcurrentHashMap<RuntimeComponent, Call>()
@@ -243,21 +275,42 @@ class ComponentManager(
 
     private fun download(c: RuntimeComponent, m: ComponentsManifest, file: ComponentFile, target: File) {
         var last: Exception? = null
+        val certificateFailures = mutableListOf<String>()
         for (candidate in candidateUrls(baseUrl + file.name, m.mirrors)) {
             if (c in cancelled) throw ComponentException("已取消")
             try {
-                setTask(c, ComponentTask.Downloading(0, 0))
-                downloadFrom(c, candidate, file, target)
-                setTask(c, ComponentTask.Verifying)
-                // 镜像可能把错误页当文件返回：SHA-256 对上才算下载成功，否则换下一条线路
-                ComponentVerifier.checkSha256(target, file.sha256)
+                downloadVerified(c, candidate, file, target, http)
                 return
             } catch (e: Exception) {
                 last = e
+                if (e.isCertificateFailure()) certificateFailures += candidate
                 target.delete()
             }
         }
+        // 网络对 GitHub / 镜像做了证书拦截时，最后再用不校验证书的连接取一次文件；
+        // SHA-256 仍然必须和清单一致，所以拿到错误内容照样装不上。
+        if (certificateFailures.isNotEmpty()) {
+            AppLog.w("Component", "${c.title} 证书校验失败，按 SHA-256 兜底重试：${last?.message}")
+            for (candidate in certificateFailures) {
+                if (c in cancelled) throw ComponentException("已取消")
+                try {
+                    downloadVerified(c, candidate, file, target, insecureHttp)
+                    return
+                } catch (e: Exception) {
+                    last = e
+                    target.delete()
+                }
+            }
+        }
         throw ComponentException("下载失败：${last?.message ?: "没有可用地址"}", last)
+    }
+
+    /** 下载到 [target] 并按清单校验；镜像可能把错误页当文件返回，SHA-256 对上才算下载成功。 */
+    private fun downloadVerified(c: RuntimeComponent, url: String, file: ComponentFile, target: File, client: OkHttpClient) {
+        setTask(c, ComponentTask.Downloading(0, 0))
+        downloadFrom(c, url, file, target, client)
+        setTask(c, ComponentTask.Verifying)
+        ComponentVerifier.checkSha256(target, file.sha256)
     }
 
     /** 同一地址的候选线路：清单自带的前缀 → GitHub 镜像（镜像优先、直连兜底）。 */
@@ -269,8 +322,8 @@ class ComponentManager(
         return urls.toList()
     }
 
-    private fun downloadFrom(c: RuntimeComponent, url: String, file: ComponentFile, target: File) {
-        val call = http.newCall(Request.Builder().url(url).build())
+    private fun downloadFrom(c: RuntimeComponent, url: String, file: ComponentFile, target: File, client: OkHttpClient) {
+        val call = client.newCall(Request.Builder().url(url).build())
         calls[c] = call
         try {
             call.execute().use { resp ->
@@ -374,4 +427,15 @@ class ComponentManager(
         const val GITHUB_URL_PREFIX = "https://github.com/"
         val INSTALLED = MapSerializer(String.serializer(), InstalledComponent.serializer())
     }
+}
+
+/** 异常链是不是 TLS 证书问题（找不到信任根、主机名不符）：只有这种失败才值得用不校验证书的连接兜底。 */
+internal fun Throwable.isCertificateFailure(): Boolean {
+    var e: Throwable? = this
+    val seen = HashSet<Throwable>()
+    while (e != null && seen.add(e)) {
+        if (e is CertPathValidatorException || e is CertificateException || e is SSLPeerUnverifiedException) return true
+        e = e.cause
+    }
+    return false
 }

@@ -31,8 +31,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.security.cert.CertPathValidatorException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 /** 运行组件的下载、SHA-256 校验、安装、更新与删除（本地 HTTP 服务充当 GitHub Releases）。 */
 @RunWith(RobolectricTestRunner::class)
@@ -141,6 +145,17 @@ class ComponentManagerTest {
         val files = m.ensureBlocking(bt)
         assertEquals("r1", File(files.libDir, "libtorrent4j.so").readText())
         assertTrue(requestPaths.toString(), requestPaths.any { it.startsWith("/mirror/") && it.endsWith(name) })
+    }
+
+    /** 只有证书问题才值得用不校验证书的连接兜底；普通 404、下载不完整不该降级。 */
+    @Test fun `只有证书错误才走不校验证书的兜底`() {
+        val cert = SSLHandshakeException("handshake failed").apply {
+            initCause(CertPathValidatorException("Trust anchor for certification path not found"))
+        }
+        assertTrue(cert.isCertificateFailure())
+        assertTrue(SSLPeerUnverifiedException("hostname not verified").isCertificateFailure())
+        assertFalse(IOException("HTTP 404").isCertificateFailure())
+        assertFalse(IOException("下载不完整（1 / 2）").isCertificateFailure())
     }
 
     @Test fun `第一次用到时下载、校验并解压本机 ABI 的原生库`() {
