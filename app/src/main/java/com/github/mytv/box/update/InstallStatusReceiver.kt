@@ -39,9 +39,12 @@ class InstallStatusReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> app?.container?.updates?.onInstallStatus(status, message)
             else -> {
                 val failure = UpdateInstallPolicy.describeStatus(status, message)
-                app?.container?.updates?.onInstallStatus(status, message)
-                // 进程不在时页面状态没人看，用通知把失败原因留下来。
-                if (ForegroundActivity.get() == null) showFailureNotification(context, failure)
+                val updates = app?.container?.updates
+                updates?.onInstallStatus(status, message)
+                // 控制器会在回前台时自动改用系统安装器：这次失败不用再发「更新未完成」通知
+                if (ForegroundActivity.get() == null && updates?.willFallBackOnForeground != true) {
+                    showFailureNotification(context, failure)
+                }
             }
         }
     }

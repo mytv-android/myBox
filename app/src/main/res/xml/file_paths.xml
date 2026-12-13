@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- 更新包下载在 files/updates：安装兜底直接用这个目录的 content:// 交给系统安装器 -->
+    <files-path name="update_packages" path="updates/" />
     <cache-path name="updates" path="updates/" />
     <!-- 问题反馈：分享崩溃报告 .txt 和诊断包 .zip 的临时文件（设计稿 S23） -->
     <cache-path name="feedback" path="feedback/" />

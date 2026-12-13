@@ -450,13 +450,11 @@ class UpdateRepository(
 
     /**
      * Action 回退：用 FileProvider 的 content:// + 读权限 + clipData 拉起系统安装器。
-     * FileProvider 只暴露了 cache 下的 updates 目录，所以先复制一份校验过的包。
+     * Manifest 的 file_paths 已覆盖 files/updates（下载目录）和 cache/updates（旧版拷贝），
+     * 优先直接用原文件；地址拿不到时再复制一份兜底。
      */
     private fun launchApkIntent(file: File): Boolean {
-        val safe = providerCopy(file) ?: return false
-        val uri = runCatching {
-            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", safe)
-        }.getOrNull() ?: return false
+        val uri = providerUri(file) ?: providerCopy(file)?.let { providerUri(it) } ?: return false
         val clip = android.content.ClipData.newRawUri("myBox update", uri)
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
         val view = Intent(Intent.ACTION_VIEW)
@@ -475,7 +473,12 @@ class UpdateRepository(
         return tryStartActivity(install)
     }
 
-    /** FileProvider 只声明了 cache/updates：把校验过的包复制过去，供安装 Intent / 文件管理器打开。 */
+    /** FileProvider authority 与 AndroidManifest 的 `${applicationId}.fileprovider` 一致。 */
+    private fun providerUri(file: File): android.net.Uri? = runCatching {
+        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }.getOrNull()
+
+    /** 原文件不在 FileProvider 覆盖范围内时的退路：复制到 cache/updates 再给 content://。 */
     private fun providerCopy(file: File): File? = runCatching {
         val safeDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val out = File(safeDir, file.name)
@@ -485,10 +488,7 @@ class UpdateRepository(
 
     /** 「用文件管理器打开」：同样的 content:// 地址，交给系统文件管理器。复制可能很大，放到 IO 线程。 */
     suspend fun openInFileManager(file: File): Boolean = withContext(Dispatchers.IO) {
-        val safe = providerCopy(file) ?: return@withContext false
-        val uri = runCatching {
-            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", safe)
-        }.getOrNull() ?: return@withContext false
+        val uri = providerUri(file) ?: providerCopy(file)?.let { providerUri(it) } ?: return@withContext false
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, APK_MIME)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

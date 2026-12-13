@@ -47,6 +47,19 @@ object UpdateInstallPolicy {
         return intents
     }
 
+    /**
+     * 会话结果里哪些值得换 ROM 自带的系统安装器再试一次：取消（常见于旧会话被新会话
+     * abandon 或用户退出确认页）、被系统拦下、以及没有具体原因的笼统失败。
+     * 包本身有问题（无效 / 冲突 / 存储 / 不兼容）换安装器也没用，不兜底。
+     */
+    fun canFallBackToSystemInstaller(status: Int): Boolean = when (status) {
+        PackageInstaller.STATUS_FAILURE_ABORTED,
+        PackageInstaller.STATUS_FAILURE_BLOCKED,
+        PackageInstaller.STATUS_FAILURE,
+        -> true
+        else -> false
+    }
+
     fun describeStatus(status: Int, message: String): String = when (status) {
         PackageInstaller.STATUS_PENDING_USER_ACTION -> "系统需要你确认本次安装"
         PackageInstaller.STATUS_SUCCESS -> "更新包已安装"

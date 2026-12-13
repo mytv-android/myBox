@@ -91,6 +91,9 @@ class UpdateController(
     private val _mirrors = MutableStateFlow(MirrorTable())
     val mirrors: StateFlow<MirrorTable> = _mirrors.asStateFlow()
 
+    /** 失败后会在回前台时自动改用系统安装器：安装结果广播据此决定要不要再发失败通知。 */
+    val willFallBackOnForeground: Boolean get() = installFallbackPending
+
     private var job: Job? = null
     private var downloadId: UUID? = null
     // 启动当帧不算「回到前台」，避免和 checkOnLaunch 重复检查
@@ -100,8 +103,20 @@ class UpdateController(
     /** 已经打开过授权页、等用户回来：回前台自动重试（最多 [MAX_PERMISSION_ATTEMPTS] 次）。 */
     private var awaitingPermission = false
     private var permissionAttempts = 0
-    /** PackageInstaller 会话已被系统判为 BLOCKED：再提交只会重复失败，之后直接走 ROM 安装器。 */
-    private var sessionBlocked = false
+    /**
+     * 已经改用（或只能改用）ROM 自带的系统安装器：不再提交 PackageInstaller 会话，
+     * 否则会和系统安装器重复安装，或被系统判为 BLOCKED。
+     */
+    private var systemInstallerOnly = false
+    /** 这次安装已经自动改用过系统安装器：一次安装只兜底一次，避免被取消后无限重开。 */
+    private var installFallbackTried = false
+    /** 失败回调时应用不在前台（系统安装器盖在前面）：回前台再拉起兜底，后台 startActivity 会被拦。 */
+    private var installFallbackPending = false
+    /**
+     * 会话已经提交、正在等系统确认的安装包。同一个文件再次 install() 会先在 createSession 前
+     * abandon 掉这个会话，系统随后回报 STATUS_FAILURE_ABORTED——表现就是「一重试就说安装已取消」。
+     */
+    private var pendingSessionApk: String? = null
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val workManager get() = WorkManager.getInstance(context.applicationContext)
@@ -170,7 +185,10 @@ class UpdateController(
         // 新一轮下载重新计授权尝试次数
         permissionAttempts = 0
         awaitingPermission = false
-        sessionBlocked = false
+        systemInstallerOnly = false
+        installFallbackTried = false
+        installFallbackPending = false
+        pendingSessionApk = null
         downloadId?.let { workManager.cancelWorkById(it) }
         val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
             .setInputData(
@@ -254,11 +272,20 @@ class UpdateController(
             else -> null
         } ?: return
         if (!repo.enabled) return
+        val apkPath = s.apk.absolutePath
+        if (pendingSessionApk == apkPath) {
+            // 上一个会话还在等系统确认：再提交会让 createSession 前的清理把它 abandon 掉
+            _state.value = s.copy(message = "安装会话已提交，请在系统弹出的安装确认里继续")
+            return
+        }
+        installFallbackTried = false
+        installFallbackPending = false
         job?.cancel()
         job = scope.launch {
             awaitingPermission = false
-            if (sessionBlocked) {
-                // 会话已经被系统拦下过：再提交只会重复失败，直接交给 ROM 安装器
+            if (systemInstallerOnly) {
+                // 会话已经被系统拦下或失败过：再提交只会重复失败，直接交给 ROM 安装器
+                if (!repo.canInstall()) { requestPermission(s); return@launch }
                 if (!handOffToSystemInstaller(s)) requestPermission(s)
                 return@launch
             }
@@ -274,7 +301,7 @@ class UpdateController(
                 _state.value = UpdateUiState.Failed(it.message ?: "安装失败", UpdateUiState.ReadyToInstall(s.check, s.apk))
             }.onSuccess { r ->
                 when (r) {
-                    InstallResult.Launched -> Unit
+                    InstallResult.Launched -> pendingSessionApk = apkPath
                     InstallResult.NeedsPermission -> requestPermission(s)
                     InstallResult.NoInstaller -> exportFallback(s, "这台设备没有可用的安装器")
                 }
@@ -309,6 +336,7 @@ class UpdateController(
         val launched = runCatching { repo.launchSystemInstaller(s.apk, s.check.asset) }.getOrDefault(false)
         if (!launched) return false
         awaitingPermission = false
+        systemInstallerOnly = true
         _state.value = UpdateUiState.ReadyToInstall(
             s.check, s.apk, "已经交给系统安装器，请在系统弹出的安装确认里继续",
         )
@@ -362,35 +390,75 @@ class UpdateController(
 
     /** PackageInstaller 的结果广播（[InstallStatusReceiver]）回到同一个状态流；进程被杀时状态已丢，只留通知。 */
     fun onInstallStatus(status: Int, message: String) {
+        pendingSessionApk = null
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> updateReadyMessage("系统需要你确认本次安装，请点击继续")
-            PackageInstaller.STATUS_SUCCESS -> updateReadyMessage("更新包已安装，应用即将重启")
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> {
-                // 会话提交成功但系统不放行（典型是只有全球「未知来源」开关的电视 ROM）：
-                // 改走 ROM 自己的安装器；不在前台时留给用户回来点「重试」，那时也直接走安装器。
-                sessionBlocked = true
-                val retry = (_state.value as? UpdateUiState.ReadyToInstall)
-                    ?.let { UpdateUiState.ReadyToInstall(it.check, it.apk) }
-                if (retry != null && ForegroundActivity.get() != null) {
-                    scope.launch {
-                        if (!handOffToSystemInstaller(retry)) {
-                            _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), retry)
-                        }
-                    }
-                } else {
-                    _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), retry)
-                }
+            PackageInstaller.STATUS_SUCCESS -> {
+                installFallbackPending = false
+                updateReadyMessage("更新包已安装，应用即将重启")
             }
-            else -> {
-                val retry = (_state.value as? UpdateUiState.ReadyToInstall)
-                    ?.let { UpdateUiState.ReadyToInstall(it.check, it.apk) }
-                _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), retry)
-            }
+            else -> onInstallFailure(status, message)
         }
     }
 
+    /**
+     * 会话失败：取消 / 被拦 / 笼统失败时，只要包校验过、文件还在、系统允许安装，
+     * 就自动改用 ROM 自带的安装器；包本身有问题（无效、冲突、空间、不兼容）只报原始原因。
+     */
+    private fun onInstallFailure(status: Int, message: String) {
+        val ready = readyToInstall()
+        if (!UpdateInstallPolicy.canFallBackToSystemInstaller(status)) {
+            _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), ready)
+            return
+        }
+        if (status == PackageInstaller.STATUS_FAILURE_BLOCKED && !repo.canInstall()) {
+            // 没有「安装未知应用」权限：不兜底，仍然给授权卡片
+            systemInstallerOnly = true
+            _state.value = UpdateUiState.Failed(
+                UpdateInstallPolicy.describeStatus(status, message), ready, canOpenSettings = true,
+            )
+            return
+        }
+        if (ready == null || !ready.apk.isFile || !repo.canInstall()) {
+            _state.value = UpdateUiState.Failed(UpdateInstallPolicy.describeStatus(status, message), ready)
+            return
+        }
+        if (installFallbackTried) {
+            // 这次安装已经兜过一次：系统安装器也被取消，停在提示上等用户手动再点
+            _state.value = UpdateUiState.Failed(
+                "${UpdateInstallPolicy.describeStatus(status, message)}；已经改用系统安装器，安装仍未完成",
+                ready,
+            )
+            return
+        }
+        if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) systemInstallerOnly = true
+        if (ForegroundActivity.get() == null) {
+            // 系统安装器界面盖在前面：后台 startActivity 会被拦，回前台再拉
+            installFallbackPending = true
+            _state.value = UpdateUiState.ReadyToInstall(
+                ready.check, ready.apk, "系统安装会话未完成，回到 myBox 后会自动改用系统安装器",
+            )
+            return
+        }
+        installFallbackTried = true
+        scope.launch { fallBackToSystemInstaller(ready) }
+    }
+
+    /** 把校验过的包交给 ROM 安装器；连它都拉不起来就导出到外部目录，给出文件管理器路径。 */
+    private suspend fun fallBackToSystemInstaller(s: UpdateUiState.ReadyToInstall) {
+        installFallbackPending = false
+        if (handOffToSystemInstaller(s)) return
+        exportFallback(s, "系统安装会话未完成，系统安装器也打不开")
+    }
+
+    private fun readyToInstall(): UpdateUiState.ReadyToInstall? =
+        (_state.value as? UpdateUiState.ReadyToInstall)
+            ?: ((_state.value as? UpdateUiState.Failed)?.retry as? UpdateUiState.ReadyToInstall)
+
     /** 自更新替换进程后回到空闲，并删掉已经装过的安装包。 */
     fun onPackageReplaced() {
+        installFallbackPending = false
+        pendingSessionApk = null
         repo.cleanUpDownloads()
         _state.value = if (repo.enabled) UpdateUiState.Idle else UpdateUiState.Disabled
     }
@@ -460,6 +528,17 @@ class UpdateController(
     }
 
     private fun onForeground() {
+        // 回到前台说明系统确认界面已经离开：允许用户再次提交安装
+        pendingSessionApk = null
+        if (installFallbackPending) {
+            installFallbackPending = false
+            val retry = readyToInstall()
+            if (retry != null && !installFallbackTried) {
+                installFallbackTried = true
+                scope.launch { fallBackToSystemInstaller(retry) }
+                return
+            }
+        }
         val now = System.currentTimeMillis()
         if (awaitingPermission) {
             awaitingPermission = false
