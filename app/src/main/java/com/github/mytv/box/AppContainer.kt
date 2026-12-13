@@ -150,8 +150,9 @@ class AppContainer(context: Context) {
     val updates = UpdateController(appContext, UpdateRepository(appContext, settings, okHttp), settings, appScope)
 
     /**
-     * 本地 HTTP 服务（默认 9978）：爬虫 `/proxy`、远程管理、SMB 播放转发共用。各功能模块在
-     * [MyBoxApplication] 里向它注册路由；进程起来就启动，播放器、爬虫随时可能要用。
+     * 本地 HTTP 服务：爬虫 `/proxy`、远程管理、SMB 播放转发共用；端口从 LocalEndpoint.DEFAULT_PORT
+     * 起找空闲的（不固定，避免和其它应用抢端口）。各功能模块在 [MyBoxApplication] 里向它注册路由；
+     * 进程起来就启动，播放器、爬虫随时可能要用。
      */
     val server = LocalHttpServer(
         tempDir = File(appContext.cacheDir, "upload").apply { mkdirs() },

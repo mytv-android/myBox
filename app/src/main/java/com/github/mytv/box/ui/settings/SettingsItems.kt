@@ -226,7 +226,7 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 ActionItem(
                     "sources.remote", "远程管理", "手机或电脑扫码后推送配置、直播源、弹幕源和链接",
                     value = if (!remote.loaded) null else if (remote.lanAccess) "局域网可访问" else "已关闭局域网访问",
-                    icon = Icons.Rounded.SettingsRemote, keywords = "推送 扫码 9978 局域网 本机名称",
+                    icon = Icons.Rounded.SettingsRemote, keywords = "推送 扫码 端口 局域网 本机名称",
                 ) { env.open(RemoteManageRoute) },
             )
             add(

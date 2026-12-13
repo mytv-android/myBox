@@ -112,7 +112,7 @@ class CastManager(
     // ------------------------------------------------------------------------------------ 发现
 
     /**
-     * 同时扫描 C 段的 9978（myBox / TVBox，以前连过的先试）和 SSDP（DLNA），找到一台出一台。
+     * 同时扫描 C 段的默认端口（myBox / TVBox，以前连过的先按它记住的端口试）和 SSDP（DLNA），找到一台出一台。
      * [boxes] / [dlna] 控制扫哪一类；全部结束或超时（[timeoutMs]）后 searching = false。
      */
     fun discover(boxes: Boolean = true, dlna: Boolean = true, timeoutMs: Long = 15_000): Flow<CastDiscovery> = channelFlow {

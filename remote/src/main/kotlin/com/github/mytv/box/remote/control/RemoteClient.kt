@@ -1,5 +1,6 @@
 package com.github.mytv.box.remote.control
 
+import com.github.mytv.box.tvbox.LocalEndpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -150,6 +151,9 @@ class RemoteClient(
     /**
      * 扫描本机所在 C 段（S19「附近的电视」，§5.13.5）：跳过自己，先试 [preferred]（以前连过的），
      * 再并发探测其余地址；原版是 254 个一起发，myBox 限制同时 [parallelism]（32）个。找到一台出一台。
+     *
+     * 本地服务的端口不固定（被占用时换端口），所以 [preferred] 里带端口的地址先按它自己的端口探，
+     * 找不到再退回 [port]；其余地址只探 [port]。
      */
     fun scan(
         localIp: String,
@@ -160,6 +164,11 @@ class RemoteClient(
     ): Flow<ScanEvent> = channelFlow {
         val prefix = localIp.substringBeforeLast('.', "")
         if (prefix.isEmpty()) return@channelFlow
+        val preferredPorts = preferred.mapNotNull { address ->
+            val host = address.substringBefore(':')
+            val remembered = address.substringAfter(':', "").toIntOrNull()
+            remembered?.takeIf { host != localIp }?.let { host to it }
+        }.toMap()
         val hosts = LinkedHashSet<String>()
         preferred.map { it.substringBefore(':') }.filter { it != localIp }.forEach { hosts += it }
         (1..254).map { "$prefix.$it" }.filter { it != localIp }.forEach { hosts += it }
@@ -176,11 +185,17 @@ class RemoteClient(
         coroutineScope {
             for (host in hosts) {
                 launch {
-                    val ok = limit.withPermit { probe(host, port, quick) }
-                    if (ok) {
-                        val info = async { device(host, port, quick) }.await()
+                    val candidates = listOfNotNull(preferredPorts[host], port).distinct()
+                    val device = candidates.firstNotNullOfOrNull { candidate ->
+                        if (limit.withPermit { probe(host, candidate, quick) }) {
+                            RemoteDevice(host, candidate, async { device(host, candidate, quick) }.await())
+                        } else {
+                            null
+                        }
+                    }
+                    if (device != null) {
                         found.incrementAndGet()
-                        send(ScanEvent.Found(RemoteDevice(host, port, info)))
+                        send(ScanEvent.Found(device))
                     }
                     send(ScanEvent.Progress(checked.incrementAndGet(), total, found.get()))
                 }
@@ -189,6 +204,7 @@ class RemoteClient(
     }
 
     companion object {
-        const val DEFAULT_PORT = 9978
+        /** 默认端口跟着本机服务的当前默认值走，不在这里另写一个数字。 */
+        const val DEFAULT_PORT = LocalEndpoint.DEFAULT_PORT
     }
 }

@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * 本地 HTTP 服务（规范 §5.9 / §8.2 / §8.8）。爬虫代理 `/proxy`、远程管理、SMB 播放转发都挂在这一个端口上，
  * 路由由各模块通过 [register] 注册（契约见 `:tvbox` 的 `LocalServer.kt`）。
  *
- * - 端口：从 [preferredPort]（默认 9978）开始，被占用就依次 +1，最多试 [portAttempts] 次；
+ * - 端口：从 [preferredPort]（[LocalEndpoint.DEFAULT_PORT]）开始，被占用就依次 +1，最多试 [portAttempts] 次；
+ *   这些都被占用时交给系统分配一个空闲端口，端口因此不固定，避免和其它应用抢端口。
  *   启动成功后写入 [LocalEndpoint.port]，局域网地址写入 [LocalEndpoint.lanHost]。
  * - 监听 0.0.0.0：手机推送、远程管理页要能从局域网访问。[lanEnabled] = false 时只接受本机连接
  *   （设计稿 S19：关掉「允许局域网设备管理」后，播放用的本地代理照常工作）。
@@ -99,19 +100,28 @@ class LocalHttpServer(
     private fun bind(): ServerSocket {
         var last: IOException? = null
         val first = preferredPort
-        for (i in 0 until portAttempts) {
-            val port = if (first == 0) 0 else first + i
-            try {
-                return ServerSocket().apply {
-                    reuseAddress = true
-                    bind(InetSocketAddress(port), 64)
+        if (first != 0) {
+            for (i in 0 until portAttempts) {
+                try {
+                    return ServerSocket().apply {
+                        reuseAddress = true
+                        bind(InetSocketAddress(first + i), 64)
+                    }
+                } catch (e: IOException) {
+                    last = e
                 }
-            } catch (e: IOException) {
-                last = e
-                if (first == 0) break
             }
         }
-        throw IOException("本地服务启动失败：端口 $first 起的 $portAttempts 个端口都被占用", last)
+        // 候选端口全被占用：交给系统分配一个空闲端口，服务（管理网页、代理）照常起来
+        try {
+            return ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(0), 64)
+            }
+        } catch (e: IOException) {
+            last?.let(e::addSuppressed)
+            throw IOException("本地服务启动失败：端口 $first 起的 $portAttempts 个端口都被占用，也没有可用的空闲端口", e)
+        }
     }
 
     private fun acceptLoop(server: ServerSocket, executor: ExecutorService) {

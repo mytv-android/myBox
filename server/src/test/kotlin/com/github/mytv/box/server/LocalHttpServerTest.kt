@@ -226,6 +226,20 @@ class LocalHttpServerTest {
     }
 
     @Test
+    fun `all candidate ports busy falls back to an os assigned port`() {
+        ServerSocket(0).use { taken ->
+            val other = LocalHttpServer(preferredPort = taken.localPort, portAttempts = 1)
+            try {
+                val port = other.start()
+                assertTrue(other.isRunning)
+                assertTrue("应换到别的空闲端口，实际 $port", port != taken.localPort)
+            } finally {
+                other.stop()
+            }
+        }
+    }
+
+    @Test
     fun `range parser edge cases`() {
         assertNull(RangeResponse.parse(null, 10))
         assertNull(RangeResponse.parse("items=1-2", 10))

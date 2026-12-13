@@ -751,7 +751,7 @@ private fun TvPreviewCard(preview: ConfigPreview?) {
     }
 }
 
-/** 本机管理页地址（电视二维码编码的内容，规范 §8.8：http://<局域网 IP>:9978/）。 */
+/** 本机管理页地址（电视二维码编码的内容，规范 §8.8：http://<局域网 IP>:<当前端口>/）。 */
 fun pushAddress(): String = LocalEndpoint.baseUrl(local = false) + "/"
 
 /** 电视欢迎页：二维码常驻左侧，键盘在右侧（设计稿 S02 电视）。 */

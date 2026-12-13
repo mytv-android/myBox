@@ -184,4 +184,19 @@ class RemoteControlTest {
         val remote = RemoteClient(client, { "手机" }, { "p" })
         assertNull(remote.connect("127.0.0.1:1"))
     }
+
+    @Test
+    fun `scanner probes the port remembered for a known device`() = runBlocking {
+        val remote = RemoteClient(client, { "手机" }, { "p" })
+        val remembered = LocalEndpoint.port
+        // 默认端口填一个没人监听的端口：只有记住的那个端口能找到设备（端口不固定，不能只认默认端口）
+        val events = remote.scan(
+            "127.0.0.200", port = 1, preferred = listOf("127.0.0.1:$remembered"),
+            parallelism = 64, timeoutMs = 500,
+        ).toList()
+        val found = events.filterIsInstance<RemoteClient.ScanEvent.Found>().map { it.device }
+        assertEquals(1, found.size)
+        assertEquals("127.0.0.1", found.single().host)
+        assertEquals(remembered, found.single().port)
+    }
 }
