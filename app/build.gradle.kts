@@ -28,7 +28,7 @@ val runtimeComponents = rootProject.extra["runtimeComponents"] as Map<String, Ma
 val updateRepo = (project.findProperty("updateRepo") as String?) ?: "mytv-android/myBox"
 
 // 安装包命名：软件名 + 版本号；versionCode 由 CI 的运行号注入（设计稿 S22：v1.0.131）
-val appVersionName = "1.0"
+val appVersionName = "1.1"
 val abis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
 
 android {

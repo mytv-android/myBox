@@ -123,7 +123,7 @@ jobs:
           version=$(jq -r '.elements[0].versionName' "$metadata")
           code=$(jq -r '.elements[0].versionCode' "$metadata")
           min_sdk=$(jq -r '.minSdkVersionForDexing // 24' "$metadata")
-          # versionName 固定为 1.0，标签带上 versionCode（运行号）：v1.0.131，每次构建的发布互不覆盖
+          # versionName 固定为 1.1，标签带上 versionCode（运行号）：v1.1.131，每次构建的发布互不覆盖
           tag="v${version}.${code}"
           pkg="com.github.mytv.box"
           mkdir -p dist
