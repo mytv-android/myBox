@@ -105,7 +105,11 @@ class SiteDirectory(
             combine(prefs.observe(key), healthDao.observe(key), vodPrefs.siteSort, testing) { p, h, sort, t ->
                 val pm = p.associateBy { it.siteKey }
                 val hm = h.associateBy { it.target }
-                val entries = ready.config.sites.mapIndexed { i, s ->
+                // 配置的 sites[] 里同一个 key 可能重复（合并订阅、手写配置）；站点列表用 key 作 Lazy key，
+                // 设置、测速、取源也都按 key 索引，重复项无法区分，只保留第一项，否则列表会因重复 key 崩溃
+                val seen = HashSet<String>()
+                val entries = ready.config.sites.mapIndexedNotNull { i, s ->
+                    if (!seen.add(s.key)) return@mapIndexedNotNull null
                     SiteEntry(s, SiteKind.of(s), vod.isSupported(s), pm[s.key], hm[s.key], i)
                 }
                 SiteDirectoryState(key, order(entries, sort), t)

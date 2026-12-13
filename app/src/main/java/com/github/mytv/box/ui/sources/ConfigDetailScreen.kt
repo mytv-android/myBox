@@ -230,7 +230,7 @@ fun ConfigDetailBody(
             }
         }
         PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp, containerColor = Color.Transparent, divider = {}) {
-            Tab(tab == 0, { tab = 0 }, text = { Text("站点 ${config.sites.size}") })
+            Tab(tab == 0, { tab = 0 }, text = { Text("站点 ${dir.entries.size}") })
             Tab(tab == 1, { tab = 1 }, text = { Text("解析 ${config.parses.size}") })
             Tab(tab == 2, { tab = 2 }, text = { Text("直播 ${config.lives.size}") })
             Tab(tab == 3, { tab = 3 }, text = { Text("爬虫包与壁纸") })
