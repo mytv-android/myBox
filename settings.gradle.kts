@@ -24,6 +24,8 @@ include(":server")
 include(":spider")
 // 媒体库协议层：Emby / Jellyfin、WebDAV、AList、SMB 与刮削，纯 Kotlin/JVM
 include(":media")
+// Conflux JS 扩展（https://docs.conflux.one/）：扩展包、订阅、QuickJS 运行时与 TVBox 源适配
+include(":conflux")
 // 投屏与远程管理协议层（DLNA、/action 推送、文件管理、管理网页）：纯 JVM
 include(":remote")
 // 磁力 / BT / 迅雷链接播放（libtorrent4j 的 Java 绑定）：Android 库

@@ -29,7 +29,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** 站点类型徽章（设计稿 S04 / S05）：由 type 与 api 形态推断。 */
 enum class SiteKind(val label: String) {
-    Xml("采集 XML"), Json("采集 JSON"), Jar("JAR"), Js("JS"), Drpy("JS drpy2"), Python("Python"), Node("Node"), Api("API"), Pan("网盘"), Other("其他");
+    Xml("采集 XML"), Json("采集 JSON"), Jar("JAR"), Js("JS"), Drpy("JS drpy2"), Python("Python"), Node("Node"), Api("API"), Pan("网盘"),
+    Extension("Conflux 扩展"), Other("其他");
 
     val isCms: Boolean get() = this == Xml || this == Json
 
@@ -37,6 +38,7 @@ enum class SiteKind(val label: String) {
         fun of(site: Site): SiteKind {
             val api = site.api.trim().lowercase()
             return when {
+                site.key.startsWith("conflux:") -> Extension
                 site.type == 0 -> Xml
                 site.type == 1 -> Json
                 site.type == 4 -> Api

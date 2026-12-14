@@ -142,6 +142,8 @@ dependencies {
     implementation(project(":media"))
     // type 3 / type 4 站点；Python 爬虫的运行时、JS 引擎的原生库是运行组件，按需下载（components/）
     implementation(project(":spider"))
+    // Conflux JS 扩展（https://docs.conflux.one/）：扩展包、订阅与虚拟站点
+    implementation(project(":conflux"))
     // 磁力 / BT（Java 绑定；libtorrent 原生库也是运行组件）
     implementation(project(":torrent"))
     // 投屏与远程管理协议层：DLNA 控制端与渲染端、/action 推送、文件管理、管理网页（设计稿 S17 / S19）

@@ -117,3 +117,12 @@ data class LivePlayerRoute(
 
 /** 同步：账号、设备列表、同步哪些、自动同步、冲突。 */
 @Serializable data object SyncRoute : NavKey
+
+// ---- Conflux 扩展（docs.conflux.one）：扩展包、订阅与 widget 实例 ----
+
+@Serializable data object ConfluxRoute : NavKey
+@Serializable data class ConfluxPackageRoute(val packageId: String) : NavKey
+/** 编辑 widget 实例；[instanceId] 为空时新建。 */
+@Serializable data class ConfluxInstanceRoute(val packageId: String, val extensionId: String, val instanceId: String? = null) : NavKey
+/** 编辑没有实例的扩展参数（目前只有 search 声明 params）。 */
+@Serializable data class ConfluxParamsRoute(val packageId: String, val extensionId: String) : NavKey

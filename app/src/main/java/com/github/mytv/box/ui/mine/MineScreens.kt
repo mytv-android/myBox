@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Info
@@ -97,6 +98,7 @@ import com.github.mytv.box.ui.components.PanelRow
 import com.github.mytv.box.ui.components.SectionTitle
 import com.github.mytv.box.ui.components.StatXl
 import com.github.mytv.box.ui.navigation.AddSourceRoute
+import com.github.mytv.box.ui.navigation.ConfluxRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.DownloadsRoute
 import com.github.mytv.box.ui.navigation.FavoritesRoute
@@ -332,6 +334,8 @@ private fun RecordsPanel(data: MineData, info: SourceInfo, a: MineActions, modif
         PanelDivider()
         PanelRow("网盘与配置中心", icon = Icons.Rounded.CloudSync, value = "扫码登录", onClick = { a.open(NetdiskRoute) })
         PanelDivider()
+        PanelRow("扩展", icon = Icons.Rounded.Extension, subtitle = "Conflux 扩展包、订阅与小组件", onClick = { a.open(ConfluxRoute) })
+        PanelDivider()
         PanelRow("本机数据", icon = Icons.Rounded.Storage, value = "备份与恢复", onClick = { a.open(LocalDataRoute) })
         PanelDivider()
         PanelRow("帮助与反馈", icon = Icons.Rounded.BugReport, value = "日志与诊断", onClick = { a.open(FeedbackRoute) })
@@ -468,6 +472,7 @@ private fun Catalogue(data: MineData, info: SourceInfo, hasMessages: Boolean, ap
                 onClick = a.sourcePage,
             )
             CatalogueRow(Icons.Rounded.Hub, "源中心") { a.open(SourcesRoute) }
+            CatalogueRow(Icons.Rounded.Extension, "扩展", subtitle = "Conflux 扩展包、订阅与小组件") { a.open(ConfluxRoute) }
             CatalogueRow(Icons.Rounded.CloudSync, "网盘与配置中心", subtitle = "夸克、UC、百度、阿里云盘等账号") { a.open(NetdiskRoute) }
             CatalogueRow(Icons.Rounded.Storage, "本机数据") { a.open(LocalDataRoute) }
             CatalogueRow(Icons.Rounded.BugReport, "帮助与反馈") { a.open(FeedbackRoute) }
@@ -545,6 +550,7 @@ private fun MineTv(
                 Card {
                     TvNavRow(Icons.Rounded.Inventory2, "配置管理", "添加、切换 TVBox 配置和多仓") { a.open(SourcesRoute) }
                     TvNavRow(Icons.Rounded.CloudSync, "网盘与配置中心", "夸克、UC、百度、阿里云盘等账号扫码登录") { a.open(NetdiskRoute) }
+                    TvNavRow(Icons.Rounded.Extension, "扩展", "Conflux 扩展包、订阅与小组件") { a.open(ConfluxRoute) }
                     TvNavRow(Icons.Rounded.Settings, "设置", "播放、直播、外观、网络、数据与同步") { a.settings() }
                 }
             }

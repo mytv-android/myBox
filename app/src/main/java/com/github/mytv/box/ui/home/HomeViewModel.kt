@@ -190,6 +190,15 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
                 publishRec()
             }
         }
+        // Conflux 扩展装 / 删或在包详情里增删实例后，首页上的小组件立即跟着变
+        viewModelScope.launch {
+            c.conflux.state
+                .map { state -> state.packages.map { "${it.id}@${it.manifest.version}#${it.instances.size}" } }
+                .distinctUntilChanged()
+                .collect {
+                    if (_ui.value.site?.key?.startsWith("conflux:") == true) refresh()
+                }
+        }
         // 设置 › 外观 › 首页壁纸：用配置里的第一张壁纸；按 md5(url) 缓存，失败进黑名单不重试（设计稿 S01）
         viewModelScope.launch {
             combine(c.settings.settings.map { it.homeWallpaper }, c.sources.state) { on, state ->

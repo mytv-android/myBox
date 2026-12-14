@@ -254,6 +254,8 @@ data class PlayTarget(
     val subtitles: List<Subtitle> = emptyList(),
     /** 弹幕文件地址（XML / JSON），没有为 null。 */
     val danmaku: String? = null,
+    /** 已经拿到的弹幕（Conflux 弹幕扩展返回的 cue），不为空时播放器直接使用。 */
+    val danmakuItems: List<com.github.mytv.box.tvbox.danmaku.DanmakuItem> = emptyList(),
     val drm: Drm? = null,
     /** 片头片尾等跳过区间（毫秒）。 */
     val skips: List<SkipSegment> = emptyList(),

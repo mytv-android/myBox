@@ -103,6 +103,7 @@ import com.github.mytv.box.ui.feedback.feedbackEntries
 import com.github.mytv.box.ui.home.vodEntries
 import com.github.mytv.box.ui.library.libraryEntries
 import com.github.mytv.box.ui.live.liveEntries
+import com.github.mytv.box.ui.extensions.confluxEntries
 import com.github.mytv.box.ui.mine.mineEntries
 import com.github.mytv.box.ui.mine.pendingNotices
 import com.github.mytv.box.ui.navigation.AddSourceRoute
@@ -324,6 +325,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                                 playerEntries(container, nav)
                                 libraryEntries(container, nav)
                                 mineEntries(container, nav)
+                                confluxEntries(container, nav)
                                 remoteEntries(container, nav)
                                 settingsEntries(container, nav)
                                 feedbackEntries(container, nav)

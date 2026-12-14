@@ -8,6 +8,8 @@ import com.github.mytv.box.component.ComponentManager
 import com.github.mytv.box.component.ComponentNodeEngine
 import com.github.mytv.box.component.ComponentPythonEngine
 import com.github.mytv.box.component.RuntimeComponent
+import com.github.mytv.box.conflux.ConfluxRepository
+import com.github.mytv.box.conflux.ConfluxVodSourceProvider
 import com.github.mytv.box.data.AppNetwork
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.FavoriteRepository
@@ -112,9 +114,16 @@ class AppContainer(context: Context) {
     /** CatVodOpen Node 源（`index.js.md5`）：下载/校验 JS，启动本机 Node，再把它的 /config 当普通配置加载。 */
     val nodeSources = NodeSourceLoader(appContext, okHttp) { ComponentNodeEngine(appContext, components) }
 
+    /** Conflux 扩展（docs.conflux.one）：每个扩展包接成一个虚拟站点，接进首页切源与聚合搜索。 */
+    val conflux = ConfluxRepository(appContext, okHttp)
+
     /** 站点实现注册表：爬虫模块在 [MyBoxApplication] 里注册到这里。 */
     val providers = VodProviders()
-    val sources = SourceRepository(appContext, okHttp, appScope, providers::isSupported, nodeSources)
+    val sources = SourceRepository(
+        appContext, okHttp, appScope, providers::isSupported, nodeSources,
+        virtualSites = { conflux.sites() },
+        virtualSiteChanges = conflux.changes,
+    )
     val vod = VodRepository(okHttp, sources, providers)
     /** 播放、解析、嗅探、直播用的 OkHttp（配置的 hosts / 请求头 / 代理 / 广告拦截，不写磁盘缓存）。 */
     val mediaHttp = MediaHttp(okHttp, sources) { appNetwork.options }
@@ -172,6 +181,7 @@ class AppContainer(context: Context) {
             components.libraryBlocking(RuntimeComponent.QuickJs, "libquickjs-android-wrapper.so").path
         }
         providers.register(spiders)
+        providers.register(ConfluxVodSourceProvider(conflux))
         server.register(spiders.proxyRoute)
         server.register(smbStream)
         server.register(httpRelay)

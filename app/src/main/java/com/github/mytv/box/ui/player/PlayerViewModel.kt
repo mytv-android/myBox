@@ -648,6 +648,12 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         danmakuJob?.cancel()
         danmakuJob = viewModelScope.launch {
             val prefs = c.playerSettings.settings.first().danmaku
+            // Conflux 弹幕扩展已经把 cue 拿回来了
+            val inline = target?.danmakuItems.orEmpty()
+            if (inline.isNotEmpty() && prefs.open) {
+                _ui.update { it.copy(danmaku = DanmakuState(inline, source = "扩展")) }
+                return@launch
+            }
             val url = target?.danmaku?.takeIf { it.startsWith("http", ignoreCase = true) }
             if (url != null) {
                 _ui.update { it.copy(danmaku = DanmakuState(loading = true)) }

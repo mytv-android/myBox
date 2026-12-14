@@ -88,6 +88,9 @@ data class ConfigPreview(
 
 private val Context.sourceStore by preferencesDataStore(name = "sources")
 
+/** 没有 TVBox 配置、只有 Conflux 扩展时使用的虚拟配置地址。 */
+private const val VIRTUAL_URL = "conflux://local"
+
 class SourceRepository(
     private val context: Context,
     private val okHttp: OkHttpClient,
@@ -96,6 +99,9 @@ class SourceRepository(
     private val isSupported: (Site) -> Boolean,
     /** CatVodOpen Node 源（`index.js.md5`）的加载器；为 null 时这类地址按普通配置处理。 */
     nodeSources: ConfigFetcher.NodeConfigSource? = null,
+    /** 额外站点（Conflux 扩展包）：并进当前配置的 sites[]，用户切换扩展后由 [virtualSiteChanges] 触发重发。 */
+    private val virtualSites: () -> List<Site> = { emptyList() },
+    private val virtualSiteChanges: Flow<Unit>? = null,
 ) {
     // assets:// 配置从 APK 内置资源读取（设计稿 S01，规范 §3.1.1）
     private val fetcher = ConfigFetcher(
@@ -154,16 +160,45 @@ class SourceRepository(
         scope.launch {
             val url = activeUrl.first()
             if (url == null) {
+                // 没有 TVBox 配置时，装好的 Conflux 扩展也能直接作为片源使用
+                val extra = runCatching { virtualSites() }.getOrDefault(emptyList())
+                if (extra.isNotEmpty()) _state.value = ConfigState.Ready(VIRTUAL_URL, TvBoxConfig(sites = extra), fromCache = false)
                 _restored.value = true
                 return@launch
             }
             val subUrl = activeSubscription.first() ?: url
             val lines = linesOf(subUrl)
-            readCache(url)?.let { _state.value = ConfigState.Ready(url, it, fromCache = true, subscriptionUrl = subUrl, lines = lines) }
+            readCache(url)?.let { _state.value = ConfigState.Ready(url, withVirtualSites(it), fromCache = true, subscriptionUrl = subUrl, lines = lines) }
             _restored.value = true
             val sub = subscriptions.first().firstOrNull { it.url == subUrl } ?: Subscription(defaultName(subUrl), subUrl)
             launchLoad { refreshActive(sub, url) }
         }
+        // Conflux 装了 / 删了扩展包：把新的虚拟站点并进当前配置，首页和搜索立即能看到
+        virtualSiteChanges?.let { changes ->
+            scope.launch {
+                changes.collect {
+                    _state.value = when (val s = _state.value) {
+                        is ConfigState.Ready -> {
+                            val cfg = withVirtualSites(s.config)
+                            if (s.url == VIRTUAL_URL && cfg.sites.isEmpty()) ConfigState.Empty else s.copy(config = cfg)
+                        }
+                        ConfigState.Empty -> {
+                            val extra = runCatching { virtualSites() }.getOrDefault(emptyList())
+                            if (extra.isEmpty()) ConfigState.Empty else ConfigState.Ready(VIRTUAL_URL, TvBoxConfig(sites = extra), fromCache = false)
+                        }
+                        else -> s
+                    }
+                }
+            }
+        }
+    }
+
+    /** Conflux 虚拟站点每次都按当前安装列表重算；先去掉旧的 `conflux:` 站点，避免重复。 */
+    private fun withVirtualSites(config: TvBoxConfig): TvBoxConfig {
+        val extra = runCatching { virtualSites() }.getOrDefault(emptyList())
+        if (extra.isEmpty() && config.sites.none { it.key.startsWith("conflux:") }) return config
+        val base = config.sites.filterNot { it.key.startsWith("conflux:") }
+        return config.copy(sites = base + extra)
     }
 
     // ------------------------------------------------------------------------------- 订阅增删改
@@ -244,6 +279,8 @@ class SourceRepository(
     /** 重新加载当前配置；失败时保留正在用的配置（设计稿 S05「失败也能用」）。 */
     fun reload() {
         val s = _state.value
+        // 虚拟配置（只有 Conflux 扩展）没有可刷新的地址
+        if (s is ConfigState.Ready && s.url == VIRTUAL_URL) return
         val subUrl = when (s) {
             is ConfigState.Ready -> s.subscriptionUrl
             is ConfigState.Failed -> s.url
@@ -289,7 +326,7 @@ class SourceRepository(
             val subUrl = fail.url
             val lineUrl = meta.get(subUrl)?.activeLine ?: subUrl
             val cfg = readCache(lineUrl) ?: readCache(subUrl) ?: return@launch
-            _state.value = ConfigState.Ready(lineUrl, cfg, fromCache = true, subscriptionUrl = subUrl, lines = linesOf(subUrl))
+            _state.value = ConfigState.Ready(lineUrl, withVirtualSites(cfg), fromCache = true, subscriptionUrl = subUrl, lines = linesOf(subUrl))
             _progress.value = null
         }
         return true
@@ -566,7 +603,7 @@ class SourceRepository(
         writeCache(url, config, f.text)
         recordSuccess(sub.url, config, f, lines, url.takeIf { lines.isNotEmpty() })
         _failure.value = null
-        _state.value = ConfigState.Ready(url, config, fromCache = false, subscriptionUrl = sub.url, lines = lines)
+        _state.value = ConfigState.Ready(url, withVirtualSites(config), fromCache = false, subscriptionUrl = sub.url, lines = lines)
         if (!background) prefs.rememberConfig(sub.url, sub.name)
     }
 
