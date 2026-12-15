@@ -1207,6 +1207,7 @@ private fun PlayerContent(
             PortraitPlayer(
                 modifier = rootModifier,
                 ui = ui, pb = pb, video = video, overlayPhase = overlayPhase, controls = controls,
+                showBottomProgress = settings.showBottomProgress,
                 onBack = back, onToggle = ::togglePlay, onFullscreen = { fullscreen = true; fullscreenByUser = true },
                 onSeek = { player.seekTo(it) }, onSeekPreview = { seekPreview = it }, seekPreview = seekPreview,
                 seekThumbnail = seekThumbnail,
@@ -1358,6 +1359,15 @@ private fun PlayerContent(
                     }
                 }
             }
+            // 设置开启后，控制条收起时在画面最底部常驻一条细进度线；拖动画面时跟随预览位置。
+            if (settings.showBottomProgress && media != null && tabletop == null && panel == null && !pb.isLive && pb.duration > 0) {
+                BottomProgress(
+                    visible = !controls,
+                    positionMs = seekPreview ?: pb.position,
+                    durationMs = pb.duration,
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                )
+            }
             // 锁定后只留锁
             if (locked && controls) {
                 LockButton(true, { locked = false; poke() }, Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
@@ -1503,6 +1513,7 @@ private fun PortraitPlayer(
     video: @Composable (Modifier, Boolean) -> Unit,
     overlayPhase: @Composable (Modifier) -> Unit,
     controls: Boolean,
+    showBottomProgress: Boolean,
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onFullscreen: () -> Unit,
@@ -1559,6 +1570,14 @@ private fun PortraitPlayer(
                 } else {
                     if (ui.phase is PlayerPhase.Loading) overlayPhase(Modifier.fillMaxSize())
                     VideoGlassButton(Icons.AutoMirrored.Rounded.ArrowBack, "返回", onBack, Modifier.align(Alignment.TopStart).padding(10.dp), size = 40.dp, iconSize = 22.dp)
+                }
+                if (showBottomProgress && ui.phase is PlayerPhase.Ready && !pb.isLive && pb.duration > 0) {
+                    BottomProgress(
+                        visible = !controls,
+                        positionMs = seekPreview ?: pb.position,
+                        durationMs = pb.duration,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
                 seekPreview?.let { target ->
                     SeekPreview(target, pb.duration, target - pb.position, seekThumbnail, Modifier.align(Alignment.Center))

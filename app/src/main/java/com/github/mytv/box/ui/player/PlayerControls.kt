@@ -848,11 +848,24 @@ fun AutoChangeOverlay(
     }
 }
 
-/** 竖屏 / 小窗用的细进度条（不可拖动）。 */
+/** 控制层隐藏时贴在视频底部的细进度条（不可拖动）。 */
 @Composable
 fun ThinProgress(positionMs: Long, durationMs: Long, modifier: Modifier = Modifier) {
     val p = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    Box(modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .2f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(p).background(MaterialTheme.colorScheme.primary).clip(RoundedCornerShape(2.dp)))
+    Box(modifier.fillMaxWidth().height(2.dp).background(OnVideo.copy(alpha = .28f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(2.dp)).background(OnVideo))
+    }
+}
+
+/** 底部细进度条的显隐包装；横竖屏共用，位置与系统栏避让由调用方决定。 */
+@Composable
+fun BottomProgress(
+    visible: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    Fading(visible && durationMs > 0, modifier) {
+        ThinProgress(positionMs, durationMs)
     }
 }

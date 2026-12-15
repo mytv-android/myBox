@@ -365,6 +365,12 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
         )
         add(ToggleItem("playback.autoNext", "自动连播", "一集播完接着播下一集", player.autoNext, keywords = "play_auto_next 下一集") { v -> vm.launch { playerSettings.setAutoNext(v) } })
         add(ToggleItem("playback.autoSkip", "跳过片头片尾", "按为这部剧设的片头片尾时间自动跳过", player.autoSkip, keywords = "play_auto_skip") { v -> vm.launch { playerSettings.setAutoSkip(v) } })
+        add(
+            ToggleItem(
+                "playback.bottomProgress", "播放时显示进度条", "控制条隐藏时，在视频底部显示白色细进度条",
+                player.showBottomProgress, keywords = "player_progress_bar 底部 进度条 常显",
+            ) { v -> vm.launch { playerSettings.setShowBottomProgress(v) } },
+        )
         if (!env.tv) {
             add(ToggleItem("playback.rotate", "自动横屏", "横向视频全屏时自动转成横屏", player.autoRotate, keywords = "play_auto_rotate 旋转") { v -> vm.launch { playerSettings.setAutoRotate(v) } })
             add(ToggleItem("playback.pip", "画中画", "播放时回到桌面，视频缩成小窗继续播", player.pip, keywords = "play_pip 小窗") { v -> vm.launch { playerSettings.setPip(v) } })
