@@ -145,7 +145,7 @@ class InstallStatusReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_INSTALL_STATUS = "com.github.mytv.box.action.INSTALL_STATUS"
         private const val CHANNEL_ID = "update_install"
-        private const val NOTIFICATION_ID = 0x6d62
+        const val NOTIFICATION_ID = 0x6d62
 
         /** 显式组件 + 可变标志：Android 14 禁止隐式 mutable PendingIntent。 */
         fun resultPendingIntent(context: Context, sessionId: Int): PendingIntent {

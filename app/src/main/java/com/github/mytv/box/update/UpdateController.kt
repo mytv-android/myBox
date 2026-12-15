@@ -2,11 +2,15 @@ package com.github.mytv.box.update
 
 import android.app.Activity
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -54,9 +58,7 @@ sealed interface UpdateUiState {
         val retry: UpdateUiState? = null,
         /** 检查更新失败时给「在浏览器打开发布页」；安装失败时为 null。 */
         val releaseUrl: String? = null,
-        /** 系统不允许安装时导出到的路径（设计稿 S22 最后的退路）。 */
-        val exportedPath: String? = null,
-        /** 能不能打开「安装未知应用」授权页（打不开就只剩导出退路）。 */
+        /** 能不能打开「安装未知应用」授权页（打不开就重试系统安装器）。 */
         val canOpenSettings: Boolean = false,
         /** 手动检查花的时间；失败时显示在原因下面。 */
         val durationMs: Long? = null,
@@ -108,6 +110,8 @@ class UpdateController(
      * 否则会和系统安装器重复安装，或被系统判为 BLOCKED。
      */
     private var systemInstallerOnly = false
+    /** 已进入系统安装器兜底：先记录阶段，再尝试 content:// 与 file://。 */
+    private var installStage = STAGE_IDLE
     /** 这次安装已经自动改用过系统安装器：一次安装只兜底一次，避免被取消后无限重开。 */
     private var installFallbackTried = false
     /** 失败回调时应用不在前台（系统安装器盖在前面）：回前台再拉起兜底，后台 startActivity 会被拦。 */
@@ -186,6 +190,7 @@ class UpdateController(
         permissionAttempts = 0
         awaitingPermission = false
         systemInstallerOnly = false
+        installStage = STAGE_IDLE
         installFallbackTried = false
         installFallbackPending = false
         pendingSessionApk = null
@@ -263,7 +268,7 @@ class UpdateController(
 
     /**
      * 交系统安装。设计稿 S22：不提前判断「安装未知应用」权限，先真的去装；
-     * 系统要求授权时才打开授权页，回到前台自动重试（最多两次），之后导出安装包。
+     * 系统要求授权时才打开授权页，回到前台自动重试（最多两次），之后交给系统安装器。
      */
     fun install() {
         val s = when (val state = _state.value) {
@@ -280,6 +285,7 @@ class UpdateController(
         }
         installFallbackTried = false
         installFallbackPending = false
+        installStage = STAGE_IDLE
         job?.cancel()
         job = scope.launch {
             awaitingPermission = false
@@ -303,7 +309,7 @@ class UpdateController(
                 when (r) {
                     InstallResult.Launched -> pendingSessionApk = apkPath
                     InstallResult.NeedsPermission -> requestPermission(s)
-                    InstallResult.NoInstaller -> exportFallback(s, "这台设备没有可用的安装器")
+                    InstallResult.NoInstaller -> showSystemInstallerFailure(s)
                 }
             }
         }
@@ -311,7 +317,7 @@ class UpdateController(
 
     /**
      * 打开「安装未知应用」授权页；最多两次。页面打不开或次数用尽时先把校验过的安装包交给 ROM
-     * 自己的安装器（不受本应用 appop 限制），连安装器都拉不起来才导出安装包。
+     * 自己的安装器（不受本应用 appop 限制），连安装器都拉不起来就保留安装包并提示重试。
      */
     private suspend fun requestPermission(s: UpdateUiState.ReadyToInstall) {
         permissionAttempts++
@@ -325,7 +331,7 @@ class UpdateController(
             return
         }
         if (handOffToSystemInstaller(s)) return
-        exportFallback(s, if (exhausted) "授权两次后系统仍然不让安装" else "打不开「安装未知应用」设置")
+        showSystemInstallerFailure(s)
     }
 
     /**
@@ -333,8 +339,13 @@ class UpdateController(
      * 这里不再提交 PackageInstaller 会话，否则会和系统安装器重复安装。
      */
     private suspend fun handOffToSystemInstaller(s: UpdateUiState.ReadyToInstall): Boolean {
+        installStage = STAGE_WAITING_INSTALLER
+        cancelInstallNotification()
         val launched = runCatching { repo.launchSystemInstaller(s.apk, s.check.asset) }.getOrDefault(false)
-        if (!launched) return false
+        if (!launched) {
+            installStage = STAGE_IDLE
+            return false
+        }
         awaitingPermission = false
         systemInstallerOnly = true
         _state.value = UpdateUiState.ReadyToInstall(
@@ -343,37 +354,17 @@ class UpdateController(
         return true
     }
 
-    private suspend fun exportFallback(s: UpdateUiState.ReadyToInstall, reason: String) {
-        val path = repo.exportForManualInstall(s.apk)
-        val message = if (path != null) {
-            "$reason。安装包已经校验过，保存在 $path，可以用文件管理器打开它安装"
-        } else {
-            "$reason，安装包也导出失败；请用手机或电脑从发布页下载"
-        }
-        _state.value = UpdateUiState.Failed(message, UpdateUiState.ReadyToInstall(s.check, s.apk), exportedPath = path)
-    }
-
-    /** 用文件管理器打开导出好的安装包。 */
-    fun openExported(path: String) {
-        scope.launch { repo.openInFileManager(File(path)) }
-    }
-
-    /** 电视退路：导出到 U 盘。返回保存路径。 */
-    fun exportToUsb() {
-        val s = (_state.value as? UpdateUiState.ReadyToInstall)
-            ?: ((_state.value as? UpdateUiState.Failed)?.retry as? UpdateUiState.ReadyToInstall)
-            ?: return
-        scope.launch {
-            val path = repo.exportToUsb(s.apk)
-            _state.value = if (path != null) {
-                UpdateUiState.Failed("已经导出到 U 盘：$path，插到电视上用文件管理器安装", UpdateUiState.ReadyToInstall(s.check, s.apk), exportedPath = path)
-            } else {
-                UpdateUiState.Failed("没有找到可用的 U 盘，插上后再试", UpdateUiState.ReadyToInstall(s.check, s.apk), exportedPath = null)
-            }
+    private fun showSystemInstallerFailure(s: UpdateUiState.ReadyToInstall) {
+        val message = "系统安装器无法启动，请稍后重试更新"
+        _state.value = UpdateUiState.Failed(message, UpdateUiState.ReadyToInstall(s.check, s.apk))
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
-    fun hasUsb(): Boolean = repo.usbTargets().isNotEmpty()
+    private fun cancelInstallNotification() {
+        context.getSystemService(NotificationManager::class.java)?.cancel(InstallStatusReceiver.NOTIFICATION_ID)
+    }
 
     /** 镜像逐线路测速（设计稿 S22）：手动选的线路排第一，其余按延迟排序。 */
     fun refreshMirrors() {
@@ -434,6 +425,7 @@ class UpdateController(
         if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) systemInstallerOnly = true
         if (ForegroundActivity.get() == null) {
             // 系统安装器界面盖在前面：后台 startActivity 会被拦，回前台再拉
+            installStage = STAGE_WAITING_INSTALLER
             installFallbackPending = true
             _state.value = UpdateUiState.ReadyToInstall(
                 ready.check, ready.apk, "系统安装会话未完成，回到 myBox 后会自动改用系统安装器",
@@ -444,11 +436,11 @@ class UpdateController(
         scope.launch { fallBackToSystemInstaller(ready) }
     }
 
-    /** 把校验过的包交给 ROM 安装器；连它都拉不起来就导出到外部目录，给出文件管理器路径。 */
+    /** 把校验过的包交给 ROM 安装器；content:// 与 file:// 都拉不起时保留 APK，提示稍后重试。 */
     private suspend fun fallBackToSystemInstaller(s: UpdateUiState.ReadyToInstall) {
         installFallbackPending = false
         if (handOffToSystemInstaller(s)) return
-        exportFallback(s, "系统安装会话未完成，系统安装器也打不开")
+        showSystemInstallerFailure(s)
     }
 
     private fun readyToInstall(): UpdateUiState.ReadyToInstall? =
@@ -458,6 +450,7 @@ class UpdateController(
     /** 自更新替换进程后回到空闲，并删掉已经装过的安装包。 */
     fun onPackageReplaced() {
         installFallbackPending = false
+        installStage = STAGE_IDLE
         pendingSessionApk = null
         repo.cleanUpDownloads()
         _state.value = if (repo.enabled) UpdateUiState.Idle else UpdateUiState.Disabled
@@ -533,7 +526,7 @@ class UpdateController(
         if (installFallbackPending) {
             installFallbackPending = false
             val retry = readyToInstall()
-            if (retry != null && !installFallbackTried) {
+            if (retry != null && !installFallbackTried && installStage == STAGE_WAITING_INSTALLER) {
                 installFallbackTried = true
                 scope.launch { fallBackToSystemInstaller(retry) }
                 return
@@ -576,6 +569,8 @@ class UpdateController(
         private const val FOREGROUND_CHECK_MS = 30 * 60_000L
         private const val POLL_MS = 500L
         private const val MAX_PERMISSION_ATTEMPTS = 2
+        private const val STAGE_IDLE = "idle"
+        private const val STAGE_WAITING_INSTALLER = "waiting_installer"
         val RELEASES_PAGE = "https://github.com/" + BuildConfig.UPDATE_REPO + "/releases"
     }
 }

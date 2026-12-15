@@ -237,18 +237,15 @@ fun UpdateHost(container: com.github.mytv.box.AppContainer, modifier: Modifier =
 }
 
 /**
- * 电视「系统不允许安装」整页退路（设计稿 S22）：左边是能在电视上完成的办法（导出到 U 盘、文件管理器中打开、
- * 再试一次），右边是手机/电脑的二维码 —— 指向发布页，并写出这台电视该下哪个 ABI 的安装包。
+ * 电视「系统不允许安装」整页退路（设计稿 S22）：保留待安装包，重试系统安装器；
+ * 也可以用手机/电脑的二维码 —— 指向发布页，并写出这台电视该下哪个 ABI 的安装包。
  */
 @Composable
 fun UpdateBlockedFallback(
     state: UpdateUiState.Failed,
-    onExportUsb: () -> Unit,
-    onOpenExported: (String) -> Unit,
     onRetry: () -> Unit,
     onOpenRelease: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hasUsb: Boolean = false,
 ) {
     val check = (state.retry as? UpdateUiState.ReadyToInstall)?.check
         ?: (state.retry as? UpdateUiState.Available)?.check
@@ -256,24 +253,11 @@ fun UpdateBlockedFallback(
         Text("更新没有装上", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
         Text("这台电视不让应用自己安装更新", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "安装包已经下载并校验通过。系统没有可用的安装确认页，也打不开「安装未知应用」设置，只能换个办法装。",
+            "安装包已经下载并校验通过，仍保留在应用内。请稍后重试系统安装，或通过发布页重新下载。",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onExportUsb, enabled = hasUsb,
-                    modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50)),
-                ) { Text(if (hasUsb) "导出到 U 盘" else "导出到 U 盘（插上 U 盘后可选）") }
-                state.exportedPath?.let { path ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { onOpenExported(path) },
-                        modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50)),
-                    ) { Text("用文件管理器打开") }
-                }
                 OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().tvFocus(RoundedCornerShape(50))) {
                     Text("再试一次系统安装")
                 }

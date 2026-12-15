@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.github.mytv.box.BuildConfig
@@ -168,6 +169,7 @@ class UpdateRepository(
     fun download(asset: ApkAsset, versionCode: Int): Flow<DownloadProgress> = channelFlow {
         withContext(Dispatchers.IO) {
             if (!enabled) error("调试版不检查更新")
+            deleteExportedCopy()
             dir.mkdirs()
             val target = File(dir, "myBox-$versionCode.apk")
             val part = File(dir, target.name + ".part")
@@ -449,77 +451,26 @@ class UpdateRepository(
     }
 
     /**
-     * Action 回退：用 FileProvider 的 content:// + 读权限 + clipData 拉起系统安装器。
-     * Manifest 的 file_paths 已覆盖 files/updates（下载目录）和 cache/updates（旧版拷贝），
-     * 优先直接用原文件；地址拿不到时再复制一份兜底。
+     * Action 回退：先用 FileProvider 的 content:// + 读权限 + clipData 拉起系统安装器；
+     * content:// 拉不起时再按老 ROM 的兼容路径尝试 file://。原文件始终留在私有下载目录。
      */
-    private fun launchApkIntent(file: File): Boolean {
-        val uri = providerUri(file) ?: providerCopy(file)?.let { providerUri(it) } ?: return false
-        val clip = android.content.ClipData.newRawUri("myBox update", uri)
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(flags)
-            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-            .apply { clipData = clip }
-        if (tryStartActivity(view)) return true
-        // 老 ROM 只注册 ACTION_INSTALL_PACKAGE；带 mimeType 才能匹配 AOSP 安装器声明的 intent-filter
-        val install = Intent(Intent.ACTION_INSTALL_PACKAGE)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(flags)
-            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-            .putExtra(Intent.EXTRA_RETURN_RESULT, false)
-            .apply { clipData = clip }
-        return tryStartActivity(install)
+    private fun launchApkIntent(file: File): Boolean = launchApkIntent(file, providerUri(file))
+
+    internal fun launchApkIntent(file: File, contentUri: Uri?): Boolean {
+        contentUri?.let { uri ->
+            if (launchApkIntents(uri)) return true
+        }
+        UpdateInstallPolicy.allowFileUriExposure()
+        return launchApkIntents(Uri.fromFile(file))
     }
+
+    private fun launchApkIntents(uri: Uri): Boolean =
+        UpdateInstallPolicy.apkInstallIntents(uri).any { intent -> tryStartActivity(intent) }
 
     /** FileProvider authority 与 AndroidManifest 的 `${applicationId}.fileprovider` 一致。 */
-    private fun providerUri(file: File): android.net.Uri? = runCatching {
+    private fun providerUri(file: File): Uri? = runCatching {
         androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }.getOrNull()
-
-    /** 原文件不在 FileProvider 覆盖范围内时的退路：复制到 cache/updates 再给 content://。 */
-    private fun providerCopy(file: File): File? = runCatching {
-        val safeDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val out = File(safeDir, file.name)
-        if (!out.isFile || out.length() != file.length()) file.copyTo(out, overwrite = true)
-        out
-    }.getOrNull()
-
-    /** 「用文件管理器打开」：同样的 content:// 地址，交给系统文件管理器。复制可能很大，放到 IO 线程。 */
-    suspend fun openInFileManager(file: File): Boolean = withContext(Dispatchers.IO) {
-        val uri = providerUri(file) ?: providerCopy(file)?.let { providerUri(it) } ?: return@withContext false
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            .apply { clipData = android.content.ClipData.newRawUri("myBox update", uri) }
-        tryStartActivity(intent)
-    }
-
-    /** 有 U 盘（可移动卷）时它的应用私有目录；没有返回空。 */
-    fun usbTargets(): List<File> = runCatching {
-        val dirs = context.getExternalFilesDirs(null).orEmpty().filterNotNull()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val volumes = context.getSystemService(android.os.storage.StorageManager::class.java)
-                ?.storageVolumes.orEmpty().filter { it.isRemovable }
-            volumes.mapNotNull { it.directory }.flatMap { vol -> dirs.filter { d -> d.path.startsWith(vol.path) } }
-        } else {
-            // 老系统没有 StorageVolume.directory：第二块起当作可移动卷
-            dirs.drop(1)
-        }
-    }.getOrDefault(emptyList())
-
-    /** 导出到 U 盘（设计稿 S22「电视上的退路」）；返回保存路径。 */
-    suspend fun exportToUsb(file: File): String? = withContext(Dispatchers.IO) {
-        usbTargets().firstOrNull()?.let { dir ->
-            runCatching {
-                dir.mkdirs()
-                val target = File(dir, file.name)
-                file.copyTo(target, overwrite = true)
-                target.absolutePath
-            }.getOrNull()
-        }
-    }
 
     /**
      * 走系统 PackageInstaller 会话安装。APK 字节直接写入私有 session，不经过 FileProvider，
@@ -570,7 +521,7 @@ class UpdateRepository(
 
     /**
      * 打开「安装未知应用」授权页。各 ROM 的设置页面不一样，按候选列表逐级退；
-     * 全部打不开时由调用方先试着把安装包交给 ROM 安装器，再导出提示手动安装。
+     * 全部打不开时由调用方先试着把安装包交给 ROM 安装器，再提示稍后重试。
      */
     suspend fun openInstallPermissionSettings(): Boolean {
         for (intent in UpdateInstallPolicy.permissionSettingsIntents(context.packageName)) {
@@ -597,21 +548,21 @@ class UpdateRepository(
         false
     }
 
-    /** 把更新包复制到外部目录供文件管理器安装，返回路径；失败返回 null。 */
-    suspend fun exportForManualInstall(file: File): String? = withContext(Dispatchers.IO) {
-        try {
-            val directory = context.getExternalFilesDir(null) ?: context.filesDir
-            val target = File(directory, file.name)
-            file.copyTo(target, overwrite = true)
-            target.absolutePath
-        } catch (error: Exception) {
-            Log.w(TAG, "导出更新包失败", error)
-            null
-        }
+    /** 清理旧版本兜底导出到外部目录（或 filesDir 根目录）的 APK；不动 updates/ 里的待安装包。 */
+    fun deleteExportedCopy() {
+        val exportedName = Regex("^myBox-\\d+\\.apk$")
+        listOfNotNull(context.getExternalFilesDir(null), context.filesDir)
+            .distinctBy { it.absolutePath }
+            .forEach { directory ->
+                runCatching {
+                    directory.listFiles()?.filter { exportedName.matches(it.name) }?.forEach { it.delete() }
+                }.onFailure { Log.w(TAG, "清理旧版本导出的更新包失败", it) }
+            }
     }
 
     /** 自更新完成、新进程起来后删掉已经装过的安装包。 */
     fun cleanUpDownloads() {
+        deleteExportedCopy()
         runCatching { dir.listFiles()?.forEach { it.delete() } }
     }
 
@@ -619,7 +570,6 @@ class UpdateRepository(
         private const val TAG = "UpdateRepository"
         private const val MANIFEST_SCHEMA = "mybox.update"
         private const val USER_AGENT = "myBox-Android"
-        private const val APK_MIME = "application/vnd.android.package-archive"
         private const val PROBE_TTL_MS = 5 * 60 * 1000L
         private const val PROBE_TIMEOUT_MS = 3_000L
 

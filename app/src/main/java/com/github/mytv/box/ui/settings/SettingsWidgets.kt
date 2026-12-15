@@ -378,7 +378,6 @@ fun AboutHeader() {
 fun UpdateCard(ui: SettingsUiState, env: SettingsEnv) {
     val updates = env.vm.container.updates
     val context = LocalContext.current
-    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
     SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             UpdatePanel(
@@ -392,14 +391,6 @@ fun UpdateCard(ui: SettingsUiState, env: SettingsEnv) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 },
-                onOpenExported = updates::openExported,
-                onCopyPath = { path ->
-                    runCatching {
-                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("安装包路径", path))
-                    }
-                },
-                onExportUsb = updates::exportToUsb,
-                hasUsb = updates.hasUsb(),
             )
         }
     }
@@ -413,10 +404,6 @@ fun UpdatePanel(
     onInstall: () -> Unit,
     onCancel: () -> Unit = {},
     onOpenRelease: (String) -> Unit = {},
-    onOpenExported: (String) -> Unit = {},
-    onCopyPath: (String) -> Unit = {},
-    onExportUsb: () -> Unit = {},
-    hasUsb: Boolean = false,
 ) {
     val focus = Modifier.tvFocus(RoundedCornerShape(50))
     when (state) {
@@ -475,18 +462,6 @@ fun UpdatePanel(
             Text(state.message, color = MaterialTheme.colorScheme.error)
             state.durationMs?.let {
                 Text("检查用了 ${"%.1f".format(it / 1000.0)} 秒", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            state.exportedPath?.let { path ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { onCopyPath(path) }) { Text("复制路径") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onOpenExported(path) }, modifier = focus) { Text("用文件管理器打开") }
-                    OutlinedButton(onClick = onExportUsb, enabled = hasUsb, modifier = focus) {
-                        Text(if (hasUsb) "导出到 U 盘" else "插上 U 盘后可选")
-                    }
-                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(

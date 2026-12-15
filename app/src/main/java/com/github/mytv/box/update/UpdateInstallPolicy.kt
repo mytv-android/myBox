@@ -5,10 +5,36 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.StrictMode
 import android.provider.Settings
 
 /** 应用内更新安装的系统策略与状态文案。 */
 object UpdateInstallPolicy {
+    const val APK_MIME = "application/vnd.android.package-archive"
+
+    /** 先 VIEW 再 INSTALL_PACKAGE；老 ROM 常常只注册后一个 Action。 */
+    fun apkInstallIntents(uri: Uri): List<Intent> {
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            if (uri.scheme == "content") Intent.FLAG_GRANT_READ_URI_PERMISSION else 0
+        return listOf(Intent.ACTION_VIEW, Intent.ACTION_INSTALL_PACKAGE).map { action ->
+            Intent(action)
+                .setDataAndType(uri, APK_MIME)
+                .addFlags(flags)
+                .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                .apply {
+                    if (action == Intent.ACTION_INSTALL_PACKAGE) putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                }
+                .apply { clipData = android.content.ClipData.newRawUri("myBox update", uri) }
+        }
+    }
+
+    /** 少数老 ROM 只接受 file://；Android N+ 默认拦截，最后兜底时临时放行。 */
+    fun allowFileUriExposure() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
+        }
+    }
+
     fun canInstallPackages(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
