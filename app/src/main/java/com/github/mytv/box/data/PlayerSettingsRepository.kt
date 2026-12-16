@@ -159,6 +159,8 @@ data class PlayerSettings(
     val pip: Boolean = true,
     /** 控制层隐藏时在视频底部显示细进度条（`player_progress_bar`）。 */
     val showBottomProgress: Boolean = false,
+    /** 后台听（`player_background_listen`）：离开应用或熄屏时只输出音频，与画中画二选一。 */
+    val backgroundListen: Boolean = false,
     /** 字幕字号，百分比 50–200（`subtitle_text_size`；M3 存 sp，这里存相对默认字号的百分比）。 */
     val subtitleSize: Int = 100,
     /** 字幕时间偏移，毫秒，正数 = 字幕推后（`subtitle_time_delay`）。 */
@@ -200,6 +202,7 @@ class PlayerSettingsRepository(private val context: Context) {
         val autoRotate = booleanPreferencesKey("play_auto_rotate")
         val pip = booleanPreferencesKey("play_pip")
         val bottomProgress = booleanPreferencesKey("player_progress_bar")
+        val backgroundListen = booleanPreferencesKey("player_background_listen")
         val subtitleSize = intPreferencesKey("subtitle_text_size")
         val subtitleDelay = longPreferencesKey("subtitle_time_delay")
         val external = intPreferencesKey("play_external")
@@ -253,6 +256,7 @@ class PlayerSettingsRepository(private val context: Context) {
     suspend fun setAutoRotate(enabled: Boolean) = edit { it.copy(autoRotate = enabled) }
     suspend fun setPip(enabled: Boolean) = edit { it.copy(pip = enabled) }
     suspend fun setShowBottomProgress(enabled: Boolean) = edit { it.copy(showBottomProgress = enabled) }
+    suspend fun setBackgroundListen(enabled: Boolean) = edit { it.copy(backgroundListen = enabled) }
     suspend fun setSubtitleSize(percent: Int) = edit { it.copy(subtitleSize = percent.coerceIn(50, 200)) }
     suspend fun setSubtitleDelay(ms: Long) = edit { it.copy(subtitleDelayMs = ms.coerceIn(-30_000, 30_000)) }
     suspend fun setExternalPlayer(code: Int) = edit { it.copy(externalPlayer = code) }
@@ -267,14 +271,14 @@ class PlayerSettingsRepository(private val context: Context) {
 
     // ---- 恢复本组默认（设计稿 S18）----
 
-    /** 播放组：倍速、步长、画面、解码、渲染、直通、连播、跳过、旋转、画中画、底部进度条、外部播放器、自动换源。 */
+    /** 播放组：倍速、步长、画面、解码、渲染、直通、连播、跳过、旋转、画中画、底部进度条、后台听、外部播放器、自动换源。 */
     suspend fun resetPlayback() = edit { d ->
         val def = PlayerSettings()
         d.copy(
             speed = def.speed, longPressSpeed = def.longPressSpeed, timeStepSec = def.timeStepSec, aspect = def.aspect,
             render = def.render, kernel = def.kernel, decoder = def.decoder, audioPassthrough = def.audioPassthrough, autoNext = def.autoNext,
             autoSkip = def.autoSkip, autoRotate = def.autoRotate, pip = def.pip, externalPlayer = def.externalPlayer,
-            showBottomProgress = def.showBottomProgress, autoChangeMode = def.autoChangeMode,
+            showBottomProgress = def.showBottomProgress, backgroundListen = def.backgroundListen, autoChangeMode = def.autoChangeMode,
         )
     }
 
@@ -301,6 +305,7 @@ class PlayerSettingsRepository(private val context: Context) {
             put("play_auto_next", s.autoNext.toString())
             put("play_auto_skip", s.autoSkip.toString())
             put("player_progress_bar", s.showBottomProgress.toString())
+            put("player_background_listen", s.backgroundListen.toString())
             put("auto_change_source", s.autoChangeSource.toString())
             put("auto_change_mode", s.autoChangeMode.name)
             put("parse_default", s.parseDefault)
@@ -341,6 +346,7 @@ class PlayerSettingsRepository(private val context: Context) {
             autoNext = b("play_auto_next") ?: s.autoNext,
             autoSkip = b("play_auto_skip") ?: s.autoSkip,
             showBottomProgress = b("player_progress_bar") ?: s.showBottomProgress,
+            backgroundListen = b("player_background_listen") ?: s.backgroundListen,
             autoChangeMode = v["auto_change_mode"]?.let { n -> AutoChangeMode.entries.firstOrNull { it.name == n } }
                 ?: b("auto_change_source")?.let { if (it) AutoChangeMode.Auto else AutoChangeMode.Off }
                 ?: s.autoChangeMode,
@@ -403,6 +409,7 @@ class PlayerSettingsRepository(private val context: Context) {
         this[Keys.autoRotate] = s.autoRotate
         this[Keys.pip] = s.pip
         this[Keys.bottomProgress] = s.showBottomProgress
+        this[Keys.backgroundListen] = s.backgroundListen
         this[Keys.subtitleSize] = s.subtitleSize
         this[Keys.subtitleDelay] = s.subtitleDelayMs
         this[Keys.external] = s.externalPlayer
@@ -446,6 +453,7 @@ class PlayerSettingsRepository(private val context: Context) {
         autoRotate = this[Keys.autoRotate] ?: true,
         pip = this[Keys.pip] ?: true,
         showBottomProgress = this[Keys.bottomProgress] ?: false,
+        backgroundListen = this[Keys.backgroundListen] ?: false,
         subtitleSize = this[Keys.subtitleSize] ?: 100,
         subtitleDelayMs = this[Keys.subtitleDelay] ?: 0L,
         externalPlayer = this[Keys.external] ?: 0,

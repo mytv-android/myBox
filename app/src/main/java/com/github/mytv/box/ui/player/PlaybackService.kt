@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -42,14 +44,17 @@ class PlaybackService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var session: MediaSessionCompat? = null
-    private var player: Player? = null
+    private var player: KernelPlayer? = null
     private var artwork: Bitmap? = null
     private var artworkUrl: String? = null
+    private var backgroundListen = false
+    private var backgroundActive = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
-    private val listener = object : Player.Listener {
+    private val listener = object : KernelListener {
         override fun onIsPlayingChanged(isPlaying: Boolean) = refresh()
-        override fun onPlaybackStateChanged(playbackState: Int) = refresh()
-        override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) = refresh()
+        override fun onPlaybackStateChanged(state: Int) = refresh()
     }
 
     private val callback = object : MediaSessionCompat.Callback() {
@@ -72,6 +77,8 @@ class PlaybackService : Service() {
             setCallback(callback)
             isActive = true
         }
+        backgroundListen = pendingListen
+        backgroundActive = pendingBackground
         attach(pendingPlayer)
         refresh()
     }
@@ -94,6 +101,7 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         player?.removeListener(listener)
         player = null
+        releaseLocks()
         session?.isActive = false
         session?.release()
         session = null
@@ -102,7 +110,7 @@ class PlaybackService : Service() {
         super.onDestroy()
     }
 
-    private fun attach(p: Player?) {
+    private fun attach(p: KernelPlayer?) {
         if (player === p) return
         player?.removeListener(listener)
         player = p
@@ -128,12 +136,13 @@ class PlaybackService : Service() {
 
     /** 按当前播放状态刷新会话与通知；播放器不在或页面已经离开时退出。 */
     private fun refresh() {
-        val p = player ?: run { stopSelf(); return }
+        val p = player ?: run { releaseLocks(); stopSelf(); return }
         val meta = pendingMeta
         loadArtwork(meta?.pic)
 
         val duration = p.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
         val playing = p.isPlaying
+        updateLocks(p)
         val state = when {
             p.playbackState == Player.STATE_BUFFERING -> PlaybackStateCompat.STATE_BUFFERING
             playing -> PlaybackStateCompat.STATE_PLAYING
@@ -208,6 +217,39 @@ class PlaybackService : Service() {
             .build()
     }
 
+    /** 后台听：应用在后台且正在播放时持有 CPU / Wi-Fi 唤醒锁，熄屏后音频不断。 */
+    private fun updateLocks(p: KernelPlayer) {
+        if (backgroundListen && backgroundActive && p.isPlaying) acquireLocks() else releaseLocks()
+    }
+
+    private fun acquireLocks() {
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(PowerManager::class.java)
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, LOCK_TAG).apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        }
+        runCatching {
+            if (wifiLock == null) {
+                val wm = applicationContext.getSystemService(WifiManager::class.java)
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, LOCK_TAG).apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+        runCatching { wifiLock?.takeIf { it.isHeld }?.release() }
+        wakeLock = null
+        wifiLock = null
+    }
+
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) != null) return
@@ -226,29 +268,53 @@ class PlaybackService : Service() {
         private const val ACTION_REWIND = "com.github.mytv.box.playback.REWIND"
         private const val ACTION_FORWARD = "com.github.mytv.box.playback.FORWARD"
         private const val ACTION_STOP = "com.github.mytv.box.playback.STOP"
+        private const val LOCK_TAG = "mybox:backgroundListen"
 
         @Volatile private var current: PlaybackService? = null
-        @Volatile private var pendingPlayer: Player? = null
+        @Volatile private var pendingPlayer: KernelPlayer? = null
         @Volatile private var pendingMeta: PlaybackMeta? = null
+        @Volatile private var pendingListen = false
+        @Volatile private var pendingBackground = false
 
         /** 播放页拿着播放器时调用；服务没起来就现在起来。 */
-        fun bind(context: Context, player: Player, meta: PlaybackMeta?) {
+        fun bind(context: Context, player: KernelPlayer, meta: PlaybackMeta?, backgroundListen: Boolean = false) {
             pendingPlayer = player
             pendingMeta = meta
-            current?.let { it.attach(player); it.refresh() }
+            pendingListen = backgroundListen
+            current?.let {
+                it.attach(player)
+                it.backgroundListen = backgroundListen
+                it.refresh()
+            }
             runCatching { ContextCompat.startForegroundService(context, Intent(context, PlaybackService::class.java)) }
         }
 
-        /** 换集、换片时只更新标题封面。 */
-        fun update(meta: PlaybackMeta?) {
+        /** 换集、换片或改了后台听开关时更新会话。 */
+        fun update(meta: PlaybackMeta?, backgroundListen: Boolean? = null) {
             pendingMeta = meta
-            current?.let { it.attach(pendingPlayer); it.refresh() }
+            if (backgroundListen != null) pendingListen = backgroundListen
+            current?.let {
+                it.attach(pendingPlayer)
+                if (backgroundListen != null) it.backgroundListen = backgroundListen
+                it.refresh()
+            }
+        }
+
+        /** 播放页进出后台时调用：只有后台听开启且在后台播放时才持唤醒锁。 */
+        fun setBackgroundActive(active: Boolean) {
+            pendingBackground = active
+            current?.let {
+                it.backgroundActive = active
+                it.refresh()
+            }
         }
 
         /** 离开播放页：通知和前台服务一起收掉。 */
         fun unbind() {
             pendingPlayer = null
             pendingMeta = null
+            pendingListen = false
+            pendingBackground = false
             current?.let {
                 it.stopForeground(STOP_FOREGROUND_REMOVE)
                 it.stopSelf()

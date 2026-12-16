@@ -70,6 +70,8 @@ class FsPlayerEngine(
     private var speedValue = 1f
     private var subtitleDelayMs = 0L
     private var liveValue = false
+    private var audioOnly = false
+    private var videoStreamIndex = -1
     private var videoSizeValue = VideoSize.UNKNOWN
     private var videoFormatValue: Format? = null
     private var tracksValue = Tracks.EMPTY
@@ -218,6 +220,22 @@ class FsPlayerEngine(
         if (prepared) runCatching { fs?.setSubtitleExtraDelay(delayMs / 1000f) }
     }
 
+    override fun setAudioOnly(enabled: Boolean) {
+        if (audioOnly == enabled) return
+        audioOnly = enabled
+        val player = fs ?: return
+        if (enabled) {
+            val video = runCatching { player.getSelectedTrack(ITrackInfo.MEDIA_TRACK_TYPE_VIDEO) }.getOrNull()
+                ?.takeIf { it >= 0 } ?: defaultTrack[C.TRACK_TYPE_VIDEO] ?: videoStreamIndex
+            selectedTrack.remove(C.TRACK_TYPE_VIDEO)
+            if (video >= 0) runCatching { player.deselectTrack(video) }
+        } else {
+            val video = defaultTrack[C.TRACK_TYPE_VIDEO] ?: videoStreamIndex
+            if (video >= 0) runCatching { player.selectTrack(video) }
+        }
+        refreshTracks()
+    }
+
     override fun selectTrack(option: TrackOption) {
         val index = option.group.getTrackFormat(option.index).id?.substringAfter("fs:")?.toIntOrNull() ?: return
         val type = option.group.type
@@ -229,6 +247,7 @@ class FsPlayerEngine(
     }
 
     override fun selectAutomatic(type: Int) {
+        if (type == C.TRACK_TYPE_VIDEO && audioOnly) return
         deselectCurrent(type)
         val index = defaultTrack[type] ?: -1
         if (index >= 0) runCatching { fs?.selectTrack(index) }
@@ -398,6 +417,7 @@ class FsPlayerEngine(
             player.setOption(FSPlayer.OPT_CATEGORY_PLAYER, "mediacodec-hevc", 1L)
             player.setOption(FSPlayer.OPT_CATEGORY_PLAYER, "mediacodec-handle-resolution-change", 1L)
         }
+        player.setOption(FSPlayer.OPT_CATEGORY_PLAYER, "vn", if (audioOnly) 1L else 0L)
         player.setOption(FSPlayer.OPT_CATEGORY_FORMAT, "timeout", 15_000_000L)
         player.setOption(FSPlayer.OPT_CATEGORY_FORMAT, "fflags", "+fastseek")
         player.setOption(FSPlayer.OPT_CATEGORY_FORMAT, "analyzeduration", 1_000_000L)
@@ -428,6 +448,7 @@ class FsPlayerEngine(
     private fun refreshTracks() {
         val player = fs ?: return
         val infos = runCatching { player.trackInfo }.getOrNull().orEmpty()
+        videoStreamIndex = infos.indexOfFirst { it.trackType == ITrackInfo.MEDIA_TRACK_TYPE_VIDEO }
         val groups = mutableListOf<Tracks.Group>()
         infos.forEachIndexed { index, info ->
             val type = when (info.trackType) {

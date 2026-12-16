@@ -33,4 +33,24 @@ class PlayerSettingsRepositoryTest {
         repository.resetPlayback()
         assertFalse(repository.settings.first().showBottomProgress)
     }
+
+    @Test
+    fun `后台听默认关闭，可持久化、同步并随播放设置恢复默认`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = PlayerSettingsRepository(context)
+        repository.resetPlayback()
+
+        assertFalse(repository.settings.first().backgroundListen)
+
+        repository.setBackgroundListen(true)
+        assertTrue(repository.settings.first().backgroundListen)
+        assertTrue(repository.syncable().getValue("player_background_listen").toBoolean())
+
+        repository.applySyncable(mapOf("player_background_listen" to "false"))
+        assertFalse(repository.settings.first().backgroundListen)
+
+        repository.setBackgroundListen(true)
+        repository.resetPlayback()
+        assertFalse(repository.settings.first().backgroundListen)
+    }
 }

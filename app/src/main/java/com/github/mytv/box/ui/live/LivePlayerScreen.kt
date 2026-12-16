@@ -108,6 +108,7 @@ import com.github.mytv.box.ui.player.ImmersiveMode
 import com.github.mytv.box.ui.player.KernelPlayer
 import com.github.mytv.box.ui.player.KeepScreenOn
 import com.github.mytv.box.ui.player.KeyHints
+import com.github.mytv.box.ui.player.BackgroundListenEffect
 import com.github.mytv.box.ui.player.MediaSessionEffect
 import com.github.mytv.box.ui.player.PlaybackMeta
 import com.github.mytv.box.ui.player.OrientationLock
@@ -216,9 +217,11 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
     KeepScreenOn(true)
     OrientationLock(if (!tv) true else null)
     MediaSessionEffect(
-        player.exoPlayer,
+        player,
         meta = ui.playing?.channel?.let { PlaybackMeta(it.name, "直播", it.logo) },
+        backgroundListen = settings.backgroundListen,
     )
+    BackgroundListenEffect(player, settings.backgroundListen)
     // 系统媒体通知需要 Android 13 的通知权限
     val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(ui.playing != null) {
@@ -228,7 +231,7 @@ private fun LivePlayerContent(container: AppContainer, vm: LiveViewModel, ui: Li
             notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    PipController(player, settings.pip, { pb.aspect }, 10_000)
+    PipController(player, settings.pip && !settings.backgroundListen, { pb.aspect }, 10_000)
 
     // 换台 / 换线后信息条停留 4 秒
     val playing = ui.playing

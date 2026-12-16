@@ -52,6 +52,8 @@ interface KernelPlayer {
     fun seekToDefaultPosition()
     fun setPlaybackSpeed(speed: Float)
     fun setSubtitleDelayMs(delayMs: Long)
+    /** 后台听：关掉视频轨只解码音频，回到前台再恢复。 */
+    fun setAudioOnly(enabled: Boolean)
     fun selectTrack(option: TrackOption)
     fun selectAutomatic(type: Int)
     fun disableText()
@@ -117,6 +119,12 @@ class Media3KernelPlayer(
     override fun seekToDefaultPosition() = p.seekToDefaultPosition()
     override fun setPlaybackSpeed(speed: Float) = p.setPlaybackSpeed(speed)
     override fun setSubtitleDelayMs(delayMs: Long) { engine?.subtitleDelay?.delayMs = delayMs }
+
+    override fun setAudioOnly(enabled: Boolean) {
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+            .build()
+    }
 
     override fun selectTrack(option: TrackOption) {
         val type = option.group.type

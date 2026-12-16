@@ -719,9 +719,11 @@ private fun PlayerContent(
         ImmersiveMode(!portraitLayout)
         KeepScreenOn(pb.isPlaying || pb.buffering)
         MediaSessionEffect(
-            player.exoPlayer,
+            player,
             meta = PlaybackMeta(ui.title, ui.episodeName.takeIf { ui.isVod && it.isNotBlank() }, ui.pic),
+            backgroundListen = settings.backgroundListen,
         )
+        BackgroundListenEffect(player, settings.backgroundListen)
         // 系统媒体通知需要 Android 13 的通知权限；起播时问一次，拒绝也不影响播放
         val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
         LaunchedEffect(media != null) {
@@ -731,7 +733,7 @@ private fun PlayerContent(
                 notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        PipController(player, settings.pip && media != null, { pb.aspect }, stepMs)
+        PipController(player, settings.pip && !settings.backgroundListen && media != null, { pb.aspect }, stepMs)
 
         // 返回：每次只关最上面一层（面板 › 锁 › 控制层 › 全屏 › 页面）
         var backProgress by remember { mutableFloatStateOf(0f) }

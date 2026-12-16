@@ -656,6 +656,7 @@ class SyncLocalData(
             "use_hosts" to "使用配置里的 hosts", "proxy_mode" to "代理", "user_agent" to "默认 User-Agent",
             "play_speed" to "默认倍速", "play_long_press_speed" to "长按倍速", "play_time_step" to "快进步长", "play_scale" to "画面比例",
             "play_auto_next" to "自动播放下一集", "play_auto_skip" to "跳过片头片尾", "player_progress_bar" to "播放时显示进度条",
+            "player_background_listen" to "后台听",
             "auto_change_source" to "播放失败自动换源",
             "parse_default" to "默认解析", "subtitle_text_size" to "字幕大小", "subtitle_time_delay" to "字幕延迟", "danmu_open" to "弹幕",
             "danmu_max_line" to "弹幕行数", "danmu_speed" to "弹幕速度", "danmu_alpha" to "弹幕透明度", "danmu_size_scale" to "弹幕字号",

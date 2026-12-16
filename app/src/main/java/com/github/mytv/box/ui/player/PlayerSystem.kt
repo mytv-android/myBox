@@ -33,6 +33,9 @@ import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
@@ -259,15 +262,46 @@ fun PipController(player: Player, enabled: Boolean, aspect: () -> Float, stepMs:
  * 会话和前台服务都在 [PlaybackService] 里，这里只负责在播放页进出时交接播放器。
  */
 @Composable
-fun MediaSessionEffect(player: Player?, meta: PlaybackMeta? = null) {
+fun MediaSessionEffect(player: KernelPlayer?, meta: PlaybackMeta? = null, backgroundListen: Boolean = false) {
     val context = LocalContext.current
     val latestMeta by rememberUpdatedState(meta)
     DisposableEffect(player) {
-        if (player != null) PlaybackService.bind(context, player, latestMeta)
+        if (player != null) PlaybackService.bind(context, player, latestMeta, backgroundListen)
         onDispose { PlaybackService.unbind() }
     }
-    LaunchedEffect(player, meta) {
-        if (player != null) PlaybackService.update(latestMeta)
+    LaunchedEffect(player, meta, backgroundListen) {
+        if (player != null) PlaybackService.update(latestMeta, backgroundListen)
+    }
+}
+
+/**
+ * 后台听：开启后离开应用或熄屏时切到纯音频解码，由 [PlaybackService] 持唤醒锁并通过媒体控制继续输出声音；
+ * 回到前台恢复画面。画中画与后台听二选一，由调用方决定是否进入画中画。
+ */
+@Composable
+fun BackgroundListenEffect(player: KernelPlayer, enabled: Boolean) {
+    val owner = LocalLifecycleOwner.current
+    val latestEnabled by rememberUpdatedState(enabled)
+    DisposableEffect(owner, player, enabled) {
+        var background = false
+        fun applyBackground(on: Boolean) {
+            background = on
+            player.setAudioOnly(on)
+            PlaybackService.setBackgroundActive(on)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> if (latestEnabled) applyBackground(true)
+                Lifecycle.Event.ON_START -> if (background) applyBackground(false)
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        if (latestEnabled && !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) applyBackground(true)
+        onDispose {
+            if (background) applyBackground(false)
+            owner.lifecycle.removeObserver(observer)
+        }
     }
 }
 

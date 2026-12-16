@@ -371,9 +371,26 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                 player.showBottomProgress, keywords = "player_progress_bar 底部 进度条 常显",
             ) { v -> vm.launch { playerSettings.setShowBottomProgress(v) } },
         )
+        add(
+            ToggleItem(
+                "playback.backgroundListen", "后台听",
+                "开启后离开应用或熄屏时只播放声音，可通过通知栏 / 锁屏的媒体控制播放和暂停；与画中画二选一",
+                player.backgroundListen, keywords = "player_background_listen 后台播放 后台听 熄屏 锁屏 音频 mediaControl MediaSession 画中画",
+            ) { v ->
+                vm.launch {
+                    playerSettings.edit { it.copy(backgroundListen = v, pip = if (v) false else it.pip) }
+                }
+            },
+        )
         if (!env.tv) {
             add(ToggleItem("playback.rotate", "自动横屏", "横向视频全屏时自动转成横屏", player.autoRotate, keywords = "play_auto_rotate 旋转") { v -> vm.launch { playerSettings.setAutoRotate(v) } })
-            add(ToggleItem("playback.pip", "画中画", "播放时回到桌面，视频缩成小窗继续播", player.pip, keywords = "play_pip 小窗") { v -> vm.launch { playerSettings.setPip(v) } })
+            add(
+                ToggleItem("playback.pip", "画中画", "播放时回到桌面，视频缩成小窗继续播；与后台听二选一", player.pip, keywords = "play_pip 小窗 后台听") { v ->
+                    vm.launch {
+                        playerSettings.edit { it.copy(pip = v, backgroundListen = if (v) false else it.backgroundListen) }
+                    }
+                },
+            )
         }
         add(SettingSection("playback.error", "出错时"))
         add(
