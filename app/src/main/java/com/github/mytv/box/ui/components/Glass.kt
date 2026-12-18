@@ -120,7 +120,7 @@ fun AmbientScaffold(
         AmbientBackdrop(ambient, Modifier.fillMaxSize(), shade)
         CompositionLocalProvider(LocalOnAmbient provides !tv) {
             Scaffold(
-                modifier = Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.nestedScroll(behavior.nestedScrollConnection)),
+                modifier = Modifier.fillMaxSize().then(if (tv || topBar != null) Modifier else Modifier.nestedScroll(behavior.nestedScrollConnection)),
                 containerColor = Color.Transparent,
                 topBar = topBar ?: {
                     if (tv) {

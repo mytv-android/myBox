@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 
 /** 系统入口的「继续观看」规则：选哪几部、文字怎么写、点开的地址。 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class ContinueWatchingTest {
     private fun rec(
         id: String,

@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /** 电视 Watch Next 行的同步：加、改、删，用户在主屏上移除的不硬塞回去，没有 TV provider 时什么也不做。 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class WatchNextPublisherTest {
     /** 内存里的 TvProvider：只实现 watch_next_program 表。 */
     class FakeTvProvider : ContentProvider() {

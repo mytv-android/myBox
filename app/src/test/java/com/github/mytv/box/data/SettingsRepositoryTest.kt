@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class SettingsRepositoryTest {
     @Test
     fun `电视侧栏配置写入DataStore并能单独或随外观恢复默认`() = runBlocking {

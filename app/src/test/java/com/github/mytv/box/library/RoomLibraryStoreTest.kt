@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 
 /** media.db 里的影视库：合并、锁定字段、忽略、删文件、指纹，以及不带 TMDB 的整轮扫描。 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class RoomLibraryStoreTest {
     private lateinit var db: MediaDatabase
     private lateinit var store: RoomLibraryStore

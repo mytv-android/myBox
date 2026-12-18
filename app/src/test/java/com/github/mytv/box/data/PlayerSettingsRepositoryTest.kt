@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class PlayerSettingsRepositoryTest {
     @Test
     fun `底部进度条默认关闭，可持久化、同步并随播放设置恢复默认`() = runBlocking {
