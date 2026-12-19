@@ -100,6 +100,13 @@ class SpiderSpecsTest {
         )
         // file:// 配置
         assertEquals("file:///sdcard/tv/js/a.js", SpiderSpecs.resolve("file:///sdcard/tv/config.json", "./js/a.js"))
+        assertEquals(
+            "content://docs/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fspider.jar;md5;abc",
+            SpiderSpecs.resolve(
+                "content://docs/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fconfig.json",
+                "./spider.jar;md5;abc",
+            ),
+        )
     }
 
     @Test

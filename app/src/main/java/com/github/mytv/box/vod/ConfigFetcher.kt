@@ -71,6 +71,8 @@ class ConfigLoadException(
 class ConfigFetcher(
     client: OkHttpClient,
     private val assets: ((String) -> ByteArray?)? = null,
+    /** 系统文档与已授权文件夹里的本机文件；null 时只支持 JVM 直接读取 file://。 */
+    private val localContent: ((String) -> ByteArray)? = null,
     /** Node 源（CatVodOpen `index.js.md5`）的加载器；app 注入，null 时只走普通配置。 */
     private val nodes: NodeConfigSource? = null,
 ) {
@@ -82,7 +84,7 @@ class ConfigFetcher(
     }
     // 设计稿 S01：配置下载 15 秒；爬虫 jar 的 30 秒超时在 :spider 的 JarLoader 里单独设置
     private val http = client.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
-    private val loader = TvBoxConfigLoader(client)
+    private val loader = TvBoxConfigLoader(client, localContent)
 
     data class Fetched(
         val doc: ConfigDocument,
@@ -100,7 +102,7 @@ class ConfigFetcher(
         val key = input.substringAfter(PK, "").trim().takeIf(String::isNotEmpty)
         val start = System.currentTimeMillis()
 
-        val isFile = address.startsWith("file://", ignoreCase = true)
+        val isFile = address.startsWith("file://", ignoreCase = true) || address.startsWith("content:", ignoreCase = true) || address.startsWith("/")
         val isAsset = address.startsWith("assets://", ignoreCase = true) || address.startsWith("assets/", ignoreCase = true)
         val isClan = address.startsWith("clan://", ignoreCase = true)
         onStep(0, LoadStep("下载配置", LoadStep.Status.RUNNING))
@@ -231,10 +233,26 @@ class ConfigFetcher(
     }
 
     private fun readLocal(address: String): Pair<ByteArray, String> {
+        localContent?.let { reader ->
+            val bytes = try {
+                reader(address)
+            } catch (e: IOException) {
+                val reason = if (e.message?.contains("EACCES|Permission denied".toRegex(RegexOption.IGNORE_CASE)) == true) {
+                    "没有直接读取权限，且没有找到已授权的所在文件夹"
+                } else {
+                    "文件不存在或授权已失效"
+                }
+                throw ConfigLoadException("无法读取本机文件：$address（$reason）", cause = e)
+            } catch (e: SecurityException) {
+                throw ConfigLoadException("没有读取本机文件的授权，请重新选择所在文件夹：$address", cause = e)
+            }
+            return bytes to address
+        }
+        if (address.startsWith("content:", ignoreCase = true)) throw ConfigLoadException("这个版本不支持系统文档地址")
         val file = try {
             File(URI(address))
         } catch (_: Exception) {
-            File(address.substring("file://".length))
+            File(if (address.startsWith("file://", ignoreCase = true)) address.substring("file://".length) else address)
         }
         val bytes = try {
             file.readBytes()

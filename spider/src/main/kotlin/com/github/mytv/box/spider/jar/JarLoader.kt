@@ -5,12 +5,14 @@ import com.github.catvod.crawler.Spider
 import com.github.catvod.crawler.SpiderApi
 import com.github.catvod.crawler.SpiderDebug
 import com.github.catvod.net.OkHttp
+import com.github.mytv.box.spider.AndroidLocalContentReader
 import com.github.mytv.box.spider.SpiderSpecs
 import com.github.mytv.box.tvbox.LocalEndpoint
 import com.github.mytv.box.tvbox.TvBoxException
 import dalvik.system.DexClassLoader
 import okhttp3.Request
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.lang.reflect.Method
@@ -35,6 +37,7 @@ internal class JarLoader(private val context: Context) {
     private class Loaded(val key: String, val loader: ClassLoader, val proxy: Method?)
 
     private val dir = File(context.filesDir, "spider/jar").apply { mkdirs() }
+    private val localContent = AndroidLocalContentReader(context)
     private val loaders = ConcurrentHashMap<String, Loaded>()
     private val spiders = ConcurrentHashMap<String, Spider>()
 
@@ -148,8 +151,9 @@ internal class JarLoader(private val context: Context) {
                 source.startsWith("http://", true) || source.startsWith("https://", true) -> download(source, file)
                 source.startsWith("assets") -> copy(file) { context.assets.open(source.removePrefix("assets://").removePrefix("assets/")) }
                 source.startsWith("clan://") -> download(SpiderSpecs.clanToAddress(source), file)
-                source.startsWith("file:") || source.startsWith("/") -> copy(file) { localFile(source).inputStream() }
+                source.startsWith("file:", true) || source.startsWith("content:", true) || source.startsWith("/") -> copy(file) { openLocal(source) }
                 file.isFile -> file
+                source.startsWith("./") || source.startsWith("../") -> throw TvBoxException("相对 jar 需要配置所在文件夹授权，请重新导入本机配置")
                 else -> throw TvBoxException("不支持的 jar 地址：$source")
             }
             val loaded = open(key, dex)
@@ -219,13 +223,22 @@ internal class JarLoader(private val context: Context) {
         return file
     }
 
-    private fun localFile(source: String): File {
-        val path = source.removePrefix("file://").removePrefix("file:")
-        val direct = File(path)
-        if (direct.isFile) return direct
-        val external = context.getExternalFilesDir(null)?.let { File(it, path.trimStart('/')) }
-        if (external != null && external.isFile) return external
-        throw TvBoxException("找不到本地 jar：$path")
+    private fun openLocal(source: String): InputStream {
+        try {
+            return localContent.read(source).inputStream()
+        } catch (e: FileNotFoundException) {
+            val denied = e.message?.contains("EACCES|Permission denied".toRegex(RegexOption.IGNORE_CASE)) == true
+            val reason = when {
+                source.contains("/local_configs/") -> "旧版导入没有包含同目录 jar，请重新导入原配置并授权所在文件夹"
+                denied -> "没有直接读取权限，请授权配置所在文件夹"
+                else -> "文件不存在或授权已失效，请重新选择配置所在文件夹"
+            }
+            throw TvBoxException("无法读取本地 jar：$source（$reason）", e)
+        } catch (e: SecurityException) {
+            throw TvBoxException("没有读取本地 jar 的授权，请重新选择配置所在文件夹：$source", e)
+        } catch (e: IOException) {
+            throw TvBoxException("无法读取本地 jar：$source", e)
+        }
     }
 
     private fun fetchText(url: String): String = runCatching {

@@ -1,8 +1,6 @@
 package com.github.mytv.box.ui.vod
 
-import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -95,16 +93,12 @@ import com.github.mytv.box.ui.theme.Space
 import com.github.mytv.box.ui.theme.glass
 import com.github.mytv.box.ui.theme.glassPrimary
 import com.github.mytv.box.vod.ConfigUrls
-import java.io.File
-import java.security.MessageDigest
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 添加仓库（设计稿 S02「输入配置地址」）：边输入边识别、停止输入 800 ms 后预检；最近用过的地址一点即回填；
- * 也可以从本机文件导入（SAF，复制进应用私有目录后用 file:// 加载）。
+ * 也可以从本机文件导入（SAF 长期授权；有相对引用时补选所在文件夹，直接用 content:// 加载）。
  * v0.7：品牌色网格氛围底、大标题；地址和名称是玻璃输入框，预检结果是一块玻璃面板（大号数字写站点、直播、解析、线路），
  * 「添加并加载」固定在底部。[onScan] 非空时（手机）右上角多一个「扫码」：扫到后回到这一页并填好地址。
  */
@@ -143,12 +137,42 @@ fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Un
         preview = container.sources.preview(u)
         checking = false
     }
+    var pendingLocal by remember { mutableStateOf<LocalConfigImport?>(null) }
+    var localMessage by remember { mutableStateOf<String?>(null) }
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val selected = pendingLocal
+        pendingLocal = null
+        if (tree == null || selected == null) {
+            localMessage = "没有授权所在文件夹，配置里的相对 jar 等文件仍无法读取"
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val local = completeLocalConfigImport(context, selected, tree)
+            if (local != null) {
+                url = local.url
+                if (name.isBlank()) name = local.name
+                localMessage = null
+            } else {
+                localMessage = "刚才选的配置不在这个文件夹里，请重新选择它所在的文件夹"
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val local = importLocalConfig(context, uri)
-            if (local != null) {
-                url = local.first
-                if (name.isBlank()) name = local.second
+            if (local == null) {
+                localMessage = "读不了这个文件，请重新选择"
+                return@launch
+            }
+            url = local.url
+            if (name.isBlank()) name = local.name
+            if (local.needsDirectory) {
+                pendingLocal = local
+                localMessage = "配置还引用同目录的 jar 等文件，请再授权它所在的文件夹"
+                runCatching { treePicker.launch(Uri.parse(local.url)) }
+                    .onFailure { localMessage = "系统文件夹选择器不可用，请换用支持 SAF 的设备或文件管理器" }
+            } else {
+                localMessage = null
             }
         }
     }
@@ -254,6 +278,14 @@ fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Un
                 GlassActionRow {
                     GlassAction(Icons.Rounded.FolderOpen, "本机文件", onClick = pickFile)
                     GlassAction(Icons.Rounded.AltRoute, "从电脑推送", onClick = { push = true })
+                }
+                localMessage?.let { message ->
+                    Text(
+                        message,
+                        style = NoteStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                    )
                 }
                 if (tv) {
                     Spacer(Modifier.height(20.dp))
@@ -387,20 +419,4 @@ private fun PreviewLine(icon: ImageVector, text: String, trailing: String?) {
         Text(text, style = NoteStyle, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (trailing != null) Text(trailing, style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
-}
-
-/** 把用户选的文件复制进 `files/local_configs/`，返回 file:// 地址与文件名。 */
-suspend fun importLocalConfig(context: Context, uri: Uri): Pair<String, String>? = withContext(Dispatchers.IO) {
-    runCatching {
-        val display = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        } ?: "config.json"
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
-        val dir = File(context.filesDir, "local_configs").apply { mkdirs() }
-        val hash = MessageDigest.getInstance("SHA-1").digest(bytes).take(4).joinToString("") { "%02x".format(it) }
-        val safe = display.replace(Regex("[^\\w.\\-\\u4e00-\\u9fa5]"), "_")
-        val file = File(dir, "${hash}_$safe")
-        file.writeBytes(bytes)
-        "file://" + file.absolutePath to display.substringBeforeLast('.')
-    }.getOrNull()
 }

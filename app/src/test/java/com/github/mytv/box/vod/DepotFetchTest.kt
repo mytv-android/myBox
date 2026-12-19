@@ -68,6 +68,23 @@ class DepotFetchTest {
     }
 
     @Test
+    fun `system document config resolves sibling spider through same reader`() = runTest {
+        val base = "content://docs/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fconfig.json"
+        val spider = "content://docs/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fspider.jar"
+        val reads = ArrayList<String>()
+        val fetcher = ConfigFetcher(OkHttpClient(), localContent = { address ->
+            reads += address
+            when (address) {
+                base -> """{"spider":"./spider.jar","sites":[{"key":"d","name":"豆瓣","type":3,"api":"csp_Douban"}]}""".toByteArray()
+                else -> throw java.io.FileNotFoundException(address)
+            }
+        })
+        val doc = fetcher.fetch(base).doc as ConfigDocument.Single
+        assertEquals(spider, doc.config.spider)
+        assertEquals(listOf(base), reads)
+    }
+
+    @Test
     fun `html page instead of a config gives a readable error`() = runTest {
         server.enqueue(MockResponse.Builder().body("<html><body>login</body></html>").build())
         try {

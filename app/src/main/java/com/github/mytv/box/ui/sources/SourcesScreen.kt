@@ -1,5 +1,6 @@
 package com.github.mytv.box.ui.sources
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -138,6 +139,8 @@ import com.github.mytv.box.ui.vod.EmptyState
 import com.github.mytv.box.ui.vod.RawConfigRoute
 import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.SiteAvatarShapes
+import com.github.mytv.box.ui.vod.LocalConfigImport
+import com.github.mytv.box.ui.vod.completeLocalConfigImport
 import com.github.mytv.box.ui.vod.importLocalConfig
 import com.github.mytv.box.ui.vod.latencyText
 import com.github.mytv.box.ui.vod.tvFocus
@@ -237,6 +240,24 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             snackbar.showSnackbar(if (ok) "已导出 ${subs.size} 个来源" else "导出失败")
         }
     }
+    var pendingLocal by remember { mutableStateOf<LocalConfigImport?>(null) }
+    val treeImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val selected = pendingLocal
+        pendingLocal = null
+        if (tree == null || selected == null) {
+            scope.launch { snackbar.showSnackbar("没有授权所在文件夹，未添加这个配置") }
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val local = completeLocalConfigImport(context, selected, tree)
+            if (local != null) {
+                repo.addSubscription(local.name, local.url)
+                snackbar.showSnackbar("已把文件「${local.name}」加成仓库")
+            } else {
+                snackbar.showSnackbar("刚才选的配置不在这个文件夹里，请重新选择")
+            }
+        }
+    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull() }
@@ -248,13 +269,17 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                 val n = repo.importSubscriptions(list)
                 snackbar.showSnackbar(if (n > 0) "导入了 $n 个来源" else "没有新的来源")
             } else {
-                // 不是来源列表：当成一个配置文件，复制进本机后加成仓库
+                // 不是来源列表：保留系统文档授权；有相对引用时补选所在文件夹
                 val local = importLocalConfig(context, uri)
-                if (local != null) {
-                    repo.addSubscription(local.second, local.first)
-                    snackbar.showSnackbar("已把文件「${local.second}」加成仓库")
-                } else {
+                if (local == null) {
                     snackbar.showSnackbar("读不了这个文件")
+                } else if (local.needsDirectory) {
+                    pendingLocal = local
+                    val launched = runCatching { treeImporter.launch(Uri.parse(local.url)) }.isSuccess
+                    snackbar.showSnackbar(if (launched) "配置还引用同目录的 jar 等文件，请再授权它所在的文件夹" else "系统文件夹选择器不可用")
+                } else {
+                    repo.addSubscription(local.name, local.url)
+                    snackbar.showSnackbar("已把文件「${local.name}」加成仓库")
                 }
             }
         }

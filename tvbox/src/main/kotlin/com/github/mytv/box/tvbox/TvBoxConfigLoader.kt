@@ -8,7 +8,11 @@ import java.io.File
 import java.io.IOException
 import java.net.URI
 
-class TvBoxConfigLoader(private val client: OkHttpClient) {
+class TvBoxConfigLoader(
+    private val client: OkHttpClient,
+    /** Android 的系统文档 / SAF 读取器；纯 JVM 测试不传时仍只读 file://。 */
+    private val localContent: ((String) -> ByteArray)? = null,
+) {
 
     /** Download (IO dispatcher), decode, parse. Throws TvBoxException with a readable Chinese message on failure.
      *
@@ -20,7 +24,7 @@ class TvBoxConfigLoader(private val client: OkHttpClient) {
         val address = input.substringBefore(PK_SEP).trim()
         val key = input.substringAfter(PK_SEP, "").trim().takeIf(String::isNotEmpty)
 
-        val (bytes, baseUrl) = if (address.startsWith("file://", ignoreCase = true)) {
+        val (bytes, baseUrl) = if (isLocal(address)) {
             readLocal(address)
         } else {
             download(normalize(address))
@@ -55,7 +59,7 @@ class TvBoxConfigLoader(private val client: OkHttpClient) {
     }
 
     private suspend fun fetchInclude(url: String): String? {
-        val bytes = if (url.startsWith("file://", ignoreCase = true)) {
+        val bytes = if (isLocal(url)) {
             runCatching { readLocal(url).first }.getOrNull()
         } else {
             val httpUrl = normalize(url).toHttpUrlOrNull() ?: return null
@@ -81,7 +85,18 @@ class TvBoxConfigLoader(private val client: OkHttpClient) {
     }
 
     private fun readLocal(address: String): Pair<ByteArray, String> {
-        val path = address.substring("file://".length)
+        localContent?.let { reader ->
+            val bytes = try {
+                reader(address)
+            } catch (e: IOException) {
+                throw TvBoxException("无法读取本机文件或文件授权已失效，请重新选择：$address", e)
+            } catch (e: SecurityException) {
+                throw TvBoxException("没有读取本机文件的授权，请重新选择所在文件夹：$address", e)
+            }
+            return bytes to address
+        }
+        if (address.startsWith("content:", ignoreCase = true)) throw TvBoxException("这个版本不支持系统文档地址")
+        val path = if (address.startsWith("file://", ignoreCase = true)) address.substring("file://".length) else address
         // File(URI) 能处理 %20 与 Windows 盘符；中文/空格等非法 URI 字符时退回直接取路径
         val file = try {
             File(URI(address))
@@ -97,6 +112,9 @@ class TvBoxConfigLoader(private val client: OkHttpClient) {
         }
         return bytes to address
     }
+
+    private fun isLocal(address: String): Boolean =
+        address.startsWith("file://", ignoreCase = true) || address.startsWith("content:", ignoreCase = true) || address.startsWith("/")
 
     private fun normalize(address: String): String =
         if (Regex("^[A-Za-z][A-Za-z0-9+.\\-]*://").containsMatchIn(address)) address else "http://$address"

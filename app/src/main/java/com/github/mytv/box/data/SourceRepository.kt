@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.github.mytv.box.spider.AndroidLocalContentReader
 import com.github.mytv.box.spider.SpiderSpecs
 import com.github.mytv.box.tvbox.ConfigDocument
 import com.github.mytv.box.tvbox.Depot
@@ -103,10 +104,12 @@ class SourceRepository(
     private val virtualSites: () -> List<Site> = { emptyList() },
     private val virtualSiteChanges: Flow<Unit>? = null,
 ) {
+    private val localContent = AndroidLocalContentReader(context)
     // assets:// 配置从 APK 内置资源读取（设计稿 S01，规范 §3.1.1）
     private val fetcher = ConfigFetcher(
         okHttp,
         assets = { path -> runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull() },
+        localContent = localContent::read,
         nodes = nodeSources,
     )
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }

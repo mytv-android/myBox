@@ -3,6 +3,7 @@ package com.github.mytv.box.spider.js
 import android.content.Context
 import com.github.catvod.crawler.SpiderDebug
 import com.github.catvod.net.OkHttp
+import com.github.mytv.box.spider.AndroidLocalContentReader
 import com.github.mytv.box.spider.SpiderSpecs
 import okhttp3.Request
 import java.io.File
@@ -18,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class ModuleSource(private val context: Context, private val configUrl: String) {
 
     private val dir = File(context.filesDir, "spider/js").apply { mkdirs() }
+    private val localContent = AndroidLocalContentReader(context)
 
     fun load(name: String): String? {
         val n = name.trim()
@@ -27,8 +29,7 @@ internal class ModuleSource(private val context: Context, private val configUrl:
             n.startsWith("assets://") -> asset(n.removePrefix("assets://"))
             n.startsWith("assets/") -> asset(n.removePrefix("assets/"))
             n.startsWith("lib/") -> asset("js/$n")
-            n.startsWith("file://") -> local(n.removePrefix("file://"))
-            n.startsWith("file:/") -> local(n.removePrefix("file:"))
+            n.startsWith("file://") || n.startsWith("file:/") || n.startsWith("content:", true) -> local(n)
             n.startsWith("/") -> local(n)
             else -> null
         }?.let(::clean)?.takeUnless(::isInvalid)
@@ -60,15 +61,15 @@ internal class ModuleSource(private val context: Context, private val configUrl:
         if (configUrl.startsWith("http", true) && fileName.isNotEmpty()) {
             return fetch(SpiderSpecs.resolve(configUrl, "./lib/$fileName"))
         }
+        if (configUrl.startsWith("content:", true) && fileName.isNotEmpty()) {
+            return local(SpiderSpecs.resolve(configUrl, "./lib/$fileName"))
+        }
         return null
     }
 
-    private fun local(path: String): String? {
-        val file = File(path).takeIf { it.isFile }
-            ?: context.getExternalFilesDir(null)?.let { File(it, path.trimStart('/')) }?.takeIf { it.isFile }
-            ?: return null
-        return file.readText()
-    }
+    private fun local(address: String): String? = runCatching {
+        localContent.read(address).toString(Charsets.UTF_8)
+    }.getOrNull()
 
     companion object {
         private val MEMORY = ConcurrentHashMap<String, String>()

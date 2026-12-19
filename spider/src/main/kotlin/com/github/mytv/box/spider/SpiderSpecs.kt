@@ -2,6 +2,7 @@ package com.github.mytv.box.spider
 
 import com.github.mytv.box.tvbox.LocalEndpoint
 import com.github.mytv.box.tvbox.Site
+import com.github.mytv.box.tvbox.UrlResolver
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -108,20 +109,7 @@ object SpiderSpecs {
      * 相对路径解析（规范 §3.8）：只处理 `./`、`../`、`/` 开头的值，基准是配置地址；`;md5;` 两段各自解析。
      * 不用 java.net.URI：配置里常见中文与空格。
      */
-    fun resolve(base: String, value: String): String {
-        if (value.contains(MD5_SEP)) return value.split(MD5_SEP).joinToString(MD5_SEP) { resolve(base, it) }
-        val v = value.trim()
-        if (!(v.startsWith("./") || v.startsWith("../") || v.startsWith("/")) || base.isBlank()) return v
-        val m = BASE.find(base.trim()) ?: return v
-        val scheme = m.groupValues[1]
-        val authority = m.groupValues[2]
-        val basePath = m.groupValues[3]
-        if (v.startsWith("//")) return scheme + v
-        val cut = v.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) v.length else it }
-        val rel = v.substring(0, cut)
-        val merged = if (rel.startsWith("/")) rel else basePath.substringBeforeLast('/', "") + "/" + rel
-        return scheme + authority + removeDots(merged) + v.substring(cut)
-    }
+    fun resolve(base: String, value: String): String = UrlResolver.resolve(base, value.trim())
 
     /** 模块名解析（JS `import`）：绝对地址原样；其余相对 [base] 合并（与浏览器的 URL 解析一致）。 */
     fun resolveModule(base: String, name: String): String {

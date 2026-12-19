@@ -17,7 +17,7 @@ object ConfigUrls {
     }
 
     private const val PK = ";pk;"
-    private val URL = Regex("""(?i)\b(?:https?|clan|file|assets)://[^\s"'<>，。；、）)】\]]+""")
+    private val URL = Regex("""(?i)\b(?:https?|clan|file|assets|content)://[^\s"'<>，。；、）)】\]]+""")
     private val BARE = Regex("""(?i)\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?/[^\s"'<>，。；、）)】\]]*""")
 
     /**
@@ -52,7 +52,7 @@ object ConfigUrls {
         if (t.contains(PK)) out += Hint.Key
         when {
             lower.startsWith("clan://") -> out += Hint.Clan
-            lower.startsWith("file://") -> out += Hint.File
+            lower.startsWith("file://") || lower.startsWith("content:") || lower.startsWith("/") -> out += Hint.File
             lower.startsWith("assets://") -> out += Hint.Assets
             lower.startsWith("http://") -> out += Hint.Http
             lower.startsWith("https://") -> Unit

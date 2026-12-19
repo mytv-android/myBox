@@ -182,6 +182,29 @@ class TvBoxConfigParserTest {
     }
 
     @Test
+    fun relativeResolution_safDocumentTree() {
+        val base = "content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fconfig.json"
+        val text = """{"spider":"./spider.jar","sites":[
+            {"key":"a","api":"../jar/a.js"},
+            {"key":"b","api":"/root.js"},
+            {"key":"c","api":"./中文 名.js"}
+        ]}"""
+        val config = single(text, base)
+        assertEquals(
+            "content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fspider.jar",
+            config.spider,
+        )
+        assertEquals(
+            listOf(
+                "content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload%2Fjar%2Fa.js",
+                "content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload%2Froot.js",
+                "content://com.android.externalstorage.documents/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2F%E4%B8%AD%E6%96%87%20%E5%90%8D.js",
+            ),
+            config.sites.map { it.api },
+        )
+    }
+
+    @Test
     fun wallpaper_arrayAndObjectForms() {
         assertEquals("http://host/cfg/w.jpg", single("""{"wallpaper":[{"url":"./w.jpg"},"x.jpg"]}""").wallpaper)
         assertEquals("https://a.com/1.jpg", single("""{"wallpaper":["https://a.com/1.jpg"]}""").wallpaper)
