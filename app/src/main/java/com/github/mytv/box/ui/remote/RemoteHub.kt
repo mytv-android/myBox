@@ -11,7 +11,6 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -169,25 +168,9 @@ class RemoteHub(
     /** 「允许局域网设备管理」：设置还没读到时先拒绝局域网（本机不受影响）。 */
     val gate = LanGate { config.value.loaded && config.value.lanAccess }
 
-    /**
-     * 远程管理的文件根目录。
-     * - 能管理全部文件时（Android 11+ 授予了「所有文件访问权限」）用外部存储根：网页的面包屑从存储根开始，
-     *   打开时会自动进入其中的 `Download`（设计稿 S19）；
-     * - 没有全盘权限时用应用自己的外部目录：分区存储下共享目录只能读不能写，上传、新建、删除都会失败。
-     *   这时直接落到 `Download` 子目录，保证网页文件管理默认打开的也是 Download，而不是空的应用根目录。
-     */
+    /** 有「所有文件访问」时用共享存储根，否则用应用专属 Download。 */
     val fileRoot: File
-        get() {
-            val shared = Environment.getExternalStorageDirectory()
-            val full = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
-            if (full && shared?.isDirectory == true) {
-                // 存储根目录通常自带 Download；没有时建一个，保证网页打开后能落到 Download
-                File(shared, Environment.DIRECTORY_DOWNLOADS).takeIf { !it.isDirectory }?.mkdirs()
-                return shared
-            }
-            val base = context.getExternalFilesDir(null)?.also { it.mkdirs() } ?: context.filesDir
-            return File(base, Environment.DIRECTORY_DOWNLOADS).also { it.mkdirs() }
-        }
+        get() = RemoteStorage.fileRoot(context)
 
     fun start() {
         server.register(PanelRoute(gate))

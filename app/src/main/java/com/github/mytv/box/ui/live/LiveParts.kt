@@ -1,6 +1,7 @@
 package com.github.mytv.box.ui.live
 
 import android.content.Intent
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -115,6 +116,7 @@ import com.github.mytv.box.ui.components.glassFieldColors
 import com.github.mytv.box.ui.player.VideoTint
 import com.github.mytv.box.ui.player.videoGlass
 import com.github.mytv.box.ui.player.onVideoAccent
+import com.github.mytv.box.ui.remote.RemoteStorage
 
 // ---------------------------------------------------------------------------------------------
 // 直播页和直播播放页共用的零件：播放（含连接超时自动换线、网页线路嗅探）、台标、频道行、节目单列表、PIN 键盘、信息条。
@@ -749,6 +751,15 @@ fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: Strin
                 }
                 pickMessage?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && url.trim().startsWith("file:", ignoreCase = true)) {
+                    TextButton(
+                        onClick = {
+                            runCatching { context.startActivity(RemoteStorage.accessIntent(context)) }
+                                .onFailure { pickMessage = "设备没有“所有文件访问”设置页" }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("手填裸路径需要“所有文件访问”授权") }
                 }
                 if (tv) {
                     OutlinedTextField(

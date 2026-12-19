@@ -20,6 +20,8 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- 远程管理的网页文件管理：用户显式授权后访问共享存储根目录；未授权只用应用专属目录。 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- 点播缓存：WorkManager 前台任务（dataSync）与下载进度、追更提醒通知（设计稿 S08 / S14） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

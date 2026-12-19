@@ -1,5 +1,6 @@
 package com.github.mytv.box.ui.live
 
+import com.github.mytv.box.tvbox.Live
 import com.github.mytv.box.tvbox.live.LiveChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,16 @@ class LiveLogicTest {
         assertEquals("本地文件", liveUrlLabel("file:///storage/emulated/0/TV/JSIPTV.m3u"))
         assertEquals("本地文件", liveUrlLabel("content://com.android.externalstorage.documents/document/primary%3ATV%2FJSIPTV.m3u"))
         assertEquals("https://example.com", liveUrlLabel("https://example.com/tv.m3u?token=secret"))
+    }
+
+    @Test
+    fun newlyAddedSourceWinsOverWatchHistory() {
+        val items = listOf(
+            LiveSourceItem(0, Live(name = "旧源", url = "file:///storage/emulated/0/TV/old.m3u")),
+            LiveSourceItem(10_000, Live(name = "刚选的文件", url = "content://documents/new.m3u")),
+        )
+        assertEquals(10_000, chooseLiveSourceIndex(items, pending = 10_000, remembered = "旧源"))
+        assertEquals(0, chooseLiveSourceIndex(items, pending = null, remembered = "旧源"))
     }
 
     @Test

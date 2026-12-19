@@ -128,7 +128,12 @@ fun LiveScreen(container: AppContainer, open: (NavKey) -> Unit) {
         }
     }
     if (adding) {
-        AddLiveAddressDialog(onDismiss = { adding = false }) { name, url -> scope.launch { container.userLives.add(name, url) } }
+        AddLiveAddressDialog(onDismiss = { adding = false }) { name, url ->
+            scope.launch {
+                val position = container.userLives.add(name, url)
+                vm.selectAddedUserLive(position)
+            }
+        }
     }
 }
 

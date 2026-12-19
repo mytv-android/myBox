@@ -14,6 +14,9 @@ import com.github.mytv.box.tvbox.live.LiveChannel
 import com.github.mytv.box.tvbox.live.LiveLoader
 import com.github.mytv.box.tvbox.live.LivePlaylist
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -48,14 +51,15 @@ class LiveRepository(private val context: Context, private val http: MediaHttp) 
     /** 用户在设置里指定的节目单地址（`epg_url`）；空 = 跟随直播源。由 AppContainer 从播放器设置同步过来。 */
     @Volatile var epgOverride: String = ""
 
-    /** 切源面板「直播」页签选中的直播源下标；直播页打开时优先用它，取一次就清掉（设计稿 S04）。 */
-    @Volatile private var pendingLiveIndex: Int? = null
+    /** 切源面板 / 新添加源要切换到的下标；已打开的直播页也会收到，选中后清掉。 */
+    private val _pendingLiveIndex = MutableStateFlow<Int?>(null)
+    val pendingLiveIndex: StateFlow<Int?> = _pendingLiveIndex.asStateFlow()
 
     fun rememberLiveIndex(index: Int) {
-        pendingLiveIndex = index
+        _pendingLiveIndex.value = index
     }
 
-    fun takePendingLiveIndex(): Int? = pendingLiveIndex.also { pendingLiveIndex = null }
+    fun takePendingLiveIndex(): Int? = _pendingLiveIndex.value.also { _pendingLiveIndex.value = null }
 
     private fun epgFor(live: Live): String? = epgOverride.takeIf { it.isNotBlank() } ?: live.epg ?: http.config?.epg
 

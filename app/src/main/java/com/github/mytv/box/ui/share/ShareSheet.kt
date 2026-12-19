@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
+import com.github.mytv.box.data.UserLiveSources
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.share.Incoming
 import com.github.mytv.box.share.ShareAction
@@ -105,7 +106,12 @@ fun ShareSheet(
             ShareAction.AddConfig -> { dismiss(); open(AddSourceRoute(ins.address)) }
             ShareAction.AddLive -> scope.launch {
                 runCatching { container.userLives.add(ins.title.substringBeforeLast('.'), ins.address) }
-                    .onSuccess { toast("已添加直播源「${ins.title.substringBeforeLast('.')}」"); dismiss(); switchTo(LiveRoute) }
+                    .onSuccess { position ->
+                        container.live.rememberLiveIndex(UserLiveSources.INDEX_BASE + position)
+                        toast("已添加直播源「${ins.title.substringBeforeLast('.')}」")
+                        dismiss()
+                        switchTo(LiveRoute)
+                    }
                     .onFailure { toast("添加失败：${it.message}") }
             }
             // 磁力、种子、迅雷链接由播放页自己拿种子信息、选文件、边下边播（S11「磁力与迅雷」）

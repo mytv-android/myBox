@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.github.mytv.box.data.UserLiveSources
 import com.github.mytv.box.ui.components.GlassAlertDialog
 import com.github.mytv.box.ui.components.GlassFieldShape
 import com.github.mytv.box.ui.components.glassFieldColors
@@ -449,7 +450,12 @@ fun SettingsDialogHost(dialog: SettingsDialog?, ui: SettingsUiState, env: Settin
                 confirmButton = { TextButton(onClick = dismiss) { Text("知道了") } },
             )
         }
-        SettingsDialog.AddLive -> AddLiveAddressDialog(dismiss) { name, url -> env.vm.launch { userLives.add(name, url) } }
+        SettingsDialog.AddLive -> AddLiveAddressDialog(dismiss) { name, url ->
+            env.vm.launch {
+                val position = userLives.add(name, url)
+                env.vm.container.live.rememberLiveIndex(UserLiveSources.INDEX_BASE + position)
+            }
+        }
         is SettingsDialog.Component -> ComponentDialog(dialog.component, ui, env, dismiss)
     }
 }

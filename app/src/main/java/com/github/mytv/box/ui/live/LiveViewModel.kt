@@ -6,6 +6,7 @@ import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.LiveChannelKey
 import com.github.mytv.box.data.LiveRepository
+import com.github.mytv.box.data.UserLiveSources
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.diag.Redactor
 import com.github.mytv.box.tvbox.Live
@@ -55,6 +56,14 @@ internal fun liveUrlLabel(url: String): String {
     val scheme = clean.substringBefore("://", "").lowercase()
     val host = Redactor.hostOf(clean)
     return if (scheme.isEmpty() || host == null) "（地址未识别）" else "$scheme://$host"
+}
+
+/** 刚添加 / 明确选择的源优先于上次观看记录。 */
+internal fun chooseLiveSourceIndex(items: List<LiveSourceItem>, pending: Int?, remembered: String?): Int {
+    require(items.isNotEmpty())
+    return pending?.takeIf { index -> items.any { it.index == index } }
+        ?: items.firstOrNull { it.live.name == remembered }?.index
+        ?: items.first().index
 }
 
 /** Media3 没有对应数据源的协议：这些线路注定播不了，失败原因直接说清楚（多半是运营商组播地址）。 */
@@ -121,8 +130,8 @@ class LiveViewModel(
     private val startCatchupMs: Long = 0L,
 ) : ViewModel() {
     private val repo: LiveRepository = c.live
-    /** 切源面板「直播」页签刚选中的源；用一次即清掉，之后回到「上次看的源」。 */
-    private val pendingLiveIndex: Int? = startLiveIndex ?: c.live.takePendingLiveIndex()
+    /** 全屏页指定的源，或仓库刚发来的选择；用一次即清掉。 */
+    private var pendingLiveIndex: Int? = startLiveIndex
     private val _ui = MutableStateFlow(LiveUi())
     val ui: StateFlow<LiveUi> = _ui.asStateFlow()
     private var loadJob: Job? = null
@@ -134,18 +143,22 @@ class LiveViewModel(
         viewModelScope.launch {
             // 单独设置了直播地址（手机推送、管理网页「设为直播源」）时替换配置里的 lives[]；
             // 用户自己添加的直播源（设置「直播地址」、分享进来的频道列表）排在后面
-            combine(c.sources.state, c.liveApi.lives, c.userLives.lives) { s, pushed, user ->
-                (pushed ?: (s as? ConfigState.Ready)?.config?.lives.orEmpty()) to user
-            }.collect { (all, user) ->
+            combine(c.sources.state, c.liveApi.lives, c.userLives.lives, repo.pendingLiveIndex) { s, pushed, user, requested ->
+                Triple((pushed ?: (s as? ConfigState.Ready)?.config?.lives.orEmpty()), user, requested)
+            }.collect { (all, user, requested) ->
                 val items = all.mapIndexedNotNull { i, l -> if (l.url.isNotBlank() || l.groups != null || l.api != null) LiveSourceItem(i, l) else null } +
-                    user.mapIndexed { i, u -> LiveSourceItem(com.github.mytv.box.data.UserLiveSources.INDEX_BASE + i, com.github.mytv.box.data.UserLiveSources.toLive(u)) }
-                if (items.map { it.live } != _ui.value.lives.map { it.live }) {
-                    _ui.update { LiveUi(lives = items, favourites = it.favourites) }
-                    if (items.isNotEmpty()) {
+                    user.mapIndexed { i, u -> LiveSourceItem(UserLiveSources.INDEX_BASE + i, UserLiveSources.toLive(u)) }
+                val changed = items.map { it.live } != _ui.value.lives.map { it.live }
+                if (requested != null) pendingLiveIndex = requested
+                if (changed || requested != null) {
+                    if (changed) _ui.update { LiveUi(lives = items, favourites = it.favourites) }
+                    if (items.isNotEmpty() && (requested == null || items.any { it.index == requested })) {
                         val remembered = start?.live ?: repo.lastChannel.first()?.live
-                        val pick = pendingLiveIndex?.takeIf { i -> items.any { it.index == i } }
-                            ?: items.firstOrNull { it.live.name == remembered }?.index ?: items.first().index
+                        val pending = pendingLiveIndex
+                        val pick = chooseLiveSourceIndex(items, pending, remembered)
+                        if (pick == pending) pendingLiveIndex = null
                         selectLive(pick)
+                        if (requested != null) repo.takePendingLiveIndex()
                     }
                 }
             }
@@ -177,6 +190,11 @@ class LiveViewModel(
             add(GroupItem("最近", resolve(recents), virtual = true))
             playlist.groups.forEach { add(GroupItem(it.name, it.channels, it.password)) }
         }
+    }
+
+    /** DataStore 的新列表还没流到这里时，仓库会保留这次选择，避免被上次观看记录抢回旧源。 */
+    fun selectAddedUserLive(position: Int) {
+        repo.rememberLiveIndex(UserLiveSources.INDEX_BASE + position)
     }
 
     fun selectLive(index: Int) {
