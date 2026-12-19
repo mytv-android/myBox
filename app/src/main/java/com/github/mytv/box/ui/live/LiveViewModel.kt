@@ -48,10 +48,12 @@ data class CatchupState(val programme: EpgProgramme, val url: String)
 /** 进度条拖动时移产生的回看条目（不是节目单里的节目）。 */
 internal const val TIMESHIFT_TITLE = "时移"
 
-/** 直播地址在日志里的样子：只留协议和主机（`http://1.2.3.4`），不带路径、账号和参数。 */
+/** 直播地址在日志里的样子：网络地址只留协议和主机，本地文件不暴露路径、账号和参数。 */
 internal fun liveUrlLabel(url: String): String {
-    val scheme = url.substringBefore("://", "").lowercase()
-    val host = Redactor.hostOf(url)
+    val clean = url.trim()
+    if (clean.startsWith("file:", ignoreCase = true) || clean.startsWith("content:", ignoreCase = true)) return "本地文件"
+    val scheme = clean.substringBefore("://", "").lowercase()
+    val host = Redactor.hostOf(clean)
     return if (scheme.isEmpty() || host == null) "（地址未识别）" else "$scheme://$host"
 }
 

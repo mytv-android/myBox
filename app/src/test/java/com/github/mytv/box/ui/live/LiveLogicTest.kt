@@ -9,6 +9,13 @@ import org.junit.Test
 
 class LiveLogicTest {
     @Test
+    fun localSourceLabelsDoNotExposePaths() {
+        assertEquals("本地文件", liveUrlLabel("file:///storage/emulated/0/TV/JSIPTV.m3u"))
+        assertEquals("本地文件", liveUrlLabel("content://com.android.externalstorage.documents/document/primary%3ATV%2FJSIPTV.m3u"))
+        assertEquals("https://example.com", liveUrlLabel("https://example.com/tv.m3u?token=secret"))
+    }
+
+    @Test
     fun numberInputWaitsOneAndHalfSeconds() {
         val input = ChannelNumberInput()
         assertEquals("0", input.input(0, 1_000))

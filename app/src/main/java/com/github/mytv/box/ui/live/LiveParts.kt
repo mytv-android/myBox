@@ -1,5 +1,9 @@
 package com.github.mytv.box.ui.live
 
+import android.content.Intent
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
@@ -700,16 +705,51 @@ fun InfoTag(text: String) {
 /** 添加直播地址（直播页空状态与设置「直播地址」共用）：m3u 或 txt（「频道名,地址」）频道列表。 */
 @Composable
 fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: String) -> Unit) {
+    val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
-    val valid = url.trim().let { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }
+    var pickMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val valid = url.trim().let { value ->
+        listOf("http://", "https://", "file:", "content:").any { value.startsWith(it, ignoreCase = true) }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val persisted = runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.isSuccess
+        if (name.isBlank()) {
+            val displayName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()
+            if (!displayName.isNullOrBlank()) name = displayName.substringBeforeLast('.')
+        }
+        url = uri.toString()
+        pickMessage = if (persisted) null else "这个文件提供方不能保存长期授权，重启后可能需要重新选择"
+    }
     val tv = LocalIsTv.current
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("添加直播地址") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 10.dp)) {
-                Text("m3u 或 txt（「频道名,地址」）频道列表。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("m3u 或 txt（「频道名,地址」）频道列表，可填网络地址或选择本机文件。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(
+                    onClick = {
+                        pickMessage = null
+                        runCatching { picker.launch(arrayOf("*/*")) }
+                            .onFailure { pickMessage = "设备上没有可用的文件选择器" }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("选择本机 .m3u / .txt 文件")
+                }
+                pickMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 if (tv) {
                     OutlinedTextField(
                         url, { url = it }, label = { Text("地址") }, singleLine = true,

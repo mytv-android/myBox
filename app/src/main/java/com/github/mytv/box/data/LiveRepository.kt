@@ -69,7 +69,7 @@ class LiveRepository(private val context: Context, private val http: MediaHttp) 
     suspend fun load(live: Live, refresh: Boolean = false): LivePlaylist {
         val hit = cache[live]
         if (!refresh && hit != null && System.currentTimeMillis() - hit.first < CACHE_MS) return hit.second
-        val playlist = LiveLoader(http.client()).load(live)
+        val playlist = LiveLoader(http.client(), contentReader = AndroidLiveContentReader(context)).load(live)
         if (playlist.isEmpty) error("直播列表里没有频道")
         cache[live] = System.currentTimeMillis() to playlist
         return playlist

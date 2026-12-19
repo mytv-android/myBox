@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.charset.Charset
 import java.util.Base64
 
@@ -117,6 +118,38 @@ class LiveLoaderTest {
             assertEquals("本地", playlist.groups.single().name)
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun localContentUsesAndroidReader() = runTest {
+        val address = "content://documents/live/JSIPTV.m3u"
+        val playlist = LiveLoader(testClient(), contentReader = { requested ->
+            assertEquals(address, requested)
+            "#EXTM3U\n#EXTINF:-1 group-title=\"本地\",江苏卫视\nhttp://a/1.m3u8\n".toByteArray()
+        }).load(Live(name = "f", url = address))
+        assertEquals("江苏卫视", playlist.channels.single().name)
+    }
+
+    @Test
+    fun localContentReportsExpiredGrant() = runTest {
+        try {
+            LiveLoader(testClient(), contentReader = { throw FileNotFoundException("revoked") })
+                .load(Live(url = "content://documents/live/expired.m3u"))
+            fail("expected TvBoxException")
+        } catch (e: TvBoxException) {
+            assertTrue(e.message!!.contains("授权已失效"))
+        }
+    }
+
+    @Test
+    fun localFileReportsMissingFile() = runTest {
+        val missing = File.createTempFile("live", ".m3u").apply { delete() }
+        try {
+            LiveLoader(testClient()).load(Live(url = missing.toURI().toString()))
+            fail("expected TvBoxException")
+        } catch (e: TvBoxException) {
+            assertTrue(e.message!!.contains("文件不存在或路径不正确"))
         }
     }
 
