@@ -42,6 +42,13 @@ class QrScanTest {
     }
 
     @Test
+    fun myboxLinksAreDeepLinks() {
+        val link = "mybox://import?type=live&url=https%3A%2F%2Fa.com%2Flive.m3u"
+        assertEquals(ScanTarget.DeepLink(link), ScanTargets.classify(link))
+        assertEquals(ScanTarget.DeepLink("MYBOX://import?type=vod&url=https%3A%2F%2Fa.com%2Ftv.json"), ScanTargets.classify("MYBOX://import?type=vod&url=https%3A%2F%2Fa.com%2Ftv.json"))
+    }
+
+    @Test
     fun lanHosts() {
         assertTrue(ScanTargets.isLanHost("192.168.0.1"))
         assertTrue(ScanTargets.isLanHost("10.255.255.255"))

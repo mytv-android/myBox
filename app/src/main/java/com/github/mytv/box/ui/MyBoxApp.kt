@@ -1,5 +1,6 @@
 package com.github.mytv.box.ui
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -96,6 +97,7 @@ import com.github.mytv.box.data.TvNavLayout
 import com.github.mytv.box.diag.CrashContext
 import com.github.mytv.box.share.DeepLinkTarget
 import com.github.mytv.box.share.DeepLinks
+import com.github.mytv.box.share.ImportSource
 import com.github.mytv.box.share.Incoming
 import com.github.mytv.box.ui.feedback.CrashPrompt
 import com.github.mytv.box.ui.feedback.crashActivityLabel
@@ -127,6 +129,7 @@ import com.github.mytv.box.ui.scan.scanEntries
 import com.github.mytv.box.ui.settings.ComponentDownloadBanner
 import com.github.mytv.box.ui.settings.UnavailableScreen
 import com.github.mytv.box.ui.settings.settingsEntries
+import com.github.mytv.box.ui.share.ImportSheet
 import com.github.mytv.box.ui.share.ShareSheet
 import com.github.mytv.box.ui.sync.syncEntries
 import com.github.mytv.box.ui.theme.CoverColor
@@ -212,22 +215,27 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         CoverColor.load(context, coverPic)?.let { container.settings.setCoverSeed(it) }
     }
 
-    // 外部进来的事（设计稿 S23）：深链接直接跳转；文字当搜索；链接和文件弹「收到一个链接」
+    // 外部进来的事（设计稿 S23）：深链接直接跳转；mybox://import 先弹确认；文字当搜索；链接和文件弹「收到一个链接」
     val incoming by container.inbox.pending.collectAsStateWithLifecycle()
     var sharing by remember { mutableStateOf<Incoming?>(null) }
+    var pendingImport by remember { mutableStateOf<ImportSource?>(null) }
+    fun applyDeepLink(target: DeepLinkTarget) {
+        when (target) {
+            is DeepLinkTarget.SwitchTo -> nav.switchTo(target.key)
+            is DeepLinkTarget.Stack -> {
+                backStack.clear()
+                backStack.add(HomeRoute)
+                backStack.addAll(target.stack)
+            }
+            is DeepLinkTarget.Import -> pendingImport = target.source
+            is DeepLinkTarget.ImportFailed -> Toast.makeText(context, target.message, Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(incoming) {
         val item = incoming ?: return@LaunchedEffect
         container.inbox.consume(item)
         when (item) {
-            is Incoming.DeepLink -> when (val target = DeepLinks.parse(item.uri.toString(), tv = isTv)) {
-                is DeepLinkTarget.SwitchTo -> nav.switchTo(target.key)
-                is DeepLinkTarget.Stack -> {
-                    backStack.clear()
-                    backStack.add(HomeRoute)
-                    backStack.addAll(target.stack)
-                }
-                null -> Unit
-            }
+            is Incoming.DeepLink -> DeepLinks.parse(item.uri.toString(), tv = isTv)?.let(::applyDeepLink)
             is Incoming.Text -> nav.open(SearchQueryRoute(item.text))
             is Incoming.Link, is Incoming.File -> sharing = item
         }
@@ -238,6 +246,16 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
             playerOpen = top is VodPlayerRoute || top is UrlPlayerRoute || top is LivePlayerRoute,
             open = nav::open, switchTo = nav::switchTo,
         ) { sharing = null }
+    }
+    pendingImport?.let { source ->
+        ImportSheet(
+            container, source,
+            onDismiss = { pendingImport = null },
+            onImported = { outcome ->
+                pendingImport = null
+                applyDeepLink(outcome.destination)
+            },
+        )
     }
 
     // 崩溃报告（设计稿 S23）：记下「当时在做什么」写进报告；上次崩溃了，这次启动先提示

@@ -23,6 +23,8 @@ import java.net.URLEncoder
  * - `mybox://detail?site=&id=&name=&pic=`、`mybox://history`、`mybox://search[?q=]`、`mybox://live`、
  *   `mybox://push`（扫码推送：手机上扫电视的推送码或配置二维码；电视上没有摄像头，打开远程管理）、
  *   `mybox://remote`（远程管理）、`mybox://settings[?group=&item=]`、`mybox://sync`、`mybox://feedback`。
+ * - `mybox://import?type=&url=…` 导入各类来源（点播配置、直播源、Conflux 扩展与订阅、Emby、WebDAV、AList、SMB、
+ *   网盘凭据），协议见 `docs/mybox-link-protocol.md`；解析失败时只提示原因，不做任何写入。
  */
 sealed interface DeepLinkTarget {
     /** 切换到一级页面（直播、搜索）。 */
@@ -30,6 +32,12 @@ sealed interface DeepLinkTarget {
 
     /** 返回栈换成「首页 → [stack]」。 */
     data class Stack(val stack: List<NavKey>) : DeepLinkTarget
+
+    /** 待用户确认的导入（确认面板由界面弹出）。 */
+    data class Import(val source: ImportSource) : DeepLinkTarget
+
+    /** 导入链接参数不对：提示原因，不写入。 */
+    data class ImportFailed(val message: String) : DeepLinkTarget
 }
 
 object DeepLinks {
@@ -73,9 +81,19 @@ object DeepLinks {
             "settings" -> DeepLinkTarget.Stack(listOf(SettingsRoute(q["group"], q["item"])))
             "sync" -> DeepLinkTarget.Stack(listOf(SyncRoute))
             "feedback" -> DeepLinkTarget.Stack(listOf(FeedbackRoute))
+            "import" -> when (val parsed = ImportLinks.parse(link)) {
+                is ImportParseResult.Ok -> DeepLinkTarget.Import(parsed.source)
+                is ImportParseResult.Error -> DeepLinkTarget.ImportFailed(parsed.message)
+            }
             else -> null
         }
     }
+
+    private val MYBOX_LINK = Regex("""(?i)\bmybox://[^\s<>"'，。！？、）)\]】]+""")
+
+    /** 从别的应用分享来的文字里找出一条 mybox:// 链接（「试试这个 mybox://import?...」）。 */
+    fun extract(text: String?): String? =
+        text?.let { MYBOX_LINK.find(it)?.value?.trimEnd('.', ',', ';', '：', ':') }
 
     /** 生成「接着播」的深链接（小组件、快捷方式、Watch Next 共用）。 */
     fun play(site: String, id: String, name: String, pic: String?, flag: String?, episode: Int): String = buildString {

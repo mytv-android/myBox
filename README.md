@@ -23,6 +23,7 @@
   v0.7 视觉改为「氛围底 + 玻璃面板 + Haze 浮层」三层，大标题、大片名、更宽的留白。
   本地预览直接打开 `index.html` 即可；改了 `src/` 后运行 `python tools/build.py` 重新生成。
 - **《TVBox 协议与实现规范》**：[`TVBox协议与实现规范.md`](TVBox协议与实现规范.md)，设计稿中的每个界面元素都能在这里找到对应字段。
+- **`mybox://` 链接协议**：[`docs/mybox-link-protocol.md`](docs/mybox-link-protocol.md)，通过 `mybox://import?...` 一条链接导入点播配置、直播源、Conflux 扩展与订阅、Emby / Jellyfin、WebDAV / AList / SMB 和网盘凭据。
 
 ## 下载
 

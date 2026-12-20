@@ -39,6 +39,9 @@ sealed interface ScanTarget {
     /** 磁力、种子、迅雷链接：直接播。 */
     data class Play(val url: String) : ScanTarget
 
+    /** `mybox://` 深链接（导入各类来源、继续播放等）：交给 ShareInbox 统一处理。 */
+    data class DeepLink(val url: String) : ScanTarget
+
     /** 认不出的文字：给用户看，可以复制或当配置地址试试。 */
     data class Text(val text: String) : ScanTarget
 }
@@ -52,6 +55,7 @@ object ScanTargets {
         if (text.isEmpty()) return ScanTarget.Text(raw)
         if (P2pLinks.isP2p(text)) return ScanTarget.Play(text)
         val lower = text.lowercase()
+        if (lower.startsWith("mybox://")) return ScanTarget.DeepLink(text)
         device(text)?.let { return it }
         if (CONFIG_SCHEMES.any { lower.startsWith(it) } || ";pk;" in text) return ScanTarget.Config(text)
         return ScanTarget.Text(text)

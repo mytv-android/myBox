@@ -58,6 +58,8 @@ class ShareInbox {
                     } else {
                         val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
                         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.takeIf { it.isNotEmpty() }
+                        // 聊天里分享过来的 mybox:// 链接按深链接处理（导入等），不走「收到一个链接」的抓取预览
+                        DeepLinks.extract(text)?.let { return Incoming.DeepLink(Uri.parse(it)) }
                         val link = ShareClassifier.extractLink(text)
                         when {
                             link != null -> Incoming.Link(link, subject ?: text.replace(link, "").trim().takeIf { it.isNotEmpty() }?.take(40))

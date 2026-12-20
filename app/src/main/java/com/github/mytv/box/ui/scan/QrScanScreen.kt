@@ -102,7 +102,9 @@ import com.github.mytv.box.ui.components.GlassIconButton
 import com.github.mytv.box.ui.components.GlassPanel
 import com.github.mytv.box.ui.theme.GlassLevel
 import com.github.mytv.box.ui.theme.LocalIsTv
+import com.github.mytv.box.share.Incoming
 import com.github.mytv.box.ui.navigation.AddSourceRoute
+import com.github.mytv.box.ui.navigation.HomeRoute
 import com.github.mytv.box.ui.navigation.Navigator
 import com.github.mytv.box.ui.navigation.UrlPlayerRoute
 import com.github.mytv.box.ui.remote.RemoteControlRoute
@@ -155,6 +157,11 @@ fun QrScanScreen(container: AppContainer, nav: Navigator) {
         when (val target = ScanTargets.classify(raw)) {
             is ScanTarget.Config -> openConfig(target.url)
             is ScanTarget.Play -> nav.replace(UrlPlayerRoute(title = "", urls = listOf(target.url)))
+            is ScanTarget.DeepLink -> {
+                // 和点外部 mybox:// 链接走同一条路：导入链接会先弹确认面板
+                container.inbox.offer(Incoming.DeepLink(Uri.parse(target.url)))
+                nav.switchTo(HomeRoute)
+            }
             is ScanTarget.Text -> stage = ScanStage.Unknown(target.text)
             is ScanTarget.Device -> {
                 val address = "${target.host}:${target.port}"
@@ -236,10 +243,10 @@ fun QrScanScreen(container: AppContainer, nav: Navigator) {
             when (val s = stage) {
                 ScanStage.Scanning -> {
                     Text(
-                        "扫配置二维码，或扫电视上的推送码", color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                        "扫配置二维码、mybox:// 链接，或扫电视上的推送码", color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                     )
                     Text(
-                        "电视上的码会认出是哪台设备，直接进推送页；配置码进添加页先预检。",
+                        "电视上的码会认出是哪台设备，直接进推送页；配置码进添加页先预检；mybox:// 导入链接先确认再导入。",
                         color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 4.dp).widthIn(max = 420.dp),
                     )
