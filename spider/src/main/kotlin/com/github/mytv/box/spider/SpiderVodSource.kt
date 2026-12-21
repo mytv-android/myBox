@@ -131,8 +131,8 @@ class SpiderVodSource internal constructor(
                 throw e
             } catch (e: TvBoxException) {
                 throw TvBoxException("「${site.name}」${e.message}", e.cause ?: e)
-            } catch (e: Exception) {
-                throw TvBoxException("「${site.name}」爬虫加载失败：${e.message ?: e.javaClass.simpleName}", e)
+            } catch (t: Throwable) {
+                throw TvBoxException("「${site.name}」爬虫加载失败：${t.message ?: t.javaClass.simpleName}", t)
             }.also { spider = it }
         }
     }
@@ -148,8 +148,9 @@ class SpiderVodSource internal constructor(
         throw e
     } catch (e: TvBoxException) {
         throw e
-    } catch (e: Exception) {
-        throw TvBoxException("「${site.name}」${what}失败：${e.message ?: e.javaClass.simpleName}", e)
+    } catch (t: Throwable) {
+        // 坏 jar 常见 NoClassDefFoundError / NoSuchMethodError / UnsatisfiedLinkError；单个站点失败不能拖垮整个 App
+        throw TvBoxException("「${site.name}」${what}失败：${t.message ?: t.javaClass.simpleName}", t)
     }
 
     /**
