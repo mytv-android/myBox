@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>myBox 片库频道快捷切源设计</title>
+<title>myBox 悬浮按钮与 TV 长按切源设计</title>
 <style>
   @font-face { font-family: "Noto Serif SC"; src: url("../assets/fonts/noto-serif-sc-900.woff2") format("woff2"); font-weight: 900; }
   @font-face { font-family: "Roboto Flex"; src: url("../assets/fonts/roboto-flex.woff2") format("woff2"); }
@@ -117,9 +117,9 @@
   .nav-item.selected .nav-pill { background: #35452f; }
   #library::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: #0d110e; z-index: 8; }
   .gesture { position: absolute; bottom: 6px; left: 50%; width: 106px; height: 4px; margin-left: -53px; border-radius: 2px; background: #aab2a7; z-index: 10; }
-  .entry-ping { position: absolute; left: 424px; top: 382px; width: 54px; height: 1px; background: var(--primary); }
+  .entry-ping { position: absolute; left: 424px; top: 938px; width: 54px; height: 1px; background: var(--primary); }
   .entry-ping::before { content: ""; position: absolute; left: -4px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 5px rgba(183,211,164,.12); }
-  .entry-caption { position: absolute; left: 450px; top: 351px; width: 58px; color: var(--primary); font-size: 11px; line-height: 1.55; }
+  .entry-caption { position: absolute; left: 450px; top: 908px; width: 58px; color: var(--primary); font-size: 11px; line-height: 1.55; }
   .ghost { filter: brightness(.38) saturate(.7); }
   .scrim { position: absolute; inset: 0; background: rgba(4,8,5,.35); z-index: 11; }
   .sheet {
@@ -178,19 +178,60 @@
   .flow { position: absolute; left: 1000px; bottom: 54px; color: #7f8b7c; font-size: 12px; }
   .flow strong { color: #b9c7b2; font-weight: 500; }
   .footer { position: absolute; left: 64px; bottom: 40px; color: #677364; font-size: 12px; }
+  .label-tv { left: 1000px; }
+  .source-fab {
+    position: absolute; right: 16px; bottom: 102px; height: 48px; z-index: 8; padding: 0 16px;
+    display: flex; align-items: center; gap: 8px; border-radius: 18px; background: var(--primary); color: var(--primary-ink);
+    box-shadow: 0 10px 26px rgba(0,0,0,.34), 0 0 0 1px rgba(255,255,255,.12); font-size: 12px; font-weight: 750;
+  }
+  .source-fab svg { width: 20px; height: 20px; }
+  .tv-stage {
+    position: absolute; left: 1000px; top: 214px; width: 736px; height: 414px; overflow: hidden;
+    border: 1px solid rgba(225,240,222,.16); border-radius: 22px; background: #111510; box-shadow: 0 20px 52px rgba(0,0,0,.28);
+  }
+  .tv-backdrop { position: absolute; inset: 0; background-size: cover; background-position: center; }
+  .tv-shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(12,16,13,.96), rgba(12,16,13,.55) 50%, rgba(12,16,13,.12)), linear-gradient(to top, rgba(12,16,13,.86), transparent 62%); }
+  .tv-rail { position: absolute; left: 0; top: 0; bottom: 0; width: 60px; display: flex; flex-direction: column; align-items: center; gap: 11px; padding: 20px 0; background: rgba(15,19,16,.94); }
+  .tv-nav-icon { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 13px; color: #a8b3a5; }
+  .tv-nav-icon svg { width: 20px; height: 20px; }
+  .tv-nav-icon.selected { color: #e1edda; background: #3b4c33; }
+  .tv-nav-icon.focused { border: 2px solid #f2f5ef; box-shadow: 0 0 0 4px rgba(183,211,164,.24), 0 0 22px rgba(183,211,164,.24); transform: scale(1.06); }
+  .tv-nav-icon.settings { margin-top: auto; }
+  .tv-copy { position: absolute; left: 88px; top: 66px; width: 410px; }
+  .tv-kicker { display: inline-flex; padding: 6px 10px; border-radius: 12px; background: rgba(183,211,164,.16); color: #d5e6ca; font-size: 10px; }
+  .tv-title { margin-top: 12px; font-family: "Noto Serif SC", serif; font-size: 38px; line-height: 1.15; font-weight: 900; }
+  .tv-meta { margin-top: 9px; color: #c4cec0; font-size: 11px; }
+  .tv-desc { margin-top: 12px; width: 380px; color: #abb6a8; font-size: 11px; line-height: 1.7; }
+  .tv-actions { display: flex; gap: 9px; margin-top: 16px; }
+  .tv-button { padding: 9px 15px; border-radius: 15px; background: #e7eee2; color: #1c2819; font-size: 11px; font-weight: 650; }
+  .tv-button.secondary { background: rgba(225,235,220,.16); color: #e1e9dd; border: 1px solid rgba(255,255,255,.12); }
+  .tv-channels { position: absolute; left: 88px; top: 304px; display: flex; gap: 19px; color: #a4afa1; font-size: 11px; }
+  .tv-channels .on { color: #eef4e9; font-size: 14px; font-weight: 700; }
+  .tv-note { position: absolute; left: 1000px; top: 638px; color: var(--primary); font-size: 12px; }
+  .notes { top: 692px; }
+  .notes h2 { font-size: 22px; margin-bottom: 8px; }
+  .notes-intro { width: 736px; margin-bottom: 17px; font-size: 13px; line-height: 1.65; }
+  .principles { gap: 10px; }
+  .principle { min-height: 117px; padding: 14px 17px 13px; }
+  .principle h3 { margin: 6px 0 5px; font-size: 15px; }
+  .principle p { font-size: 11px; line-height: 1.6; }
+  .specs { margin-top: 18px; gap: 27px; }
+  .spec b { font-size: 18px; }
+  .spec span { margin-top: 5px; font-size: 10px; }
   svg { display: block; }
 </style>
 </head>
 <body>
 <main class="artboard">
   <header>
-    <h1>只改「片库」频道，其他位置不动</h1>
-    <div class="subtitle">复用当前站点卡与「更换」：最近站点一键切，全部站点就地开面板。</div>
-    <div class="header-note"><b>基于现行 S03 v0.6 / v0.7</b>推荐页轮播不改 · 底部五项导航不改</div>
+    <h1>手机悬浮按钮，TV 长按 OK</h1>
+    <div class="subtitle">悬浮入口避开推荐 Hero；TV 长按只绑定左侧导航，不抢影片卡片操作。</div>
+    <div class="header-note"><b>基于现行 S03 v0.6 / v0.7</b>轮播不加视觉控件 · 底部五项导航不改</div>
   </header>
 
-  <div class="state-label label-library">片库频道 · 最近站点</div>
-  <div class="state-label label-sheet">点现有「更换」· 就地打开面板</div>
+  <div class="state-label label-library">手机 · 轮播外的悬浮按钮</div>
+  <div class="state-label label-sheet">点悬浮「片源」· 底部面板</div>
+  <div class="state-label label-tv">电视 · 当前页导航图标长按 OK</div>
 
   <section class="phone" id="library" aria-label="现行片库频道快捷切源">
     <div class="ambient" data-backdrop="p6"></div><div class="ambient-shade"></div>
@@ -205,7 +246,7 @@
         <div class="lib-copy"><b>光年影视</b><small><span class="health"></span>星河仓 · 线路一 · 86 ms</small></div>
         <div class="change-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3 3m-3-3 3-3"/></svg>更换</div>
       </div>
-      <div class="recent-row"><span class="recent-label">最近</span><span class="recent-chip current">光年影视<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 4 4L19 6"/></svg></span><span class="recent-chip">长风资源</span><span class="recent-chip">网盘聚合</span></div>
+      <div class="source-fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3 3m-3-3 3-3"/></svg>片源</div>
       <div class="category-chips"><span class="category-chip on">电影</span><span class="category-chip">剧集</span><span class="category-chip">动漫</span><span class="category-chip">综艺</span><span class="category-chip">短剧</span><span class="category-chip">纪录片</span></div>
       <div class="filter-line"><span class="filter-chip">筛选</span><span class="filter-chip selected">动作</span><span class="filter-chip selected">2026</span><span class="filter-chip">最新</span><span class="result-count">共 1,286 部</span></div>
       <div class="poster-grid">
@@ -228,7 +269,7 @@
       <div class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c.7-5 3.3-7 8-7s7.3 2 8 7"/></svg></span><span>我的</span></div>
     </nav><div class="gesture"></div>
   </section>
-  <div class="entry-ping"></div><div class="entry-caption">只在片库<br>加最近源</div>
+  <div class="entry-ping"></div><div class="entry-caption">轮播外<br>悬浮片源</div>
 
   <section class="phone" id="sheet-state" aria-label="片库频道就地切源面板">
     <div class="ghost"><div class="ambient" data-backdrop="p6"></div><div class="ambient-shade"></div></div>
@@ -249,30 +290,44 @@
         <div class="site-row"><span class="site-avatar"><span>长</span></span><div class="site-copy"><b>长风资源</b><small><span class="health"></span>采集 XML · 64 ms</small></div><svg class="row-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg></div>
         <div class="site-row"><span class="site-avatar"><span>网</span></span><div class="site-copy"><b>网盘聚合</b><small><span class="health"></span>JAR · 1.2 s</small></div><svg class="row-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg></div>
       </div>
-      <div class="sheet-foot">点站点即切换并收起面板，片库分类原地刷新。仓库、线路与站点管理都可在这里完成，不再跳转「我的」或设置。</div>
+      <div class="sheet-foot">点站点即切换并收起面板，当前频道的站点内容原地刷新。仓库、线路与站点管理都可在这里完成，不再跳转「我的」或设置。</div>
     </div>
   </section>
 
-  <aside class="notes">
-    <h2>入口复用现行片库频道</h2>
-    <p class="notes-intro">这版基于当前 S03 设计，不使用旧首页截图。推荐页 Hero 没有顶栏和源信息，底部仍是五项导航；只改片库频道里已经存在的当前站点卡。</p>
-    <div class="principles">
-      <div class="principle"><span class="num">01</span><h3>推荐轮播完全不改</h3><p>不加源胶囊、按钮、横条或最近源，也不把切源放进轮播下方的推荐内容区。</p></div>
-      <div class="principle"><span class="num">02</span><h3>底部导航完全不改</h3><p>仍是首页、直播、搜索、媒体库、我的五项，不新增「片源」Tab，也不扩展导航高度。</p></div>
-      <div class="principle"><span class="num">03</span><h3>最近源在片库一键切</h3><p>当前站点卡下增加最近两个站点。点站点立即切换，只影响片库频道，不改推荐页目录内容。</p></div>
-      <div class="principle"><span class="num">04</span><h3>「更换」不再跳设置</h3><p>复用现有按钮，就地打开底部面板。可搜索站点、更换仓库线路或进入管理，完成后返回片库。</p></div>
+  <section class="tv-stage" aria-label="电视左侧导航长按 OK">
+    <div class="tv-backdrop" data-backdrop="p1"></div><div class="tv-shade"></div>
+    <div class="tv-rail">
+      <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></span>
+      <span class="tv-nav-icon selected focused"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg></span>
+      <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 2 4 4 4-4"/></svg></span>
+      <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="4" width="16" height="16" rx="2"/><path d="M3 8v12c0 1 .8 2 2 2h12"/></svg></span>
+      <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c.7-5 3.3-7 8-7s7.3 2 8 7"/></svg></span>
+      <span class="tv-nav-icon settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg></span>
     </div>
-    <div class="feedback"><div class="feedback-label">切换完成后的反馈</div><div class="snackbar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>已切换到「长风资源」，片库已更新</span><span class="undo">撤销</span></div></div>
+    <div class="tv-copy"><span class="tv-kicker">今日精选 · 豆瓣剧集榜</span><div class="tv-title">长夜将尽</div><div class="tv-meta">2026　/　悬疑 剧情　/　豆瓣 8.7</div><div class="tv-desc">暴雨夜的连环失踪案，把退休刑警和他当年放走的嫌疑人重新拴在一起。</div><div class="tv-actions"><span class="tv-button">继续 第 7 集</span><span class="tv-button secondary">详情</span></div></div>
+    <div class="tv-channels"><span class="on">推荐</span><span>热门电影</span><span>热门剧集</span><span>综艺</span><span>动漫</span><span>片库</span></div>
+  </section>
+  <div class="tv-note">焦点在左侧导航「首页」：短按正常导航，长按 OK 打开全屏切源面板</div>
+
+  <aside class="notes">
+    <h2>两种入口，各自避开冲突</h2>
+    <p class="notes-intro">手机悬浮按钮只在轮播外出现；TV 长按只在导航焦点生效。影片卡片、选集和播放器的既有操作全部保留。</p>
+    <div class="principles">
+      <div class="principle"><span class="num">01</span><h3>推荐 Hero 不显示</h3><p>推荐页 Hero 完整时隐藏悬浮按钮；滑过 Hero 或进入片库等分类频道后出现。底部导航不新增任何项。</p></div>
+      <div class="principle"><span class="num">02</span><h3>悬浮不挡最后内容</h3><p>按钮在右下、导航上方；滚动时暂时收起，停止后回来，列表底部预留按钮高度。</p></div>
+      <div class="principle"><span class="num">03</span><h3>TV 长按限定导航</h3><p>仅当前页左侧导航图标响应长按 OK；短按仍切换一级页面，海报和卡片长按仍打开详情。</p></div>
+      <div class="principle"><span class="num">04</span><h3>播放器不拦截长按</h3><p>播放中长按 OK 继续倍速；选集与源列表保留原操作。TV 菜单键和「我的 › 片源」入口也保留。</p></div>
+    </div>
     <div class="specs">
-      <div class="spec"><b>0 处</b><span>推荐轮播改动</span></div>
+      <div class="spec"><b>0 个</b><span>Hero 新增视觉控件</span></div>
       <div class="spec"><b>0 项</b><span>底部导航新增</span></div>
-      <div class="spec"><b>1 次点击</b><span>片库内切换最近源</span></div>
-      <div class="spec"><b>4 秒</b><span>撤销窗口</span></div>
+      <div class="spec"><b>1 次点击</b><span>手机打开切源面板</span></div>
+      <div class="spec"><b>600 ms</b><span>TV 导航焦点长按</span></div>
     </div>
   </aside>
 
-  <div class="flow"><strong>进入片库频道</strong>　→　点最近站点，或点「更换」　→　片库分类原地刷新　·　「我的 › 片源」入口继续保留</div>
-  <div class="footer">依据：src/sections/s03.html（S03 v0.6）与 HomePhone.kt（v0.7）　/　海报使用现行设计稿的虚构片库素材</div>
+  <div class="flow"><strong>手机：悬浮「片源」</strong>　→　底部面板　·　<strong>TV：左侧当前页导航</strong>　→　长按 OK　→　全屏切源面板　·　原有入口继续保留</div>
+  <div class="footer">依据：S03 v0.6、HomePhone.kt v0.7 与 MyBoxApp.kt TV 导航　/　海报使用现行设计稿的虚构片库素材</div>
 </main>
 </body>
 <script src="../assets/js/posters.js"></script>
