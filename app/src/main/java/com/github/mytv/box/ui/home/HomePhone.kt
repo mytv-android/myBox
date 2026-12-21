@@ -443,7 +443,7 @@ internal fun PhoneHome(
                 .onSizeChanged { blockPx = it.height },
         ) {
             OfflineBanner(ui.offline)
-            ChannelStrip(channels, channelId, onSelect = onChannel, onManage = actions.onManage)
+            ChannelStrip(channels, channelId, onSelect = onChannel, onManage = { actions.onManage(0) })
         }
     }
 }
@@ -703,7 +703,7 @@ private fun RecPage(
             if (discover.prefs.enabled) item("footer") {
                 DiscoverFooter(
                     showTmdb = discover.prefs.providerEnabled(DiscoverProvider.Tmdb),
-                    onEdit = actions.onManage,
+                    onEdit = { actions.onManage(1) },
                     editLabel = "编辑推荐页",
                 )
             }

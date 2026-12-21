@@ -132,8 +132,10 @@ data class CatalogChannelDef(
 }
 
 /**
- * 首页频道条（设计稿 S03）：[REC] 推荐固定第一个，后面自动跟着当前片源返回的分类 `cls:<type_name>`，
- * 两者都不存档，随片源变化。旧的频道存档（`lib` / `db:*` / `sec:*` / `genre:*` / `cls:*`）不再读取。
+ * 首页频道条（设计稿 S03）：[REC] 推荐固定第一个，后面是用户管理的当前片源分类频道 `cls:<type_name>`。
+ * 没保存过 = 默认列出当前片源返回的全部分类；保存过就按存档（只剩推荐也是用户的选择）。
+ * 分类频道按分类名跨片源对应，当前片源没有同名分类时暂时隐藏。
+ * 豆瓣、TMDB 的目录内容不进频道条，只在推荐页的版块里，两者分开管理。
  */
 object HomeChannels {
     const val REC = "rec"
@@ -157,4 +159,46 @@ object HomeChannels {
     fun catalogDef(id: String): CatalogChannelDef? = recBoards.firstOrNull { it.id == id }
 
     fun classChannel(typeName: String): String = CLASS_PREFIX + typeName.trim()
+
+    /** `cls:电影` → 「电影」；不是站点分类频道时返回 null。 */
+    fun className(id: String): String? =
+        id.takeIf { it.startsWith(CLASS_PREFIX) }?.removePrefix(CLASS_PREFIX)?.trim()?.takeIf(String::isNotEmpty)
+
+    fun isKnown(id: String): Boolean = id == REC || className(id) != null
+
+    /** 修正存档：去掉不认识的 id（含旧版本存下的 lib 与目录频道）、去重，推荐固定第一个。 */
+    fun normalize(ids: List<String>): List<String> =
+        listOf(REC) + ids.map(String::trim).filter { it != REC && isKnown(it) }.distinct()
+
+    /**
+     * 没保存过 = null（默认显示当前片源的全部分类）；保存过就按存档（只剩推荐也是用户的选择）。
+     * 旧版本的存档（`lib` 与目录频道 `db:*` / `sec:*` / `genre:*`）不再沿用：里面没有分类频道时按没保存过处理。
+     * 一行一个 id：分类名里可能有逗号。
+     */
+    fun parse(value: String?): List<String>? {
+        if (value == null) return null
+        val raw = value.split('\n').map(String::trim).filter(String::isNotEmpty)
+        if (raw.none { className(it) != null } && raw.any { !isKnown(it) }) return null
+        return normalize(raw)
+    }
+
+    fun format(ids: List<String>): String = normalize(ids).joinToString("\n")
+
+    /** 删除频道；推荐不能删。 */
+    fun remove(ids: List<String>, id: String): List<String> = normalize(ids).filterNot { it == id && it != REC }
+
+    /** 添加到末尾；已经在里面时不变。 */
+    fun add(ids: List<String>, id: String): List<String> = normalize(normalize(ids) + id)
+
+    /** 拖动排序：把 [id] 挪到 [target]；推荐固定第一，别的频道也挪不到它前面。 */
+    fun moveTo(ids: List<String>, id: String, target: Int): List<String> {
+        val list = normalize(ids).toMutableList()
+        val from = list.indexOf(id)
+        if (from <= 0) return list
+        val to = target.coerceIn(1, list.lastIndex)
+        if (to == from) return list
+        list.removeAt(from)
+        list.add(to, id)
+        return list
+    }
 }

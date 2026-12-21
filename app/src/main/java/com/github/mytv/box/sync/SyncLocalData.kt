@@ -651,7 +651,7 @@ class SyncLocalData(
 
         private val SETTING_LABELS = mapOf(
             "theme_mode" to "深浅色", "color_source" to "主题色来源", "palette" to "配色风格", "pure_black" to "纯黑背景",
-            "home_wallpaper" to "首页背景图", "reduce_motion" to "减少动效", "home_rec" to "首页推荐", "DEFAULT_LOAD_LIVE" to "启动时进入直播",
+            "home_wallpaper" to "首页背景图", "home_channels" to "首页频道", "reduce_motion" to "减少动效", "home_rec" to "首页推荐", "DEFAULT_LOAD_LIVE" to "启动时进入直播",
             "history_num" to "历史保留条数", "update_channel" to "更新渠道", "doh_name" to "安全 DNS", "doh_url" to "安全 DNS 地址",
             "use_hosts" to "使用配置里的 hosts", "proxy_mode" to "代理", "user_agent" to "默认 User-Agent",
             "play_speed" to "默认倍速", "play_long_press_speed" to "长按倍速", "play_time_step" to "快进步长", "play_scale" to "画面比例",

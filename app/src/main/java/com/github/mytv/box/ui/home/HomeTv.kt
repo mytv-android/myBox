@@ -160,7 +160,7 @@ internal fun TvHome(
         }
         Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 48.dp, top = 27.dp)) {
             val channelRow: @Composable () -> Unit = {
-                TvChannelRow(channels, current.id, onSelect = onChannel, onManage = actions.onManage)
+                TvChannelRow(channels, current.id, onSelect = onChannel, onManage = { actions.onManage(0) })
             }
             if (rec) {
                 // 推荐：焦点条目的大字信息在最上面，频道行在它下面
@@ -394,7 +394,7 @@ private fun TvRecContent(
             if (discover.prefs.enabled) item(key = "footer") {
                 DiscoverFooter(
                     showTmdb = discover.prefs.providerEnabled(DiscoverProvider.Tmdb),
-                    onEdit = actions.onManage,
+                    onEdit = { actions.onManage(1) },
                     editLabel = "编辑推荐页",
                 )
             }

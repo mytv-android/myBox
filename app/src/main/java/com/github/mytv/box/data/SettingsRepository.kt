@@ -97,6 +97,8 @@ data class AppSettings(
     val network: NetworkSettings = NetworkSettings(),
     /** 发现页（S24）：入口开关、目录来源与内容区排序。 */
     val discover: DiscoverPrefs = DiscoverPrefs(),
+    /** 首页频道条的顺序与内容（设计稿 S03 频道管理），见 [HomeChannels]；null = 默认（当前片源的全部分类）。 */
+    val homeChannels: List<String>? = null,
     /** 最近看的影片封面取出的种子色（ARGB）；主题色来源是「封面取色」时用，启动屏也用它，不会先闪一下品牌色。 */
     val coverSeed: Int? = null,
 ) {
@@ -142,6 +144,7 @@ class SettingsRepository(private val context: Context) {
         val discoverProviders = stringPreferencesKey("discover_providers")
         val discoverOrder = stringPreferencesKey("discover_section_order")
         val discoverHidden = stringPreferencesKey("discover_hidden_sections")
+        val homeChannels = stringPreferencesKey("home_channels")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { it.toSettings() }.distinctUntilChanged()
@@ -190,6 +193,14 @@ class SettingsRepository(private val context: Context) {
         p.remove(Keys.discoverHidden)
     }
 
+    /** 频道管理（设计稿 S03）：删除、添加、拖动排序都把完整列表存成显式存档，推荐固定第一。 */
+    suspend fun setHomeChannels(ids: List<String>) = edit { p ->
+        p[Keys.homeChannels] = HomeChannels.format(ids)
+    }
+
+    /** 频道管理「恢复默认」：回到默认（列出当前片源的全部分类）。 */
+    suspend fun resetHomeChannels() = edit { it.remove(Keys.homeChannels) }
+
     suspend fun updateTvNavigation(transform: (List<TvNavItem>) -> List<TvNavItem>) = edit { p ->
         val items = transform(TvNavLayout.parse(p[Keys.tvNavOrder], p[Keys.tvNavHidden]))
         p[Keys.tvNavOrder] = TvNavLayout.orderValue(items)
@@ -221,6 +232,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun resetNetwork() = edit { p -> listOf(Keys.dohName, Keys.dohUrl, Keys.useHosts, Keys.proxyMode, Keys.customProxy, Keys.userAgent).forEach { p.remove(it) } }
     suspend fun resetSourcesGroup() = edit { p ->
         p.remove(Keys.homeRec)
+        p.remove(Keys.homeChannels)
         listOf(Keys.discoverEnabled, Keys.discoverProviders, Keys.discoverOrder, Keys.discoverHidden).forEach { p.remove(it) }
     }
     suspend fun resetLiveGroup() = edit { it.remove(Keys.startInLive) }
@@ -252,6 +264,7 @@ class SettingsRepository(private val context: Context) {
             put("discover_providers", DiscoverProviders.format(s.discover.providers))
             put("discover_section_order", s.discover.layout.normalized().order.joinToString(","))
             put("discover_hidden_sections", s.discover.layout.normalized().hidden.joinToString(","))
+            put("home_channels", s.homeChannels?.let(HomeChannels::format).orEmpty())
         }
     }
 
@@ -275,6 +288,10 @@ class SettingsRepository(private val context: Context) {
         values["discover_providers"]?.let { v -> p[Keys.discoverProviders] = v }
         values["discover_section_order"]?.let { v -> p[Keys.discoverOrder] = v }
         values["discover_hidden_sections"]?.let { v -> p[Keys.discoverHidden] = v }
+        values["home_channels"]?.let { v ->
+            val parsed = HomeChannels.parse(v.ifBlank { null })
+            if (parsed == null) p.remove(Keys.homeChannels) else p[Keys.homeChannels] = HomeChannels.format(parsed)
+        }
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
@@ -319,6 +336,7 @@ class SettingsRepository(private val context: Context) {
             providers = DiscoverProviders.parse(this[Keys.discoverProviders]),
             layout = DiscoverLayout.parse(this[Keys.discoverOrder], this[Keys.discoverHidden]),
         ),
+        homeChannels = HomeChannels.parse(this[Keys.homeChannels]),
         coverSeed = this[Keys.coverSeed],
     )
 

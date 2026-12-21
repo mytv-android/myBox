@@ -109,6 +109,8 @@ import com.github.mytv.box.vod.catalog.CatalogGenreCard
 import com.github.mytv.box.vod.catalog.CatalogItem
 import com.github.mytv.box.vod.catalog.CatalogSection
 import com.github.mytv.box.vod.catalog.boardId
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** 首页入口（设计稿 S01–S03）：按配置状态显示闪屏、欢迎页、加载过程、错误页或站点首页。 */
@@ -247,7 +249,9 @@ private fun HomeReady(
     val tv = LocalIsTv.current
     val dvm: DiscoverViewModel = viewModel(key = "home-catalog") { DiscoverViewModel(container, context.applicationContext) }
     val discover by dvm.ui.collectAsStateWithLifecycle()
-    val channels = buildChannels(ui.classes)
+    val saved by remember { container.settings.settings.map { it.homeChannels }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle<List<String>?>(null)
+    val channels = buildChannels(saved, ui.classes)
     val ids = channels.map { it.id }
     var channelId by rememberSaveable { mutableStateOf(HomeChannels.REC) }
     // 当前频道被删掉、或换了站点后没有这个分类：回到推荐
@@ -281,7 +285,7 @@ private fun HomeReady(
     var genre by remember { mutableStateOf<CatalogGenreCard?>(null) }
     var listSection by remember { mutableStateOf<CatalogSection?>(null) }
     var calendar by remember { mutableStateOf<CatalogSection?>(null) }
-    var manager by rememberSaveable { mutableStateOf(false) }
+    var manager by rememberSaveable { mutableStateOf<Int?>(null) }
     // 目录条目没有播放地址：在已有站点里按片名搜（设计稿 S24「在已有源中查找」）
     val searchInSources: (CatalogItem) -> Unit = { item ->
         if (container.vod.searchableSites().isEmpty()) {
@@ -300,7 +304,7 @@ private fun HomeReady(
         onCalendar = { calendar = it },
         onSearch = searchInSources,
         onHero = { dvm.loadHeroIntro(it) },
-        onManage = { manager = true },
+        onManage = { tab -> manager = tab },
     )
 
     LaunchedEffect(vm) {
@@ -377,12 +381,14 @@ private fun HomeReady(
     calendar?.let { section ->
         AiringCalendarSheet(section = section, onDismiss = { calendar = null }, onDetail = { calendar = null; showCatalogDetail(it) })
     }
-    if (manager) {
+    manager?.let { tab ->
         ChannelManagerSheet(
-            discover = discover, dvm = dvm,
-            classNames = ui.classes.map { it.typeName.trim() }.filter(String::isNotEmpty).distinct(),
-            siteName = site?.name,
-            onDismiss = { manager = false },
+            saved = saved, discover = discover, dvm = dvm,
+            classes = ui.classes,
+            siteName = site?.name, initialTab = tab,
+            onSave = { scope.launch { container.settings.setHomeChannels(it) } },
+            onReset = { scope.launch { container.settings.resetHomeChannels() } },
+            onDismiss = { manager = null },
         )
     }
 }
