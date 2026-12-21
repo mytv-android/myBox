@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>myBox 快捷切源设计</title>
+<title>myBox 快捷切源设计 · 导航栏方案</title>
 <style>
   :root {
     --canvas: #0d110e;
@@ -12,27 +12,23 @@
     --faint: #748075;
     --line: rgba(219, 235, 216, .12);
     --primary: #b7d3a4;
-    --primary-ink: #20301d;
-    --selected: #34452e;
     --panel: #1b211c;
-    --panel-2: #252d26;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; width: 1800px; height: 1200px; overflow: hidden; }
   body {
-    background: var(--canvas);
-    color: var(--ink);
+    background: var(--canvas); color: var(--ink);
     font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   .artboard { position: relative; width: 1800px; height: 1200px; overflow: hidden; }
   .artboard::before {
     content: ""; position: absolute; width: 900px; height: 900px; left: -300px; top: 100px;
-    background: radial-gradient(circle, rgba(71, 104, 52, .17), transparent 68%); pointer-events: none;
+    background: radial-gradient(circle, rgba(71, 104, 52, .15), transparent 68%); pointer-events: none;
   }
   header { position: absolute; left: 64px; right: 64px; top: 44px; height: 104px; }
   h1 { margin: 0; font-size: 38px; line-height: 1.3; letter-spacing: -.8px; font-weight: 650; }
-  .subtitle { margin-top: 12px; font-size: 17px; color: var(--muted); letter-spacing: .1px; }
+  .subtitle { margin-top: 12px; font-size: 17px; color: var(--muted); }
   .header-note { position: absolute; right: 0; top: 10px; text-align: right; color: var(--faint); font-size: 14px; line-height: 1.8; }
   .header-note b { display: block; color: var(--primary); font-size: 15px; font-weight: 500; }
   .state-label { position: absolute; top: 174px; font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
@@ -46,33 +42,22 @@
   }
   #home { left: 64px; }
   #sheet-state { left: 516px; }
-  .screen-img { position: absolute; left: 0; width: 392px; height: 871px; object-fit: cover; object-position: top; }
-  .home-top { position: absolute; left: 0; right: 0; top: 0; height: 526px; overflow: hidden; }
-  .home-bottom { position: absolute; left: 0; right: 0; top: 602px; bottom: 0; overflow: hidden; }
-  .home-bottom .screen-img { top: -526px; }
-  .quick-source {
-    position: absolute; left: 0; right: 0; top: 526px; height: 76px; padding: 7px 14px 9px;
-    background: #0c110d; border-top: 1px solid rgba(255,255,255,.025); z-index: 4;
+  .screen-img { position: absolute; left: 0; top: 0; width: 392px; height: 871px; object-fit: cover; object-position: top; }
+  .bottom-nav {
+    position: absolute; left: 0; right: 0; top: 762px; height: 65px; z-index: 5;
+    display: flex; align-items: center; padding: 5px 5px 4px; background: #101411;
+    border-top: 1px solid rgba(255,255,255,.025);
   }
-  .qs-meta { height: 19px; display: flex; align-items: center; justify-content: space-between; color: #a8b3a6; font-size: 10px; }
-  .qs-meta span:first-child { color: #dce6d8; font-size: 11px; font-weight: 600; }
-  .qs-row { display: flex; gap: 6px; height: 39px; align-items: center; white-space: nowrap; }
-  .site-chip {
-    height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 11px;
-    border-radius: 17px; background: #202720; color: #d4ddd1; font-size: 11px; border: 1px solid transparent;
-  }
-  .site-chip.current { background: #384a30; color: #e8f2df; border-color: rgba(190, 218, 169, .22); padding-left: 6px; }
-  .site-chip.all { padding: 0 10px; color: var(--primary); background: transparent; border-color: rgba(183,211,164,.28); }
-  .avatar {
-    display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: 0 0 auto;
-    background: #b7d3a4; color: #24321f; font-size: 11px; font-weight: 700;
-    border-radius: 43% 57% 48% 52% / 55% 42% 58% 45%; transform: rotate(-7deg);
-  }
-  .avatar span { transform: rotate(7deg); }
-  .check { width: 13px; height: 13px; }
-  .entry-ping { position: absolute; left: 424px; top: 739px; width: 54px; height: 1px; background: var(--primary); }
+  .nav-item { flex: 1; height: 55px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #99a297; font-size: 9px; }
+  .nav-item svg { width: 20px; height: 20px; }
+  .nav-pill { width: 35px; height: 24px; display: grid; place-items: center; border-radius: 13px; }
+  .nav-item.selected { color: #d5e5ca; }
+  .nav-item.selected .nav-pill { background: #35452f; }
+  .nav-item.source { color: #c3dfa9; }
+  .nav-item.source .nav-pill { border: 1px solid rgba(195,223,169,.38); background: #20291d; }
+  .entry-ping { position: absolute; left: 424px; top: 1008px; width: 54px; height: 1px; background: var(--primary); }
   .entry-ping::before { content: ""; position: absolute; left: -4px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 5px rgba(183,211,164,.12); }
-  .entry-caption { position: absolute; left: 452px; top: 716px; width: 52px; color: var(--primary); font-size: 12px; line-height: 1.6; }
+  .entry-caption { position: absolute; left: 452px; top: 984px; width: 52px; color: var(--primary); font-size: 12px; line-height: 1.6; }
   .sheet-bg { filter: brightness(.43) saturate(.7); }
   .scrim { position: absolute; inset: 0; background: rgba(4,8,5,.35); }
   .sheet {
@@ -98,11 +83,14 @@
     border-radius: 21px; border: 1px solid #4d5a4b; color: #96a292; font-size: 12px; background: rgba(11,16,12,.28);
   }
   .section-name { margin: 18px 4px 7px; font-size: 11px; color: #a4afa1; }
-  .site-row {
-    height: 66px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 18px; margin-bottom: 4px;
-  }
+  .site-row { height: 66px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 18px; margin-bottom: 4px; }
   .site-row.current { background: #35452f; }
-  .site-row .avatar { width: 38px; height: 38px; font-size: 15px; }
+  .avatar {
+    display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: 0 0 auto;
+    background: #b7d3a4; color: #24321f; font-size: 15px; font-weight: 700;
+    border-radius: 43% 57% 48% 52% / 55% 42% 58% 45%; transform: rotate(-7deg);
+  }
+  .avatar span { transform: rotate(7deg); }
   .site-row:nth-of-type(2) .avatar { background: #a8c7d1; color: #18303a; }
   .site-row:nth-of-type(3) .avatar { background: #d1c39d; color: #342e19; }
   .site-copy { flex: 1; min-width: 0; }
@@ -140,28 +128,26 @@
 <body>
 <main class="artboard">
   <header>
-    <h1>快捷切源，留在内容里</h1>
-    <div class="subtitle">不改轮播，不绕进设置。最近片源一键切换，全部片源两步到达。</div>
-    <div class="header-note"><b>首页内容区方案</b>沿用现有封面取色与 Material 3 深色样式</div>
+    <h1>切源入口，只放导航栏</h1>
+    <div class="subtitle">轮播图不加按钮、不加横条、不做遮挡。点底部「片源」，再选站点。</div>
+    <div class="header-note"><b>底部导航方案 · 修正版</b>轮播与首页内容区保持原样</div>
   </header>
 
-  <div class="state-label label-home">默认状态 · 轮播之后</div>
-  <div class="state-label label-sheet">点「全部」· 底部面板</div>
+  <div class="state-label label-home">默认状态 · 轮播完全原样</div>
+  <div class="state-label label-sheet">点底部「片源」· 底部面板</div>
 
-  <section class="phone" id="home" aria-label="首页快捷片源条">
-    <div class="home-top"><img class="screen-img" src="quick-source-home.png" alt=""></div>
-    <div class="quick-source">
-      <div class="qs-meta"><span>片源</span><span>10.0.2.2 · 3 个站点</span></div>
-      <div class="qs-row">
-        <div class="site-chip current"><span class="avatar"><span>测</span></span><span>测试站</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 4 4L19 6"/></svg></div>
-        <div class="site-chip">采集站</div>
-        <div class="site-chip">JS 影院</div>
-        <div class="site-chip all"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>全部</div>
-      </div>
-    </div>
-    <div class="home-bottom"><img class="screen-img" src="quick-source-home.png" alt=""></div>
+  <section class="phone" id="home" aria-label="底部导航片源入口">
+    <img class="screen-img" src="quick-source-home.png" alt="">
+    <nav class="bottom-nav" aria-label="主导航">
+      <div class="nav-item selected"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg></span><span>首页</span></div>
+      <div class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="m8 2 4 4 4-4M10 10l5 3-5 3z"/></svg></span><span>直播</span></div>
+      <div class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></span><span>搜索</span></div>
+      <div class="nav-item source"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3 3m-3-3 3-3"/></svg></span><span>片源</span></div>
+      <div class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="4" width="16" height="16" rx="2"/><path d="M3 8v12c0 1 .8 2 2 2h12M9 8h8M9 12h8M9 16h5"/></svg></span><span>媒体库</span></div>
+      <div class="nav-item"><span class="nav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c.7-5 3.3-7 8-7s7.3 2 8 7"/></svg></span><span>我的</span></div>
+    </nav>
   </section>
-  <div class="entry-ping"></div><div class="entry-caption">新增<br>入口</div>
+  <div class="entry-ping"></div><div class="entry-caption">唯一新增<br>入口</div>
 
   <section class="phone" id="sheet-state" aria-label="快捷切源底部面板">
     <img class="screen-img sheet-bg" src="quick-source-home.png" alt="">
@@ -177,49 +163,34 @@
       <div class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>查找站点</div>
       <div class="section-name">最近使用</div>
       <div class="site-list">
-        <div class="site-row current">
-          <span class="avatar"><span>测</span></span>
-          <div class="site-copy"><b>测试站（解析 / 嗅探）</b><small><span class="health"></span>当前站点 · 86 ms</small></div>
-          <div class="current-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg>当前</div>
-        </div>
-        <div class="site-row">
-          <span class="avatar"><span>采</span></span>
-          <div class="site-copy"><b>采集站</b><small><span class="health"></span>采集 JSON · 124 ms</small></div>
-          <svg class="row-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg>
-        </div>
-        <div class="site-row">
-          <span class="avatar"><span>JS</span></span>
-          <div class="site-copy"><b>JS 影院</b><small><span class="health"></span>JS 爬虫 · 210 ms</small></div>
-          <svg class="row-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg>
-        </div>
+        <div class="site-row current"><span class="avatar"><span>测</span></span><div class="site-copy"><b>测试站（解析 / 嗅探）</b><small><span class="health"></span>当前站点 · 86 ms</small></div><div class="current-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg>当前</div></div>
+        <div class="site-row"><span class="avatar"><span>采</span></span><div class="site-copy"><b>采集站</b><small><span class="health"></span>采集 JSON · 124 ms</small></div><svg class="row-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg></div>
+        <div class="site-row"><span class="avatar"><span>JS</span></span><div class="site-copy"><b>JS 影院</b><small><span class="health"></span>JS 爬虫 · 210 ms</small></div><svg class="row-arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 5 7 7-7 7"/></svg></div>
       </div>
       <div class="sheet-foot">点站点即切换并收起面板。仓库、线路和站点管理仍可在这里完成，不必进入设置。</div>
     </div>
   </section>
 
   <aside class="notes">
-    <h2>把高频切换与低频管理分开</h2>
-    <p class="notes-intro">首页只承担“换到最近用过的站点”，完整选择收进底部面板。新入口是内容区的第一条横栏，不覆盖海报，也不增加轮播上方的视觉负担。</p>
+    <h2>入口离开内容区，放到导航层</h2>
+    <p class="notes-intro">海报、轮播底部、公告和内容架都不出现切源控件。唯一新增入口是底部导航里的「片源」，它与首页内容完全分离。</p>
     <div class="principles">
-      <div class="principle"><span class="num">01</span><h3>轮播保持完整</h3><p>入口放在 Hero 结束之后、公告与内容架之前。顶部状态胶囊、海报、标题和播放按钮全部保持原样。</p></div>
-      <div class="principle"><span class="num">02</span><h3>最近源一键切换</h3><p>展示当前源与最近两个源。点其他源立即切换；点当前源或「全部」打开面板，站点再多也不挤首页。</p></div>
-      <div class="principle"><span class="num">03</span><h3>仓库不再藏进设置</h3><p>面板顶部可更换仓库和线路，右上「管理」进入源中心。搜索、健康度与最近使用沿用现有数据。</p></div>
-      <div class="principle"><span class="num">04</span><h3>原地刷新，可以撤销</h3><p>切换后停留在首页，只刷新站点推荐与分类；继续观看不动。底部提示保留 4 秒，可撤销并恢复滚动位置。</p></div>
+      <div class="principle"><span class="num">01</span><h3>轮播区域零新增</h3><p>不在轮播上方、内部或紧贴下缘加入口，也不新增任何横条。首页海报与沉浸背景保持完整。</p></div>
+      <div class="principle"><span class="num">02</span><h3>两步完成切换</h3><p>第一步点底部「片源」，第二步点最近使用的站点。面板收起并回到原页面，不再绕进设置。</p></div>
+      <div class="principle"><span class="num">03</span><h3>仓库也能直接更换</h3><p>面板顶部可更换仓库和线路，右上「管理」进入源中心。搜索、健康度与最近使用沿用现有数据。</p></div>
+      <div class="principle"><span class="num">04</span><h3>原地返回，可以撤销</h3><p>切换后回到打开面板前的页面，只刷新站点相关内容。底部提示保留 4 秒，可撤销并恢复滚动位置。</p></div>
     </div>
-    <div class="feedback">
-      <div class="feedback-label">切换完成后的反馈</div>
-      <div class="snackbar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>已切换到「采集站」，首页已更新</span><span class="undo">撤销</span></div>
-    </div>
+    <div class="feedback"><div class="feedback-label">切换完成后的反馈</div><div class="snackbar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>已切换到「采集站」，首页已更新</span><span class="undo">撤销</span></div></div>
     <div class="specs">
-      <div class="spec"><b>76 dp</b><span>首页入口高度</span></div>
-      <div class="spec"><b>3 个</b><span>最近站点，可横向扩展</span></div>
-      <div class="spec"><b>1 次点击</b><span>切换到常用源</span></div>
+      <div class="spec"><b>0 个</b><span>轮播区域新增控件</span></div>
+      <div class="spec"><b>6 项</b><span>底部主导航</span></div>
+      <div class="spec"><b>2 次点击</b><span>切换到常用源</span></div>
       <div class="spec"><b>4 秒</b><span>撤销窗口</span></div>
     </div>
   </aside>
 
-  <div class="flow"><strong>默认按最近使用排序</strong>　·　无最近记录时只显示当前源与「全部」　·　只有一个站点时不显示这条入口</div>
-  <div class="footer">myBox · 快捷切源交互提案　/　示意图中的站点名称与延迟为演示数据</div>
+  <div class="flow"><strong>手机放底部导航</strong>　·　平板与电视放侧边导航　·　「片源」是动作入口，选中后仍留在原页面</div>
+  <div class="footer">myBox · 快捷切源交互提案（修正版）　/　示意图中的站点名称与延迟为演示数据</div>
 </main>
 </body>
 </html>
