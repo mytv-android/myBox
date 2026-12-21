@@ -20,4 +20,9 @@ class UpdateInstallFallbackTest {
         assertFalse(UpdateInstallPolicy.canFallBackToSystemInstaller(PackageInstaller.STATUS_FAILURE_STORAGE))
         assertFalse(UpdateInstallPolicy.canFallBackToSystemInstaller(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE))
     }
+
+    @Test fun `Android 12 以下优先交给系统安装器`() {
+        assertTrue(UpdateInstallPolicy.preferSystemInstallerBeforeSession(30))
+        assertFalse(UpdateInstallPolicy.preferSystemInstallerBeforeSession(31))
+    }
 }

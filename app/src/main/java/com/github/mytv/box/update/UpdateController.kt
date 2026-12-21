@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageInstaller
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -295,6 +296,11 @@ class UpdateController(
                 if (!handOffToSystemInstaller(s)) requestPermission(s)
                 return@launch
             }
+            if (UpdateInstallPolicy.preferSystemInstallerBeforeSession(Build.VERSION.SDK_INT) &&
+                ForegroundActivity.get() != null && handOffToSystemInstaller(s)
+            ) {
+                return@launch
+            }
             _state.value = s.copy(
                 message = if (repo.silentInstallExpected()) {
                     "正在通过系统安装更新；若系统仍要求确认，请点击继续"
@@ -390,6 +396,30 @@ class UpdateController(
             }
             else -> onInstallFailure(status, message)
         }
+    }
+
+    /**
+     * 系统返回了确认 Intent，但这台 ROM 没有任何 Activity 能处理它（例如 CONFIRM_INSTALL）。
+     * 这不是会话失败状态，原兜底不会触发；把已校验 APK 改交 ROM 自带安装器。
+     *
+     * @return true 表示已经接手（已拉起、排队到前台，或已展示失败提示）。
+     */
+    fun onInstallConfirmationUnavailable(): Boolean {
+        val ready = readyToInstall() ?: return false
+        if (installFallbackTried) return false
+        if (ForegroundActivity.get() == null) {
+            installStage = STAGE_WAITING_INSTALLER
+            installFallbackPending = true
+            _state.value = UpdateUiState.ReadyToInstall(
+                ready.check,
+                ready.apk,
+                "系统安装确认界面无法打开，回到 myBox 后会自动改用系统安装器",
+            )
+            return true
+        }
+        installFallbackTried = true
+        scope.launch { fallBackToSystemInstaller(ready) }
+        return true
     }
 
     /**

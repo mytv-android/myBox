@@ -12,6 +12,13 @@ import android.provider.Settings
 object UpdateInstallPolicy {
     const val APK_MIME = "application/vnd.android.package-archive"
 
+    /**
+     * Android 12 以下 PackageInstaller 会话必然要求用户确认，而部分电视 ROM 的安装包管理器
+     * 不处理系统给出的确认 Intent（如 CONFIRM_INSTALL）；先交给 ROM 自带安装器更稳妥。
+     */
+    fun preferSystemInstallerBeforeSession(sdkInt: Int): Boolean =
+        sdkInt < Build.VERSION_CODES.S
+
     /** 先 VIEW 再 INSTALL_PACKAGE；老 ROM 常常只注册后一个 Action。 */
     fun apkInstallIntents(uri: Uri): List<Intent> {
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or

@@ -34,7 +34,14 @@ class InstallStatusReceiver : BroadcastReceiver() {
                 val launched = ForegroundActivity.get() != null && runCatching {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess
-                if (!launched) showConfirmationNotification(context, confirm)
+                if (!launched) {
+                    val handled = app?.container?.updates?.onInstallConfirmationUnavailable() == true
+                    if (!handled) {
+                        val failure = "系统安装确认界面无法打开，请打开 myBox 重试更新"
+                        app?.container?.updates?.onInstallStatus(PackageInstaller.STATUS_FAILURE, failure)
+                        showFailureNotification(context, failure)
+                    }
+                }
             }
             PackageInstaller.STATUS_SUCCESS -> app?.container?.updates?.onInstallStatus(status, message)
             else -> {
@@ -56,37 +63,6 @@ class InstallStatusReceiver : BroadcastReceiver() {
         } else {
             intent.getParcelableExtra(Intent.EXTRA_INTENT)
         }
-
-    private fun showConfirmationNotification(context: Context, confirm: Intent) {
-        val manager = ensureChannel(context) ?: run {
-            showConfirmationToast(context)
-            return
-        }
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            0,
-            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("确认安装 myBox 更新")
-            .setContentText("系统需要你的确认，点此继续安装。")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("系统需要你的确认，点此继续安装。"))
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        val enabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
-            runCatching { manager.areNotificationsEnabled() }.getOrDefault(false)
-        if (enabled) {
-            runCatching { manager.notify(NOTIFICATION_ID, notification) }
-                .onFailure { showConfirmationToast(context) }
-        } else {
-            showConfirmationToast(context)
-        }
-    }
 
     private fun showFailureNotification(context: Context, text: String) {
         val manager = ensureChannel(context) ?: run {
@@ -116,10 +92,6 @@ class InstallStatusReceiver : BroadcastReceiver() {
         } else {
             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun showConfirmationToast(context: Context) {
-        Toast.makeText(context, "系统需要确认安装，请打开 myBox 继续", Toast.LENGTH_LONG).show()
     }
 
     private fun ensureChannel(context: Context): NotificationManager? {
