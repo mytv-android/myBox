@@ -5,7 +5,6 @@ import com.github.mytv.box.tvbox.LocalRequest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.net.URLDecoder
-import java.net.URLEncoder
 
 // ---------------------------------------------------------------------------------------------
 // TVBox 的远程管理协议（规范 §5.13.5、§8.2.1、§8.8）与 myBox 之间的扩展。
@@ -138,7 +137,7 @@ interface RemoteReceiver {
     /** `do=search`：远程搜索。 */
     fun onSearch(word: String, from: RemoteSender): RemoteResult
 
-    /** `do=api`：换点播配置。地址里的 `file://` 已转成本地服务地址。 */
+    /** `do=api`：换点播配置。`file://` 原样保留，其余按本地服务地址转换。 */
     fun onApi(url: String, from: RemoteSender): RemoteResult
 
     /** `do=liveApi`：换直播源。 */
@@ -187,20 +186,14 @@ object PushUrl {
         if (headers.isEmpty()) url else url + "|" + headers.entries.joinToString("&") { "${it.key}=${it.value}" }
 }
 
-/** 规范 §8.2 的 scheme 转换：`file://`、`assets://`、`proxy://` → 本地服务地址。 */
+/** 规范 §8.2 的 scheme 转换：`assets://`、`proxy://` → 本地服务地址。`file://` 直接读本机文件，保持原样。 */
 object LocalUrls {
     fun normalize(url: String): String {
         val u = url.trim()
         return when {
-            u.startsWith("file://", ignoreCase = true) -> {
-                val path = u.substring(7).let { if (it.startsWith("/")) it else "/$it" }
-                LocalEndpoint.baseUrl() + "/file" + path.split('/').joinToString("/") { encodeSegment(it) }
-            }
             u.startsWith("assets://", ignoreCase = true) -> LocalEndpoint.baseUrl() + "/" + u.substring(9).trimStart('/')
             u.startsWith("proxy://", ignoreCase = true) -> LocalEndpoint.baseUrl() + "/proxy" + u.substring(8).let { if (it.startsWith("?")) it else "?" + it.trimStart('/') }
             else -> u
         }
     }
-
-    private fun encodeSegment(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 }

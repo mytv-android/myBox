@@ -93,9 +93,18 @@ class RemoteControlTest {
     }
 
     @Test
-    fun `file urls are converted to the local server`() {
-        post(mapOf("do" to "api", "url" to "file:///sdcard/Download/家用 精选.json"))
-        assertEquals("api:${LocalEndpoint.baseUrl()}/file/sdcard/Download/%E5%AE%B6%E7%94%A8%20%E7%B2%BE%E9%80%89.json", received.single())
+    fun `file urls are kept for local files`() {
+        post(mapOf("do" to "api", "url" to "file:///storage/emulated/0/TVBox/star.json"))
+        post(mapOf("do" to "liveApi", "url" to "file:///sdcard/Download/家用 精选.m3u"))
+        post(mapOf("do" to "push", "url" to "file:///sdcard/Movies/a.mp4"))
+        assertEquals(
+            listOf(
+                "api:file:///storage/emulated/0/TVBox/star.json",
+                "live:file:///sdcard/Download/家用 精选.m3u",
+                "push:file:///sdcard/Movies/a.mp4:{}",
+            ),
+            received.toList(),
+        )
         assertEquals("${LocalEndpoint.baseUrl()}/proxy?do=js&x=1", LocalUrls.normalize("proxy://do=js&x=1"))
         assertEquals("${LocalEndpoint.baseUrl()}/proxy?do=js", LocalUrls.normalize("proxy://?do=js"))
         assertEquals("http://a/b", LocalUrls.normalize("http://a/b"))
