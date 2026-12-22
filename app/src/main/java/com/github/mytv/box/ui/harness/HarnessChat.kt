@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -103,9 +104,16 @@ fun HarnessChatList(
 ) {
     val listState = rememberLazyListState()
     val last = chat.items.lastOrNull()
-    LaunchedEffect(chat.items.size, last?.text?.length, last?.reasoning?.length, last?.toolSummary) {
+    LaunchedEffect(
+        chat.items.size,
+        last?.text?.length,
+        last?.reasoning?.length,
+        last?.toolSummary,
+        last?.streaming,
+    ) {
         if (chat.items.isNotEmpty()) {
-            runCatching { listState.animateScrollToItem(chat.items.lastIndex) }
+            // 滚到底部锚点：长 Markdown 回复（表格、代码块）要跟随增长显示到结尾
+            runCatching { listState.scrollToItem(chat.items.size) }
         }
     }
     LazyColumn(
@@ -148,6 +156,9 @@ fun HarnessChatList(
         }
         items(chat.items, key = { it.id }) { item ->
             HarnessItemRow(item, onAction)
+        }
+        if (chat.items.isNotEmpty()) {
+            item("bottom-anchor") { Spacer(Modifier.height(1.dp)) }
         }
     }
 }
@@ -200,9 +211,11 @@ fun HarnessItemRow(item: HarnessItem, onAction: (HarnessItem, NextAction) -> Uni
                 if (item.reasoning.isNotBlank()) ReasoningBlock(item.reasoning, item.streaming && item.text.isBlank())
                 if (item.text.isNotBlank()) {
                     SelectionContainer {
-                        Text(
-                            item.text + if (item.streaming) " ▍" else "",
+                        HarnessMarkdown(
+                            text = item.text,
                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                            streaming = item.streaming,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 } else if (item.streaming) {

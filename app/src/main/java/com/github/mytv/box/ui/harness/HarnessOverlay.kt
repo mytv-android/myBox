@@ -416,10 +416,12 @@ private fun MiniTranscript(chat: HarnessChatState, modifier: Modifier = Modifier
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (item.text.isNotBlank()) {
-                        Text(
-                            item.text + if (item.streaming) " ▍" else "",
+                        HarnessMarkdown(
+                            text = item.text,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
-                            maxLines = 5, overflow = TextOverflow.Ellipsis,
+                            streaming = item.streaming,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     } else if (item.streaming) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
