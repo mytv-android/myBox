@@ -156,7 +156,7 @@ fun NetdiskScreen(container: AppContainer, back: () -> Unit) {
                 GlassPanel {
                     PanelRow(
                         "同步到全部源", icon = Icons.Rounded.CloudSync,
-                        subtitle = "把已登录网盘的凭据写入各源读取的 TV/ 目录与 Node 源目录",
+                        subtitle = "把已登录网盘的凭据写入各源读取的 TV/、Node 源目录与共享存储的 TVBox/ 目录",
                         value = if (syncing) "同步中…" else if (state.loggedIn.isEmpty()) "还没有登录" else "${state.loggedIn.size} 个网盘",
                         chevron = false,
                     ) {

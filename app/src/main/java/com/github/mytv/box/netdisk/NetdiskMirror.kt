@@ -1,6 +1,10 @@
 package com.github.mytv.box.netdisk
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -12,18 +16,24 @@ import java.io.File
 import java.io.IOException
 
 /**
- * 把登录凭据同步给各源：写到爬虫常用的 `TV/` 目录（应用私有目录，不需要存储权限），
- * 以及本机 Node 源的工作目录。各家的爬虫按文件名/`pan_config.json` 取 Cookie，
- * 这样一条账号登录后，所有适配过的网盘线路都能读到（移植自 MarcoMovie 的 NetdiskCookieSync）。
+ * 把登录凭据同步给各源：写到爬虫常用的 `TV/` 目录（应用私有目录，不需要存储权限）、
+ * 本机 Node 源的工作目录，以及共享存储的 `TVBox/` 目录（TVBox 系爬虫 jar 的固定读取位置）。
+ * 各家的爬虫按文件名/`pan_config.json` 取 Cookie，这样一条账号登录后，所有适配过的网盘线路都能读到
+ * （移植自 MarcoMovie 的 NetdiskCookieSync）。
  *
  * 只写固定文件名；清除时只删除内容仍是这份凭据的文件，不碰用户自己放的别的东西。
  */
-class NetdiskMirror(private val context: Context) {
+class NetdiskMirror internal constructor(
+    private val context: Context,
+    private val sharedTvBoxDir: () -> File?,
+) {
+    constructor(context: Context) : this(context, { sharedTvBoxDir(context) })
 
     private fun dirs(): List<File> = buildList {
         add(File(context.filesDir, "TV"))
         add(context.filesDir)
         context.getExternalFilesDir(null)?.let { add(File(it, "TV")) }
+        sharedTvBoxDir()?.let { add(it) }
         // CatVodOpen Node 源：工作目录里放一份，源脚本直接读文件也能拿到
         File(context.filesDir, "node_sources").listFiles()
             ?.filter { it.isDirectory && File(it, "index.js").isFile }
@@ -83,5 +93,16 @@ class NetdiskMirror(private val context: Context) {
 
     private companion object {
         val json = Json { prettyPrint = true }
+
+        /** TVBox 系 jar 用 `Environment.getExternalStorageDirectory()/TVBox` 读 Cookie；没写权限时不碰它。 */
+        fun sharedTvBoxDir(context: Context): File? {
+            val writable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Environment.isExternalStorageManager()
+            } else {
+                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            }
+            if (!writable) return null
+            return File(Environment.getExternalStorageDirectory(), "TVBox")
+        }
     }
 }

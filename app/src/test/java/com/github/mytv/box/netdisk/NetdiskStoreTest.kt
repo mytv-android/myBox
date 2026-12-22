@@ -17,13 +17,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 账号库与「同步到全部源」：凭据加密落盘，并写进 CatVod 的 TV/ 目录与 Node 源目录。 */
+/** 账号库与「同步到全部源」：凭据加密落盘，并写进 CatVod 的 TV/ 目录、Node 源目录与共享存储的 TVBox/ 目录。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class NetdiskStoreTest {
 
     private lateinit var app: Application
     private lateinit var store: NetdiskStore
+    private lateinit var publicTvBox: File
 
     private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val cipher = SecretCipher { key }
@@ -31,14 +32,15 @@ class NetdiskStoreTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        listOf("TV", "node_sources", "shared_prefs").forEach { File(app.filesDir, it).deleteRecursively() }
+        publicTvBox = File(app.filesDir, "shared-root/TVBox")
+        listOf("TV", "node_sources", "shared_prefs", "shared-root").forEach { File(app.filesDir, it).deleteRecursively() }
         app.getExternalFilesDir(null)?.let { File(it, "TV").deleteRecursively() }
-        store = NetdiskStore(app, cipher, NetdiskMirror(app))
+        store = NetdiskStore(app, cipher, NetdiskMirror(app) { publicTvBox })
     }
 
     @After
     fun tearDown() {
-        listOf("TV", "node_sources", "shared_prefs").forEach { File(app.filesDir, it).deleteRecursively() }
+        listOf("TV", "node_sources", "shared_prefs", "shared-root").forEach { File(app.filesDir, it).deleteRecursively() }
         app.getExternalFilesDir(null)?.let { File(it, "TV").deleteRecursively() }
     }
 
@@ -60,6 +62,8 @@ class NetdiskStoreTest {
             File(app.filesDir, "TV/quark.txt"),
             File(app.filesDir, "TV/quark_cookie.txt"),
             File(nodeDir, "quark.txt"),
+            File(publicTvBox, "quark.txt"),
+            File(publicTvBox, "quark_cookie.txt"),
         )
         files.forEach { file ->
             assertTrue("${file.path} 应该被写入", file.isFile)
@@ -70,6 +74,7 @@ class NetdiskStoreTest {
         }
         val panConfig = File(app.filesDir, "TV/pan_config.json")
         assertTrue(panConfig.readText().contains("quark_cookie"))
+        assertTrue(File(publicTvBox, "pan_config.json").readText().contains("quark_cookie"))
     }
 
     @Test
@@ -79,12 +84,30 @@ class NetdiskStoreTest {
 
         store.save(NetdiskDrive.Quark, "__pus=to-clear")
         val file = File(app.filesDir, "TV/quark.txt")
+        val publicFile = File(publicTvBox, "quark.txt")
         assertTrue(file.isFile)
+        assertTrue(publicFile.isFile)
 
         store.clear(NetdiskDrive.Quark)
         assertFalse(file.exists())
+        assertFalse(File(publicTvBox, "quark_cookie.txt").exists())
+        assertFalse(publicFile.exists())
         assertNull(store.credential(NetdiskDrive.Quark).takeIf { it.isNotEmpty() })
         assertEquals(0, store.state.value.loggedIn.size)
+    }
+
+    @Test
+    fun `shared tvbox mirror is skipped when no write access`() = runBlocking {
+        val mirror = NetdiskMirror(app) { null }
+        val drive = NetdiskDrive.Quark
+        mirror.write(drive, "__pus=private-only")
+        val privateFile = File(app.filesDir, "TV/quark.txt")
+        assertTrue(privateFile.isFile)
+        assertEquals("__pus=private-only", privateFile.readText())
+        assertFalse(publicTvBox.exists())
+
+        mirror.clear(drive, "__pus=private-only")
+        assertFalse(privateFile.exists())
     }
 
     @Test

@@ -20,6 +20,10 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 9 及以下写共享存储的 TVBox/ 目录（网盘凭据同步给 TVBox 系爬虫 jar）需要写权限 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <!-- 远程管理的网页文件管理：用户显式授权后访问共享存储根目录；未授权只用应用专属目录。 -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- 点播缓存：WorkManager 前台任务（dataSync）与下载进度、追更提醒通知（设计稿 S08 / S14） -->

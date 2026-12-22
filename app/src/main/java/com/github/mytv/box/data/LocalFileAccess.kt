@@ -58,7 +58,8 @@ object LocalFileAccess {
     fun storageGrant(context: Context): StorageGrant = when (sharedStorageAccess(context)) {
         SharedStorageAccess.GRANTED -> StorageGrant.Granted
         SharedStorageAccess.ALL_FILES -> StorageGrant.AllFiles(allFilesSettingsIntent(context))
-        SharedStorageAccess.STORAGE_PERMISSION -> StorageGrant.StoragePermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+        // Android 9 及以下申请写权限会同时授予读权限，也让网盘凭据能写入共享存储的 TVBox/ 目录
+        SharedStorageAccess.STORAGE_PERMISSION -> StorageGrant.StoragePermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         SharedStorageAccess.PICKER_ONLY -> StorageGrant.PickerOnly
     }
 
