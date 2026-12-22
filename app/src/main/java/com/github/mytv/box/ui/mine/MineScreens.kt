@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CastConnected
@@ -103,6 +104,7 @@ import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.DownloadsRoute
 import com.github.mytv.box.ui.navigation.FavoritesRoute
 import com.github.mytv.box.ui.navigation.FeedbackRoute
+import com.github.mytv.box.ui.navigation.HarnessRoute
 import com.github.mytv.box.ui.navigation.HistoryRoute
 import com.github.mytv.box.ui.navigation.LicenseTextRoute
 import com.github.mytv.box.ui.navigation.LicensesRoute
@@ -259,6 +261,17 @@ private fun MinePhone(
                     item { StatsRow(data, a, Modifier.padding(start = Space.Page, end = Space.Page, top = Space.Section)) }
                     if (notices.isNotEmpty()) item {
                         NoticeGlassCard(notices, a.noticeNever, a.noticeClose, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section))
+                    }
+                    item {
+                        GlassPanel(Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) {
+                            PanelRow(
+                                "myHarness",
+                                icon = Icons.Rounded.AutoAwesome,
+                                subtitle = "用你自己的模型查设置、排查播放、看记录与找片",
+                                value = "✦ LLM",
+                                onClick = { a.open(HarnessRoute) },
+                            )
+                        }
                     }
                     item {
                         SourceCard(
@@ -453,6 +466,7 @@ private fun Catalogue(data: MineData, info: SourceInfo, hasMessages: Boolean, ap
                 StatXl("${data.follows}", "追更", onClick = { a.open(FavoritesRoute(followOnly = true)) })
             }
             CatalogueRow(Icons.Rounded.Dashboard, "概览", selected = true) {}
+            CatalogueRow(Icons.Rounded.AutoAwesome, "myHarness", subtitle = "自带模型的设置 / 播放 / 找片助手", badge = "✦") { a.open(HarnessRoute) }
             CatalogueRow(Icons.Rounded.History, "观看历史", value = "${data.history.size}") { a.open(HistoryRoute) }
             CatalogueRow(Icons.Rounded.Bookmarks, "收藏", value = "${data.collects.size}") { a.open(FavoritesRoute()) }
             CatalogueRow(Icons.Rounded.NotificationsActive, "追更", badge = data.updates.takeIf { it > 0 }?.toString(), value = if (data.updates == 0) "${data.follows}" else null) {
@@ -545,6 +559,11 @@ private fun MineTv(
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (notices.isNotEmpty()) item { NoticeGlassCard(notices, a.noticeNever, a.noticeClose) }
             item { VodMineSection(container, a.open, top = { TvSourceEntry(info, onClick = a.switchPanel) }) }
+            item {
+                Card {
+                    TvNavRow(Icons.Rounded.AutoAwesome, "myHarness", "✦ 接入自己的 LLM：查设置、播放诊断、看记录与找片") { a.open(HarnessRoute) }
+                }
+            }
             item { RemoteMineSection(container, a.open) }
             item {
                 Card {

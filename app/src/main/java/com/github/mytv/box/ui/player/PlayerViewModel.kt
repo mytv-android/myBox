@@ -243,6 +243,7 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         viewModelScope.launch { c.playerSettings.settings.collect { autoChangeMode = it.autoChangeMode } }
         // 别的应用分享进来的字幕（设计稿 S23「用 myBox 打开」）：加到正在播放的视频上
         viewModelScope.launch { c.subtitleInbox.collect { addLocalSubtitle(it.bytes, it.name) } }
+        viewModelScope.launch { _ui.collect { state -> PlaybackTrace.record(route, state) } }
     }
 
     private fun siteName(siteKey: String): String =

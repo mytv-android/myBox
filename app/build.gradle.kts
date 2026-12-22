@@ -139,6 +139,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":harness"))
     implementation(project(":tvbox"))
     implementation(project(":server"))
     // 媒体库协议层：Emby / Jellyfin、WebDAV、AList、SMB、刮削

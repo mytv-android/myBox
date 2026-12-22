@@ -3,6 +3,8 @@ package com.github.mytv.box.ui.mine
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
+import com.github.mytv.box.ui.harness.HarnessScreen
+import com.github.mytv.box.ui.navigation.HarnessRoute
 import com.github.mytv.box.ui.navigation.LicenseTextRoute
 import com.github.mytv.box.ui.navigation.LicensesRoute
 import com.github.mytv.box.ui.navigation.MineRoute
@@ -18,4 +20,5 @@ fun EntryProviderScope<NavKey>.mineEntries(container: AppContainer, nav: Navigat
     entry<NetdiskRoute> { NetdiskScreen(container, nav::back) }
     entry<LicensesRoute> { LicensesScreen(nav::open, nav::back) }
     entry<LicenseTextRoute> { LicenseTextScreen(it, nav::back) }
+    entry<HarnessRoute> { HarnessScreen(container, nav::open, nav::back) }
 }

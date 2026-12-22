@@ -30,6 +30,7 @@ import com.github.mytv.box.data.VodProviders
 import com.github.mytv.box.data.VodRepository
 import com.github.mytv.box.data.db.AppDatabase
 import com.github.mytv.box.diag.AppLog
+import com.github.mytv.box.harness.HarnessManager
 import com.github.mytv.box.library.MediaLibrary
 import com.github.mytv.box.media.smb.SmbStreamRoute
 import com.github.mytv.box.media.stream.HttpRelayRoute
@@ -299,4 +300,7 @@ class AppContainer(context: Context) {
     init {
         remote.start()
     }
+
+    /** myHarness：用户自带的模型服务、工具网关与共享会话；首次进入或悬浮层出现时创建。 */
+    val harness: HarnessManager by lazy { HarnessManager(appContext, this) }
 }

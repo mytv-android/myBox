@@ -28,6 +28,8 @@ include(":media")
 include(":conflux")
 // 投屏与远程管理协议层（DLNA、/action 推送、文件管理、管理网页）：纯 JVM
 include(":remote")
+// 应用内智能助手（myHarness）：模型协议、流式适配、Agent 循环与工具网关，纯 Kotlin/JVM
+include(":harness")
 // 磁力 / BT / 迅雷链接播放（libtorrent4j 的 Java 绑定）：Android 库
 include(":torrent")
 // 运行组件：Python 运行时、BT 引擎、JS 引擎各自按 ABI 打包成独立 APK，不随 app 安装，

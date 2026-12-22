@@ -102,6 +102,7 @@ import com.github.mytv.box.share.DeepLinks
 import com.github.mytv.box.share.ImportSource
 import com.github.mytv.box.share.Incoming
 import com.github.mytv.box.ui.feedback.CrashPrompt
+import com.github.mytv.box.ui.harness.HarnessOverlayHost
 import com.github.mytv.box.ui.feedback.crashActivityLabel
 import com.github.mytv.box.ui.feedback.feedbackEntries
 import com.github.mytv.box.ui.home.tvSourceLongPress
@@ -262,7 +263,13 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     }
 
     // 崩溃报告（设计稿 S23）：记下「当时在做什么」写进报告；上次崩溃了，这次启动先提示
-    LaunchedEffect(top) { top?.let { CrashContext.current = crashActivityLabel(it) } }
+    LaunchedEffect(top) {
+        top?.let {
+            CrashContext.current = crashActivityLabel(it)
+            // myHarness 的工具 app.get_context / 页头上下文标签：只要当前页面的一句话说明，不要崩溃上下文里的引号细节
+            container.harness.setPageContext(crashActivityLabel(it).removePrefix("在"))
+        }
+    }
     CrashPrompt(container, nav::open)
 
     // 退出播放页时马上刷新桌面小组件、长按图标和电视「继续观看」行（不等 15 分钟的节流）
@@ -375,6 +382,13 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                     Modifier.align(if (isTv) Alignment.BottomEnd else Alignment.BottomCenter)
                         .padding(horizontal = 16.dp, vertical = if (isTv) 24.dp else 12.dp)
                         .padding(bottom = if (bottomBar) BottomBarHeight + navInset else 0.dp),
+                )
+                // myHarness 全局呼出入口：手机 / 平板可拖拽悬浮按钮 + 迷你面板；电视是可聚焦的屏幕快捷按钮
+                HarnessOverlayHost(
+                    container = container,
+                    open = nav::open,
+                    top = top,
+                    bottomInset = if (bottomBar) BottomBarHeight + navInset else 0.dp,
                 )
             }
         }

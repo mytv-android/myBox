@@ -5,4 +5,6 @@
     <cache-path name="updates" path="updates/" />
     <!-- 问题反馈：分享崩溃报告 .txt 和诊断包 .zip 的临时文件（设计稿 S23） -->
     <cache-path name="feedback" path="feedback/" />
+    <!-- myHarness：相机拍照的原图临时文件，压缩去 EXIF 后即删除 -->
+    <cache-path name="harness" path="harness/" />
 </paths>
