@@ -37,7 +37,7 @@ fun sharedStorageAccess(context: Context): SharedStorageAccess {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
             if (Environment.isExternalStorageManager()) SharedStorageAccess.GRANTED else SharedStorageAccess.ALL_FILES
         Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> when {
-            Environment.isExternalStorageManager() -> SharedStorageAccess.GRANTED
+            // isExternalStorageManager 是 API 30 才有的方法，Android 10 上不能调用
             Environment.isExternalStorageLegacy() && storagePermission -> SharedStorageAccess.GRANTED
             else -> SharedStorageAccess.PICKER_ONLY
         }

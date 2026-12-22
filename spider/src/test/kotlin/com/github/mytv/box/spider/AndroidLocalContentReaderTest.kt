@@ -60,6 +60,14 @@ class AndroidLocalContentReaderTest {
     }
 
     @Test
+    @Config(sdk = [29])
+    fun `Android 10 按路径读共享存储不调用 API 30 的方法`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val access = sharedStorageAccess(context)
+        assertTrue(access == SharedStorageAccess.PICKER_ONLY || access == SharedStorageAccess.GRANTED)
+    }
+
+    @Test
     @Config(sdk = [28])
     fun `Android 9 按路径读共享存储要的是存储权限`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
