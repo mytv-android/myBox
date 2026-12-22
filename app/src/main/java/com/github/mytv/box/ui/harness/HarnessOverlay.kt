@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -376,8 +377,20 @@ private fun MiniHeader(
 
 @Composable
 private fun MiniTranscript(chat: HarnessChatState, modifier: Modifier = Modifier) {
+    val scroll = rememberScrollState()
+    val last = chat.items.lastOrNull()
+    LaunchedEffect(
+        chat.items.size,
+        last?.text?.length,
+        last?.reasoning?.length,
+        last?.toolSummary?.length,
+        chat.running,
+    ) {
+        withFrameNanos { }
+        scroll.scrollTo(scroll.maxValue)
+    }
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier.fillMaxWidth().verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         chat.items.takeLast(5).forEach { item ->

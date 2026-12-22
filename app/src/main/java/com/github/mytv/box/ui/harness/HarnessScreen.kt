@@ -1,5 +1,6 @@
 package com.github.mytv.box.ui.harness
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -103,9 +104,13 @@ fun HarnessScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
         }
     }
 
+    val leaveProviders: () -> Unit = {
+        if (prefs.activeProfile == null) back() else showProviders = false
+    }
     Box(Modifier.fillMaxSize()) {
         if (showProviders) {
-            HarnessProviderSetup(manager, onBack = { showProviders = false })
+            BackHandler(onBack = leaveProviders)
+            HarnessProviderSetup(manager, onBack = leaveProviders)
         } else {
             val active = prefs.activeProfile
             val subtitle = when {

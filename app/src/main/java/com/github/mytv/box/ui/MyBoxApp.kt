@@ -115,6 +115,7 @@ import com.github.mytv.box.ui.mine.pendingNotices
 import com.github.mytv.box.ui.navigation.AddSourceRoute
 import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
+import com.github.mytv.box.ui.navigation.HarnessRoute
 import com.github.mytv.box.ui.navigation.HomeRoute
 import com.github.mytv.box.ui.navigation.LibraryRoute
 import com.github.mytv.box.ui.navigation.LivePlayerRoute
@@ -267,7 +268,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         top?.let {
             CrashContext.current = crashActivityLabel(it)
             // myHarness 的工具 app.get_context / 页头上下文标签：只要当前页面的一句话说明，不要崩溃上下文里的引号细节
-            container.harness.setPageContext(crashActivityLabel(it).removePrefix("在"))
+            container.harness.setPageContext(if (it is HarnessRoute) "myHarness" else crashActivityLabel(it).removePrefix("在"))
         }
     }
     CrashPrompt(container, nav::open)
