@@ -251,6 +251,7 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
                     val ready = state as? ConfigState.Ready
                     val site = ready?.let { c.sources.pickSite(it.config, key) }
                     val before = _ui.value
+                    val refreshed = ready != null && !ready.fromCache && (before.config as? ConfigState.Ready)?.fromCache == true
                     _ui.update {
                         it.copy(
                             config = state, site = site,
@@ -266,8 +267,7 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
                             siteTitle = null
                             _ui.update { it.copy(classes = emptyList(), homeItems = emptyList(), homeError = null, homeLoading = false, homeLoaded = false, categories = emptyMap(), tab = 0) }
                         }
-                        // 同一个站点（比如后台刷新了配置）不重新加载首页
-                        site.key != lastSiteKey || site != before.site && !before.homeLoaded -> loadHome(site)
+                        shouldReloadHome(site, before, lastSiteKey, refreshed) -> loadHome(site)
                     }
                 }
         }
@@ -587,6 +587,19 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
 
         fun noticeHash(text: String): String = text.hashCode().toUInt().toString(16) + ":" + text.length
     }
+}
+
+/**
+ * 配置更新后是否要（重新）加载首页：
+ * - 换了站点：加载；
+ * - 同一站点但站点地址变了（比如 Node 源重启后换了本机端口）：上次没加载完或失败过才重新加载，已经成功展示的不打断；
+ * - 后台把冷启动用的缓存配置刷新成最新：之前首页失败过就自动重试一次。
+ */
+internal fun shouldReloadHome(site: Site?, before: HomeUiState, lastSiteKey: String?, refreshed: Boolean): Boolean {
+    if (site == null) return false
+    if (site.key != lastSiteKey) return true
+    if (site != before.site && (!before.homeLoaded || before.homeError != null)) return true
+    return refreshed && before.homeError != null
 }
 
 sealed interface HomeEvent {
