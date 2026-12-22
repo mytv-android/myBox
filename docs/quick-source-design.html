@@ -67,6 +67,9 @@
   .channel-avatar { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 4px; border-radius: 45% 55% 52% 48%; background: var(--primary); color: var(--primary-ink); font-size: 8px; vertical-align: -3px; }
   .channel-grid { margin-left: 8px; color: #dbe4d6; flex: none; }
   .library-content { position: absolute; left: 0; right: 0; top: 98px; bottom: 0; z-index: 2; }
+  .library-title { display: flex; align-items: baseline; gap: 8px; margin: 4px 20px 0; }
+  .library-title b { font-size: 18px; font-weight: 650; }
+  .library-title span { color: #9ca79a; font-size: 10px; }
   .lib-head {
     display: flex; align-items: center; gap: 11px; margin: 0 16px; padding: 10px 8px 10px 12px; height: 62px;
     border-radius: 20px; background: #252d26; border: 1px solid rgba(215,232,206,.07);
@@ -241,11 +244,7 @@
       <svg class="channel-grid" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
     </div>
     <div class="library-content">
-      <div class="lib-head">
-        <span class="site-avatar"><span>光</span></span>
-        <div class="lib-copy"><b>光年影视</b><small><span class="health"></span>星河仓 · 线路一 · 86 ms</small></div>
-        <div class="change-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3 3m-3-3 3-3"/></svg>更换</div>
-      </div>
+      <div class="library-title"><b>电影</b><span>共 1,286 部</span></div>
       <div class="source-fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3 3m-3-3 3-3"/></svg>片源</div>
       <div class="category-chips"><span class="category-chip on">电影</span><span class="category-chip">剧集</span><span class="category-chip">动漫</span><span class="category-chip">综艺</span><span class="category-chip">短剧</span><span class="category-chip">纪录片</span></div>
       <div class="filter-line"><span class="filter-chip">筛选</span><span class="filter-chip selected">动作</span><span class="filter-chip selected">2026</span><span class="filter-chip">最新</span><span class="result-count">共 1,286 部</span></div>

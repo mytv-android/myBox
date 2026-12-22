@@ -4,6 +4,11 @@ import com.github.mytv.box.ui.components.LocalBottomBarInset
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,11 +57,13 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -281,7 +288,7 @@ private fun recHeroOf(ui: HomeUiState, d: DiscoverUiState): RecHero? {
  * 手机 / 平板首页（设计稿 S03 v0.6 + v0.7）：没有顶栏，推荐页的 Hero 从状态栏开始；
  * 频道条贴在 Hero 底边，上滑过 Hero 后吸顶在状态栏下，状态栏与吸顶的频道条共用一层 thin 磨砂。
  * 其余频道（站点分类）一进来频道条就是吸顶的。左右滑动切换频道，每个频道各自保留滚动位置。
- * 切站点在「我的 › 片源」。
+ * Hero 完全离开且列表停止滚动后显示悬浮「片源」按钮，点击打开切源面板；片库不额外添加入口。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -381,6 +388,15 @@ internal fun PhoneHome(
         StatusBarIcons(light = lightIcons)
 
         val current = channels.firstOrNull { it.id == channelId } ?: HomeChannel.Rec
+        val showSourceFab by remember(current, site.key, gridStates, recState, pager, heroShown, statusPx, heroPx) {
+            derivedStateOf {
+                val contentScrolling = when (current) {
+                    HomeChannel.Rec -> recState.isScrollInProgress
+                    is HomeChannel.SiteClass -> gridStates["${site.key}|cls|${current.cls.typeId}"]?.isScrollInProgress == true
+                }
+                sourceFabVisible(docked(), contentScrolling, pager.isScrollInProgress)
+            }
+        }
         val refreshing = when (current) {
             HomeChannel.Rec -> ui.refreshing || discover.refreshing
             is HomeChannel.SiteClass -> ui.category(current.cls.typeId).let { it.loading && it.items.isNotEmpty() }
@@ -444,6 +460,24 @@ internal fun PhoneHome(
         ) {
             OfflineBanner(ui.offline)
             ChannelStrip(channels, channelId, onSelect = onChannel, onManage = { actions.onManage(0) })
+        }
+        AnimatedVisibility(
+            visible = showSourceFab,
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .padding(end = Space.Page, bottom = LocalBottomBarInset.current + 16.dp),
+            enter = fadeIn() + scaleIn(initialScale = .85f),
+            exit = fadeOut() + scaleOut(targetScale = .85f),
+        ) {
+            ExtendedFloatingActionButton(
+                onClick = { openPanel(false) },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+                Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("片源")
+            }
         }
     }
 }
@@ -596,7 +630,7 @@ private fun RecPage(
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = if (skeleton || hero != null) 0.dp else dockDp + 4.dp, bottom = 24.dp + LocalBottomBarInset.current),
+            contentPadding = PaddingValues(top = if (skeleton || hero != null) 0.dp else dockDp + 4.dp, bottom = 24.dp + LocalBottomBarInset.current + SourceFabClearanceDp.dp),
         ) {
             if (skeleton) {
                 item("skeleton") { HomeSkeleton(heroHeight = heroHeight.value.roundToInt()) }
@@ -1101,7 +1135,7 @@ private fun ClassPage(
         onLoadMore = { vm.loadMore(cls.typeId) },
         onRetry = { vm.loadCategory(cls.typeId, reset = true) },
         onItem = { openItem(vm, open, site, it, cls) },
-        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp + LocalBottomBarInset.current),
+        contentPadding = PaddingValues(top = dockDp, bottom = 16.dp + LocalBottomBarInset.current + SourceFabClearanceDp.dp),
         gridState = gridStates.getOrPut("${site.key}|cls|${cls.typeId}") { LazyGridState() },
         forceList = if (cls.folder) true else null,
         onOtherSites = { openPanel(false) },

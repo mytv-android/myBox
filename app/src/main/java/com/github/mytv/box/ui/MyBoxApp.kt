@@ -1,5 +1,6 @@
 package com.github.mytv.box.ui
 
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -52,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +104,7 @@ import com.github.mytv.box.share.Incoming
 import com.github.mytv.box.ui.feedback.CrashPrompt
 import com.github.mytv.box.ui.feedback.crashActivityLabel
 import com.github.mytv.box.ui.feedback.feedbackEntries
+import com.github.mytv.box.ui.home.tvSourceLongPress
 import com.github.mytv.box.ui.home.vodEntries
 import com.github.mytv.box.ui.library.libraryEntries
 import com.github.mytv.box.ui.live.liveEntries
@@ -295,7 +298,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
         },
     ) {        Row(Modifier.fillMaxSize()) {
             if (showTvNavigation) {
-                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo)
+                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo) { tvSourcePanel = true }
             }
             Box(
                 Modifier.weight(1f).fillMaxHeight().onPreviewKeyEvent { e ->
@@ -432,7 +435,8 @@ private fun GlassNavigationBar(
 
 /**
  * 电视一级页面的 64dp 图标栏（设计稿 S14 v0.7）：只放五个一级入口，「我的」是独立一级入口（人像图标）。
- * 当前站点头像与「发现」入口都从侧栏拿掉了：切源在「我的」第一项和菜单键，发现从首页进入。入口名称保留在无障碍语义里。
+ * 当前站点头像与「发现」入口都从侧栏拿掉了：切源在「我的」第一项、菜单键和当前页图标的长按 OK，发现从首页进入。
+ * 长按只挂在当前页图标上，内容卡片与播放器的长按行为不经过这里。入口名称保留在无障碍语义里。
  */
 @Composable
 private fun TvNavigationRail(
@@ -440,6 +444,7 @@ private fun TvNavigationRail(
     currentTop: NavKey,
     hasUpdate: Boolean,
     onClick: (NavKey) -> Unit,
+    onLongClick: () -> Unit,
 ) {
     Column(
         Modifier.width(64.dp).fillMaxHeight()
@@ -458,7 +463,9 @@ private fun TvNavigationRail(
                 shape = shape,
                 color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                 contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp).tvFocus(shape, 1.04f),
+                modifier = Modifier.size(48.dp)
+                    .tvConfirmAction(selected, onClick = { onClick(t.key) }, onLongClick = onLongClick)
+                    .tvFocus(shape, 1.04f),
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val icon: @Composable () -> Unit = {
@@ -471,6 +478,46 @@ private fun TvNavigationRail(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 遥控器短按在抬起时导航；当前页图标按住 600 ms 只切源一次，抬起时不再触发导航。 */
+@Composable
+private fun Modifier.tvConfirmAction(
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+): Modifier {
+    var downAt by remember { mutableLongStateOf(-1L) }
+    var longHandled by remember { mutableStateOf(false) }
+    return onPreviewKeyEvent { event ->
+        if (event.key != Key.DirectionCenter && event.key != Key.Enter) return@onPreviewKeyEvent false
+        when (event.type) {
+            KeyEventType.KeyDown -> {
+                val now = SystemClock.uptimeMillis()
+                if (event.nativeKeyEvent.repeatCount == 0 || downAt < 0L) {
+                    downAt = now
+                    longHandled = false
+                }
+                if (!longHandled && tvSourceLongPress(selected, now - downAt)) {
+                    longHandled = true
+                    onLongClick()
+                }
+                true
+            }
+            KeyEventType.KeyUp -> {
+                if (downAt < 0L) return@onPreviewKeyEvent false
+                val shouldOpen = !longHandled && tvSourceLongPress(selected, SystemClock.uptimeMillis() - downAt)
+                when {
+                    shouldOpen -> onLongClick()
+                    !longHandled -> onClick()
+                }
+                downAt = -1L
+                longHandled = false
+                true
+            }
+            else -> false
         }
     }
 }
