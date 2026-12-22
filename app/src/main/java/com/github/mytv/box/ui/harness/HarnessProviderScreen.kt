@@ -472,7 +472,7 @@ private fun ProviderForm(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text("推理级别", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("推理级别（选择即保存）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -480,7 +480,15 @@ private fun ProviderForm(
                     ReasoningLevel.entries.forEach { level ->
                         FilterChip(
                             selected = reasoningLevel == level,
-                            onClick = { reasoningLevel = level },
+                            onClick = {
+                                reasoningLevel = level
+                                // 已保存的端点选中后立即写入本机，避免只改界面状态、对话仍用旧级别
+                                if (!isNew) {
+                                    manager.store.updateProfile(profile.id) { it.copy(reasoningLevel = level) }
+                                    status = "推理级别已设为「${level.label}」并立即生效"
+                                    statusOk = null
+                                }
+                            },
                             label = { Text(level.label) },
                             modifier = Modifier.tvFocus(RoundedCornerShape(50)),
                         )
@@ -488,7 +496,7 @@ private fun ProviderForm(
                 }
                 Text(
                     if (reasoningLevel == ReasoningLevel.Default) {
-                        "不发送推理参数，按模型默认行为；选择低 / 中 / 高后会映射为该协议的原生推理设置（OpenAI reasoning_effort、Responses reasoning.effort、Anthropic thinking、Gemini thinkingConfig、Ollama think）。模型不支持时切回「模型默认」。"
+                        "不发送推理参数，按模型默认行为；选择低 / 中 / 高后会映射为该协议的原生推理设置（OpenAI reasoning_effort、Responses reasoning.effort、Anthropic thinking、Gemini thinkingConfig、Ollama think）。已保存的端点选择后立即保存，新端点需先点「保存」；模型不支持时切回「模型默认」。"
                     } else {
                         "将按「${reasoningLevel.label}」发送推理参数：${when (kind) {
                             ProviderKind.OpenAiChat, ProviderKind.AzureOpenAi -> "reasoning_effort=\"${reasoningLevel.wire}\""
