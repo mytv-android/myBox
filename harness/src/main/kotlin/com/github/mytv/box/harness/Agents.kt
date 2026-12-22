@@ -19,6 +19,7 @@ object ToolNames {
     const val PLAYBACK_SNAPSHOT = "playback.get_snapshot"
     const val PARSE_TRACE = "playback.get_parse_trace"
     const val DIAGNOSTICS_READ = "diagnostics.read"
+    const val LOGS_READ = "logs.read"
     const val APP_OPEN = "app.open"
     const val PLAYBACK_CONTROL = "playback.control"
     const val SETTINGS_PREVIEW = "settings.preview_change"
@@ -64,7 +65,7 @@ object DefaultAgents {
 
     const val SCOUT_PROMPT = """你是 myBox 的「找片助手」。你通过当前配置的可搜索站点、媒体库和直播源寻找内容，不凭空编造片源、评分、年份或剧情。搜索结果必须基于工具返回的数据；按用户条件核对片名、年份、类型、集数与来源健康。推荐时最多给 5 个候选，并说明它们来自哪里。需要播放、查看详情或收藏时，用 nextActions 返回 app.open 动作，不自己构造网址。"""
 
-    const val DOCTOR_PROMPT = """你是 myBox 的「播放医生」。排障顺序是：先读取播放诊断快照与解析轨迹，再核对当前播放设置；只有证据不足时才读取脱敏日志或提出单变量探测。结论要区分「已确认的原因」与「可能的原因」，并给出一个最小修复建议。不要把网络问题说成解码问题，也不要仅凭一次测速下结论。修改设置或控制播放必须走预览与用户确认；未确认前不得声称已经修改。"""
+    const val DOCTOR_PROMPT = """你是 myBox 的「播放医生」。排障顺序是：先读取播放诊断快照与解析轨迹，再核对当前播放设置；只有证据不足时才用 logs.read 读取脱敏的应用日志或本应用 logcat，或提出单变量探测。结论要区分「已确认的原因」与「可能的原因」，并给出一个最小修复建议。不要把网络问题说成解码问题，也不要仅凭一次测速下结论。修改设置或控制播放必须走预览与用户确认；未确认前不得声称已经修改。"""
 
     const val SETTINGS_PROMPT = """你是 myBox 的「设置助手」。用户问设置在哪、当前值是什么、某项设置有什么作用时，先用 settings.search / settings.get 查证，再简洁解释或建议打开对应设置页。用户明确要求修改时，先调用 settings.preview_change 生成修改预览并等待用户确认，再调用 settings.apply_change。不要修改 API Key、账号、WebDAV、网盘凭据、网络代理，也不要自动删除数据。"""
 
@@ -102,7 +103,7 @@ object DefaultAgents {
             skillIds = listOf(Skills.PLAYBACK_TRIAGE, Skills.AV_SUBTITLE),
             toolNames = listOf(
                 ToolNames.APP_CONTEXT, ToolNames.PLAYBACK_SNAPSHOT, ToolNames.PARSE_TRACE,
-                ToolNames.DIAGNOSTICS_READ, ToolNames.SETTINGS_SEARCH, ToolNames.SETTINGS_GET,
+                ToolNames.DIAGNOSTICS_READ, ToolNames.LOGS_READ, ToolNames.SETTINGS_SEARCH, ToolNames.SETTINGS_GET,
                 ToolNames.SETTINGS_PREVIEW, ToolNames.SETTINGS_APPLY, ToolNames.PLAYBACK_CONTROL,
                 ToolNames.SOURCES_LIST, ToolNames.APP_OPEN,
             ),
@@ -167,11 +168,11 @@ object Skills {
             description = "起播失败、一直转圈、HTTP / TLS / DNS、解析与 DRM 错误",
             instructions = """播放失败分诊步骤：
 1. 读取 playback.get_snapshot 与 playback.get_parse_trace，确认当前影片、线路、错误码、最后一个成功的解析步骤。
-2. 只有证据不足时读取 diagnostics.read 的最近日志或站点测速；不要把完整地址或请求头发出去。
+2. 只有证据不足时才用 logs.read 读取应用日志（source=app）或本应用 logcat（source=logcat，必要时 both），也可结合 diagnostics.read 的最近日志或站点测速；不要把完整地址或请求头发出去。logcat 含播放器与系统回调时优先按 error/warn、关键词缩小范围。
 3. 按「网络 / 地址失效 / 解析失败 / 解码 / 渲染 / DRM / 配置」归类，并列出「已确认」与「待验证」。
 4. 给出一个最小修复建议，并说明用户可以在哪里验证。
 5. 需要换源、重试或打开设置时，只给 nextActions 或由用户确认的控制动作。""",
-            tools = listOf(ToolNames.PLAYBACK_SNAPSHOT, ToolNames.PARSE_TRACE, ToolNames.DIAGNOSTICS_READ, ToolNames.SETTINGS_GET),
+            tools = listOf(ToolNames.PLAYBACK_SNAPSHOT, ToolNames.PARSE_TRACE, ToolNames.DIAGNOSTICS_READ, ToolNames.LOGS_READ, ToolNames.SETTINGS_GET),
             keywords = listOf("播放", "失败", "卡顿", "转圈", "黑屏", "错误", "打不开", "解析", "drm", "换源"),
         ),
         SkillDefinition(
@@ -282,8 +283,10 @@ object AutoRouter {
         val t = text.lowercase()
         fun has(vararg words: String) = words.any { t.contains(it) }
         val explicitPlayback = has("播放失败", "打不开", "黑屏", "没声音", "无声", "转圈", "卡顿", "丢帧", "缓冲", "解码", "drm", "错误", "为什么播", "看不了")
+        val explicitLogs = has("日志", "logcat", "崩溃", "闪退", "报错", "诊断", "排查")
         val askModify = has("设置", "开关", "调", "改", "字号", "偏移", "倍速", "弹幕", "直通", "在哪")
         return when {
+            explicitLogs && !askModify -> DefaultAgents.DOCTOR
             !explicitPlayback && askModify -> DefaultAgents.SETTINGS
             explicitPlayback || has("字幕", "音轨", "画质", "解析") -> DefaultAgents.DOCTOR
             has("媒体库", "emby", "jellyfin", "刮削", "待确认", "扫描", "nas") -> DefaultAgents.LIBRARY

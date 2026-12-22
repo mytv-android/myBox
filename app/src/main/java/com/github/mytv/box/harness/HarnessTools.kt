@@ -2,6 +2,7 @@ package com.github.mytv.box.harness
 
 import android.content.Context
 import android.net.Uri
+import android.os.Process as AndroidProcess
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.BuildConfig
 import com.github.mytv.box.data.ConfigState
@@ -11,6 +12,7 @@ import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.diag.DiagItem
 import com.github.mytv.box.diag.DiagnosticBundle
 import com.github.mytv.box.diag.DiagnosticInputs
+import com.github.mytv.box.diag.LogcatReader
 import com.github.mytv.box.diag.Redactor
 import com.github.mytv.box.playback.PlaybackInfo
 import com.github.mytv.box.playback.PlaybackPanel
@@ -170,6 +172,7 @@ class HarnessTools(private val context: Context, private val container: AppConta
         registry.register(PlaybackSnapshotTool(), 20_000)
         registry.register(ParseTraceTool(), 20_000)
         registry.register(DiagnosticsReadTool(), 30_000)
+        registry.register(LogsReadTool(), 20_000)
         registry.register(AppOpenTool(), 10_000)
         registry.register(PlaybackControlTool(), 20_000)
         registry.register(FavoritesUpdateTool(), 20_000)
@@ -1210,7 +1213,7 @@ class HarnessTools(private val context: Context, private val container: AppConta
     private inner class DiagnosticsReadTool : ToolHandler {
         override val spec = ToolSpec(
             name = ToolNames.DIAGNOSTICS_READ,
-            description = "按类别读取脱敏后的诊断信息：device（设备与界面）、config（配置摘要，只有名称/类型/域名）、logs（最近运行日志）、crash（上次崩溃报告）、speed（站点测速）。",
+            description = "按类别读取脱敏后的诊断信息：device（设备与界面）、config（配置摘要，只有名称/类型/域名）、logs（应用内运行日志 AppLog）、crash（上次崩溃报告）、speed（站点测速）。需要本应用 logcat 时请用 logs.read。",
             inputSchema = objectSchema(
                 "categories" to stringListSchema("类别列表，留空默认 device + logs", maxItems = 5),
                 "logLines" to intSchema("最多返回多少行日志，默认 80，最大 200", 10, 200),
@@ -1245,6 +1248,91 @@ class HarnessTools(private val context: Context, private val container: AppConta
             }
             val available = sections.size
             return ToolResult.ok("读取 $available 个诊断类别（${items.joinToString(" / ") { it.title }}），已二次脱敏。", data)
+        }
+    }
+
+    private inner class LogsReadTool : ToolHandler {
+        override val spec = ToolSpec(
+            name = ToolNames.LOGS_READ,
+            description = "读取用于诊断的日志：source=app 读取应用内运行日志（AppLog），source=logcat 读取本应用进程的 Android 系统 logcat（可含播放器、网络与崩溃输出），both 两者都读。可按最低级别和关键词过滤，返回最近条目并自动脱敏；不读取其它应用日志，不返回凭据、完整网址参数或本地路径。",
+            inputSchema = objectSchema(
+                "source" to stringSchema(
+                    "日志来源：app 应用内日志、logcat 本应用系统日志、both 两者（默认）",
+                    enum = listOf("app", "logcat", "both"),
+                ),
+                "lines" to intSchema("每个来源最多返回多少行，默认 60，最大 120", 10, 120),
+                "minLevel" to stringSchema("最低日志级别，默认 info", enum = listOf("debug", "info", "warn", "error")),
+                "keyword" to stringSchema("只保留标签或消息包含该关键词的条目，不区分大小写，最多 40 字"),
+            ),
+            risk = RiskLevel.ReadApp,
+            label = "读取日志",
+        )
+
+        override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+            val source = args.str("source") ?: "both"
+            val lines = args.int("lines") ?: 60
+            val levelName = args.str("minLevel") ?: "info"
+            val minLevel = LogcatReader.parseLevel(levelName) ?: return ToolResult.error("INVALID_ARGUMENTS", "未知日志级别：$levelName")
+            val keyword = args.str("keyword")?.trim()?.takeIf { it.isNotEmpty() }?.take(40)
+            val (appLines, logcat) = withContext(Dispatchers.IO) {
+                val app = if (source != "logcat") {
+                    AppLog.snapshot()
+                        .filter { entry ->
+                            LogcatReader.levelValue(entry.level) >= LogcatReader.levelValue(minLevel) &&
+                                (keyword == null ||
+                                    entry.tag.contains(keyword, ignoreCase = true) ||
+                                    entry.message.contains(keyword, ignoreCase = true))
+                        }
+                        .map { LogcatReader.sanitizeLine(it.format()) }
+                        .takeLast(lines)
+                } else {
+                    emptyList()
+                }
+                val device = if (source != "app") {
+                    LogcatReader.read(
+                        pid = AndroidProcess.myPid(),
+                        minLevel = minLevel,
+                        keyword = keyword,
+                        limit = lines,
+                    )
+                } else {
+                    LogcatReader.Result()
+                }
+                app to device
+            }
+            val logcatError = logcat.error?.let { LogcatReader.sanitizeLine(it, 200) }
+            if (source == "logcat" && logcat.entries.isEmpty() && logcatError != null) {
+                return ToolResult.error("LOGCAT_UNAVAILABLE", "读取 logcat 失败：$logcatError")
+            }
+            val logcatLines = logcat.entries.map { LogcatReader.sanitizeLine(it.format()) }
+            val data = buildJsonObject {
+                put("source", source)
+                put("minLevel", levelName.lowercase())
+                keyword?.let { put("keyword", it) }
+                put("appLogEnabled", AppLog.enabled)
+                put("appLogCount", appLines.size)
+                put("logcatCount", logcatLines.size)
+                put("logcatPidFiltered", logcat.pidFiltered)
+                logcatError?.let { put("logcatError", it) }
+                putJsonArray("appLogs") { appLines.forEach { add(it) } }
+                putJsonArray("logcat") { logcatLines.forEach { add(it) } }
+            }
+            val parts = buildList {
+                if (source != "logcat") {
+                    add(if (AppLog.enabled) "应用日志 ${appLines.size} 条" else "应用日志已关闭")
+                }
+                if (source != "app") {
+                    add(if (logcatError != null) "logcat 读取失败（${logcatLines.size} 条）" else "logcat ${logcatLines.size} 条")
+                }
+            }
+            val summary = buildString {
+                append("读取日志（最低级别 $levelName")
+                if (keyword != null) append("，关键词「$keyword」")
+                append("）：")
+                append(parts.joinToString("、"))
+                append("。")
+            }
+            return ToolResult.ok(summary, data)
         }
     }
 

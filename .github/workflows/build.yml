@@ -41,7 +41,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
       # Python 组件的 Java 适配层按宿主 API 编译一遍（宿主改了接口能早发现）
-      - run: chmod +x ./gradlew && ./gradlew :tvbox:test :server:test :media:test :remote:test :torrent:testDebugUnitTest :spider:testDebugUnitTest :app:testDebugUnitTest :components:python:compileArm64DebugJavaWithJavac --no-daemon -Porg.gradle.jvmargs=-Xmx3g
+      - run: chmod +x ./gradlew && ./gradlew :tvbox:test :server:test :media:test :remote:test :torrent:testDebugUnitTest :spider:testDebugUnitTest :app:testDebugUnitTest :harness:test :components:python:compileArm64DebugJavaWithJavac --no-daemon -Porg.gradle.jvmargs=-Xmx3g
 
   release:
     needs: test

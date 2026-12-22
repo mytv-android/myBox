@@ -421,6 +421,7 @@ main{min-width:0}.section{padding:70px clamp(24px,4.5vw,72px);border-top:1px sol
     <tr><td><code>playback.get_snapshot</code></td><td>当前 / 最近播放、错误码、缓冲、丢帧、码率、轨道、内核；敏感 URL 脱敏。</td><td><span class="pill ready">L0</span></td><td>PlaybackInfo、PlayerUiState、PlayerDebugOverlay；新增保留快照。</td></tr>
     <tr><td><code>playback.get_parse_trace</code></td><td>解析步骤、耗时、失败阶段；请求地址只留主机与脱敏路径。</td><td><span class="pill ready">L0</span></td><td>ParseStepUi / PlayerPhase.Failed；新增最近会话记录。</td></tr>
     <tr><td><code>diagnostics.read</code></td><td>按类别和时间窗读设备摘要、配置摘要、AppLog、崩溃与测速；二次脱敏。</td><td><span class="pill ready">L0</span></td><td>DiagnosticBundle / AppLog / Redactor；直接复用。</td></tr>
+    <tr><td><code>logs.read</code></td><td>读取应用内运行日志（AppLog）或本应用进程的 logcat，按来源、级别、关键词过滤；不读其它应用日志，统一脱敏凭据与本地路径。</td><td><span class="pill ready">L0</span></td><td>AppLog / LogcatReader / Redactor；Doctor 与播放分诊 Skill。</td></tr>
     <tr><td><code>network.probe</code></td><td>仅当前配置 / 当前媒体已存在的主机；HEAD 或小 Range，禁任意 IP 扫描与重定向扩散。</td><td><span class="pill adapter">L2</span></td><td>新增专用探测器；不得复用带 Cookie / 完整请求头的通用客户端。</td></tr>
     <tr><td><code>app.open</code></td><td>只打开白名单 NavKey：设置项、详情、历史、收藏、下载、待确认等。</td><td><span class="pill adapter">L2</span></td><td>新增路由映射；默认渲染成按钮，用户点击后导航。</td></tr>
     <tr><td><code>playback.control</code></td><td>播放 / 暂停、Seek、上下集、打开线路或字幕面板；命令绑定 sessionId。</td><td><span class="pill adapter">L2</span></td><td>PlaybackBridge 已有；新增 session 校验与动作审计。</td></tr>
