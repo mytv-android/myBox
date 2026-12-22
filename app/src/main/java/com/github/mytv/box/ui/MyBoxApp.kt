@@ -384,7 +384,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                         .padding(horizontal = 16.dp, vertical = if (isTv) 24.dp else 12.dp)
                         .padding(bottom = if (bottomBar) BottomBarHeight + navInset else 0.dp),
                 )
-                // myHarness 全局呼出入口：手机 / 平板可拖拽悬浮按钮 + 迷你面板；电视是可聚焦的屏幕快捷按钮
+                // myHarness 全局呼出入口：手机 / 平板可拖拽悬浮按钮 + 迷你面板；电视不显示，从「我的 › myHarness」进入
                 HarnessOverlayHost(
                     container = container,
                     open = nav::open,

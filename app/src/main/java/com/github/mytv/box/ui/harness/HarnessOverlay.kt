@@ -77,10 +77,11 @@ import com.github.mytv.box.ui.vod.tvFocus
 import kotlin.math.roundToInt
 
 /**
- * 悬浮入口是否显示：需要用户开启悬浮偏好、已经配置可用模型（端点 + 模型 ID），
+ * 悬浮入口是否显示：需要不在电视上、用户开启悬浮偏好、已经配置可用模型（端点 + 模型 ID），
  * 且不在 myHarness 页面或视频播放页（全屏点播 / 直链 / 直播）上。
  */
-internal fun harnessOverlayVisible(prefs: HarnessPrefs, top: NavKey?): Boolean {
+internal fun harnessOverlayVisible(prefs: HarnessPrefs, top: NavKey?, tv: Boolean = false): Boolean {
+    if (tv) return false
     if (!prefs.overlayEnabled) return false
     if (top is HarnessRoute || top is VodPlayerRoute || top is UrlPlayerRoute || top is LivePlayerRoute) return false
     val active = prefs.activeProfile ?: return false
@@ -90,7 +91,7 @@ internal fun harnessOverlayVisible(prefs: HarnessPrefs, top: NavKey?): Boolean {
 /**
  * 应用内全局悬浮入口（只在 myBox 自己的窗口里，不申请 SYSTEM_ALERT_WINDOW、不启动后台服务）：
  * - 手机 / 平板 / 折叠屏：可拖拽并自动吸附到左右边缘的圆形按钮，点开迷你面板，可展开到全屏同一会话；
- * - 电视：始终可用方向键聚焦的「✦ myHarness」屏幕按钮（有菜单键的遥控器仍保留原来的切源用途，不抢占）；
+ * - 电视不显示悬浮入口，统一从「我的 › myHarness」进入全屏会话，避免遮挡内容与抢占遥控器焦点；
  * - 未配置 LLM 或进入视频播放页时隐藏，避免无效入口与遮挡画面。
  */
 @Composable
@@ -114,7 +115,7 @@ fun HarnessOverlayHost(
             miniOpen = false
         }
     }
-    val visible = harnessOverlayVisible(prefs, top)
+    val visible = harnessOverlayVisible(prefs, top, tv)
     if (!visible) return
     BackHandler(enabled = miniOpen && chat.approval == null) { miniOpen = false }
 
@@ -129,54 +130,22 @@ fun HarnessOverlayHost(
     }
 
     Box(modifier.fillMaxSize()) {
-        if (tv) {
-            Surface(
-                onClick = { miniOpen = true },
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                tonalElevation = 6.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 72.dp, end = 16.dp)
-                    .tvFocus(RoundedCornerShape(50), 1.05f)
-                    .semantics { contentDescription = "打开 myHarness，当前页面 $page" },
-            ) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp))
-                    Text("✦ myHarness", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    if (chat.running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                }
-            }
-        } else {
-            DraggableHarnessButton(
-                page = page,
-                running = chat.running,
-                onClick = { miniOpen = true },
-            )
-        }
+        DraggableHarnessButton(
+            page = page,
+            running = chat.running,
+            onClick = { miniOpen = true },
+        )
 
         if (miniOpen) {
-            if (tv) {
-                TvMiniPanel(
-                    manager = manager,
-                    chat = chat,
-                    page = page,
-                    onExpand = expand,
-                    onOpenProviders = openProvidersFromMini,
-                    onDismiss = { miniOpen = false },
-                )
-            } else {
-                PhoneMiniPanel(
-                    manager = manager,
-                    chat = chat,
-                    page = page,
-                    bottomInset = bottomInset,
-                    onExpand = expand,
-                    onOpenProviders = openProvidersFromMini,
-                    onDismiss = { miniOpen = false },
-                )
-            }
+            PhoneMiniPanel(
+                manager = manager,
+                chat = chat,
+                page = page,
+                bottomInset = bottomInset,
+                onExpand = expand,
+                onOpenProviders = openProvidersFromMini,
+                onDismiss = { miniOpen = false },
+            )
         }
 
         // 迷你面板触发的写操作确认也必须能弹出来；全屏页自己会渲染确认层，此时这里不可见。
@@ -297,51 +266,6 @@ private fun PhoneMiniPanel(
                     compact = true,
                     onOpenProviders = onOpenProviders,
                     modifier = Modifier.padding(end = 6.dp),
-                )
-            }
-        }
-    }
-}
-
-/** 电视迷你面板：居中厚实面板，可聚焦输入框与按钮；返回键收起。 */
-@Composable
-private fun TvMiniPanel(
-    manager: HarnessManager,
-    chat: HarnessChatState,
-    page: String,
-    onExpand: () -> Unit,
-    onOpenProviders: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .62f)).padding(28.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 8.dp,
-            modifier = Modifier.widthIn(max = 780.dp).fillMaxWidth().heightIn(max = 560.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniHeader(manager, chat, page, onExpand, onDismiss)
-                if (chat.items.isEmpty()) {
-                    Text(
-                        "在当前页面直接提问；展开后左侧用方向键切换助手，右侧可看工具与上下文。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    MiniTranscript(chat, Modifier.heightIn(max = 250.dp))
-                }
-                HarnessComposer(
-                    manager = manager,
-                    chat = chat,
-                    compact = true,
-                    onOpenProviders = onOpenProviders,
-                )
-                Text(
-                    "返回 收起 · 方向键选择按钮 · 系统语音识别结果只进入草稿，确认后再发送",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

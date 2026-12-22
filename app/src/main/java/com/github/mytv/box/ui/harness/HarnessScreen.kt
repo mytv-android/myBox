@@ -440,12 +440,14 @@ private fun HarnessContextPanel(
         ContextLine("图片理解", if (prefs.activeProfile?.supportsVision == true) "已开启（最多 4 张，本地压缩去 EXIF）" else "未开启：带图发送会被拦住")
         PanelDivider(inset = false)
         Text("本机偏好", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        PreferenceSwitchRow(
-            title = "全局悬浮入口",
-            subtitle = "配置好模型后，在其它页面以悬浮按钮呼出迷你面板；未配置模型或视频播放时不显示，不申请悬浮窗权限，不运行后台服务。",
-            checked = prefs.overlayEnabled,
-            onChange = manager.store::setOverlayEnabled,
-        )
+        if (!LocalIsTv.current) {
+            PreferenceSwitchRow(
+                title = "全局悬浮入口",
+                subtitle = "配置好模型后，在其它页面以悬浮按钮呼出迷你面板；未配置模型或视频播放时不显示，不申请悬浮窗权限，不运行后台服务。",
+                checked = prefs.overlayEnabled,
+                onChange = manager.store::setOverlayEnabled,
+            )
+        }
         PreferenceSwitchRow(
             title = "朗读回答",
             subtitle = "用系统 TTS 读出回答，默认关闭；只在本机朗读，不发送音频。",
@@ -502,12 +504,14 @@ fun HarnessPreferenceToggles(manager: HarnessManager, prefs: HarnessPrefs, modif
     GlassPanel(modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("myHarness 偏好", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            PreferenceSwitchRow(
-                title = "全局悬浮入口",
-                subtitle = "配置好模型后，在其它页面以悬浮按钮呼出迷你面板；未配置模型或视频播放时不显示，不申请悬浮窗权限，不运行后台服务。",
-                checked = prefs.overlayEnabled,
-                onChange = manager.store::setOverlayEnabled,
-            )
+            if (!LocalIsTv.current) {
+                PreferenceSwitchRow(
+                    title = "全局悬浮入口",
+                    subtitle = "配置好模型后，在其它页面以悬浮按钮呼出迷你面板；未配置模型或视频播放时不显示，不申请悬浮窗权限，不运行后台服务。",
+                    checked = prefs.overlayEnabled,
+                    onChange = manager.store::setOverlayEnabled,
+                )
+            }
             PreferenceSwitchRow(
                 title = "朗读回答",
                 subtitle = "用系统 TTS 读出回答，默认关闭；只在本机朗读。",

@@ -35,6 +35,13 @@ class HarnessOverlayVisibilityTest {
     }
 
     @Test
+    fun `电视上不显示悬浮入口`() {
+        val prefs = HarnessPrefs(profiles = listOf(profile), activeProfileId = profile.id)
+        assertFalse(harnessOverlayVisible(prefs, HomeRoute, tv = true))
+        assertFalse(harnessOverlayVisible(prefs, DetailRoute("site", "vod", "片名"), tv = true))
+    }
+
+    @Test
     fun `视频播放页和 myHarness 页面不显示悬浮入口`() {
         val prefs = HarnessPrefs(profiles = listOf(profile), activeProfileId = profile.id)
         assertFalse(harnessOverlayVisible(prefs, VodPlayerRoute("site", "vod", "片名", flag = "线路", episodeIndex = 0)))

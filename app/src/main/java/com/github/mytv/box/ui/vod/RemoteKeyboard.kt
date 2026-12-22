@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private val LETTER_ROWS = listOf("abcdefghij", "klmnopqrst", "uvwxyz0123", "456789./:-")
-private val SEARCH_ROWS = listOf("abcdefg", "hijklmn", "opqrst", "uvwxyz", "1234567", "890")
+private val SEARCH_ROWS = listOf("abcdef", "ghijkl", "mnopqr", "stuvwx", "yz0123", "456789")
 
 /**
  * 遥控器键盘（设计稿 S02 / S07 电视）：方向键移动、确认输入。一行常用片段减少逐字母移动；
@@ -79,7 +79,7 @@ fun RemoteKeyboard(
                     val s = if (upper) ch.uppercaseChar().toString() else ch.toString()
                     Key(s, Modifier.weight(1f)) { onValueChange(value + s) }
                 }
-                if (!url) repeat(7 - row.length) { Box(Modifier.weight(1f)) }
+                if (!url) repeat(6 - row.length) { Box(Modifier.weight(1f)) }
             }
         }
         if (snippets.isNotEmpty()) {

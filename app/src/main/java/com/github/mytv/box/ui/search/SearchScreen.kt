@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -535,7 +536,7 @@ private fun Suggestions(ui: SearchUiState, history: List<String>, vm: SearchView
 @Composable
 private fun ProgressCells(ui: SearchUiState) {
     val c = MaterialTheme.colorScheme
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         ui.cells.forEach { cell ->
             Box(
                 Modifier.size(width = 10.dp, height = 6.dp).clip(RoundedCornerShape(2.dp)).background(
@@ -1099,68 +1100,72 @@ private fun TvSearch(vm: SearchViewModel, open: (NavKey) -> Unit) {
     val history by vm.history.collectAsState(emptyList())
     var words by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(ui.query) { words = vm.localSuggestions(ui.query) }
-    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
-        Column(Modifier.width(340.dp)) {
-            RemoteKeyboard(
-                value = ui.query, onValueChange = vm::onQuery, onSubmit = { vm.search() },
-                snippets = emptyList(), submitLabel = "搜索", url = false,
-            )
-            Text("输入片名拼音首字母，如「长夜将尽」输入 CYJJ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-            Spacer(Modifier.weight(1f))
-            KeyHint("右", "选联想词或结果")
-            KeyHint("返回", "删一个字母")
-        }
-        Spacer(Modifier.width(24.dp))
-        LazyColumn(Modifier.width(260.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (words.isNotEmpty()) {
-                item { Text("联想", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp)) }
-                items(words) { w -> TvWord(w, Icons.Rounded.Search) { vm.search(w) } }
-            }
-            if (history.isNotEmpty()) {
-                item { Text("最近搜索", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
-                items(history.take(8)) { h -> TvWord(h.keyword, Icons.Rounded.History) { vm.search(h.keyword) } }
-            }
-            if (ui.hot.isNotEmpty() && words.isEmpty()) {
-                item { Text("热搜", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
-                itemsIndexed(ui.hot) { i, h -> TvWord("${i + 1}  $h", Icons.AutoMirrored.Rounded.TrendingUp) { vm.search(h) } }
-            }
-        }
-        Spacer(Modifier.width(24.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (ui.keyword != null) {
-                Text(
-                    "${ui.keyword}" + if (ui.running) " 已搜 ${ui.done} / ${ui.cells.size}" else "，${ui.merged.size} 部",
-                    style = MaterialTheme.typography.titleMedium,
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+        // 键盘与联想限制在可用的窄栏内，剩下的宽度全部留给结果；大屏电视上结果区会更宽。
+        val keyboardWidth = (maxWidth * 0.25f).coerceIn(200.dp, 300.dp)
+        val suggestWidth = (maxWidth * 0.21f).coerceIn(160.dp, 240.dp)
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.width(keyboardWidth).fillMaxHeight()) {
+                RemoteKeyboard(
+                    value = ui.query, onValueChange = vm::onQuery, onSubmit = { vm.search() },
+                    snippets = emptyList(), submitLabel = "搜索", url = false,
                 )
-                Spacer(Modifier.height(6.dp))
-                ProgressCells(ui)
-                Spacer(Modifier.height(10.dp))
-                if (!ui.running && ui.merged.isEmpty()) {
-                    EmptyState(
-                        Icons.Rounded.SearchOff, "没找到「${ui.keyword}」", "换个关键词试试，或去发现页的目录里找找。",
-                        tone = Tone.Neutral,
-                        primary = "去发现页找找" to { open(DiscoverRoute(ui.keyword)) },
-                        secondary = if (ui.timeouts.isNotEmpty()) "只重试超时的 ${ui.timeouts.size} 个" to vm::retryTimeouts else null,
+                Text("输入片名拼音首字母，如「长夜将尽」输入 CYJJ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                Spacer(Modifier.weight(1f))
+                KeyHint("右", "选联想词或结果")
+                KeyHint("返回", "删一个字母")
+            }
+            Spacer(Modifier.width(16.dp))
+            LazyColumn(Modifier.width(suggestWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (words.isNotEmpty()) {
+                    item { Text("联想", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp)) }
+                    items(words) { w -> TvWord(w, Icons.Rounded.Search) { vm.search(w) } }
+                }
+                if (history.isNotEmpty()) {
+                    item { Text("最近搜索", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    items(history.take(8)) { h -> TvWord(h.keyword, Icons.Rounded.History) { vm.search(h.keyword) } }
+                }
+                if (ui.hot.isNotEmpty() && words.isEmpty()) {
+                    item { Text("热搜", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+                    itemsIndexed(ui.hot) { i, h -> TvWord("${i + 1}  $h", Icons.AutoMirrored.Rounded.TrendingUp) { vm.search(h) } }
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (ui.keyword != null) {
+                    Text(
+                        "${ui.keyword}" + if (ui.running) " 已搜 ${ui.done} / ${ui.cells.size}" else "，${ui.merged.size} 部",
+                        style = MaterialTheme.typography.titleMedium,
                     )
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(140.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                        contentPadding = PaddingValues(8.dp),
-                    ) {
-                        items(ui.merged, key = { it.key }) { m ->
-                            VodCard(
-                                VodItem(m.primary.item.vodId, m.title, m.pic, m.primary.item.vodRemarks, m.year?.toString()),
-                                onClick = { openHit(open, m.primary) },
-                                subtitle = if (m.hits.size > 1) "${m.hits.size} 个站点" else m.primary.siteName,
-                                style = CardStyle.Default,
-                            )
+                    Spacer(Modifier.height(6.dp))
+                    ProgressCells(ui)
+                    Spacer(Modifier.height(10.dp))
+                    if (!ui.running && ui.merged.isEmpty()) {
+                        EmptyState(
+                            Icons.Rounded.SearchOff, "没找到「${ui.keyword}」", "换个关键词试试，或去发现页的目录里找找。",
+                            tone = Tone.Neutral,
+                            primary = "去发现页找找" to { open(DiscoverRoute(ui.keyword)) },
+                            secondary = if (ui.timeouts.isNotEmpty()) "只重试超时的 ${ui.timeouts.size} 个" to vm::retryTimeouts else null,
+                        )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(120.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            items(ui.merged, key = { it.key }) { m ->
+                                VodCard(
+                                    VodItem(m.primary.item.vodId, m.title, m.pic, m.primary.item.vodRemarks, m.year?.toString()),
+                                    onClick = { openHit(open, m.primary) },
+                                    subtitle = if (m.hits.size > 1) "${m.hits.size} 个站点" else m.primary.siteName,
+                                    style = CardStyle.Default,
+                                )
+                            }
                         }
                     }
+                } else {
+                    EmptyState(Icons.Rounded.Search, "用遥控器输入", "选中联想词才发起搜索；也可以用手机打开管理页把搜索词推过来。", shape = MaterialShapes.Sunny)
                 }
-            } else {
-                EmptyState(Icons.Rounded.Search, "用遥控器输入", "选中联想词才发起搜索；也可以用手机打开管理页把搜索词推过来。", shape = MaterialShapes.Sunny)
             }
         }
     }
