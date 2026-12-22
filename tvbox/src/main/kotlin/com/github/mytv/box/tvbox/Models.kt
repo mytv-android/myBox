@@ -156,7 +156,8 @@ sealed interface ConfigDocument {
     data class Depots(val depots: List<Depot>) : ConfigDocument
 }
 
-class TvBoxException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** 协议层的失败（中文原因）。各加载器可以派生出带更具体原因的子类，界面据此给出对应的办法。 */
+open class TvBoxException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 // ---------------------------------------------------------------------------------------------
 // 点播模型

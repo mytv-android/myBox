@@ -6,6 +6,7 @@ import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.LiveChannelKey
 import com.github.mytv.box.data.LiveRepository
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.UserLiveSources
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.diag.Redactor
@@ -14,8 +15,11 @@ import com.github.mytv.box.tvbox.live.CatchupUrlBuilder
 import com.github.mytv.box.tvbox.live.EpgNowNext
 import com.github.mytv.box.tvbox.live.EpgProgramme
 import com.github.mytv.box.tvbox.live.EpgSchedule
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.live.LiveChannel
 import com.github.mytv.box.tvbox.live.LivePlaylist
+import com.github.mytv.box.tvbox.live.LocalFileException
+import com.github.mytv.box.tvbox.live.LocalFileProblem
 import com.github.mytv.box.tvbox.live.LiveSource
 import com.github.mytv.box.tvbox.live.Timeshift
 import com.github.mytv.box.ui.player.PlayableMedia
@@ -52,7 +56,7 @@ internal const val TIMESHIFT_TITLE = "时移"
 /** 直播地址在日志里的样子：网络地址只留协议和主机，本地文件不暴露路径、账号和参数。 */
 internal fun liveUrlLabel(url: String): String {
     val clean = url.trim()
-    if (clean.startsWith("file:", ignoreCase = true) || clean.startsWith("content:", ignoreCase = true)) return "本地文件"
+    if (LocalFiles.isLocal(clean)) return "本地文件"
     val scheme = clean.substringBefore("://", "").lowercase()
     val host = Redactor.hostOf(clean)
     return if (scheme.isEmpty() || host == null) "（地址未识别）" else "$scheme://$host"
@@ -112,6 +116,11 @@ data class LiveUi(
     val epgDate: LocalDate = LocalDate.now(),
     val programmes: List<EpgProgramme> = emptyList(),
     val epgLoading: Boolean = false,
+    /**
+     * 当前这个本机路径的直播列表因为缺读取授权（「所有文件访问」/ 存储权限）没加载出来：出错画面上给「去授权」的入口。
+     * 不是这种情况时为 null。
+     */
+    val missingStorageGrant: LocalFileAccess.StorageGrant? = null,
 ) {
     val live: Live? get() = lives.firstOrNull { it.index == liveIndex }?.live
     fun isAccessible(group: Int): Boolean = groups.getOrNull(group)?.let { !it.locked || it.name in unlocked } ?: false
@@ -202,10 +211,18 @@ class LiveViewModel(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             AppLog.i("Live", "加载直播源：${item.live.name.ifBlank { "#${item.index}" }} · ${item.live.url.takeIf { it.isNotBlank() }?.let(::liveUrlLabel) ?: "内置 / 爬虫"}")
-            _ui.update { it.copy(liveIndex = index, loading = true, error = null, playlist = null, groups = emptyList(), nowNext = emptyMap(), programmes = emptyList()) }
+            _ui.update {
+                it.copy(liveIndex = index, loading = true, error = null, missingStorageGrant = null, playlist = null, groups = emptyList(), nowNext = emptyMap(), programmes = emptyList())
+            }
             nowNextLoading.clear()
             val playlist = try {
                 repo.load(item.live)
+            } catch (e: LocalFileException) {
+                // 手填的本机路径被系统拒绝：记下还缺的授权，出错画面上直接给「去授权」
+                val grant = if (e.problem == LocalFileProblem.DENIED) repo.missingStorageGrant(item.live.url) else null
+                AppLog.e("Live", "直播列表加载失败：${item.live.name} · ${e.message ?: e.javaClass.simpleName}")
+                _ui.update { it.copy(loading = false, error = e.message ?: "直播列表加载失败", missingStorageGrant = grant) }
+                return@launch
             } catch (e: Exception) {
                 AppLog.e("Live", "直播列表加载失败：${item.live.name} · ${e.message ?: e.javaClass.simpleName}")
                 _ui.update { it.copy(loading = false, error = e.message ?: "直播列表加载失败") }

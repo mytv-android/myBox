@@ -49,6 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.UserLiveSources
@@ -65,6 +68,7 @@ import com.github.mytv.box.ui.navigation.LiveRoute
 import com.github.mytv.box.ui.navigation.UrlPlayerRoute
 import com.github.mytv.box.ui.remote.NearbyTvsRoute
 import com.github.mytv.box.ui.theme.LocalIsTv
+import com.github.mytv.box.ui.vod.LocalPathStatus
 import com.github.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.launch
 
@@ -94,7 +98,14 @@ fun ShareSheet(
     var state by remember(item) { mutableStateOf<SheetState>(SheetState.Inspecting) }
     var busy by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(item) {
+    // 「收到一个链接」是导航栈上的一页，去系统设置授权再回来它还在：回到前台时重看一眼
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val resumed by lifecycle.currentStateAsState()
+    LaunchedEffect(item, resumed) {
+        if (resumed != Lifecycle.State.RESUMED) return@LaunchedEffect
+        // 只有「原文件缺读取授权」的本机文件需要在回到前台时重看：用户刚去系统设置打开了「所有文件访问」
+        val current = state
+        if (item !is Incoming.File || current is SheetState.Ready && !current.inspection.needsAccess) return@LaunchedEffect
         state = runCatching { SheetState.Ready(inspector.inspect(item)) }
             .getOrElse { SheetState.Failed(it.message ?: "读不了这个内容") }
     }
@@ -140,8 +151,18 @@ fun ShareSheet(
         }
     }
 
+    // 存一份副本进 myBox：不用授权，但以后读的是副本，原文件改动后不会同步
+    fun useCopy(ins: ShareInspector.Inspection) {
+        val copy = ins.copyAddress?.let { ins.copy(address = it) } ?: return
+        if (copy.verdict.kind == ShareKind.LiveList) run(ShareAction.AddLive, copy) else run(ShareAction.AddConfig, copy)
+    }
+
     val content: @Composable () -> Unit = {
-        ShareContent(item, state, busy, playerOpen) { action -> (state as? SheetState.Ready)?.let { run(action, it.inspection) } }
+        ShareContent(
+            item, state, busy, playerOpen,
+            onAction = { action -> (state as? SheetState.Ready)?.let { run(action, it.inspection) } },
+            onUseCopy = { useCopy(it) },
+        )
     }
     if (LocalIsTv.current) {
         GlassAlertDialog(
@@ -157,7 +178,14 @@ fun ShareSheet(
 }
 
 @Composable
-private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playerOpen: Boolean, onAction: (ShareAction) -> Unit) {
+private fun ShareContent(
+    item: Incoming,
+    state: SheetState,
+    busy: String?,
+    playerOpen: Boolean,
+    onAction: (ShareAction) -> Unit,
+    onUseCopy: (ShareInspector.Inspection) -> Unit,
+) {
     val first = remember { FocusRequester() }
     Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,6 +226,17 @@ private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playe
                     )
                     Text("看了一下内容：${ins.verdict.summary}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
                 }
+                // 原文件现在按路径读不了：把原因和授权入口摆在动作前面，去系统设置授权回来会自动重新识别
+                if (ins.needsAccess) {
+                    LocalPathStatus(ins.address, Modifier.padding(horizontal = 8.dp), afterGrant = "自动重新识别")
+                    if (ins.copyAddress != null) {
+                        TextButton(onClick = { onUseCopy(ins) }, modifier = Modifier.padding(start = 6.dp).tvFocus(RoundedCornerShape(50))) { Text("存一份副本进 myBox") }
+                        Text(
+                            "不用授权；以后读的是副本，原文件改动后不会同步。",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 busy?.let {
                     Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
@@ -236,8 +275,8 @@ private fun ShareContent(item: Incoming, state: SheetState, busy: String?, playe
 private data class ActionText(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val description: String)
 
 private fun describe(action: ShareAction, ins: ShareInspector.Inspection, playerOpen: Boolean): ActionText = when (action) {
-    ShareAction.AddConfig -> ActionText(Icons.Rounded.AddLink, "添加为点播配置", "加入配置列表并切换过去")
-    ShareAction.AddLive -> ActionText(Icons.Rounded.LiveTv, "添加为直播源", "内容是频道列表时用这个")
+    ShareAction.AddConfig -> addActionText(ins, config = true)
+    ShareAction.AddLive -> addActionText(ins, config = false)
     ShareAction.Play -> ActionText(Icons.Rounded.PlayCircle, "直接播放", "链接本身是视频、m3u8、磁力或种子时可用")
     ShareAction.LoadSubtitle -> ActionText(
         Icons.Rounded.Subtitles, "加到正在播放的视频",
@@ -245,4 +284,17 @@ private fun describe(action: ShareAction, ins: ShareInspector.Inspection, player
     )
     ShareAction.SendToTv -> ActionText(Icons.Rounded.Cast, "交给电视", "电视上同样问一遍要做什么")
     ShareAction.Search -> ActionText(Icons.Rounded.Search, "搜索", "")
+}
+
+/** 「添加为点播配置」「添加为直播源」的说明：原文件读不了时先说清楚要授权。 */
+private fun addActionText(ins: ShareInspector.Inspection, config: Boolean): ActionText = if (ins.needsAccess) {
+    ActionText(
+        if (config) Icons.Rounded.AddLink else Icons.Rounded.LiveTv,
+        if (config) "添加为点播配置" else "添加为直播源",
+        "用原文件的路径，需要先打开「所有文件访问」",
+    )
+} else if (config) {
+    ActionText(Icons.Rounded.AddLink, "添加为点播配置", "加入配置列表并切换过去")
+} else {
+    ActionText(Icons.Rounded.LiveTv, "添加为直播源", "内容是频道列表时用这个")
 }

@@ -85,6 +85,8 @@ data class ConfigPreview(
     val decodeKind: String = "",
     val error: String? = null,
     val needsKey: Boolean = false,
+    /** 本机文件因为缺读取授权没读出来（预检面板据此给出「去授权」）。 */
+    val localDenied: Boolean = false,
 )
 
 private val Context.sourceStore by preferencesDataStore(name = "sources")
@@ -369,7 +371,11 @@ class SourceRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ConfigPreview(url, System.currentTimeMillis() - start, error = e.message ?: "加载失败", needsKey = (e as? ConfigLoadException)?.needsKey == true)
+            val c = e as? ConfigLoadException
+            ConfigPreview(
+                url, System.currentTimeMillis() - start, error = e.message ?: "加载失败",
+                needsKey = c?.needsKey == true, localDenied = c?.localDenied == true,
+            )
         }
     }
 
@@ -526,7 +532,7 @@ class SourceRepository(
         return LoadFailure(
             url = url, title = title, message = e.message ?: "配置加载失败", httpCode = c?.httpCode,
             text = c?.text, line = c?.line, column = c?.column, decodeKind = c?.decodeKind, needsKey = c?.needsKey == true,
-            elapsedMs = 0,
+            localDenied = c?.localDenied == true, elapsedMs = 0,
         )
     }
 

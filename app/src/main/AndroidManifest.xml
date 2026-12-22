@@ -60,6 +60,20 @@
         </intent>
         <!-- 电视的 TvProvider（Watch Next 行） -->
         <provider android:authorities="android.media.tv" />
+        <!-- 本机文件按路径读取（Android 11 起包可见性）：要先问得出这台设备有没有系统文件选择器
+             （Android TV 的系统没有）、有没有「所有文件访问」的设置页，才好把授权入口摆到界面上 -->
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION" />
+        </intent>
     </queries>
 
     <application

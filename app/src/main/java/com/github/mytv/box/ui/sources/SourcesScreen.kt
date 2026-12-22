@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.ConfigState
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.Subscription
 import com.github.mytv.box.tvbox.Depot
 import com.github.mytv.box.ui.components.AmbientScaffold
@@ -285,6 +286,15 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
         }
     }
 
+    // Android TV 的系统没有文件选择器（点了只弹系统的英文提示）：说明原因，引导去「添加配置地址」手填文件路径
+    val pickerAvailable = remember { LocalFileAccess.hasDocumentPicker(context) }
+    fun pickFile() {
+        if (pickerAvailable) {
+            importer.launch(arrayOf("*/*"))
+        } else {
+            scope.launch { snackbar.showSnackbar("这台设备没有系统文件选择器：请用「添加配置地址」直接输入文件的完整路径") }
+        }
+    }
     fun refresh(sub: Subscription) {
         refreshing = refreshing + sub.url
         scope.launch {
@@ -332,8 +342,12 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
             Box(Modifier.padding(end = if (tv) 0.dp else 12.dp)) {
                 BarIcon(Icons.Rounded.MoreVert, "更多") { more = true }
                 DropdownMenu(more, onDismissRequest = { more = false }) {
+                    // 电视没有右下角的添加菜单（没有系统文件选择器的设备同理）：这里直接给出手填地址的入口，本机文件路径也在这里输
+                    if (tv || !pickerAvailable) {
+                        DropdownMenuItem(text = { Text("添加配置地址") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = { more = false; open(AddSourceRoute()) })
+                    }
                     DropdownMenuItem(text = { Text("导出全部来源") }, leadingIcon = { Icon(Icons.Rounded.FileDownload, null) }, onClick = { more = false; exporter.launch("mybox-sources.json") })
-                    DropdownMenuItem(text = { Text("从文件导入") }, leadingIcon = { Icon(Icons.Rounded.FileUpload, null) }, onClick = { more = false; importer.launch(arrayOf("*/*")) })
+                    DropdownMenuItem(text = { Text("从文件导入") }, leadingIcon = { Icon(Icons.Rounded.FileUpload, null) }, onClick = { more = false; pickFile() })
                 }
             }
         },
@@ -354,7 +368,7 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                     // 设计稿 S05：FAB 菜单与首次添加一致，补上扫码与电脑推送
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(QrScanRoute) }, text = { Text("扫码") }, icon = { Icon(Icons.Rounded.QrCodeScanner, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; push = true }, text = { Text("从电脑推送") }, icon = { Icon(Icons.Rounded.Devices, null) })
-                    FloatingActionButtonMenuItem(onClick = { fab = false; importer.launch(arrayOf("*/*")) }, text = { Text("本机文件") }, icon = { Icon(Icons.Rounded.FolderOpen, null) })
+                    FloatingActionButtonMenuItem(onClick = { fab = false; pickFile() }, text = { Text("本机文件") }, icon = { Icon(Icons.Rounded.FolderOpen, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(LibraryRoute) }, text = { Text("Emby / Jellyfin") }, icon = { Icon(Icons.Rounded.Dns, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(LibraryRoute) }, text = { Text("SMB / WebDAV / AList") }, icon = { Icon(Icons.Rounded.Cloud, null) })
                     FloatingActionButtonMenuItem(onClick = { fab = false; open(LiveRoute) }, text = { Text("直播源") }, icon = { Icon(Icons.Rounded.LiveTv, null) })
@@ -367,7 +381,7 @@ fun SourcesScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> U
                 EmptyState(
                     Icons.Rounded.Inventory2, "还没有仓库",
                     "myBox 本身不带任何片源。添加一个 TVBox 格式的配置地址，站点、直播和解析都从配置里来。",
-                    primary = "添加配置地址" to { open(AddSourceRoute()) }, secondary = "从文件导入" to { importer.launch(arrayOf("*/*")) },
+                    primary = "添加配置地址" to { open(AddSourceRoute()) }, secondary = "从文件导入" to { pickFile() },
                 )
             }
             return@AmbientScaffold

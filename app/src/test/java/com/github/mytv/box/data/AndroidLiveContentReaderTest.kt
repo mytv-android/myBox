@@ -36,6 +36,21 @@ class AndroidLiveContentReaderTest {
         assertEquals("本地", playlist.groups.single().name)
     }
 
+    @Test
+    fun `手填的路径和系统文档地址走同一个读取器`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(File(context.filesDir, "TV").apply { mkdirs() }, "JSIPTV.m3u").apply { writeBytes(PLAYLIST) }
+        val reader = AndroidLiveContentReader(context)
+        // 手填的绝对路径（Windows 上跑单测时路径不是 / 开头，就没有这一种）
+        val typed = file.path.takeIf { it.startsWith('/') }?.let { listOf("手填" to it) }.orEmpty()
+        val sources = typed + ("file://" to file.toURI().toString())
+
+        for ((how, address) in sources) {
+            val playlist = LiveLoader(OkHttpClient(), contentReader = reader).load(Live(name = how, url = address))
+            assertEquals(how, "江苏卫视", playlist.channels.single().name)
+        }
+    }
+
     class LiveDocumentsProvider : ContentProvider() {
         override fun onCreate(): Boolean = true
 

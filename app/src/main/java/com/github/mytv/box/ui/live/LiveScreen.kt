@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,10 +70,14 @@ import com.github.mytv.box.tvbox.live.LiveChannel
 import com.github.mytv.box.tvbox.sniff.Sniffer
 import com.github.mytv.box.ui.components.LoadingBox
 import com.github.mytv.box.ui.components.MessageBox
+import com.github.mytv.box.ui.components.RequestTvFocus
 import com.github.mytv.box.ui.navigation.AddSourceRoute
 import com.github.mytv.box.ui.navigation.LivePlayerRoute
 import com.github.mytv.box.ui.navigation.SourcesRoute
+import com.github.mytv.box.ui.vod.RetryWhenReadable
 import com.github.mytv.box.ui.vod.SourceSwitchPanel
+import com.github.mytv.box.ui.vod.rememberStorageAccessRequest
+import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.player.EngineOptions
 import com.github.mytv.box.ui.player.KeyHints
 import com.github.mytv.box.ui.player.KeepScreenOn
@@ -236,7 +241,11 @@ private fun LiveContent(
                 }
             }
         } else {
-        Surface(onClick = { sourceSheet = true }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+        // 电视：胶囊是遥控器能落到的地方，要有焦点样式（否则焦点落在上面时屏幕上什么都看不出来）
+        Surface(
+            onClick = { sourceSheet = true }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.tvFocus(RoundedCornerShape(50)),
+        ) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text(ui.live?.name ?: "直播", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -399,9 +408,25 @@ private fun LiveContent(
     }
 
     if (ui.error != null && ui.playlist == null) {
+        // 出错是因为缺读取授权：用户从系统设置的「所有文件访问」回来、路径读得动了，就自动重新加载；
+        // 授权后发现文件其实不在也重新加载一次，把「没有读取权限」换成「文件不存在」
+        val deniedPath = ui.live?.url?.takeIf { ui.missingStorageGrant != null }
+        if (deniedPath != null) RetryWhenReadable(deniedPath, whenMissing = true) { if (vm.ui.value.error != null) vm.refresh() }
+        // 电视：出错时焦点落在「重试」上，按一下下键就是「去授权」。不主动请求的话焦点停在导航栏，
+        // 右键只会落到上面的直播源胶囊，再按下键又绕回导航栏，遥控器到不了这两个按钮
+        val retryFocus = remember { FocusRequester() }
+        RequestTvFocus(retryFocus, ui.error)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.padding(12.dp)) { sourceChip() }
-            MessageBox(Icons.Rounded.CloudOff, "直播列表加载失败", ui.error, primary = "重试" to vm::refresh)
+            // 手填的本机路径被系统拒绝：除了重试，直接给出「去授权」（Android TV 没有文件选择器，授权是唯一的办法）
+            val request = rememberStorageAccessRequest { vm.refresh() }
+            val grant = ui.missingStorageGrant
+            MessageBox(
+                Icons.Rounded.CloudOff, "直播列表加载失败", ui.error,
+                primary = "重试" to vm::refresh,
+                secondary = grant?.takeIf { it.canRequest }?.let { g -> "去授权" to { request(g) } },
+                primaryModifier = Modifier.focusRequester(retryFocus),
+            )
         }
         return
     }

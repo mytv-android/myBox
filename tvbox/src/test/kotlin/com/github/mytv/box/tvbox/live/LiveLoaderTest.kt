@@ -9,6 +9,8 @@ import com.github.mytv.box.tvbox.bytesResponse
 import com.github.mytv.box.tvbox.notFound
 import com.github.mytv.box.tvbox.testClient
 import com.github.mytv.box.tvbox.textResponse
+import com.github.mytv.box.tvbox.live.LocalFileException
+import com.github.mytv.box.tvbox.live.LocalFileProblem
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
@@ -150,6 +152,65 @@ class LiveLoaderTest {
             fail("expected TvBoxException")
         } catch (e: TvBoxException) {
             assertTrue(e.message!!.contains("文件不存在或路径不正确"))
+        }
+    }
+
+    @Test
+    fun barePathIsALocalFileAndIsReadByTheContentReader() = runTest {
+        // 电视上手填的写法：没有 file://，就是一个绝对路径
+        val address = "/storage/emulated/0/TV/JSIPTV.m3u"
+        val playlist = LiveLoader(testClient(), contentReader = { requested ->
+            assertEquals(address, requested)
+            "#EXTM3U\n#EXTINF:-1 group-title=\"本地\",江苏卫视\nhttp://a/1.m3u8\n".toByteArray()
+        }).load(Live(name = "f", url = address))
+        assertEquals("江苏卫视", playlist.channels.single().name)
+    }
+
+    @Test
+    fun fileAddressIsReadByTheContentReaderWhenThereIsOne() = runTest {
+        // 有 contentReader（Android 上）时 file:// 也交给它：读不了还能去已授权的文件夹里找同一个文件
+        val address = "file:///storage/emulated/0/TV/JSIPTV.m3u"
+        val playlist = LiveLoader(testClient(), contentReader = { requested ->
+            assertEquals(address, requested)
+            "#EXTM3U\n#EXTINF:-1 group-title=\"本地\",江苏卫视\nhttp://a/1.m3u8\n".toByteArray()
+        }).load(Live(url = address))
+        assertEquals("江苏卫视", playlist.channels.single().name)
+    }
+
+    @Test
+    fun localPathDeniedBySystemIsNotReportedAsMissingFile() = runTest {
+        try {
+            LiveLoader(testClient(), contentReader = { throw FileNotFoundException("open failed: EACCES (Permission denied)") })
+                .load(Live(url = "file:///storage/emulated/0/TV/JSIPTV.m3u"))
+            fail("expected LocalFileException")
+        } catch (e: LocalFileException) {
+            assertEquals(LocalFileProblem.DENIED, e.problem)
+            assertTrue(e.message!!.contains("JSIPTV.m3u"))  // 路径分隔符跟跑测试的主机有关
+            assertTrue(e.message!!.contains("没有读取权限"))
+        }
+    }
+
+    @Test
+    fun localPathThatIsReallyMissing() = runTest {
+        try {
+            LiveLoader(testClient(), contentReader = { throw FileNotFoundException("open failed: ENOENT (No such file or directory)") })
+                .load(Live(url = "/storage/emulated/0/TV/JSIPTV.m3u"))
+            fail("expected LocalFileException")
+        } catch (e: LocalFileException) {
+            assertEquals(LocalFileProblem.NOT_FOUND, e.problem)
+            assertTrue(e.message!!.contains("文件不存在或路径不正确"))
+        }
+    }
+
+    @Test
+    fun localContentDeniedMeansThePickerGrantWasRevoked() = runTest {
+        try {
+            LiveLoader(testClient(), contentReader = { throw SecurityException("Permission Denial") })
+                .load(Live(url = "content://documents/live/expired.m3u"))
+            fail("expected LocalFileException")
+        } catch (e: LocalFileException) {
+            assertEquals(LocalFileProblem.REVOKED, e.problem)
+            assertTrue(e.message!!.contains("授权已失效"))
         }
     }
 

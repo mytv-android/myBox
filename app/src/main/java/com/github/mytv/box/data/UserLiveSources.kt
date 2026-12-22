@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.Live
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,7 +37,8 @@ class UserLiveSources(private val context: Context) {
 
     /** 添加（同地址的替换名字）；返回它在用户源里的位置。 */
     suspend fun add(name: String, url: String): Int {
-        val clean = url.trim()
+        // 电视上手填的 `/storage/emulated/0/TV/live.m3u` 统一存成 `file://` 写法，和带协议输入的同一个地址算一条
+        val clean = LocalFiles.normalize(url.trim())
         require(clean.isNotEmpty()) { "地址是空的" }
         var position = 0
         context.userLiveStore.edit { p ->

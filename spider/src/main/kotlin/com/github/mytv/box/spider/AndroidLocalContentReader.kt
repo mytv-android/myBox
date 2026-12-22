@@ -1,11 +1,56 @@
 package com.github.mytv.box.spider
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
+import com.github.mytv.box.tvbox.LocalFiles
 import java.io.File
 import java.io.FileNotFoundException
 import java.net.URI
+
+/** 按路径读共享存储里的文件（.m3u、.txt、.json、.jar）现在还缺什么授权。 */
+enum class SharedStorageAccess {
+    /** 已经可以按路径读。 */
+    GRANTED,
+
+    /** Android 11 起：要到系统设置里打开「所有文件访问」（特殊权限，不能弹窗申请）。 */
+    ALL_FILES,
+
+    /** Android 9 及以下：弹系统的存储权限框就能读。 */
+    STORAGE_PERMISSION,
+
+    /** Android 10 且没有旧版存储：非媒体文件只能经系统文件选择器读，按路径读不了。 */
+    PICKER_ONLY,
+}
+
+/**
+ * 手填的路径（`/storage/emulated/0/TV/live.m3u`）读不读得了，取决于系统给不给按路径读共享存储：
+ * Android 11 起是「所有文件访问」，Android 9 及以下是存储权限，Android 10 没有旧版存储时只能走文件选择器。
+ */
+fun sharedStorageAccess(context: Context): SharedStorageAccess {
+    val storagePermission = context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    return when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+            if (Environment.isExternalStorageManager()) SharedStorageAccess.GRANTED else SharedStorageAccess.ALL_FILES
+        Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> when {
+            Environment.isExternalStorageManager() -> SharedStorageAccess.GRANTED
+            Environment.isExternalStorageLegacy() && storagePermission -> SharedStorageAccess.GRANTED
+            else -> SharedStorageAccess.PICKER_ONLY
+        }
+        else -> if (storagePermission) SharedStorageAccess.GRANTED else SharedStorageAccess.STORAGE_PERMISSION
+    }
+}
+
+/** 应用自己的目录（内置、缓存、应用专属外部目录）不需要任何授权。 */
+fun isAppOwnedFile(context: Context, file: File): Boolean {
+    val own = listOfNotNull(context.filesDir, context.cacheDir, context.getExternalFilesDir(null), context.externalCacheDir)
+    val prefix = File.separator
+    return own.any { file.absolutePath.startsWith(it.absolutePath + prefix) }
+}
 
 /**
  * 配置与爬虫共用的本机内容入口。系统文档直接经 ContentResolver 读取；手写的 file:// / 绝对路径
@@ -23,7 +68,7 @@ class AndroidLocalContentReader(context: Context) {
         } catch (e: FileNotFoundException) {
             readExternalFallback(file)?.let { return it }
             readGrantedTrees(file.path)?.let { return it }
-            throw e
+            throw withoutAccess(e, file)
         } catch (e: SecurityException) {
             readExternalFallback(file)?.let { return it }
             readGrantedTrees(file.path)?.let { return it }
@@ -31,17 +76,20 @@ class AndroidLocalContentReader(context: Context) {
         }
     }
 
+    /**
+     * 没有读取授权时系统不告诉应用文件在不在，报的常常是「不存在」而不是「没有权限」：共享存储里的文件、
+     * 又正缺着授权时统一报成 `Permission denied`，各处界面才能分清「去授权」和「路径写错了」。
+     * 已经有授权时原样抛出，文件确实不在就是不在。
+     */
+    private fun withoutAccess(e: FileNotFoundException, file: File): FileNotFoundException {
+        if (LocalFiles.isPermissionDenied(e) || isAppOwnedFile(context, file) || sharedStorageAccess(context) == SharedStorageAccess.GRANTED) return e
+        return FileNotFoundException("Permission denied: ${file.path}").also { it.initCause(e) }
+    }
+
     private fun readContent(uri: Uri): ByteArray =
         resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw FileNotFoundException("文件不存在或授权已失效：$uri")
 
-    private fun localFile(address: String): File {
-        if (!address.startsWith("file:", ignoreCase = true)) return File(address)
-        return try {
-            File(URI(address))
-        } catch (_: Exception) {
-            File(address.removePrefix("file://").removePrefix("file:"))
-        }
-    }
+    private fun localFile(address: String): File = LocalFiles.fileOf(address)
 
     private fun readExternalFallback(file: File): ByteArray? {
         val external = context.getExternalFilesDir(null) ?: return null

@@ -12,6 +12,9 @@ class LiveLogicTest {
     @Test
     fun localSourceLabelsDoNotExposePaths() {
         assertEquals("本地文件", liveUrlLabel("file:///storage/emulated/0/TV/JSIPTV.m3u"))
+        // 电视上手填的就是不带协议的绝对路径
+        assertEquals("本地文件", liveUrlLabel("/storage/emulated/0/TV/JSIPTV.m3u"))
+        assertEquals("本地文件", liveUrlLabel(" /storage/emulated/0/TV/JSIPTV.m3u "))
         assertEquals("本地文件", liveUrlLabel("content://com.android.externalstorage.documents/document/primary%3ATV%2FJSIPTV.m3u"))
         assertEquals("https://example.com", liveUrlLabel("https://example.com/tv.m3u?token=secret"))
     }

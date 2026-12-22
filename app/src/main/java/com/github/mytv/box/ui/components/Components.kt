@@ -37,15 +37,25 @@ import androidx.compose.material3.carousel.CarouselItemScope
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +64,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.github.mytv.box.R
 import com.github.mytv.box.tvbox.VodItem
+import com.github.mytv.box.ui.theme.LocalIsTv
+import com.github.mytv.box.ui.vod.tvFocus
+import kotlinx.coroutines.delay
 
 /** 海报卡片：2:3 封面 + 片名 + 角标。电视上获得焦点时加一圈主色描边，遥控器下看得清落点。 */
 @Composable
@@ -115,7 +128,11 @@ fun LoadingBox(modifier: Modifier = Modifier, label: String? = null) {
     }
 }
 
-/** 空状态 / 出错状态：图标、标题、说明，最多两个操作。 */
+/**
+ * 空状态 / 出错状态：图标、标题、说明，最多两个操作。
+ * 电视上两个按钮都有焦点样式；页面要让遥控器一进来就落在主操作上时，用 [primaryModifier] 挂 FocusRequester，
+ * 配合 [RequestTvFocus]。
+ */
 @Composable
 fun MessageBox(
     icon: ImageVector,
@@ -124,6 +141,7 @@ fun MessageBox(
     modifier: Modifier = Modifier,
     primary: Pair<String, () -> Unit>? = null,
     secondary: Pair<String, () -> Unit>? = null,
+    primaryModifier: Modifier = Modifier,
 ) {
     Column(
         modifier.fillMaxSize().padding(32.dp),
@@ -142,11 +160,49 @@ fun MessageBox(
         }
         if (primary != null) {
             Spacer(Modifier.height(20.dp))
-            Button(onClick = primary.second) { Text(primary.first) }
+            Button(onClick = primary.second, modifier = primaryModifier.tvFocus(RoundedCornerShape(50))) { Text(primary.first) }
         }
         if (secondary != null) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = secondary.second) { Text(secondary.first) }
+            OutlinedButton(onClick = secondary.second, modifier = Modifier.tvFocus(RoundedCornerShape(50))) { Text(secondary.first) }
+        }
+    }
+}
+
+/**
+ * 电视上把焦点放到 [requester] 上（手机、平板不动焦点）。节点要晚一点才挂上时（页面切换、异步检查后才出现）
+ * 请求会失败，隔 50 ms 再试，最多 10 次。[key] 变了（比如换了一条出错原因）重新请求一次。
+ *
+ * 触屏（电视触屏、飞鼠）点过之后系统处在触摸模式，普通控件这时拿不到焦点，请求会被悄悄丢掉：等到退出触摸模式
+ * （遥控器按了一下）再请求，第一下按键之后焦点就落在目标上。
+ */
+@Composable
+fun RequestTvFocus(requester: FocusRequester, key: Any? = Unit) {
+    val tv = LocalIsTv.current
+    val view = LocalView.current
+    LaunchedEffect(tv, key) {
+        if (!tv) return@LaunchedEffect
+        while (view.isInTouchMode) delay(100)
+        repeat(10) {
+            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(50)
+        }
+    }
+}
+
+/**
+ * 电视上给单行输入框用：遥控器按上/下时离开输入框，把焦点交给上/下面的控件。不挂的话焦点会一直留在输入框里，
+ * 只能靠系统键盘上的「下一项」出去。键盘开着时方向键归键盘用，按键到不了这里。
+ */
+@Composable
+fun Modifier.tvDpadExit(): Modifier {
+    val manager = LocalFocusManager.current
+    return onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (e.key) {
+            Key.DirectionDown -> manager.moveFocus(FocusDirection.Down)
+            Key.DirectionUp -> manager.moveFocus(FocusDirection.Up)
+            else -> false
         }
     }
 }

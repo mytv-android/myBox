@@ -2,6 +2,7 @@ package com.github.mytv.box.vod
 
 import com.github.mytv.box.spider.SpiderSpecs
 import com.github.mytv.box.tvbox.ConfigDocument
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.TvBoxConfigLoader
 import com.github.mytv.box.tvbox.TvBoxConfigParser
 import com.github.mytv.box.tvbox.TvBoxException
@@ -49,6 +50,8 @@ data class LoadFailure(
     val decodeKind: String? = null,
     /** 内容看起来是密文但地址里没有密钥：界面弹出密钥输入框（设计稿 S20）。 */
     val needsKey: Boolean = false,
+    /** 手填的本机路径因为缺读取授权没读出来：出错页直接给「去授权」的入口，而不是让用户去用文件选择器。 */
+    val localDenied: Boolean = false,
     val time: Long = System.currentTimeMillis(),
 )
 
@@ -61,6 +64,8 @@ class ConfigLoadException(
     val decodeKind: String? = null,
     val needsKey: Boolean = false,
     cause: Throwable? = null,
+    /** 手填的本机路径因为缺读取授权（「所有文件访问」/ 存储权限）没读出来。 */
+    val localDenied: Boolean = false,
 ) : Exception(message, cause)
 
 /**
@@ -102,13 +107,15 @@ class ConfigFetcher(
         val key = input.substringAfter(PK, "").trim().takeIf(String::isNotEmpty)
         val start = System.currentTimeMillis()
 
-        val isFile = address.startsWith("file://", ignoreCase = true) || address.startsWith("content:", ignoreCase = true) || address.startsWith("/")
+        // 手填的绝对路径（`/storage/emulated/0/TV/config.json`）也是本机文件
+        val isFile = LocalFiles.isLocal(address)
         val isAsset = address.startsWith("assets://", ignoreCase = true) || address.startsWith("assets/", ignoreCase = true)
         val isClan = address.startsWith("clan://", ignoreCase = true)
         onStep(0, LoadStep("下载配置", LoadStep.Status.RUNNING))
         val (bytes, baseUrl) = try {
             when {
-                isFile -> readLocal(address)
+                // 相对引用（`./spider.jar`）以配置文件自己的位置为基准：绝对路径也先写成 file:// 再去解析
+                isFile -> readLocal(address).let { (bytes, read) -> bytes to (LocalFiles.pathOf(read)?.let { "file://$it" } ?: read) }
                 // 设计稿 S01：assets:// 读 APK 内置资源（规范 §3.1.1）
                 isAsset -> readAsset(address)
                 // 设计稿 S01：clan:// 是 TVBox 经本地 / 局域网 HTTP 服务取文件的私有协议（规范 §3.8）
@@ -237,14 +244,12 @@ class ConfigFetcher(
             val bytes = try {
                 reader(address)
             } catch (e: IOException) {
-                val reason = if (e.message?.contains("EACCES|Permission denied".toRegex(RegexOption.IGNORE_CASE)) == true) {
-                    "没有直接读取权限，且没有找到已授权的所在文件夹"
-                } else {
-                    "文件不存在或授权已失效"
-                }
-                throw ConfigLoadException("无法读取本机文件：$address（$reason）", cause = e)
+                // 按路径直读、再到已授权的文件夹里找，都不行时系统报「Permission denied」的是缺「所有文件访问」，不是文件不存在
+                val denied = LocalFiles.isPermissionDenied(e)
+                val reason = if (denied) "没有读取权限" else "文件不存在或授权已失效"
+                throw ConfigLoadException("无法读取本机文件：$address（$reason）", cause = e, localDenied = denied && LocalFiles.pathOf(address) != null)
             } catch (e: SecurityException) {
-                throw ConfigLoadException("没有读取本机文件的授权，请重新选择所在文件夹：$address", cause = e)
+                throw ConfigLoadException("无法读取本机文件：$address（没有读取权限）", cause = e, localDenied = LocalFiles.pathOf(address) != null)
             }
             return bytes to address
         }

@@ -1,6 +1,7 @@
 package com.github.mytv.box.tvbox.live
 
 import com.github.mytv.box.tvbox.Http
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.Live
 import com.github.mytv.box.tvbox.LiveKind
 import com.github.mytv.box.tvbox.TvBoxException
@@ -9,10 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.net.URI
 import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -28,7 +27,10 @@ fun interface LiveSpider {
     suspend fun liveContent(live: Live): String?
 }
 
-/** Android 的 `content://` 文件由 app 层通过 ContentResolver 打开；纯 JVM 模块不依赖 Android。 */
+/**
+ * 本机列表由 app 层读取：系统文件选择器授权的 `content://` 经 ContentResolver 打开，手填的 `file://` / 绝对路径
+ * 按路径直读（app 层还会去找已授权的文件夹）；纯 JVM 模块不依赖 Android，只直接读 `file://`。
+ */
 fun interface LiveContentReader {
     @Throws(IOException::class)
     fun read(address: String): ByteArray
@@ -40,12 +42,13 @@ fun interface LiveContentReader {
  * - 内联分组（形态 B）→ 直接解析 [Live.groups]；
  * - 爬虫直播 → [spider]；没有 spider 时抛 [TvBoxException]；
  * - 远程列表 → 先解开 `proxy://do=live&type=txt&ext=<base64>`（形态 C / type 0 代理，见 [unwrapProxy]），
- *   带上源级请求头（`header` + `ua`/`referer`/`origin`）下载；`file://` 读本地文件，
- *   `content://` 由 [contentReader] 通过系统授权读取。
+ *   带上源级请求头（`header` + `ua`/`referer`/`origin`）下载；`file://`、绝对路径和 `content://` 是本机文件，
+ *   有 [contentReader] 时都交给它读。
  *   字符集：BOM → `Content-Type` → 严格 UTF-8 → GB18030 兜底（老的 txt 源常见 GBK）。
  *   相对线路地址以重定向后的最终地址为基准。
  *
- * 失败抛 [TvBoxException]（中文原因），协程取消会取消请求。
+ * 失败抛 [TvBoxException]（中文原因）；本机文件读不了时是 [LocalFileException]，带着原因
+ * （权限不够、文件不存在、授权失效），界面据此给出对应的办法。协程取消会取消请求。
  */
 class LiveLoader(
     private val client: OkHttpClient,
@@ -68,9 +71,11 @@ class LiveLoader(
     private suspend fun loadRemote(live: Live): LivePlaylist {
         val address = unwrapProxy(live.url.trim())
         if (address.isBlank()) throw TvBoxException("这个直播源没有地址")
-        if (address.startsWith("file:", ignoreCase = true) || address.startsWith("content:", ignoreCase = true)) {
+        if (LocalFiles.isLocal(address)) {
             val bytes = withContext(Dispatchers.IO) { readLocal(address) }
-            return LivePlaylistParser.parse(decodeText(bytes, null), live, address)
+            // 相对线路地址以列表文件自己的位置为基准：绝对路径（`/storage/…/live.m3u`）也先写成 file:// 再去解析
+            val base = LocalFiles.pathOf(address)?.let { "file://$it" } ?: address
+            return LivePlaylistParser.parse(decodeText(bytes, null), live, base)
         }
         val url = address.toHttpUrlOrNull() ?: throw TvBoxException("直播源地址无效：$address")
         val http = Http.withTimeout(client, live.timeout)
@@ -84,34 +89,39 @@ class LiveLoader(
     }
 
     private fun readLocal(address: String): ByteArray {
-        if (address.startsWith("content:", ignoreCase = true)) {
-            val reader = contentReader ?: throw TvBoxException("请通过系统文件选择器重新添加这个本地直播源")
-            return try {
-                reader.read(address)
-            } catch (e: FileNotFoundException) {
-                throw TvBoxException("本地直播源不存在或授权已失效，请重新选择文件", e)
-            } catch (e: SecurityException) {
-                throw TvBoxException("没有读取本地直播源的权限，请重新选择文件", e)
-            } catch (e: IOException) {
-                throw TvBoxException("无法读取已选择的本地直播源", e)
-            }
+        val reader = contentReader
+        if (reader == null && address.startsWith("content:", ignoreCase = true)) {
+            throw TvBoxException("请通过系统文件选择器重新添加这个本地直播源")
         }
-        val file = try {
-            File(URI(address))
-        } catch (_: Exception) {
-            File(address.removePrefix("file://").removePrefix("file:"))
-        }
+        val read: () -> ByteArray = if (reader != null) ({ reader.read(address) }) else ({ LocalFiles.fileOf(address).readBytes() })
         return try {
-            file.readBytes()
+            read()
         } catch (e: FileNotFoundException) {
-            val denied = e.message?.contains("EACCES|Permission denied".toRegex(RegexOption.IGNORE_CASE)) == true
-            val reason = if (denied) "没有读取权限，请改用系统文件选择器添加" else "文件不存在或路径不正确"
-            throw TvBoxException("无法读取本地直播源：${file.path}（$reason）", e)
+            // 分区存储下读不到别人放进共享存储的文件时，系统报的就是「Permission denied」，并不是文件不存在
+            throw localFailure(address, if (LocalFiles.isPermissionDenied(e)) LocalFileProblem.DENIED else LocalFileProblem.NOT_FOUND, e)
         } catch (e: SecurityException) {
-            throw TvBoxException("无法读取本地直播源：${file.path}（没有读取权限，请改用系统文件选择器添加）", e)
+            throw localFailure(address, LocalFileProblem.DENIED, e)
         } catch (e: IOException) {
-            throw TvBoxException("无法读取本地直播源：${file.path}", e)
+            throw LocalFileException("无法读取本地直播源：${LocalFiles.pathOf(address) ?: address}", LocalFileProblem.UNREADABLE, e)
         }
+    }
+
+    private fun localFailure(address: String, problem: LocalFileProblem, cause: Throwable): LocalFileException {
+        val message = if (address.startsWith("content:", ignoreCase = true)) {
+            when (problem) {
+                // 文件选择器给的授权被系统收回后，读那个 content:// 同样报找不到
+                LocalFileProblem.DENIED, LocalFileProblem.NOT_FOUND -> "本地直播源不存在或授权已失效，请重新选择文件"
+                else -> "无法读取已选择的本地直播源"
+            }
+        } else {
+            val reason = when (problem) {
+                LocalFileProblem.DENIED -> "没有读取权限"
+                LocalFileProblem.NOT_FOUND -> "文件不存在或路径不正确"
+                else -> "读取失败"
+            }
+            "无法读取本地直播源：${LocalFiles.pathOf(address) ?: address}（$reason）"
+        }
+        return LocalFileException(message, if (problem == LocalFileProblem.DENIED && address.startsWith("content:", ignoreCase = true)) LocalFileProblem.REVOKED else problem, cause)
     }
 
     companion object {

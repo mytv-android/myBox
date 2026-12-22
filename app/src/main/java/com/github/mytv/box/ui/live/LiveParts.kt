@@ -1,7 +1,6 @@
 package com.github.mytv.box.ui.live
 
 import android.content.Intent
-import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,10 +87,12 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.LivePrefs
 import com.github.mytv.box.data.RenderMode
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.tvbox.SniffPage
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.live.EpgProgramme
 import com.github.mytv.box.tvbox.live.LiveChannel
 import com.github.mytv.box.tvbox.sniff.Sniffer
@@ -102,6 +103,8 @@ import com.github.mytv.box.ui.player.KernelPlayer
 import com.github.mytv.box.ui.player.PlayerSurface
 import com.github.mytv.box.ui.player.WebSniffer
 import com.github.mytv.box.ui.theme.LocalIsTv
+import com.github.mytv.box.ui.vod.LocalPathStatus
+import com.github.mytv.box.ui.vod.tvFocus
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneId
@@ -113,10 +116,10 @@ import androidx.compose.material3.ProgressIndicatorDefaults
 import com.github.mytv.box.ui.components.GlassAlertDialog
 import com.github.mytv.box.ui.components.GlassFieldShape
 import com.github.mytv.box.ui.components.glassFieldColors
+import com.github.mytv.box.ui.components.tvDpadExit
 import com.github.mytv.box.ui.player.VideoTint
 import com.github.mytv.box.ui.player.videoGlass
 import com.github.mytv.box.ui.player.onVideoAccent
-import com.github.mytv.box.ui.remote.RemoteStorage
 
 // ---------------------------------------------------------------------------------------------
 // 直播页和直播播放页共用的零件：播放（含连接超时自动换线、网页线路嗅探）、台标、频道行、节目单列表、PIN 键盘、信息条。
@@ -704,16 +707,22 @@ fun InfoTag(text: String) {
     )
 }
 
-/** 添加直播地址（直播页空状态与设置「直播地址」共用）：m3u 或 txt（「频道名,地址」）频道列表。 */
+/**
+ * 添加直播地址（直播页空状态与设置「直播地址」共用）：m3u 或 txt（「频道名,地址」）频道列表。
+ * 地址可以是网络地址，也可以是本机文件：手填的绝对路径（`/storage/emulated/0/TV/live.m3u`）、`file://`，
+ * 或用系统文件选择器选的 `content://`。Android TV 的系统没有文件选择器，手填路径是唯一的本机办法；
+ * 按路径读需要「所有文件访问」，所以地址栏下面直接给出授权入口（[LocalPathStatus]）。
+ */
 @Composable
 fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: String) -> Unit) {
     val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var pickMessage by rememberSaveable { mutableStateOf<String?>(null) }
-    val valid = url.trim().let { value ->
-        listOf("http://", "https://", "file:", "content:").any { value.startsWith(it, ignoreCase = true) }
-    }
+    val address = url.trim()
+    val valid = listOf("http://", "https://").any { address.startsWith(it, ignoreCase = true) } || LocalFiles.isLocal(address)
+    val localPath = LocalFiles.pathOf(address) != null
+    val pickerAvailable = remember { LocalFileAccess.hasDocumentPicker(context) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val persisted = runCatching {
@@ -731,44 +740,42 @@ fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: Strin
         pickMessage = if (persisted) null else "这个文件提供方不能保存长期授权，重启后可能需要重新选择"
     }
     val tv = LocalIsTv.current
+    // 电视：从系统设置授权回来，授权按钮一消失，焦点会掉回地址栏、系统键盘跟着弹出来；把焦点直接交给「添加」
+    val addFocus = remember { FocusRequester() }
     GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("添加直播地址") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 10.dp)) {
-                Text("m3u 或 txt（「频道名,地址」）频道列表，可填网络地址或选择本机文件。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(
-                    onClick = {
-                        pickMessage = null
-                        runCatching { picker.launch(arrayOf("*/*")) }
-                            .onFailure { pickMessage = "设备上没有可用的文件选择器" }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("选择本机 .m3u / .txt 文件")
+                Text(
+                    if (pickerAvailable) "m3u 或 txt（「频道名,地址」）频道列表，可填网络地址、本机文件路径，或选择本机文件。"
+                    else "m3u 或 txt（「频道名,地址」）频道列表，可填网络地址或本机文件路径，例如 /storage/emulated/0/TV/live.m3u。",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (pickerAvailable) {
+                    TextButton(
+                        onClick = {
+                            pickMessage = null
+                            runCatching { picker.launch(arrayOf("*/*")) }
+                                .onFailure { pickMessage = "设备上没有可用的文件选择器" }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("选择本机 .m3u / .txt 文件")
+                    }
                 }
                 pickMessage?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && url.trim().startsWith("file:", ignoreCase = true)) {
-                    TextButton(
-                        onClick = {
-                            runCatching { context.startActivity(RemoteStorage.accessIntent(context)) }
-                                .onFailure { pickMessage = "设备没有“所有文件访问”设置页" }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("手填裸路径需要“所有文件访问”授权") }
                 }
                 if (tv) {
                     OutlinedTextField(
                         url, { url = it }, label = { Text("地址") }, singleLine = true,
                         isError = url.isNotBlank() && !valid,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().tvDpadExit(),
                     )
-                    OutlinedTextField(name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 } else {
                     // 手机：玻璃输入框（设计稿 S02 `.a7-field.glass`）
                     TextField(
@@ -777,6 +784,11 @@ fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: Strin
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(), shape = GlassFieldShape, colors = glassFieldColors(),
                     )
+                }
+                if (localPath) LocalPathStatus(address, onReadable = if (tv) ({ runCatching { addFocus.requestFocus() } }) else null)
+                if (tv) {
+                    OutlinedTextField(name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth().tvDpadExit())
+                } else {
                     TextField(
                         name, { name = it }, label = { Text("名字（可不填）") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         shape = GlassFieldShape, colors = glassFieldColors(),
@@ -785,8 +797,14 @@ fun AddLiveAddressDialog(onDismiss: () -> Unit, onAdd: (name: String, url: Strin
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onAdd(name, url); onDismiss() }) { Text("添加") }
+            // 电视上两个按钮补焦点样式，遥控器看得出落点
+            TextButton(
+                enabled = valid, onClick = { onAdd(name, url); onDismiss() },
+                modifier = if (tv) Modifier.focusRequester(addFocus).tvFocus(RoundedCornerShape(50)) else Modifier,
+            ) { Text("添加") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = if (tv) Modifier.tvFocus(RoundedCornerShape(50)) else Modifier) { Text("取消") }
+        },
     )
 }

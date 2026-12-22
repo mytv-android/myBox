@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.github.mytv.box.tvbox.Live
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.live.EpgLoader
 import com.github.mytv.box.tvbox.live.EpgNowNext
 import com.github.mytv.box.tvbox.live.EpgProgramme
@@ -81,6 +82,15 @@ class LiveRepository(private val context: Context, private val http: MediaHttp) 
 
     /** 已缓存的列表（不发请求）。 */
     fun cached(live: Live): LivePlaylist? = cache[live]?.second
+
+    /**
+     * 按路径读这个地址还缺的授权（「所有文件访问」/ 存储权限）；不缺，或者不是按路径读的本机文件（`content://`、网址）时返回 null。
+     * 直播列表因为权限读不出来时，界面用它决定要不要给「去授权」的入口。
+     */
+    fun missingStorageGrant(address: String): LocalFileAccess.StorageGrant? {
+        if (LocalFiles.pathOf(address) == null) return null
+        return LocalFileAccess.storageGrant(context).takeUnless { it is LocalFileAccess.StorageGrant.Granted }
+    }
 
     fun clearCache() {
         cache.clear()

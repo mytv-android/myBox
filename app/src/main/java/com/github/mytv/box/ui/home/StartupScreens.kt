@@ -121,6 +121,7 @@ import com.github.mytv.box.ui.theme.Space
 import com.github.mytv.box.ui.theme.glass
 import com.github.mytv.box.ui.vod.BrandMark
 import com.github.mytv.box.ui.vod.DiagnosticsCard
+import com.github.mytv.box.ui.vod.LocalPathStatus
 import com.github.mytv.box.ui.vod.QrCode
 import com.github.mytv.box.ui.vod.RemoteKeyboard
 import com.github.mytv.box.ui.vod.tvFocus
@@ -331,6 +332,15 @@ fun ConfigErrorScreen(
                     style = if (tv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // 手填的本机路径缺「所有文件访问」/ 存储权限：授权入口直接摆在出错原因下面，授权回来后自动重试；
+                // 电视上焦点直接落在授权按钮上，遥控器按一下确定就去授权
+                if (failure?.localDenied == true) {
+                    Spacer(Modifier.height(14.dp))
+                    LocalPathStatus(
+                        url, Modifier.widthIn(max = 460.dp), prominent = true, afterGrant = "自动重试",
+                        onReadable = onRetry, refreshWhenMissing = true, autoFocus = tv,
+                    )
+                }
                 val text = failure?.text
                 if (text != null && failure.line != null) {
                     Spacer(Modifier.height(16.dp))

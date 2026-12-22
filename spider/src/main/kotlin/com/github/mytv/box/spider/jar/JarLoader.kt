@@ -6,8 +6,11 @@ import com.github.catvod.crawler.SpiderApi
 import com.github.catvod.crawler.SpiderDebug
 import com.github.catvod.net.OkHttp
 import com.github.mytv.box.spider.AndroidLocalContentReader
+import com.github.mytv.box.spider.SharedStorageAccess
 import com.github.mytv.box.spider.SpiderSpecs
+import com.github.mytv.box.spider.sharedStorageAccess
 import com.github.mytv.box.tvbox.LocalEndpoint
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.TvBoxException
 import dalvik.system.DexClassLoader
 import okhttp3.Request
@@ -227,15 +230,18 @@ internal class JarLoader(private val context: Context) {
         try {
             return localContent.read(source).inputStream()
         } catch (e: FileNotFoundException) {
-            val denied = e.message?.contains("EACCES|Permission denied".toRegex(RegexOption.IGNORE_CASE)) == true
             val reason = when {
                 source.contains("/local_configs/") -> "旧版导入没有包含同目录 jar，请重新导入原配置并授权所在文件夹"
-                denied -> "没有直接读取权限，请授权配置所在文件夹"
+                LocalFiles.isPermissionDenied(e) -> when (sharedStorageAccess(context)) {
+                    // 电视没有文件选择器，说「授权所在文件夹」等于让人去点一个不存在的页面
+                    SharedStorageAccess.STORAGE_PERMISSION -> "缺少存储权限，请在系统设置里给 myBox 打开存储权限"
+                    else -> "没有读取权限，请在系统设置里打开 myBox 的「所有文件访问」；手机也可以重新导入配置并授权所在文件夹"
+                }
                 else -> "文件不存在或授权已失效，请重新选择配置所在文件夹"
             }
             throw TvBoxException("无法读取本地 jar：$source（$reason）", e)
         } catch (e: SecurityException) {
-            throw TvBoxException("没有读取本地 jar 的授权，请重新选择配置所在文件夹：$source", e)
+            throw TvBoxException("没有读取本地 jar 的授权，请在系统设置里打开 myBox 的「所有文件访问」或存储权限：$source", e)
         } catch (e: IOException) {
             throw TvBoxException("无法读取本地 jar：$source", e)
         }

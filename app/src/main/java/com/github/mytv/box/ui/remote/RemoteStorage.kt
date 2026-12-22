@@ -2,10 +2,10 @@ package com.github.mytv.box.ui.remote
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import com.github.mytv.box.data.LocalFileAccess
 import java.io.File
 
 /** 远程网页文件管理的共享存储授权与根目录。 */
@@ -13,17 +13,8 @@ internal object RemoteStorage {
     fun hasAllFilesAccess(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
 
-    fun accessIntent(context: Context): Intent {
-        val appSpecific = Intent(
-            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-            Uri.parse("package:${context.packageName}"),
-        )
-        return if (appSpecific.resolveActivity(context.packageManager) != null) {
-            appSpecific
-        } else {
-            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-        }
-    }
+    fun accessIntent(context: Context): Intent =
+        LocalFileAccess.allFilesSettingsIntent(context) ?: Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
 
     fun fileRoot(context: Context): File =
         fileRoot(context, Environment.getExternalStorageDirectory(), hasAllFilesAccess())

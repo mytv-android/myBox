@@ -52,6 +52,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +76,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.ConfigPreview
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.SourceRepository
 import com.github.mytv.box.ui.components.AmbientScaffold
 import com.github.mytv.box.ui.components.GlassAction
@@ -92,13 +94,15 @@ import com.github.mytv.box.ui.theme.PanelShape
 import com.github.mytv.box.ui.theme.Space
 import com.github.mytv.box.ui.theme.glass
 import com.github.mytv.box.ui.theme.glassPrimary
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.vod.ConfigUrls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * 添加仓库（设计稿 S02「输入配置地址」）：边输入边识别、停止输入 800 ms 后预检；最近用过的地址一点即回填；
- * 也可以从本机文件导入（SAF 长期授权；有相对引用时补选所在文件夹，直接用 content:// 加载）。
+ * 也可以从本机文件导入（SAF 长期授权；有相对引用时补选所在文件夹，直接用 content:// 加载），
+ * 或者直接手填文件路径（`/storage/emulated/0/TV/config.json`）：读不了时在预检下面给出「所有文件访问」的授权入口。
  * v0.7：品牌色网格氛围底、大标题；地址和名称是玻璃输入框，预检结果是一块玻璃面板（大号数字写站点、直播、解析、线路），
  * 「添加并加载」固定在底部。[onScan] 非空时（手机）右上角多一个「扫码」：扫到后回到这一页并填好地址。
  */
@@ -127,8 +131,10 @@ fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Un
             clip = found?.takeIf { it != url.trim() && ConfigUrls.looksLikeConfig(it) }
         }
     }
+    // 从系统设置的「所有文件访问」回来、本机路径变得读得了：重新预检一次
+    var accessTick by remember { mutableIntStateOf(0) }
     // 预检：停止输入 800 ms 后下载并试解析
-    LaunchedEffect(url) {
+    LaunchedEffect(url, accessTick) {
         preview = null
         val u = url.trim()
         if (u.length < 6) { checking = false; return@LaunchedEffect }
@@ -176,7 +182,15 @@ fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Un
             }
         }
     }
-    val pickFile = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
+    // Android TV 的系统没有文件选择器（点了只会弹系统的英文提示）：说明原因，改用手填路径
+    val pickerAvailable = remember { LocalFileAccess.hasDocumentPicker(context) }
+    val pickFile = {
+        if (pickerAvailable) {
+            picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+        } else {
+            localMessage = "这台设备没有系统文件选择器：请在地址栏直接输入文件路径，读不了时按提示打开「所有文件访问」"
+        }
+    }
     val exists = subs.any { it.url == url.trim() }
     fun submit() {
         val u = url.trim()
@@ -273,6 +287,11 @@ fun AddSourceScreen(container: AppContainer, initialUrl: String?, back: () -> Un
                 }
                 Spacer(Modifier.height(if (preview != null || checking) 16.dp else 0.dp))
                 PreviewPanel(preview, checking)
+                // 手填的本机路径：现在读不读得了、缺不缺「所有文件访问」，授权回来后自动重新预检
+                if (LocalFiles.pathOf(url) != null) {
+                    Spacer(Modifier.height(10.dp))
+                    LocalPathStatus(url, onReadable = { accessTick++ }, refreshWhenMissing = true)
+                }
                 Spacer(Modifier.height(16.dp))
                 // 不是网址的来源：本机文件、从电脑推送（设计稿 `.gbtn-row`）
                 GlassActionRow {
