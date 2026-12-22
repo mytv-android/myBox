@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -66,6 +65,7 @@ import com.github.mytv.box.harness.HarnessChatState
 import com.github.mytv.box.harness.HarnessItem
 import com.github.mytv.box.harness.HarnessItemKind
 import com.github.mytv.box.harness.HarnessManager
+import com.github.mytv.box.harness.HarnessPrefs
 import com.github.mytv.box.harness.HarnessToolStatus
 import com.github.mytv.box.ui.navigation.HarnessRoute
 import com.github.mytv.box.ui.navigation.LivePlayerRoute
@@ -77,10 +77,21 @@ import com.github.mytv.box.ui.vod.tvFocus
 import kotlin.math.roundToInt
 
 /**
+ * 悬浮入口是否显示：需要用户开启悬浮偏好、已经配置可用模型（端点 + 模型 ID），
+ * 且不在 myHarness 页面或视频播放页（全屏点播 / 直链 / 直播）上。
+ */
+internal fun harnessOverlayVisible(prefs: HarnessPrefs, top: NavKey?): Boolean {
+    if (!prefs.overlayEnabled) return false
+    if (top is HarnessRoute || top is VodPlayerRoute || top is UrlPlayerRoute || top is LivePlayerRoute) return false
+    val active = prefs.activeProfile ?: return false
+    return active.baseUrl.isNotBlank() && active.model.isNotBlank()
+}
+
+/**
  * 应用内全局悬浮入口（只在 myBox 自己的窗口里，不申请 SYSTEM_ALERT_WINDOW、不启动后台服务）：
  * - 手机 / 平板 / 折叠屏：可拖拽并自动吸附到左右边缘的圆形按钮，点开迷你面板，可展开到全屏同一会话；
  * - 电视：始终可用方向键聚焦的「✦ myHarness」屏幕按钮（有菜单键的遥控器仍保留原来的切源用途，不抢占）；
- *   播放页收起悬浮按钮，避免遮挡画面。
+ * - 未配置 LLM 或进入视频播放页时隐藏，避免无效入口与遮挡画面。
  */
 @Composable
 fun HarnessOverlayHost(
@@ -103,9 +114,8 @@ fun HarnessOverlayHost(
             miniOpen = false
         }
     }
-    val visible = prefs.overlayEnabled && top !is HarnessRoute
+    val visible = harnessOverlayVisible(prefs, top)
     if (!visible) return
-    val player = top is VodPlayerRoute || top is UrlPlayerRoute || top is LivePlayerRoute
     BackHandler(enabled = miniOpen && chat.approval == null) { miniOpen = false }
 
     val expand: () -> Unit = {
@@ -120,31 +130,28 @@ fun HarnessOverlayHost(
 
     Box(modifier.fillMaxSize()) {
         if (tv) {
-            if (!player) {
-                Surface(
-                    onClick = { miniOpen = true },
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    tonalElevation = 6.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 72.dp, end = 16.dp)
-                        .tvFocus(RoundedCornerShape(50), 1.05f)
-                        .semantics { contentDescription = "打开 myHarness，当前页面 $page" },
-                ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp))
-                        Text("✦ myHarness", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        if (chat.running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                    }
+            Surface(
+                onClick = { miniOpen = true },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 72.dp, end = 16.dp)
+                    .tvFocus(RoundedCornerShape(50), 1.05f)
+                    .semantics { contentDescription = "打开 myHarness，当前页面 $page" },
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(19.dp))
+                    Text("✦ myHarness", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    if (chat.running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                 }
             }
         } else {
             DraggableHarnessButton(
                 page = page,
                 running = chat.running,
-                player = player,
                 onClick = { miniOpen = true },
             )
         }
@@ -189,20 +196,19 @@ fun HarnessOverlayHost(
 private fun DraggableHarnessButton(
     page: String,
     running: Boolean,
-    player: Boolean,
     onClick: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val sizeDp = if (player) 42.dp else 52.dp
+        val sizeDp = 52.dp
         val marginPx = with(density) { 8.dp.toPx() }
         val maxW = with(density) { maxWidth.toPx() }
         val maxH = with(density) { maxHeight.toPx() }
         val buttonPx = with(density) { sizeDp.toPx() }
         val maxX = (maxW - buttonPx - marginPx).coerceAtLeast(0f)
         val maxY = (maxH - buttonPx - marginPx - with(density) { 72.dp.toPx() }).coerceAtLeast(0f)
-        var pos by remember(player) { mutableStateOf<Offset?>(null) }
-        val default = Offset(maxX, maxY * if (player) .28f else .64f)
+        var pos by remember { mutableStateOf<Offset?>(null) }
+        val default = Offset(maxX, maxY * .64f)
         val current = pos ?: default
         val latest by rememberUpdatedState(current)
         var dragging by remember { mutableStateOf(false) }
@@ -211,7 +217,6 @@ private fun DraggableHarnessButton(
             Modifier
                 .offset { IntOffset(current.x.roundToInt(), current.y.roundToInt()) }
                 .size(sizeDp)
-                .alpha(if (player) .82f else 1f)
                 .pointerInput(maxX, maxY, sizeDp) {
                     detectDragGestures(
                         onDragStart = { dragging = true },
@@ -229,7 +234,7 @@ private fun DraggableHarnessButton(
                     )
                 }
                 .clip(CircleShape)
-                .background(if (player) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .9f) else MaterialTheme.colorScheme.primaryContainer)
+                .background(MaterialTheme.colorScheme.primaryContainer)
                 .clickable { if (!dragging) onClick() }
                 .semantics { contentDescription = "呼出 myHarness，当前页面 $page" },
             contentAlignment = Alignment.Center,
@@ -237,8 +242,8 @@ private fun DraggableHarnessButton(
             Icon(
                 Icons.Rounded.AutoAwesome,
                 contentDescription = null,
-                tint = if (player) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(if (player) 19.dp else 23.dp),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(23.dp),
             )
             if (running) {
                 Box(

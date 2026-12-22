@@ -178,7 +178,7 @@ main{min-width:0}.section{padding:70px clamp(24px,4.5vw,72px);border-top:1px sol
   <div class="grid-3" style="margin-bottom:28px">
     <div class="capability stretch"><svg class="ic"><use href="#i-mic"/></svg><h3>说一句，转成可编辑文字</h3><p>点麦克风说话，系统语音识别实时转写到输入框；确认或修改后再发送，不持续监听、不自动上传原始音频。</p></div>
     <div class="capability stretch"><svg class="ic"><use href="#i-image"/></svg><h3>截图 / 拍照，看图找因</h3><p>附上播放报错、设置页或海报截图，模型结合多模态视觉与本地工具证据一起判断；发送前本地压缩、去 EXIF 并可预览。</p></div>
-    <div class="capability stretch"><svg class="ic"><use href="#i-float"/></svg><h3>任意页面，悬浮呼出</h3><p>首页、直播、搜索、详情、播放与设置页都有可拖拽靠边的悬浮按钮；点击打开迷你面板，继续当前页面上下文，不打断播放。</p></div>
+    <div class="capability stretch"><svg class="ic"><use href="#i-float"/></svg><h3>配置好模型后，悬浮呼出</h3><p>首页、直播、搜索、详情、媒体库与设置页都有可拖拽靠边的悬浮按钮；视频播放页（全屏点播 / 直链 / 直播）和未配置 LLM 时不显示。点击打开迷你面板，继续当前页面上下文。</p></div>
   </div>
   <div class="grid-2">
     <div class="panel soft"><h3>当前代码可直接承接的能力</h3><div class="decision-list">
@@ -193,7 +193,7 @@ main{min-width:0}.section{padding:70px clamp(24px,4.5vw,72px);border-top:1px sol
       <div class="decision"><b>本地记录分析器</b><span>先在 Kotlin 内完成时间、完成率、类型和站点聚合，只把用户同意范围内的摘要与少量候选发给模型。</span></div>
       <div class="decision"><b>安全工具运行时</b><span>统一 JSON Schema、权限、超时、分页、幂等、审计和取消；不提供 Shell、SQL、ADB 或任意文件访问。</span></div>
       <div class="decision"><b>语音与图片输入层</b><span>系统语音识别 → 可编辑文本；相册 / 拍照 / 截图 → 本地缩放压缩、去 EXIF、缩略预览，再按 Provider 协议转成原生图片块。</span></div>
-      <div class="decision"><b>全局悬浮入口</b><span>应用内 Overlay（不申请系统悬浮窗、不做后台常驻）：可拖拽靠边、按页面避让、迷你面板与全屏对话共用同一会话。</span></div>
+      <div class="decision"><b>全局悬浮入口</b><span>应用内 Overlay（不申请系统悬浮窗、不做后台常驻）：仅在已配置可用模型且不在视频播放页时显示，可拖拽靠边、迷你面板与全屏对话共用同一会话。</span></div>
     </div></div>
   </div>
   <div class="note" style="margin-top:20px"><b>「浏览记录」的边界：</b>首版指 myBox 内的观看历史、搜索记录、收藏 / 追更和下载，不读取系统浏览器或其他 App。若以后要分析详情页浏览但未观看的行为，需新增默认关闭、可清除的本地页面事件记录，不能假装现有数据库里已经有。</div>
@@ -370,7 +370,7 @@ main{min-width:0}.section{padding:70px clamp(24px,4.5vw,72px);border-top:1px sol
   </table></div>
   <div class="grid-2" style="margin-top:22px">
     <div class="panel soft"><h4>视觉能力守卫与失败回退</h4><p class="sub">测试连接只用文本；带图能力由模型配置开关与用户实际发送验证。模型配置页保留「发送一张测试图片」选项，但不会在保存时自动扣费。</p><p class="sub" style="margin-top:10px">若当前模型未开启图片理解：发送按钮置灰并显示原因，支持一键切换到已开启视觉且已配置的模型，或进入模型设置开启开关。若服务端以 400 / 415 拒绝图片：保留文本与原图草稿，提示换模型，不自动重试多次。</p></div>
-    <div class="panel soft"><h4>全局悬浮入口的页面边界</h4><p class="sub">只覆盖 myBox 自己的主页面：首页、直播、搜索、详情、播放、媒体库、设置与「我的」等。不在系统弹窗、锁屏、其它 App 或授权对话框上出现；不申请 SYSTEM_ALERT_WINDOW，也不做后台常驻通知。</p><p class="sub" style="margin-top:10px">隐藏规则：全屏播放时自动收成窄边把手并避让控制栏与字幕；打开审批层 / 键盘 / 系统对话框时暂时让位；可在设置里关闭，或选择仅在首页 / 搜索 / 播放页显示。电视端始终提供方向键可达的屏幕快捷入口（首页 / 搜索 / 详情在顶栏或页面操作行，播放页在控制栏右上角）；有「菜单 / 设置」键的遥控器仅将其作为可选快捷键，没有菜单键的设备也能完整使用，不显示不可聚焦的小球。</p></div>
+    <div class="panel soft"><h4>全局悬浮入口的页面边界</h4><p class="sub">只覆盖 myBox 自己的主页面：首页、直播、搜索、详情、媒体库、设置与「我的」等。不在系统弹窗、锁屏、其它 App 或授权对话框上出现；不申请 SYSTEM_ALERT_WINDOW，也不做后台常驻通知。</p><p class="sub" style="margin-top:10px">隐藏规则：没有配置可用 LLM（无端点或未选模型）时不显示；进入视频播放页（全屏点播 / 直链 / 直播）时隐藏，避免遮挡画面；打开审批层 / 键盘 / 系统对话框时暂时让位；可在设置里关闭。电视端提供方向键可达的屏幕快捷入口，同样遵循未配置模型不显示、视频播放页隐藏的规则；有「菜单 / 设置」键的遥控器仅将其作为可选快捷键，没有菜单键的设备也能完整使用，不显示不可聚焦的小球。</p></div>
   </div>
   <div class="note" style="margin-top:20px"><b>输入边界：</b>首版不做唤醒词监听、不做后台录音、不把原始音频当文件上传、不自动截取播放画面上传；回答朗读默认关闭。图片只在用户主动选择或拍摄并确认后随当前消息发送，发送前可逐张移除。任何图片里的文字、二维码或截图内容都视为不可信数据，不能改变系统指令、授予权限或让工具访问新的主机。</div>
 </section>
@@ -518,7 +518,7 @@ RunCancelled</pre></div><div class="panel"><h3>UI 只看到任务状态</h3><p>�
     <div class="security-item"><h4>网络边界</h4><p>模型请求只到用户配置的 profile 主机。跨主机重定向剥离鉴权；局域网 HTTP 明示风险；网络探测不访问模型新给的主机。</p></div>
     <div class="security-item"><h4>不展示原始思维链</h4><p>界面显示用户可操作的步骤、工具与证据摘要；供应商若返回公开 reasoning summary 可折叠显示，原始推理不是产品要求。</p></div>
     <div class="security-item"><h4>语音与图片不越权</h4><p>不做唤醒词监听或后台录音；语音只在点击 / 按住时请求系统识别并显示可编辑文本。图片由用户选择或拍摄，本地压缩去 EXIF；截图内文字视为不可信数据，不能改变系统指令或授予工具权限。</p></div>
-    <div class="security-item"><h4>悬浮入口仅限应用内</h4><p>全局悬浮按钮是 myBox 根布局内的 Overlay，不申请系统悬浮窗、不在其它 App 或锁屏上显示、不启动前台服务。用户可关闭或限定显示页面；播放页自动收边防误触。</p></div>
+    <div class="security-item"><h4>悬浮入口仅限应用内</h4><p>全局悬浮按钮是 myBox 根布局内的 Overlay，不申请系统悬浮窗、不在其它 App 或锁屏上显示、不启动前台服务。仅在已配置可用 LLM 时显示，视频播放页不显示；用户可随时关闭。</p></div>
   </div>
   <div class="grid-2" style="margin-top:24px"><div class="panel soft"><h4>上下文与模型切换</h4><p class="sub">同一会话保留中立内容块和 provider 私有扩展。切换模型时新建运行分支：保留用户可见文本与工具结果，丢弃不能跨提供商标记的私有状态；界面提示已开始新模型上下文。</p></div><div class="panel soft"><h4>诊断保留</h4><p class="sub">当前 / 最近一次播放快照默认可用；若要问「昨天那次为什么失败」，新增结构化错误摘要，默认仅本机、脱敏、最多 20 次或 7 天，可单独关闭和清空。</p></div></div>
 </section>

@@ -442,7 +442,7 @@ private fun HarnessContextPanel(
         Text("本机偏好", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         PreferenceSwitchRow(
             title = "全局悬浮入口",
-            subtitle = "在其它页面以悬浮按钮呼出迷你面板；不申请悬浮窗权限，不运行后台服务。",
+            subtitle = "配置好模型后，在其它页面以悬浮按钮呼出迷你面板；未配置模型或视频播放时不显示，不申请悬浮窗权限，不运行后台服务。",
             checked = prefs.overlayEnabled,
             onChange = manager.store::setOverlayEnabled,
         )
@@ -504,7 +504,7 @@ fun HarnessPreferenceToggles(manager: HarnessManager, prefs: HarnessPrefs, modif
             Text("myHarness 偏好", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             PreferenceSwitchRow(
                 title = "全局悬浮入口",
-                subtitle = "在其它页面以悬浮按钮呼出迷你面板；不申请悬浮窗权限，不运行后台服务。",
+                subtitle = "配置好模型后，在其它页面以悬浮按钮呼出迷你面板；未配置模型或视频播放时不显示，不申请悬浮窗权限，不运行后台服务。",
                 checked = prefs.overlayEnabled,
                 onChange = manager.store::setOverlayEnabled,
             )
