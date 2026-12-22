@@ -1100,7 +1100,7 @@ private fun TvSearch(vm: SearchViewModel, open: (NavKey) -> Unit) {
     val history by vm.history.collectAsState(emptyList())
     var words by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(ui.query) { words = vm.localSuggestions(ui.query) }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 4.dp)) {
         // 键盘与联想限制在可用的窄栏内，剩下的宽度全部留给结果；大屏电视上结果区会更宽。
         val keyboardWidth = (maxWidth * 0.25f).coerceIn(200.dp, 300.dp)
         val suggestWidth = (maxWidth * 0.21f).coerceIn(160.dp, 240.dp)
@@ -1110,7 +1110,12 @@ private fun TvSearch(vm: SearchViewModel, open: (NavKey) -> Unit) {
                     value = ui.query, onValueChange = vm::onQuery, onSubmit = { vm.search() },
                     snippets = emptyList(), submitLabel = "搜索", url = false,
                 )
-                Text("输入片名拼音首字母，如「长夜将尽」输入 CYJJ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                Text(
+                    "输入片名拼音首字母，如「长夜将尽」输入 CYJJ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 Spacer(Modifier.weight(1f))
                 KeyHint("右", "选联想词或结果")
                 KeyHint("返回", "删一个字母")
