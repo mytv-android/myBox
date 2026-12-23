@@ -16,11 +16,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.github.mytv.box.data.AppSettings
 import com.github.mytv.box.share.ShareInbox
 import com.github.mytv.box.data.ThemeMode
+import com.github.mytv.box.system.sanitizeStatusBarTop
 import com.github.mytv.box.ui.MyBoxApp
 import com.github.mytv.box.ui.theme.LayoutOrientation
 import com.github.mytv.box.ui.theme.orientationFor
@@ -90,6 +92,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
                 MyBoxApp(container, startInLive = coldStart && start.startInLive)
             }
+        }
+        // 状态栏已隐藏却仍上报异常大顶部 inset 的设备：在窗口边界统一扣掉，Compose 页面和 Material3 默认 insets 都不会再被撑出空白带
+        val content = findViewById<android.view.View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val metrics = view.resources.displayMetrics
+            insets.sanitizeStatusBarTop(metrics.heightPixels, metrics.density)
         }
     }
 
