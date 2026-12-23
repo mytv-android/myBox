@@ -226,6 +226,20 @@ class TvBoxConfigParserTest {
     }
 
     @Test
+    fun depotIndex_duplicateUrlsKeepFirst() {
+        val text = """{"urls":[
+            {"url":"./a.json","name":"线路A"},
+            {"url":"./a.json","name":"线路A 重复"},
+            {"url":"https://b.com/b.json"}
+        ]}"""
+        val doc = TvBoxConfigParser.parse(text, base)
+        assertEquals(
+            ConfigDocument.Depots(listOf(Depot("线路A", "http://host/cfg/a.json"), Depot("https://b.com/b.json", "https://b.com/b.json"))),
+            doc,
+        )
+    }
+
+    @Test
     fun depotIndex_storeHouseAndBareArray() {
         val storeHouse = TvBoxConfigParser.parse("""{"storeHouse":[{"sourceName":"仓","sourceUrl":"./s.json"}]}""", base)
         assertEquals(ConfigDocument.Depots(listOf(Depot("仓", "http://host/cfg/s.json"))), storeHouse)

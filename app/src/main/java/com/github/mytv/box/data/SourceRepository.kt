@@ -131,6 +131,7 @@ class SourceRepository(
 
     val subscriptions: Flow<List<Subscription>> = context.sourceStore.data.map { prefs ->
         prefs[Keys.subscriptions]?.let { runCatching { json.decodeFromString(ListSerializer(Subscription.serializer()), it) }.getOrNull() }.orEmpty()
+            .distinctBy { it.url }
     }
     val activeUrl: Flow<String?> = context.sourceStore.data.map { it[Keys.activeUrl] }
     val activeSubscription: Flow<String?> = context.sourceStore.data.map { it[Keys.activeSubscription] ?: it[Keys.activeUrl] }
@@ -221,7 +222,11 @@ class SourceRepository(
     suspend fun updateSubscription(old: Subscription, name: String, url: String) {
         val clean = url.trim().ifEmpty { old.url }
         val next = Subscription(name.trim().ifEmpty { defaultName(clean) }, clean)
-        saveSubscriptions(subscriptions.first().map { if (it.url == old.url) next else it })
+        val current = subscriptions.first()
+        val mapped = current.map { if (it.url == old.url) next else it }
+        // 改成别的订阅已在用的地址：保留刚改的这条，丢掉旧的重复项，列表按 url 作 Lazy key 不能重复
+        val deduped = if (clean != old.url && current.any { it.url == old.url }) mapped.filter { it === next || it.url != clean } else mapped
+        saveSubscriptions(deduped)
         val wasActive = activeSubscription.first() == old.url
         if (clean != old.url) {
             meta.delete(old.url)
@@ -637,12 +642,15 @@ class SourceRepository(
     suspend fun linesOf(subUrl: String): List<Depot> = meta.get(subUrl)?.linesJson?.let { decodeLines(it) }.orEmpty()
 
     fun decodeLines(text: String): List<Depot> =
-        runCatching { json.decodeFromString(ListSerializer(LineJson.serializer()), text) }.getOrNull().orEmpty().map { Depot(it.name, it.url) }
+        runCatching { json.decodeFromString(ListSerializer(LineJson.serializer()), text) }.getOrNull().orEmpty()
+            .map { Depot(it.name, it.url) }.distinctBy { it.url }
 
     private fun titleOf(sub: Subscription, line: Depot?): String = if (line == null) sub.name else "${sub.name} ${line.name}"
 
     private suspend fun saveSubscriptions(list: List<Subscription>) {
-        context.sourceStore.edit { it[Keys.subscriptions] = json.encodeToString(ListSerializer(Subscription.serializer()), list) }
+        context.sourceStore.edit {
+            it[Keys.subscriptions] = json.encodeToString(ListSerializer(Subscription.serializer()), list.distinctBy { it.url })
+        }
     }
 
     private fun cacheFile(url: String) = File(cacheDir, sha1(url) + ".json")

@@ -284,7 +284,7 @@ object TvBoxConfigParser {
             // 参考仓库的多仓列表里混着广告文字，只保留像地址的条目
             if (!url.contains("://")) return@mapNotNull null
             Depot(name = obj.str("name", "sourceName") ?: url, url = url)
-        }
+        }.distinctBy { it.url }
     }
 
     /** 壁纸三种写法（规范 §3.7）：逗号分隔字符串、字符串数组、`[{"url"}]`；对象单项也接受。 */
