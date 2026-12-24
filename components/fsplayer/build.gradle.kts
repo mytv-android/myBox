@@ -31,17 +31,17 @@ val componentAbis = rootProject.extra["componentAbis"] as Map<String, String>
 val fsplayerVersion = component.getValue("compat")
 // tar.bz2 的 SHA-256（mytv-lib 的 SHA256SUMS.txt）
 val fsplayerArchives = mapOf(
-    "armeabi-v7a" to "69dc266e05d32bc01a304568877c9b8904aad3271fd44785b34abf1be51225b3",
-    "arm64-v8a" to "e1c552f5be0b4f4d7982a238bf6af33e7a2c0e3697bf573a43c5e48d7c2b1f37",
-    "x86" to "757bdbc0ea1059a95fe033ac24cc14bacf2c89d0b6fe8adc303e67b36435bd41",
-    "x86_64" to "443cc1ab07e1a826d4ee0f6ef4b1b2e39d23a9cf784b62e7420eebc54f6199e9",
+    "armeabi-v7a" to "d54b522a2fa20544587ce97d8fec1f83ef9d92157d922e173a0f426e9970fe54",
+    "arm64-v8a" to "5a612f12c494105b57f8bfd4a50bef48285d8baa54b1f0ee2d6591d05ce84e34",
+    "x86" to "0f4417f219c29912f16317260775a1e3bc88a250038b2a78b66fcc445c59aedb",
+    "x86_64" to "cca7eea6c334537db755720e5393dfc4ed948e560de5b1b1f8c9bca44071e7e4",
 )
 // 解出来的 libfsplayer.so 的 SHA-256
 val fsplayerLibs = mapOf(
-    "armeabi-v7a" to "61aeb1661626afb77389457be25998570defa59f9d416a5f72906b11d898bddd",
-    "arm64-v8a" to "99d577f9744320582a437c1a5938df64be23194f2002b6747d6cd418c5a2d400",
-    "x86" to "892998071ee627266cdf4eb3c81ee458824886899d11a206c1837c560ac211f5",
-    "x86_64" to "ba0f8d893abc544c0a5950583fea160d69862b95ac7287087559b6f01811427a",
+    "armeabi-v7a" to "b5fd0f898993f11b63e342a2e8c54deda0caeb4646bc6c143040eb412fe3146c",
+    "arm64-v8a" to "d41e69224cea06c04fcdc4e871e19d04c03c01bbdea588dcfa27fd5a302b9690",
+    "x86" to "ba840f46cfa853828498af2509dc55c5f416b49a9505dbeccb600a2e0b997ebe",
+    "x86_64" to "e5c98a4fbd7de6a8f678c4041419ff5a70bd87fb391434c21181f82ebefde35c",
 )
 val fsplayerJniLibs = layout.buildDirectory.dir("fsplayer-jniLibs")
 
