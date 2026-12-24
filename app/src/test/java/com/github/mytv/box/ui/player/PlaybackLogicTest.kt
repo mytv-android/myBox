@@ -107,4 +107,11 @@ class PlaybackLogicTest {
         assertEquals("http://a/p?id=1&token=***&x=2", PlayerViewModel.redact("http://a/p?id=1&token=abc&x=2"))
         assertEquals("http://a/p?key=***", PlayerViewModel.redact("http://a/p?key=secret"))
     }
+
+    @Test
+    fun confirmKeyShowsControlsBeforePausing() {
+        assertEquals("播放中、控制条没显示：只叫出控制条", false, ConfirmKey.toggles(controlsVisible = false, playing = true))
+        assertEquals("控制条已显示：暂停", true, ConfirmKey.toggles(controlsVisible = true, playing = true))
+        assertEquals("已暂停：一下就继续播", true, ConfirmKey.toggles(controlsVisible = false, playing = false))
+    }
 }

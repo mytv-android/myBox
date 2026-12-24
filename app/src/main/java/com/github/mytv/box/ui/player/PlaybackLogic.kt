@@ -89,6 +89,14 @@ object SeekAccel {
         if (durationMs > 0) positionMs.coerceIn(0, durationMs) else positionMs.coerceAtLeast(0)
 }
 
+/**
+ * 遥控器确认键：播放中控制条没显示时，第一下只把控制条叫出来，第二下才暂停。
+ * 没在播（暂停、播完、出错）时不用按两下，直接继续播。
+ */
+object ConfirmKey {
+    fun toggles(controlsVisible: Boolean, playing: Boolean): Boolean = controlsVisible || !playing
+}
+
 /** `1:02:03` / `12:34`。负数取绝对值并带上 `-`。 */
 fun formatTime(ms: Long): String {
     if (ms < 0) return "-" + formatTime(-ms)

@@ -835,8 +835,15 @@ private fun PlayerContent(
                     }
                     true
                 }
-                AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_SPACE,
-                AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (up) {
+                        seekPreview?.let { player.seekTo(it); seekPreview = null; seekCommitAt = 0 }
+                        if (ConfirmKey.toggles(controls, player.isPlaying)) togglePlay()
+                        poke()
+                    }
+                    true
+                }
+                AndroidKeyEvent.KEYCODE_SPACE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     if (up) {
                         seekPreview?.let { player.seekTo(it); seekPreview = null; seekCommitAt = 0 }
                         togglePlay()
