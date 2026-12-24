@@ -283,6 +283,13 @@ data class SkipSegment(val type: String, val startMs: Long, val endMs: Long? = n
 
 interface VodSource {
     val site: Site
+
+    /**
+     * 站点第一次使用前的准备（例如下载、启动 Python 运行时），可能要几分钟，自带时限；没有要准备的立即返回。
+     * 给 [home] 等调用套站点超时的地方先调它，免得准备时间算进站点超时。失败时抛出的消息可以直接显示。
+     */
+    suspend fun prepare() {}
+
     suspend fun home(): VodHome
     /** [filters]：筛选键 → 取值（`categoryContent` 的 `extend`）；文件夹卡片的下一级也走这里（typeId = vodId）。 */
     suspend fun category(typeId: String, page: Int, filters: Map<String, String> = emptyMap()): VodPage

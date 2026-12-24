@@ -72,6 +72,14 @@ class NetdiskStore(
         if (previous.isNotEmpty()) mirror.clear(drive, previous)
     }
 
+    /** 授予存储权限之后，把已登录网盘的凭据补写到共享存储的 `TVBox/` 目录；已有的登录文件不动。 */
+    suspend fun fillShared() = lock.withLock {
+        if (!_state.value.syncOnSave) return@withLock
+        for (drive in _state.value.loggedIn) {
+            credential(drive).takeIf { it.isNotEmpty() }?.let { mirror.fillShared(drive, it) }
+        }
+    }
+
     /** 「同步到全部源」：把已登录网盘的凭据重新写一遍到爬虫目录；返回同步了几个网盘。 */
     suspend fun syncAll(): Int = lock.withLock {
         var count = 0

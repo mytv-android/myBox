@@ -3,6 +3,7 @@ package com.github.mytv.box.remote.files
 import com.github.mytv.box.remote.control.LanGate
 import com.github.mytv.box.remote.control.RemoteSender
 import com.github.mytv.box.server.RangeResponse
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.LocalRequest
 import com.github.mytv.box.tvbox.LocalResponse
 import com.github.mytv.box.tvbox.LocalRoute
@@ -20,7 +21,7 @@ data class FileListing(val path: String, val root: String, val parent: String?, 
 /**
  * 远程管理的文件管理（设计稿 S19「文件」，规范 §8.2 路由表）：
  *
- * - `GET /file/<绝对路径>`：目录回 JSON 列表，文件按 Range 读取（`file:///sdcard/a` 也转成这个地址，§8.2）；
+ * - `GET /file/<路径>`（绝对路径，或从共享存储根目录写起）：目录回 JSON 列表，文件按 Range 读取（`file:///sdcard/a` 也转成这个地址，§8.2）；
  * - `POST /upload?path=<目录>`：multipart，文件字段名带 `files-` 前缀（原版约定），其它字段名也收；
  * - `POST /newFolder`（path、name）、`/delFolder`（path）、`/delFile`（path）。
  *
@@ -61,7 +62,8 @@ class FileRoutes(
             raw.isEmpty() || raw == "/" -> base
             // Windows 盘符（只在 JVM 单元测试里出现）：/C:/x 或 C:\x
             WINDOWS_DRIVE.containsMatchIn(raw) -> File(raw.removePrefix("/"))
-            else -> File(if (raw.startsWith("/")) raw else "/$raw")
+            // TVBox 约定 `/file/<路径>` 从共享存储根目录算起（`/file/TVBox/cookie.txt`），系统目录开头的才是绝对路径
+            else -> File(LocalFiles.onSharedRoot(if (raw.startsWith("/")) raw else "/$raw"))
         }.canonicalFile
         if (isLocal(request)) return file
         return if (file == base || file.path.startsWith(base.path + File.separator)) file else null

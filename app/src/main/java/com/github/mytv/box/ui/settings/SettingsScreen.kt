@@ -72,6 +72,7 @@ import com.github.mytv.box.ui.theme.Space
 import com.github.mytv.box.ui.theme.glassPrimary
 import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.WidthClass
+import com.github.mytv.box.ui.vod.rememberStorageAccess
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.vod.widthClass
 
@@ -86,7 +87,7 @@ fun SettingsScreen(container: AppContainer, route: SettingsRoute, nav: Navigator
     val ui by vm.state.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     val tv = LocalIsTv.current
-    val env = SettingsEnv(vm, context, tv, nav::open) { dialog = it }
+    val env = SettingsEnv(vm, context, tv, nav::open, rememberStorageAccess()) { dialog = it }
     val items = SettingsItems(ui, env)
 
     when {

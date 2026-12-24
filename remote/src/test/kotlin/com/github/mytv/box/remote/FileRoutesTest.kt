@@ -8,6 +8,7 @@ import com.github.mytv.box.remote.files.MultipartPart
 import com.github.mytv.box.remote.files.MultipartReader
 import com.github.mytv.box.server.LocalHttpServer
 import com.github.mytv.box.tvbox.LocalEndpoint
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.LocalRequest
 import kotlinx.serialization.json.Json
 import okhttp3.FormBody
@@ -163,5 +164,22 @@ class FileRoutesTest {
         File(dir, "a.txt").writeText("1")
         assertEquals("a (1).txt", FileRoutes.uniqueFile(dir, "a.txt").name)
         assertEquals("b", FileRoutes.uniqueFile(dir, "b").name)
+    }
+
+    @Test
+    fun `file paths are also accepted relative to the shared storage root`() {
+        File(root, "TVBoxRel").mkdirs()
+        File(root, "TVBoxRel/cookie.txt").writeText("abc")
+        LocalFiles.sharedRoot = root.canonicalPath
+        try {
+            val browse = FileRoutes({ root }, LanGate { true }).routes.first { it.prefix == "/file" }
+            fun status(path: String, from: String) = browse.handle(LocalRequest("GET", path, emptyMap(), emptyMap(), remoteAddress = from))!!.status
+            assertEquals(200, status("/file/TVBoxRel/cookie.txt", "127.0.0.1"))
+            assertEquals(404, status("/file/TVBoxRel/none.txt", "127.0.0.1"))
+            // 局域网请求仍然出不了根目录
+            assertEquals(403, status("/file/TVBoxRel/../../secret.txt", "192.168.1.9"))
+        } finally {
+            LocalFiles.sharedRoot = null
+        }
     }
 }

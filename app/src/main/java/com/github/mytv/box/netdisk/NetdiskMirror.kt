@@ -1,10 +1,8 @@
 package com.github.mytv.box.netdisk
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Environment
+import com.github.mytv.box.data.LocalFileAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -22,6 +20,10 @@ import java.io.IOException
  * （移植自 MarcoMovie 的 NetdiskCookieSync）。
  *
  * 只写固定文件名；清除时只删除内容仍是这份凭据的文件，不碰用户自己放的别的东西。
+ *
+ * 共享存储的 `TVBox/` 目录里，爬虫 jar 自己登录后存的是 JSON（[jarLogins]）：它按里面的 `cookie` 取登录态，
+ * 夸克、UC 还要求有昵称和会员类型，否则列得出选集、播放时却报「还未登录」。所以这几个文件按它的格式写，
+ * 已经是 JSON 的只换 `cookie`，其它字段保留。
  */
 class NetdiskMirror internal constructor(
     private val context: Context,
@@ -44,9 +46,37 @@ class NetdiskMirror internal constructor(
     suspend fun write(drive: NetdiskDrive, credential: String) = withContext(Dispatchers.IO) {
         for (dir in dirs()) {
             if (!dir.isDirectory && !dir.mkdirs()) continue
-            for (name in drive.cookieFiles) writeAtomic(File(dir, name), credential)
+            val login = jarLogins[drive].takeIf { dir == sharedTvBoxDir() }
+            for (name in drive.cookieFiles) if (name != login?.file) writeAtomic(File(dir, name), credential)
+            login?.let { writeJarLogin(File(dir, it.file), it, credential) }
             mergeJson(File(dir, "pan_config.json"), drive.jsonKey, credential)
         }
+    }
+
+    /** 只补共享存储 `TVBox/` 里缺的（或空的）文件；已有内容的不动，可能是爬虫 jar 自己登录的。 */
+    suspend fun fillShared(drive: NetdiskDrive, credential: String) = withContext(Dispatchers.IO) {
+        val dir = sharedTvBoxDir() ?: return@withContext
+        if (!dir.isDirectory && !dir.mkdirs()) return@withContext
+        val login = jarLogins[drive]
+        for (name in drive.cookieFiles) {
+            val file = File(dir, name)
+            val existing = if (file.isFile) runCatching { file.readText().trim() }.getOrNull() ?: continue else ""
+            // 旧版本在这里写的是裸 Cookie，jar 认不出登录态，换成它的格式
+            val outdated = name == login?.file && existing == credential.trim()
+            if (existing.isNotEmpty() && !outdated) continue
+            if (name == login?.file) writeJarLogin(file, login, credential) else writeAtomic(file, credential)
+        }
+        val config = File(dir, "pan_config.json")
+        if (readJson(config)?.containsKey(drive.jsonKey) != true) mergeJson(config, drive.jsonKey, credential)
+    }
+
+    private fun writeJarLogin(file: File, login: JarLogin, credential: String) {
+        val existing = readJson(file)?.takeIf { it.containsKey(COOKIE) }
+        val merged = buildJsonObject {
+            (existing ?: JsonObject(login.defaults.mapValues { JsonPrimitive(it.value) })).forEach { (k, v) -> put(k, v) }
+            put(COOKIE, JsonPrimitive(credential))
+        }
+        writeAtomic(file, json.encodeToString(JsonObject.serializer(), merged))
     }
 
     suspend fun clear(drive: NetdiskDrive, credential: String) = withContext(Dispatchers.IO) {
@@ -54,7 +84,11 @@ class NetdiskMirror internal constructor(
         for (dir in dirs()) {
             for (name in drive.cookieFiles) {
                 val file = File(dir, name)
-                runCatching { if (file.isFile && file.readText().trim() == credential.trim()) file.delete() }
+                runCatching {
+                    val text = file.takeIf { it.isFile }?.readText()?.trim() ?: return@runCatching
+                    val cookie = (readJson(file)?.get(COOKIE) as? JsonPrimitive)?.content?.trim()
+                    if (text == credential.trim() || cookie == credential.trim()) file.delete()
+                }
             }
             removeJson(File(dir, "pan_config.json"), drive.jsonKey, credential)
         }
@@ -91,17 +125,22 @@ class NetdiskMirror internal constructor(
         json.parseToJsonElement(file.readText()) as? JsonObject
     }.getOrNull()
 
+    /** 爬虫 jar 的登录文件：[file] 在 `TVBox/` 目录下，[defaults] 是它要求非空的其它字段。 */
+    private class JarLogin(val file: String, val defaults: Map<String, String>)
+
     private companion object {
         val json = Json { prettyPrint = true }
+        const val COOKIE = "cookie"
+
+        val jarLogins = mapOf(
+            NetdiskDrive.Quark to JarLogin("quark_cookie.txt", mapOf("nickname" to "myBox", "member_type" to "NORMAL")),
+            NetdiskDrive.Uc to JarLogin("uc_cookie.txt", mapOf("nickname" to "myBox", "member_type" to "NORMAL")),
+            NetdiskDrive.Baidu to JarLogin("baidu.txt", mapOf("username" to "myBox")),
+        )
 
         /** TVBox 系 jar 用 `Environment.getExternalStorageDirectory()/TVBox` 读 Cookie；没写权限时不碰它。 */
         fun sharedTvBoxDir(context: Context): File? {
-            val writable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Environment.isExternalStorageManager()
-            } else {
-                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-            }
-            if (!writable) return null
+            if (!LocalFileAccess.canWriteShared(context)) return null
             return File(Environment.getExternalStorageDirectory(), "TVBox")
         }
     }

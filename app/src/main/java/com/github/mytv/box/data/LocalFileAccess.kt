@@ -3,7 +3,9 @@ package com.github.mytv.box.data
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.Settings
 import com.github.mytv.box.spider.SharedStorageAccess
@@ -16,7 +18,7 @@ import java.io.File
  * 按路径直读本机文件还缺什么授权（地址识别见 [LocalFiles]）。
  *
  * Android 11 起，应用默认只读得到自己的目录和媒体文件；要按路径读用户放进共享存储的 .m3u / .txt / .json，
- * 只能由用户在系统设置里打开「所有文件访问」——这是特殊权限，不能弹窗申请。Android 9 及以下是普通的存储权限，
+ * 只能由用户在系统设置里打开「所有文件访问」——这是特殊权限，不能弹窗申请。Android 10 及以下是普通的存储权限，
  * 可以弹窗申请。手机还能用系统文件选择器逐个授权，而 Android TV 的系统没有文件选择器
  * （`OPEN_DOCUMENT` 被解析到系统占位页，只弹一句「You don't have an app that can do this」），
  * 所以按路径读不了时要把授权入口直接摆出来，不能让用户去用文件选择器。
@@ -28,18 +30,21 @@ object LocalFileAccess {
     sealed interface StorageGrant {
         /** 界面上能不能给出「去授权」的入口：有设置页可跳，或者能弹权限框。 */
         val canRequest: Boolean
-            get() = this is StoragePermission || (this as? AllFiles)?.intent != null
+            get() = this == StoragePermission || (this as? AllFiles)?.intent != null
 
         /** 已经可以按路径读共享存储里的文件。 */
         data object Granted : StorageGrant
 
         /** Android 11 起：要到系统设置里打开「所有文件访问」。[intent] 为 null 表示这台设备没有这个设置页。 */
-        class AllFiles(val intent: Intent?) : StorageGrant
+        class AllFiles(val intent: Intent?) : StorageGrant {
+            /** [intent] 打开的就是带开关的那一页；false 时只能退到应用信息页（原版 Android TV 12 就是这样），那里不一定有开关。 */
+            val hasSwitchPage: Boolean get() = intent != null && intent.action != Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        }
 
-        /** Android 9 及以下：弹系统的存储权限框就能读。 */
-        class StoragePermission(val permission: String) : StorageGrant
+        /** Android 10 及以下：弹系统的存储权限框就能读。 */
+        data object StoragePermission : StorageGrant
 
-        /** 这台设备上按路径读不了共享存储里的非媒体文件（Android 10 没开旧版存储），只能经系统文件选择器。 */
+        /** 这台设备上按路径读不了共享存储里的非媒体文件（Android 10 上系统没给旧版存储），只能经系统文件选择器。 */
         data object PickerOnly : StorageGrant
     }
 
@@ -58,10 +63,40 @@ object LocalFileAccess {
     fun storageGrant(context: Context): StorageGrant = when (sharedStorageAccess(context)) {
         SharedStorageAccess.GRANTED -> StorageGrant.Granted
         SharedStorageAccess.ALL_FILES -> StorageGrant.AllFiles(allFilesSettingsIntent(context))
-        // Android 9 及以下申请写权限会同时授予读权限，也让网盘凭据能写入共享存储的 TVBox/ 目录
-        SharedStorageAccess.STORAGE_PERMISSION -> StorageGrant.StoragePermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        SharedStorageAccess.STORAGE_PERMISSION -> StorageGrant.StoragePermission
         SharedStorageAccess.PICKER_ONLY -> StorageGrant.PickerOnly
     }
+
+    /**
+     * 这个系统版本上的普通存储权限，也就是系统「应用信息 › 权限」里显示的那一项：Android 12 及以下是读写存储，
+     * 13 起是「照片和视频」。Android 11 起它不够用来按路径读写（要「所有文件访问」），
+     * 但只开「所有文件访问」时应用信息里仍显示未授予，部分爬虫也只检查它，所以一起申请。
+     */
+    fun runtimePermissions(sdk: Int = Build.VERSION.SDK_INT): List<String> =
+        if (sdk >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+
+    /** [runtimePermissions] 里还没授予的。 */
+    fun missingPermissions(context: Context): List<String> =
+        runtimePermissions().filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
+    /** 能不能写共享存储（网盘凭据要写进 `TVBox/` 目录）。 */
+    fun canWriteShared(context: Context): Boolean = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> sharedStorageAccess(context) == SharedStorageAccess.GRANTED
+        else -> sharedStorageAccess(context) == SharedStorageAccess.GRANTED &&
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** 系统设置里没有「所有文件访问」开关的设备，只能用电脑授权：执行这一条。 */
+    fun allFilesCommand(context: Context): String =
+        "adb shell appops set --uid ${context.packageName} MANAGE_EXTERNAL_STORAGE allow"
+
+    /** 系统的应用信息页。 */
+    fun appDetailsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
 
     /** 「所有文件访问」的系统设置页：优先打开直接对着本应用的那一页，都没有时退到应用详情页；都找不到返回 null。 */
     fun allFilesSettingsIntent(context: Context): Intent? {
@@ -71,8 +106,7 @@ object LocalFileAccess {
         val listPage = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
         if (listPage.resolveActivity(manager) != null) return listPage
         // 个别系统（一些电视盒子的定制设置）没有这一页：应用详情页的「权限」里通常还有这个开关
-        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-        return details.takeIf { it.resolveActivity(manager) != null }
+        return appDetailsIntent(context).takeIf { it.resolveActivity(manager) != null }
     }
 
     /**

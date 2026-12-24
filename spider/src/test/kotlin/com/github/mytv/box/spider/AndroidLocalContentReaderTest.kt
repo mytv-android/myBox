@@ -63,8 +63,11 @@ class AndroidLocalContentReaderTest {
     @Config(sdk = [29])
     fun `Android 10 按路径读共享存储不调用 API 30 的方法`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val access = sharedStorageAccess(context)
-        assertTrue(access == SharedStorageAccess.PICKER_ONLY || access == SharedStorageAccess.GRANTED)
+        val legacy = Environment.isExternalStorageLegacy()
+        assertEquals(if (legacy) SharedStorageAccess.STORAGE_PERMISSION else SharedStorageAccess.PICKER_ONLY, sharedStorageAccess(context))
+
+        shadowOf(context.applicationContext as Application).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        assertEquals(if (legacy) SharedStorageAccess.GRANTED else SharedStorageAccess.PICKER_ONLY, sharedStorageAccess(context))
     }
 
     @Test

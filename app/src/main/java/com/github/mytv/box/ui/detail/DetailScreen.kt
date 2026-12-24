@@ -635,7 +635,7 @@ private fun LazyListScope.episodesSection(
 ) {
     if (d.lines.isEmpty() || line == null) {
         item {
-            Text("站点没有给出播放列表。可以试试换源。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            NoEpisodes(ui.spiderSite, a.refresh, Modifier.padding(16.dp))
         }
         return
     }

@@ -1,7 +1,5 @@
 package com.github.mytv.box.ui.vod
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -45,29 +43,6 @@ import com.github.mytv.box.tvbox.LocalFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * 发起 [grant] 对应的授权：跳系统设置的「所有文件访问」，或弹系统的存储权限框。
- * 没有可用的入口（这台设备没有那个设置页）时什么都不做并返回 false。
- * 「所有文件访问」没有回调，授权结果靠回到前台后 [LocalPathStatus] 重新检查。
- */
-@Composable
-fun rememberStorageAccessRequest(onGranted: () -> Unit = {}): (LocalFileAccess.StorageGrant) -> Boolean {
-    val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) onGranted() }
-    return remember(permission) {
-        { grant ->
-            when (grant) {
-                is LocalFileAccess.StorageGrant.StoragePermission -> {
-                    permission.launch(grant.permission)
-                    true
-                }
-                is LocalFileAccess.StorageGrant.AllFiles -> grant.intent?.let { runCatching { context.startActivity(it) }.isSuccess } ?: false
-                else -> false
-            }
-        }
-    }
-}
-
 /** 手填的本机路径此刻的读取状态和它需要的授权。 */
 data class LocalPathCheck(
     val probe: LocalFileAccess.Probe,
@@ -79,12 +54,12 @@ data class LocalPathCheck(
  * 不是本机路径时一直是 null。回到前台时（从系统设置授权回来）会重新检查。
  */
 @Composable
-fun rememberLocalPathCheck(address: String): LocalPathCheck? {
+fun rememberLocalPathCheck(address: String, refresh: Int = 0): LocalPathCheck? {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed by lifecycle.currentStateAsState()
     var check by remember(address) { mutableStateOf<LocalPathCheck?>(null) }
-    LaunchedEffect(address, resumed) {
+    LaunchedEffect(address, resumed, refresh) {
         if (resumed != Lifecycle.State.RESUMED || LocalFiles.pathOf(address) == null) return@LaunchedEffect
         check = withContext(Dispatchers.IO) {
             val probe = LocalFileAccess.probe(context, address) ?: return@withContext null
@@ -102,8 +77,8 @@ fun rememberLocalPathCheck(address: String): LocalPathCheck? {
  * 「没有读取权限」换成「文件不存在」——不然用户授权回来看到的还是一句「没有读取权限」。
  */
 @Composable
-fun RetryWhenReadable(address: String, whenMissing: Boolean = false, onReadable: () -> Unit) {
-    val check = rememberLocalPathCheck(address)
+fun RetryWhenReadable(address: String, whenMissing: Boolean = false, refresh: Int = 0, onReadable: () -> Unit) {
+    val check = rememberLocalPathCheck(address, refresh)
     var before by remember(address) { mutableStateOf<LocalFileAccess.Probe?>(null) }
     LaunchedEffect(check) {
         val probe = check?.probe
@@ -132,8 +107,11 @@ fun LocalPathStatus(
     autoFocus: Boolean = false,
 ) {
     val tv = LocalIsTv.current
-    val current = rememberLocalPathCheck(address) ?: return
-    if (onReadable != null) RetryWhenReadable(address, refreshWhenMissing, onReadable)
+    // 权限框不会让页面离开前台：关掉之后也要重新检查一次
+    var refresh by remember { mutableStateOf(0) }
+    val request = rememberStorageAccessRequest { refresh++ }
+    val current = rememberLocalPathCheck(address, refresh) ?: return
+    if (onReadable != null) RetryWhenReadable(address, refreshWhenMissing, refresh, onReadable)
     val c = MaterialTheme.colorScheme
     Column(modifier) {
         when (current.probe) {
@@ -141,21 +119,24 @@ fun LocalPathStatus(
             LocalFileAccess.Probe.MISSING_FILE -> StatusLine(Icons.Rounded.ErrorOutline, "没有找到这个文件，请检查路径和文件名", c.onSurfaceVariant)
             LocalFileAccess.Probe.NEED_ACCESS -> when (val grant = current.grant) {
                 is LocalFileAccess.StorageGrant.AllFiles -> {
-                    val request = rememberStorageAccessRequest()
                     val action = remember { FocusRequester() }
                     if (grant.intent != null && autoFocus) RequestTvFocus(action, address)
                     StatusLine(Icons.Rounded.FolderOpen, "按路径读本机文件需要「所有文件访问」授权", c.onSurfaceVariant)
                     if (grant.intent != null) {
-                        ActionButton("打开「所有文件访问」", prominent, Modifier.focusRequester(action)) { request(grant) }
-                        StatusNote(
-                            (if (tv) "在系统设置的列表里找到 myBox 并打开" else "在系统设置里允许 myBox 访问所有文件") + "，回到 myBox 后会$afterGrant。",
-                        )
-                    } else {
-                        StatusNote("这台设备的系统设置里没有「所有文件访问」这一项，没法按路径读取。")
+                        ActionButton(
+                            if (grant.hasSwitchPage) "打开「所有文件访问」" else "授权并打开应用信息",
+                            prominent, Modifier.focusRequester(action),
+                        ) { request(grant) }
                     }
+                    StatusNote(
+                        when {
+                            !grant.hasSwitchPage -> allFilesManualHint(LocalContext.current) + "\n授权后回到 myBox 会$afterGrant。"
+                            tv -> "在系统设置的列表里找到 myBox 并打开，回到 myBox 后会$afterGrant。"
+                            else -> "在系统设置里允许 myBox 访问所有文件，回到 myBox 后会$afterGrant。"
+                        },
+                    )
                 }
-                is LocalFileAccess.StorageGrant.StoragePermission -> {
-                    val request = rememberStorageAccessRequest()
+                LocalFileAccess.StorageGrant.StoragePermission -> {
                     val action = remember { FocusRequester() }
                     if (autoFocus) RequestTvFocus(action, address)
                     StatusLine(Icons.Rounded.FolderOpen, "读本机文件需要存储权限", c.onSurfaceVariant)

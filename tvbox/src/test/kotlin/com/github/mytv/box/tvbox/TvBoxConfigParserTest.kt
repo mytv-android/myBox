@@ -326,4 +326,17 @@ class TvBoxConfigParserTest {
             assertTrue("message '${e.message}' should contain '$messagePart'", e.message!!.contains(messagePart))
         }
     }
+
+    @Test
+    fun parse_resolvesRelativeRefsAnywhereInExtObject() {
+        val text = """{"sites":[{"key":"a","type":3,"api":"csp_Bili","ext":{"json":"./json/少儿教育.json","list":["../x.txt","plain"],"path":"/v1/list","headers":{"Referer":"./keep"}}}]}"""
+        val ext = single(text, "file:///storage/emulated/0/TVBoxOSC/tvbox/api.json").sites.single().ext as JsonObject
+        assertEquals("file:///storage/emulated/0/TVBoxOSC/tvbox/json/少儿教育.json", ext["json"]!!.jsonPrimitive.content)
+        assertEquals(
+            listOf("file:///storage/emulated/0/TVBoxOSC/x.txt", "plain"),
+            (ext["list"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content },
+        )
+        assertEquals("/v1/list", ext["path"]!!.jsonPrimitive.content)
+        assertEquals("./keep", (ext["headers"] as JsonObject)["Referer"]!!.jsonPrimitive.content)
+    }
 }

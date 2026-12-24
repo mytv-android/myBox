@@ -64,6 +64,8 @@ data class DetailUiState(
     val siteName: String = "",
     /** 站点还在当前配置里（不在时只能换源）。 */
     val siteExists: Boolean = true,
+    /** 爬虫站点：没有播放列表时多半是缺存储权限或网盘没登录，而不是片子没有源。 */
+    val spiderSite: Boolean = false,
     val line: Int = 0,
     val reverse: Boolean = false,
     /** 「另有 N 个站点有这部」。 */
@@ -107,7 +109,7 @@ class DetailViewModel(private val c: AppContainer, val route: DetailRoute) : Vie
             withTimeoutOrNull(15_000) { c.sources.state.first { it is ConfigState.Ready || it is ConfigState.Failed } }
             val ready = c.sources.state.value as? ConfigState.Ready
             val site = ready?.config?.sites?.firstOrNull { it.key == route.siteKey }
-            _ui.update { it.copy(siteName = site?.name ?: route.siteKey, siteExists = site != null) }
+            _ui.update { it.copy(siteName = site?.name ?: route.siteKey, siteExists = site != null, spiderSite = site?.type == 3) }
             if (site == null) {
                 _ui.update { it.copy(loading = false, error = "站点「${route.siteKey}」已不在当前配置里") }
                 return@launch

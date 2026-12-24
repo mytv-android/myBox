@@ -1,5 +1,6 @@
 package com.github.mytv.box.data
 
+import android.Manifest
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -46,6 +47,7 @@ class LocalFileAccessTest {
         }
         val grant = LocalFileAccess.storageGrant(context) as LocalFileAccess.StorageGrant.AllFiles
         assertTrue(grant.canRequest)
+        assertTrue(grant.hasSwitchPage)
         // 直接对着本应用的那一页
         assertEquals(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, grant.intent!!.action)
         assertEquals("package:${context.packageName}", grant.intent!!.dataString)
@@ -72,6 +74,9 @@ class LocalFileAccessTest {
         }
         val grant = LocalFileAccess.storageGrant(context) as LocalFileAccess.StorageGrant.AllFiles
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, grant.intent!!.action)
+        // 应用信息页里不一定有开关（原版 Android TV 12 就没有）：界面要另外给出 adb 授权的办法
+        assertFalse(grant.hasSwitchPage)
+        assertTrue(LocalFileAccess.allFilesCommand(context).contains(context.packageName))
     }
 
     // ------------------------------------------------------------------ 有没有系统文件选择器
@@ -172,5 +177,36 @@ class LocalFileAccessTest {
             it.addCategory(Intent.CATEGORY_OPENABLE)
             it.addDataType("*/*")
         }
+    }
+
+    // ------------------------------------------------------------------ 应用信息里显示的那一项权限
+
+    @Test
+    fun `应用信息里的存储权限按系统版本一起申请`() {
+        val storage = listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        assertEquals(storage, LocalFileAccess.runtimePermissions(24))
+        assertEquals(storage, LocalFileAccess.runtimePermissions(32))
+        assertEquals(listOf(Manifest.permission.READ_MEDIA_VIDEO), LocalFileAccess.runtimePermissions(33))
+        assertEquals(listOf(Manifest.permission.READ_MEDIA_VIDEO), LocalFileAccess.runtimePermissions(36))
+    }
+
+    @Test
+    fun `申请的权限都在清单里声明过`() {
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        (LocalFileAccess.runtimePermissions(28) + LocalFileAccess.runtimePermissions(35) + Manifest.permission.MANAGE_EXTERNAL_STORAGE)
+            .forEach { assertTrue(it, manifest.contains("\"$it\"")) }
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun `Android 9 弹权限框就行，读写都给了才算能写`() {
+        assertEquals(LocalFileAccess.StorageGrant.StoragePermission, LocalFileAccess.storageGrant(context))
+        val app = shadowOf(context as Application)
+        app.grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        assertEquals(LocalFileAccess.StorageGrant.Granted, LocalFileAccess.storageGrant(context))
+        assertFalse(LocalFileAccess.canWriteShared(context))
+        app.grantPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        assertTrue(LocalFileAccess.canWriteShared(context))
+        assertEquals(emptyList<String>(), LocalFileAccess.missingPermissions(context))
     }
 }

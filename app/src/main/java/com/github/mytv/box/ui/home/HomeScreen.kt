@@ -74,6 +74,7 @@ import com.github.mytv.box.data.CatalogChannelDef
 import com.github.mytv.box.data.ConfigPreview
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.HomeChannels
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.Subscription
 import com.github.mytv.box.data.db.VodRecord
 import com.github.mytv.box.tvbox.Site
@@ -103,7 +104,9 @@ import com.github.mytv.box.ui.vod.Crumb
 import com.github.mytv.box.ui.vod.EmptyState
 import com.github.mytv.box.ui.vod.FolderRoute
 import com.github.mytv.box.ui.vod.SourceSwitchPanel
+import com.github.mytv.box.ui.vod.StorageAccessPrompt
 import com.github.mytv.box.ui.vod.Tone
+import com.github.mytv.box.ui.vod.rememberStorageAccess
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.vod.catalog.CatalogGenreCard
 import com.github.mytv.box.vod.catalog.CatalogItem
@@ -317,6 +320,14 @@ private fun HomeReady(
                 }
             }
         }
+    }
+    // 配置里有爬虫站点而存储权限没给全：提示一次。网盘登录信息、本机 jar / py 都在共享存储里，没有权限只会表现成
+    // 「没有选集」「加载失败」，用户很难想到是权限
+    val usesSpiders = (ui.config as? ConfigState.Ready)?.config?.sites?.any { it.type == 3 } == true
+    val promptShown by container.vodPrefs.storagePromptShown.collectAsStateWithLifecycle(true)
+    val storage = rememberStorageAccess(onGranted = refreshRec)
+    if (usesSpiders && !promptShown && !storage.complete && storage.grant !is LocalFileAccess.StorageGrant.PickerOnly) {
+        StorageAccessPrompt(storage) { scope.launch { container.vodPrefs.markStoragePromptShown() } }
     }
     LaunchedEffect(Unit) {
         if (vm.consumeSourceTip()) {

@@ -16,6 +16,7 @@ import com.github.mytv.box.data.FavoriteRepository
 import com.github.mytv.box.data.HistoryRepository
 import com.github.mytv.box.data.LiveApiRepository
 import com.github.mytv.box.data.LiveRepository
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.MediaExtras
 import com.github.mytv.box.data.MediaHttp
 import com.github.mytv.box.data.ParseStats
@@ -175,6 +176,16 @@ class AppContainer(context: Context) {
     /** 网盘账号中心：夸克、UC、百度、阿里云盘等 10 个网盘的扫码 / Cookie 登录，凭据加密在本机。 */
     val netdisk = NetdiskStore(appContext, media.cipher, NetdiskMirror(appContext))
     val netdiskAuth = NetdiskAuth(okHttp)
+
+    @Volatile
+    private var sharedCredentialsFilled = false
+
+    /** 回到前台：可能刚从系统设置授予存储权限回来，把之前写不进共享存储的网盘凭据补上（每次启动只补一次）。 */
+    fun onForeground() {
+        if (sharedCredentialsFilled || !LocalFileAccess.canWriteShared(appContext)) return
+        sharedCredentialsFilled = true
+        appScope.launch { netdisk.fillShared() }
+    }
 
     init {
         // QuickJS 的原生库也是运行组件：JS 站点、自己调用 QuickJSLoader.init() 的 jar 都从这里拿

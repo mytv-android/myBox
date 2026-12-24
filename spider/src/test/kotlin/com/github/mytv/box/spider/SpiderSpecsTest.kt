@@ -139,4 +139,12 @@ class SpiderSpecsTest {
         assertEquals(60_000L, SpiderSpecs.timeoutMillis(Site(key = "k", timeout = 600)))
         assertEquals(15_000L, SpiderSpecs.timeoutMillis(Site(key = "k", timeout = 15)))
     }
+
+    @Test
+    fun localRefsInExtBecomeLocalHttp() {
+        assertEquals("http://127.0.0.1:9978/file/storage/emulated/0/TV/a.json", SpiderSpecs.localRefsToHttp("file:///storage/emulated/0/TV/a.json", 9978))
+        assertEquals("http://127.0.0.1:9978/file/TV/a.json", SpiderSpecs.localRefsToHttp("file://TV/a.json", 9978))
+        assertEquals("""{"json":"http://127.0.0.1:9979/file/TV/a.json","n":1}""", SpiderSpecs.localRefsToHttp("""{"json":"clan://localhost/TV/a.json","n":1}""", 9979))
+        assertEquals("https://example.com/a.json", SpiderSpecs.localRefsToHttp("https://example.com/a.json", 9978))
+    }
 }

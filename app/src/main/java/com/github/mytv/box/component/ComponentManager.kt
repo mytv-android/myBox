@@ -188,6 +188,9 @@ class ComponentManager(
     /**
      * 下载并安装 [c]。[update] = false 时已经装好就直接返回；= true 时装清单里更新的 revision
      * （正在使用的组件新版本下次启动生效）。
+     *
+     * 按需安装时本机已有的清单里有能用的版本就直接下载，不先重新拉清单：线路不好时光拉清单就要一两分钟。
+     * 下载失败（文件可能已被新 revision 换掉）再拉最新清单重试一次。
      */
     fun installBlocking(c: RuntimeComponent, update: Boolean): InstalledFiles {
         val lock = locks.getValue(c)
@@ -196,32 +199,23 @@ class ComponentManager(
             cancelled.remove(c)
             setTask(c, ComponentTask.Downloading(0, 0))
             try {
+                val cached = manifest.value?.takeIf { !update && it.latest(c, abi) != null }
+                var cachedFailure: Exception? = null
+                if (cached != null) {
+                    try {
+                        return installFrom(cached, c, update = false)
+                    } catch (e: Exception) {
+                        if (c in cancelled) throw e
+                        cachedFailure = e
+                        AppLog.w("Component", "${c.title} 按已有清单安装失败，拉最新清单重试：${e.message}")
+                        setTask(c, ComponentTask.Downloading(0, 0))
+                    }
+                }
                 val m = runCatching { refreshBlocking() }.getOrElse { e ->
+                    cachedFailure?.let { throw it }
                     manifest.value ?: throw ComponentException("拿不到组件清单：${e.message ?: e.javaClass.simpleName}", e)
                 }
-                val release = m.latest(c, abi)
-                    ?: throw ComponentException("发布页里还没有本机（$abi）能用的 ${c.title}（${c.compat}）")
-                if (update) current(c)?.takeIf { it.record.revision >= release.revision }?.let { clearTask(c); return it }
-                val file = release.files.getValue(abi)
-                val dirName = "${release.compat}-r${release.revision}-$abi"
-                val componentDir = File(root, c.key)
-                val staging = File(componentDir, ".staging").apply { forceDelete(); mkdirs() }
-                val apk = File(staging, "component.apk")
-                download(c, m, file, apk)
-                setTask(c, ComponentTask.Verifying)
-                ComponentVerifier.extractLibraries(apk, abi, File(staging, "lib"))
-                apk.setReadOnly() // Android 14 起动态加载的 dex 必须只读
-                val target = File(componentDir, dirName)
-                target.forceDelete()
-                if (!staging.renameTo(target)) throw ComponentException("无法写入 ${target.path}")
-                val record = InstalledComponent(
-                    id = c.key, compat = release.compat, revision = release.revision, version = release.version,
-                    abi = abi, dir = dirName, size = file.size, installedAt = System.currentTimeMillis(),
-                )
-                saveInstalled(c, record)
-                if (c !in loaded.value) removeStale(c)
-                clearTask(c)
-                return InstalledFiles(record, target)
+                return installFrom(m, c, update)
             } catch (e: Throwable) {
                 if (c in cancelled) {
                     clearTask(c)
@@ -232,6 +226,33 @@ class ComponentManager(
                 throw e as? ComponentException ?: ComponentException("${c.title} 安装失败：$message", e)
             }
         }
+    }
+
+    /** 按清单 [m] 下载、校验、解压并登记 [c]；调用方持有这个组件的锁。 */
+    private fun installFrom(m: ComponentsManifest, c: RuntimeComponent, update: Boolean): InstalledFiles {
+        val release = m.latest(c, abi)
+            ?: throw ComponentException("发布页里还没有本机（$abi）能用的 ${c.title}（${c.compat}）")
+        if (update) current(c)?.takeIf { it.record.revision >= release.revision }?.let { clearTask(c); return it }
+        val file = release.files.getValue(abi)
+        val dirName = "${release.compat}-r${release.revision}-$abi"
+        val componentDir = File(root, c.key)
+        val staging = File(componentDir, ".staging").apply { forceDelete(); mkdirs() }
+        val apk = File(staging, "component.apk")
+        download(c, m, file, apk)
+        setTask(c, ComponentTask.Verifying)
+        ComponentVerifier.extractLibraries(apk, abi, File(staging, "lib"))
+        apk.setReadOnly() // Android 14 起动态加载的 dex 必须只读
+        val target = File(componentDir, dirName)
+        target.forceDelete()
+        if (!staging.renameTo(target)) throw ComponentException("无法写入 ${target.path}")
+        val record = InstalledComponent(
+            id = c.key, compat = release.compat, revision = release.revision, version = release.version,
+            abi = abi, dir = dirName, size = file.size, installedAt = System.currentTimeMillis(),
+        )
+        saveInstalled(c, record)
+        if (c !in loaded.value) removeStale(c)
+        clearTask(c)
+        return InstalledFiles(record, target)
     }
 
     // ---- 界面操作 ----------------------------------------------------------------------------

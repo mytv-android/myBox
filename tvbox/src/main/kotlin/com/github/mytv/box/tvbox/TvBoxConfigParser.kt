@@ -31,7 +31,7 @@ object TvBoxConfigParser {
         allowComments = true
     }
 
-    /** 规范 §3.8：只有这些键的字符串值参与相对路径解析；`header` 下的值不递归。 */
+    /** 规范 §3.8：只有这些键的字符串值参与相对路径解析（`ext` 对象见 [resolveExt]）；`header` 下的值不递归。 */
     private val PATH_KEYS = setOf(
         "spider", "jar", "api", "ext", "url", "sourceUrl", "playUrl", "wallpaper", "epg", "logo",
     )
@@ -261,6 +261,7 @@ object TvBoxConfigParser {
             element.mapValues { (k, v) ->
                 when (k) {
                     in HEADER_KEYS -> v
+                    "ext" -> if (v is JsonPrimitive) resolveValue(v, base) else resolveExt(v, base)
                     in PATH_KEYS -> resolveValue(v, base)
                     else -> resolveTree(v, base)
                 }
@@ -274,6 +275,20 @@ object TvBoxConfigParser {
         is JsonPrimitive -> if (value.isString) JsonPrimitive(UrlResolver.resolve(base, value.content.trim())) else value
         is JsonArray -> JsonArray(value.map { resolveValue(it, base) })
         is JsonObject -> resolveTree(value, base)
+    }
+
+    /**
+     * `ext` 是对象时，里面的键名由各爬虫自己定（`{"json":"./json/课堂.json"}`、`{"rule":"../r.js"}`）：
+     * 不看键名，`./`、`../` 开头的一律相对配置解析（TVBox 是把整份配置里的 `"./` 全部替换）。
+     * `/` 开头的可能是接口路径，仍然只对 [PATH_KEYS] 里的键解析。
+     */
+    private fun resolveExt(value: JsonElement, base: String, key: String? = null): JsonElement = when (value) {
+        is JsonObject -> JsonObject(value.mapValues { (k, v) -> if (k in HEADER_KEYS) v else resolveExt(v, base, k) })
+        is JsonArray -> JsonArray(value.map { resolveExt(it, base, key) })
+        is JsonPrimitive -> {
+            val text = value.content.trim()
+            if (value.isString && (key in PATH_KEYS || text.startsWith("./") || text.startsWith("../"))) resolveValue(value, base) else value
+        }
     }
 
     private fun parseDepots(element: JsonElement?): List<Depot> {

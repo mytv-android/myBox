@@ -1,7 +1,5 @@
 package com.github.mytv.box.ui.remote
 
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,9 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.github.mytv.box.AppContainer
@@ -75,6 +69,8 @@ import com.github.mytv.box.ui.player.copyText
 import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.vod.QrCode
 import com.github.mytv.box.ui.vod.WidthClass
+import com.github.mytv.box.ui.vod.rememberStorageAccess
+import com.github.mytv.box.ui.vod.storageAccessSummary
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.vod.widthClass
 import kotlinx.coroutines.delay
@@ -135,16 +131,8 @@ private fun ManagePanel(container: AppContainer, open: (NavKey) -> Unit) {
         }
     }
     var editName by remember { mutableStateOf(false) }
-    var allFiles by remember { mutableStateOf(RemoteStorage.hasAllFilesAccess()) }
-    val fileRoot = remember(allFiles) { hub.fileRoot.path }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) allFiles = RemoteStorage.hasAllFilesAccess()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    val storage = rememberStorageAccess()
+    val fileRoot = remember(storage.granted, storage.permissionMissing) { hub.fileRoot.path }
 
     Text(
         "手机连同一个 Wi-Fi，扫码或输入下面的地址。", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,18 +170,13 @@ private fun ManagePanel(container: AppContainer, open: (NavKey) -> Unit) {
     RemoteCard {
         InfoRow("本机名称", config.deviceName, Icons.Rounded.Badge, trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }) { editName = true }
         InfoRow("端口", "$port", Icons.Rounded.Numbers)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            InfoRow(
-                "共享存储权限",
-                (if (allFiles) "已授权" else "未授权，点击打开系统授权") + " · $fileRoot",
-                Icons.Rounded.FolderOpen,
-                trailing = if (allFiles) null else ({ Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }),
-                onClick = if (allFiles) null else ({
-                    runCatching { context.startActivity(RemoteStorage.accessIntent(context)) }
-                        .onFailure { Toast.makeText(context, "设备没有“所有文件访问”设置页", Toast.LENGTH_LONG).show() }
-                }),
-            )
-        }
+        InfoRow(
+            "存储权限",
+            storageAccessSummary(storage) + " · $fileRoot",
+            Icons.Rounded.FolderOpen,
+            trailing = if (storage.complete) null else ({ Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }),
+            onClick = if (storage.complete) null else storage.request,
+        )
         SwitchRow(
             "允许局域网设备管理", "关掉后附近的手机找不到这台设备，管理网页和推送都用不了；本机播放不受影响",
             config.lanAccess, icon = Icons.Rounded.Lan,

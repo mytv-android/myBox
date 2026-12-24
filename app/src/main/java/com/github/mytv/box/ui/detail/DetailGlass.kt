@@ -484,7 +484,7 @@ private fun EpisodePanel(
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(modifier.fillMaxWidth().glass(EpisodePanelShape).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 18.dp)) {
             if (d.lines.isEmpty() || line == null) {
-                NoEpisodes(Modifier.padding(horizontal = 6.dp))
+                NoEpisodes(ui.spiderSite, a.refresh, Modifier.padding(horizontal = 6.dp, vertical = 16.dp))
                 return@Column
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -550,11 +550,6 @@ private fun EpisodeStatus(line: PlayLine, record: VodRecord?, modifier: Modifier
         "${line.episodes.size} 集" + (watchedTo?.let { "，已看到第 ${it + 1} 集" } ?: ""),
         style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier,
     )
-}
-
-@Composable
-private fun NoEpisodes(modifier: Modifier = Modifier) {
-    Text("站点没有给出播放列表。可以试试换源。", style = BodyStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.padding(vertical = 16.dp))
 }
 
 /**
@@ -918,7 +913,7 @@ private fun WideEpisodePanel(
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 20.dp)) {
                 if (line == null || d.lines.isEmpty()) {
-                    item(key = "none") { NoEpisodes(Modifier.padding(horizontal = 4.dp)) }
+                    item(key = "none") { NoEpisodes(ui.spiderSite, a.refresh, Modifier.padding(horizontal = 4.dp, vertical = 16.dp)) }
                 } else {
                     item(key = "status") { EpisodeStatus(line, record, Modifier.padding(start = 4.dp, bottom = 12.dp)) }
                     item(key = "grid") {

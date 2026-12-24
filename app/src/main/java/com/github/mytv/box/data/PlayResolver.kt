@@ -35,6 +35,7 @@ class PlayResolver(
     suspend fun play(siteKey: String, flag: String, episodeUrl: String): PlayTarget {
         val src = vod.source(siteKey) ?: error("站点已不在当前配置里")
         val timeout = (src.site.timeout ?: 15).coerceIn(5, 60) * 1000L
+        src.prepare()
         return withTimeout(timeout) { withContext(Dispatchers.IO) { src.play(flag, episodeUrl, vipFlags) } }
     }
 

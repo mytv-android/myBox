@@ -63,7 +63,6 @@ class NetdiskStoreTest {
             File(app.filesDir, "TV/quark_cookie.txt"),
             File(nodeDir, "quark.txt"),
             File(publicTvBox, "quark.txt"),
-            File(publicTvBox, "quark_cookie.txt"),
         )
         files.forEach { file ->
             assertTrue("${file.path} 应该被写入", file.isFile)
@@ -72,6 +71,10 @@ class NetdiskStoreTest {
         app.getExternalFilesDir(null)?.let { ext ->
             assertEquals("__pus=quark-token; __puus=more", File(ext, "TV/quark.txt").readText())
         }
+        // 共享存储里的这一份给爬虫 jar 用：它按 JSON 读，夸克还要求昵称和会员类型非空
+        val login = json(File(publicTvBox, "quark_cookie.txt"))
+        assertEquals("__pus=quark-token; __puus=more", login["cookie"])
+        assertTrue(login["nickname"]!!.isNotBlank() && login["member_type"]!!.isNotBlank())
         val panConfig = File(app.filesDir, "TV/pan_config.json")
         assertTrue(panConfig.readText().contains("quark_cookie"))
         assertTrue(File(publicTvBox, "pan_config.json").readText().contains("quark_cookie"))
@@ -119,4 +122,35 @@ class NetdiskStoreTest {
         assertEquals(NetdiskDrive.Pan123, store.state.value.searchOrder.first())
         assertEquals(NetdiskDrive.ordered.size, store.state.value.searchOrder.size)
     }
+
+    @Test
+    fun `授权后只补共享目录里缺的凭据文件`() = runBlocking {
+        val mirror = NetdiskMirror(app) { publicTvBox }
+        publicTvBox.mkdirs()
+        // jar 自己登录过的：不动
+        val own = """{"nickname":"我","member_type":"SVIP","cookie":"__pus=own"}"""
+        File(publicTvBox, "quark_cookie.txt").writeText(own)
+        mirror.fillShared(NetdiskDrive.Quark, "__pus=mine")
+        assertEquals(own, File(publicTvBox, "quark_cookie.txt").readText())
+        assertEquals("__pus=mine", File(publicTvBox, "quark.txt").readText())
+
+        // 旧版本写的裸 Cookie、空文件：换成 jar 认得的格式
+        for (old in listOf("__pus=mine", "")) {
+            File(publicTvBox, "quark_cookie.txt").writeText(old)
+            mirror.fillShared(NetdiskDrive.Quark, "__pus=mine")
+            assertEquals("__pus=mine", json(File(publicTvBox, "quark_cookie.txt"))["cookie"])
+        }
+    }
+
+    @Test
+    fun `重新登录只换 jar 登录文件里的 Cookie`() = runBlocking {
+        publicTvBox.mkdirs()
+        File(publicTvBox, "quark_cookie.txt").writeText("""{"nickname":"我","member_type":"SVIP","cookie":"__pus=old"}""")
+        NetdiskMirror(app) { publicTvBox }.write(NetdiskDrive.Quark, "__pus=new")
+        assertEquals(mapOf("nickname" to "我", "member_type" to "SVIP", "cookie" to "__pus=new"), json(File(publicTvBox, "quark_cookie.txt")))
+    }
+
+    private fun json(file: File): Map<String, String> =
+        (kotlinx.serialization.json.Json.parseToJsonElement(file.readText()) as kotlinx.serialization.json.JsonObject)
+            .mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content }
 }

@@ -20,16 +20,16 @@ enum class SharedStorageAccess {
     /** Android 11 起：要到系统设置里打开「所有文件访问」（特殊权限，不能弹窗申请）。 */
     ALL_FILES,
 
-    /** Android 9 及以下：弹系统的存储权限框就能读。 */
+    /** Android 10 及以下：弹系统的存储权限框就能读。 */
     STORAGE_PERMISSION,
 
-    /** Android 10 且没有旧版存储：非媒体文件只能经系统文件选择器读，按路径读不了。 */
+    /** Android 10 上系统没给旧版存储（清单里已声明 requestLegacyExternalStorage）：非媒体文件只能经系统文件选择器读。 */
     PICKER_ONLY,
 }
 
 /**
  * 手填的路径（`/storage/emulated/0/TV/live.m3u`）读不读得了，取决于系统给不给按路径读共享存储：
- * Android 11 起是「所有文件访问」，Android 9 及以下是存储权限，Android 10 没有旧版存储时只能走文件选择器。
+ * Android 11 起是「所有文件访问」，Android 10 及以下是存储权限（Android 10 靠清单里的 requestLegacyExternalStorage）。
  */
 fun sharedStorageAccess(context: Context): SharedStorageAccess {
     val storagePermission = context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
@@ -38,8 +38,9 @@ fun sharedStorageAccess(context: Context): SharedStorageAccess {
             if (Environment.isExternalStorageManager()) SharedStorageAccess.GRANTED else SharedStorageAccess.ALL_FILES
         Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> when {
             // isExternalStorageManager 是 API 30 才有的方法，Android 10 上不能调用
-            Environment.isExternalStorageLegacy() && storagePermission -> SharedStorageAccess.GRANTED
-            else -> SharedStorageAccess.PICKER_ONLY
+            !Environment.isExternalStorageLegacy() -> SharedStorageAccess.PICKER_ONLY
+            storagePermission -> SharedStorageAccess.GRANTED
+            else -> SharedStorageAccess.STORAGE_PERMISSION
         }
         else -> if (storagePermission) SharedStorageAccess.GRANTED else SharedStorageAccess.STORAGE_PERMISSION
     }
@@ -93,8 +94,10 @@ class AndroidLocalContentReader(context: Context) {
 
     private fun readExternalFallback(file: File): ByteArray? {
         val external = context.getExternalFilesDir(null) ?: return null
-        val fallback = File(external, file.path.trimStart('/'))
-        return runCatching { if (fallback.isFile) fallback.readBytes() else null }.getOrNull()
+        // `file://TV/a.json` 会先换成共享存储根目录下的路径；应用专属目录里按原来的相对写法也找一遍
+        val names = listOfNotNull(file.path, LocalFiles.sharedRoot?.let { root -> file.path.removePrefix(root).takeIf { it != file.path } })
+        return names.map { File(external, it.trimStart('/')) }
+            .firstNotNullOfOrNull { fallback -> runCatching { if (fallback.isFile) fallback.readBytes() else null }.getOrNull() }
     }
 
     private fun readGrantedTrees(path: String): ByteArray? {

@@ -61,7 +61,7 @@ internal class ModuleSource(private val context: Context, private val configUrl:
         if (configUrl.startsWith("http", true) && fileName.isNotEmpty()) {
             return fetch(SpiderSpecs.resolve(configUrl, "./lib/$fileName"))
         }
-        if (configUrl.startsWith("content:", true) && fileName.isNotEmpty()) {
+        if ((configUrl.startsWith("content:", true) || configUrl.startsWith("file:", true)) && fileName.isNotEmpty()) {
             return local(SpiderSpecs.resolve(configUrl, "./lib/$fileName"))
         }
         return null

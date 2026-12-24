@@ -64,4 +64,30 @@ class LocalFilesTest {
         assertFalse(LocalFiles.isPermissionDenied(FileNotFoundException("revoked")))
         assertFalse(LocalFiles.isPermissionDenied(null))
     }
+
+    @Test
+    fun `从共享存储根目录写起的地址对到真实路径`() {
+        assertNull(LocalFiles.pathOf("clan://localhost/TVBoxOSC/tvbox/api.json"))
+        LocalFiles.sharedRoot = "/storage/emulated/0"
+        try {
+            val real = "/storage/emulated/0/TVBoxOSC/tvbox/api.json"
+            fun path(address: String) = LocalFiles.pathOf(address)?.replace('\\', '/')
+            assertEquals(real, path("clan://localhost/TVBoxOSC/tvbox/api.json"))
+            assertEquals(real, path("clan:///TVBoxOSC/tvbox/api.json"))
+            assertEquals(real, path("file://TVBoxOSC/tvbox/api.json"))
+            assertEquals(real, path("file://localhost/TVBoxOSC/tvbox/api.json"))
+            assertEquals(real, path("file:///TVBoxOSC/tvbox/api.json"))
+            assertEquals(real, path("/TVBoxOSC/tvbox/api.json"))
+            assertEquals("/storage/emulated/0/TV/少儿 教育.json", path("clan://localhost/TV/%E5%B0%91%E5%84%BF%20教育.json"))
+            // 系统目录开头的是绝对路径
+            assertEquals(real, path("file://$real"))
+            assertEquals("/sdcard/TV/a.json", path("/sdcard/TV/a.json"))
+            // 其它主机上的 clan 不是本机文件
+            assertNull(LocalFiles.pathOf("clan://192.168.1.8/TV/a.json"))
+            assertFalse(LocalFiles.isLocal("clan://192.168.1.8/TV/a.json"))
+            assertNull(LocalFiles.pathOf("https://example.com/a.json"))
+        } finally {
+            LocalFiles.sharedRoot = null
+        }
+    }
 }

@@ -1,23 +1,17 @@
 package com.github.mytv.box.ui.remote
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import android.os.Environment
-import android.provider.Settings
 import com.github.mytv.box.data.LocalFileAccess
 import java.io.File
 
 /** 远程网页文件管理的共享存储授权与根目录。 */
 internal object RemoteStorage {
-    fun hasAllFilesAccess(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
-
-    fun accessIntent(context: Context): Intent =
-        LocalFileAccess.allFilesSettingsIntent(context) ?: Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+    /** 能不能读写整个共享存储：Android 11 起是「所有文件访问」，更早的系统是存储权限。 */
+    fun hasSharedAccess(context: Context): Boolean = LocalFileAccess.canWriteShared(context)
 
     fun fileRoot(context: Context): File =
-        fileRoot(context, Environment.getExternalStorageDirectory(), hasAllFilesAccess())
+        fileRoot(context, Environment.getExternalStorageDirectory(), hasSharedAccess(context))
 
     internal fun fileRoot(context: Context, shared: File?, fullAccess: Boolean): File {
         if (fullAccess && shared?.isDirectory == true) {

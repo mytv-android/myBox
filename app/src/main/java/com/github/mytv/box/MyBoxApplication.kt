@@ -3,6 +3,7 @@ package com.github.mytv.box
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Environment
 import android.util.Log
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -11,6 +12,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.diag.CrashReporter
+import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.net.ImageUrlHeadersInterceptor
 
 class MyBoxApplication : Application(), SingletonImageLoader.Factory {
@@ -29,9 +31,14 @@ class MyBoxApplication : Application(), SingletonImageLoader.Factory {
                 else -> Log.d(tag, message)
             }
         }
+        // clan://localhost/…、file://TVBoxOSC/… 都从共享存储根目录算起
+        LocalFiles.sharedRoot = Environment.getExternalStorageDirectory()?.absolutePath
         container = AppContainer(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) = ForegroundActivity.set(activity)
+            override fun onActivityResumed(activity: Activity) {
+                ForegroundActivity.set(activity)
+                container.onForeground()
+            }
             override fun onActivityPaused(activity: Activity) = ForegroundActivity.clear(activity)
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityStarted(activity: Activity) {}

@@ -39,6 +39,7 @@ class VodPrefs(private val context: Context) {
         val depotLines = stringPreferencesKey("depot_lines")
         val dismissedNotice = stringPreferencesKey("dismissed_notice")
         val sourceTipShown = booleanPreferencesKey("source_tip_shown")
+        val storagePromptShown = booleanPreferencesKey("storage_prompt_shown")
         val detailGrid = booleanPreferencesKey("detail_episode_grid")
         val siteSort = stringPreferencesKey("site_sort")
     }
@@ -102,6 +103,10 @@ class VodPrefs(private val context: Context) {
 
     val sourceTipShown: Flow<Boolean> = data.map { it[Keys.sourceTipShown] ?: false }.distinctUntilChanged()
     suspend fun markSourceTipShown() = context.vodStore.edit { it[Keys.sourceTipShown] = true }
+
+    /** 首页「授予存储权限」的提示只出一次。 */
+    val storagePromptShown: Flow<Boolean> = data.map { it[Keys.storagePromptShown] ?: false }.distinctUntilChanged()
+    suspend fun markStoragePromptShown() = context.vodStore.edit { it[Keys.storagePromptShown] = true }
 
     /** 详情页选集用网格（true）还是列表。 */
     val detailGrid: Flow<Boolean> = data.map { it[Keys.detailGrid] ?: true }.distinctUntilChanged()

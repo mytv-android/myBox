@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Inventory2
@@ -37,6 +38,7 @@ import com.github.mytv.box.data.HomeRec
 import com.github.mytv.box.data.LayoutMode
 import com.github.mytv.box.data.LiveKernel
 import com.github.mytv.box.data.AutoChangeMode
+import com.github.mytv.box.data.LocalFileAccess
 import com.github.mytv.box.data.PaletteChoice
 import com.github.mytv.box.data.PlaybackKernel
 import com.github.mytv.box.data.ProxyMode
@@ -65,6 +67,8 @@ import com.github.mytv.box.ui.remote.NearbyTvsRoute
 import com.github.mytv.box.ui.remote.ReceivedLogRoute
 import com.github.mytv.box.ui.remote.RemoteManageRoute
 import com.github.mytv.box.ui.theme.systemColorAvailable
+import com.github.mytv.box.ui.vod.StorageAccess
+import com.github.mytv.box.ui.vod.storageAccessSummary
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -74,6 +78,7 @@ class SettingsEnv(
     val context: Context,
     val tv: Boolean,
     val open: (NavKey) -> Unit,
+    val storage: StorageAccess,
     val showDialog: (SettingsDialog) -> Unit,
 )
 
@@ -150,6 +155,15 @@ class SettingsItems(private val ui: SettingsUiState, private val env: SettingsEn
                     value = snap.configName ?: "未添加", icon = Icons.Rounded.Inventory2,
                     keywords = "api_url home_api 配置 切换 订阅 多仓",
                 ) { env.open(SourcesRoute) },
+            )
+            add(
+                ActionItem(
+                    "sources.storage", "存储权限",
+                    env.storage.manualHint
+                        ?: "网盘站点的登录信息、本机的 jar / py 爬虫和本机配置都要读写共享存储；没有权限时网盘站点不显示选集",
+                    value = storageAccessSummary(env.storage), icon = Icons.Rounded.FolderOpen, navigates = !env.storage.complete,
+                    keywords = "权限 授权 所有文件访问 读写 文件 本地 应用信息 storage permission",
+                ) { if (env.storage.complete) env.context.startActivity(LocalFileAccess.appDetailsIntent(env.context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else env.storage.request() },
             )
             add(SettingSection("sources.netdisk", "网盘账号"))
             add(

@@ -106,6 +106,13 @@ object SpiderSpecs {
     }
 
     /**
+     * 交给爬虫的 `ext` 里，本机文件一律换成本地 HTTP 地址（TVBox / FongMi 都这么做）：爬虫用自己带的
+     * 网络库去取规则文件，`file://`、`clan://localhost/` 它们打不开。
+     */
+    fun localRefsToHttp(ext: String, port: Int = LocalEndpoint.port): String =
+        LOCAL_REF.replace(ext) { "http://127.0.0.1:$port/file/" }
+
+    /**
      * 相对路径解析（规范 §3.8）：只处理 `./`、`../`、`/` 开头的值，基准是配置地址；`;md5;` 两段各自解析。
      * 不用 java.net.URI：配置里常见中文与空格。
      */
@@ -162,6 +169,7 @@ object SpiderSpecs {
     private fun stripQuery(api: String): String = api.substringBefore('?').substringBefore('#').trim()
 
     private val BASE = Regex("^([A-Za-z][A-Za-z0-9+.\\-]*:)(//[^/?#]*)?([^?#]*)")
+    private val LOCAL_REF = Regex("file:///?|clan://localhost/", RegexOption.IGNORE_CASE)
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.\\-]*:")
 
     private fun removeDots(path: String): String {

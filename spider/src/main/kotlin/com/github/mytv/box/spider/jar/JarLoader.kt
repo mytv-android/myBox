@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * 1. `路径;md5;值` 拆分，md5 段可以是 URL；缓存文件 = `filesDir/spider/jar/<md5(路径)>.jar`；
  * 2. 缓存判定：md5 命中 → 复用；无 md5 且缓存不满一周 → 复用；否则按来源取：http(s) 下载、`assets` 拷贝、
- *    `file:` 本地拷贝、`clan://` 经本地/局域网服务下载；
+ *    `file:`、`clan://localhost/` 本地拷贝，`clan://<其它主机>/` 经局域网服务下载；
  * 3. Android 14+ 要求动态加载的 dex 只读：写完即 `setReadOnly()`，重新下载前先删除；
  * 4. 加载后调用 jar 内可选静态入口：`com.github.catvod.spider.Init.init(Context)`、登记
  *    `com.github.catvod.spider.Proxy.proxy(Map)`，并把本地服务端口注入 `com.github.catvod.Proxy.set(int)`（§4.3.2.4）；
@@ -150,11 +150,11 @@ internal class JarLoader(private val context: Context) {
             val md5 = if (spec.md5.startsWith("http")) fetchText(spec.md5).trim() else spec.md5
             val source = spec.source
             val dex = when {
-                SpiderSpecs.canReuse(file, md5) -> file
+                SpiderSpecs.canReuse(file, md5) && !isStaleCopy(source, md5, file) -> file
                 source.startsWith("http://", true) || source.startsWith("https://", true) -> download(source, file)
                 source.startsWith("assets") -> copy(file) { context.assets.open(source.removePrefix("assets://").removePrefix("assets/")) }
-                source.startsWith("clan://") -> download(SpiderSpecs.clanToAddress(source), file)
-                source.startsWith("file:", true) || source.startsWith("content:", true) || source.startsWith("/") -> copy(file) { openLocal(source) }
+                LocalFiles.isLocal(source) -> copy(file) { openLocal(source) }
+                source.startsWith("clan://", true) -> download(SpiderSpecs.clanToAddress(source), file)
                 file.isFile -> file
                 source.startsWith("./") || source.startsWith("../") -> throw TvBoxException("相对 jar 需要配置所在文件夹授权，请重新导入本机配置")
                 else -> throw TvBoxException("不支持的 jar 地址：$source")
@@ -163,6 +163,13 @@ internal class JarLoader(private val context: Context) {
             loaders[key] = loaded
             return loaded
         }
+    }
+
+    /** 本机的 jar 没写 md5 时：原文件换过（大小或时间不同）就重新拷一份，不等缓存一周过期。 */
+    private fun isStaleCopy(source: String, md5: String, cache: File): Boolean {
+        if (md5.isNotEmpty()) return false
+        val origin = LocalFiles.pathOf(source)?.let(::File)?.takeIf { it.isFile } ?: return false
+        return origin.length() != cache.length() || origin.lastModified() > cache.lastModified()
     }
 
     private fun open(key: String, file: File): Loaded {

@@ -24,6 +24,8 @@
 # 宿主的 JS / Python 桥接入口（被 JS 回调、被 Python 反射调用）
 -keep class com.github.mytv.box.spider.js.** { *; }
 -keep class com.github.mytv.box.spider.py.** { *; }
+# 包名迁移前发布的 Python 组件（api1-r1）按旧接口名链接
+-keep interface com.mytv.box.spider.py.PythonEngine { *; }
 
 # Node 运行时组件的接口：components/node 的 NodeComponent 在下载来的 APK 里实现它，
 # 宿主里没有实现类，R8 会把这个接口删掉并把 engine 字段、check-cast 改成 ComponentNodeEngine，

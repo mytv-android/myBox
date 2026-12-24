@@ -18,3 +18,12 @@ interface PythonEngine {
      */
     fun create(context: Context, siteKey: String, api: String, ext: String): Spider
 }
+
+/**
+ * 运行时要先下载才能用的引擎（组件十几 MB）：下载单独计时，不占用「加载爬虫」的时限，
+ * 否则网络慢时第一次打开 .py 站点总是报「爬虫加载超时」。
+ */
+interface PreparableEngine {
+    /** 阻塞到运行时就绪；已经就绪时立即返回。 */
+    fun prepare()
+}

@@ -324,6 +324,7 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
             val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L
             val start = System.currentTimeMillis()
             val result = try {
+                src.prepare()
                 Result.success(withTimeout(timeout) { withContext(Dispatchers.IO) { src.home() } })
             } catch (e: CancellationException) {
                 if (e is kotlinx.coroutines.TimeoutCancellationException) Result.failure(IllegalStateException("站点 ${timeout / 1000} 秒没有响应")) else throw e
@@ -463,6 +464,7 @@ class HomeViewModel(private val c: AppContainer, context: Context? = null) : Vie
             }
             val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L
             val result = try {
+                src.prepare()
                 Result.success(withTimeout(timeout) { withContext(Dispatchers.IO) { src.category(typeId, page, filters) } })
             } catch (e: CancellationException) {
                 if (e is kotlinx.coroutines.TimeoutCancellationException) Result.failure(IllegalStateException("站点 ${timeout / 1000} 秒没有响应")) else throw e

@@ -3,7 +3,6 @@ package com.github.mytv.box.ui.remote
 import android.app.Application
 import android.content.Context
 import android.os.Environment
-import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -38,17 +37,5 @@ class RemoteStorageTest {
 
         assertEquals(File(context.getExternalFilesDir(null), Environment.DIRECTORY_DOWNLOADS), root)
         assertTrue(root.isDirectory)
-    }
-
-    @Test
-    fun `授权入口优先打开本应用的所有文件访问设置`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-
-        val intent = RemoteStorage.accessIntent(context)
-
-        assertTrue(
-            intent.action == Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION && intent.dataString == "package:${context.packageName}" ||
-                intent.action == Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION,
-        )
     }
 }

@@ -174,6 +174,24 @@ class ComponentManagerTest {
         assertEquals(1, manager().current(bt)?.record?.revision)
     }
 
+    /** 线路不好时光拉清单就要一两分钟：本机清单里已有能用的版本时直接下载。 */
+    @Test fun `按需安装先用本机已有的清单，文件被换掉了再拉最新的`() {
+        publish(bt, 1, "libtorrent4j.so")
+        // 清单先放到本机：刚拿过清单时启动后不会再在后台拉一次，请求记录里只剩安装发出的
+        File(app.filesDir, "components/manifest.json").apply { parentFile!!.mkdirs() }
+            .writeText(json.encodeToString(ComponentsManifest.serializer(), manifest))
+        val m = manager()
+        m.ensureBlocking(bt)
+        assertFalse(requestPaths.toString(), requestPaths.any { it.endsWith("components.json") })
+
+        // 本机清单里的文件已经从发布页删掉、换成了新 revision
+        val old = publish(js, 1, "libquickjs-android-wrapper.so")
+        runBlocking { m.refresh().getOrThrow() }
+        files.remove(old)
+        publish(js, 2, "libquickjs-android-wrapper.so")
+        assertEquals(2, m.ensureBlocking(js).record.revision)
+    }
+
     @Test fun `SHA-256 与清单不一致时不安装`() {
         publish(bt, 1, "libtorrent4j.so", sha256 = "0".repeat(64))
         val m = manager()

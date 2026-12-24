@@ -27,7 +27,8 @@ import kotlinx.coroutines.withTimeout
 /**
  * type 3 爬虫站点（jar / JS / drpy2 / Python）的 [VodSource]。
  *
- * - 爬虫实例懒加载：第一次调用时在 IO 线程下载 / 编译 / init（最长 [LOAD_TIMEOUT_MS]），之后复用；
+ * - 爬虫实例懒加载：第一次调用时在 IO 线程下载 / 编译 / init（最长 [LOAD_TIMEOUT_MS]，
+ *   Python 运行时的首次下载另算 [PREPARE_TIMEOUT_MS]），之后复用；
  * - 每次调用都在 IO 线程执行并受站点超时约束（`timeout` 钳制到 5..60 秒，未配置 30 秒）；超时立即返回错误，
  *   仍在跑的那次调用（JS 专属线程 / Python / 阻塞网络读）在后台自然结束；
  * - 首页 `homeContent(true)` + `homeVideoContent()`，后者非空时覆盖推荐列表（§4.3.4）；
@@ -122,6 +123,7 @@ class SpiderVodSource internal constructor(
         spider?.let { return it }
         return mutex.withLock {
             spider ?: try {
+                prepareRuntime()
                 detached(LOAD_TIMEOUT_MS, interrupt = false, onAbandoned = { s -> registry.release(site, env, kind, s) }) {
                     registry.create(site, env, kind)
                 }
@@ -134,6 +136,20 @@ class SpiderVodSource internal constructor(
             } catch (t: Throwable) {
                 throw TvBoxException("「${site.name}」爬虫加载失败：${t.message ?: t.javaClass.simpleName}", t)
             }.also { spider = it }
+        }
+    }
+
+    override suspend fun prepare() {
+        if (kind == SpiderKind.PY) spider()
+    }
+
+    /** Python 运行时第一次要下载十几 MB：单独计时，超时后下载仍在后台继续，重试时接着用。 */
+    private suspend fun prepareRuntime() {
+        if (kind != SpiderKind.PY) return
+        try {
+            detached(PREPARE_TIMEOUT_MS, interrupt = false) { registry.prepare(kind) }
+        } catch (e: TimeoutCancellationException) {
+            throw TvBoxException("Python 运行时还没下载完，下载会在后台继续，请稍后重试", e)
         }
     }
 
@@ -178,6 +194,9 @@ class SpiderVodSource internal constructor(
     companion object {
         /** 首次加载（下载 jar / JS 库、编译、init）的上限。 */
         const val LOAD_TIMEOUT_MS = 90_000L
+
+        /** 首次下载 Python 运行时的上限。 */
+        const val PREPARE_TIMEOUT_MS = 300_000L
 
         /** 爬虫阻塞调用的执行域：与调用方的协程解耦，超时后调用方立即返回。 */
         private val WORKERS = CoroutineScope(SupervisorJob() + Dispatchers.IO)

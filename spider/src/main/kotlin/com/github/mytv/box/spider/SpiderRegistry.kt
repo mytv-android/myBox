@@ -6,6 +6,7 @@ import com.github.catvod.crawler.SpiderDebug
 import com.github.mytv.box.spider.jar.JarLoader
 import com.github.mytv.box.spider.js.JsSpider
 import com.github.mytv.box.spider.js.ModuleSource
+import com.github.mytv.box.spider.py.PreparableEngine
 import com.github.mytv.box.spider.py.PythonEngine
 import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.tvbox.SourceEnv
@@ -25,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 class SpiderRegistry internal constructor(private val context: Context, private val python: PythonEngine?) {
 
     internal val jars = JarLoader(context)
+    private val pyScripts = LocalPyScripts(context)
     private class Entry(val kind: SpiderKind, val spider: Spider)
 
     private val instances = ConcurrentHashMap<String, Entry>()
@@ -34,6 +36,11 @@ class SpiderRegistry internal constructor(private val context: Context, private 
 
     @Volatile
     private var recentPy: Spider? = null
+
+    /** 阻塞：第一次用到 Python 时下载运行时组件；其它引擎没有这一步。 */
+    internal fun prepare(kind: SpiderKind) {
+        if (kind == SpiderKind.PY) (python as? PreparableEngine)?.prepare()
+    }
 
     /** 阻塞：下载 / 编译 / init，调用方保证在 IO 线程。 */
     internal fun create(site: Site, env: SourceEnv, kind: SpiderKind): Spider {
@@ -57,7 +64,7 @@ class SpiderRegistry internal constructor(private val context: Context, private 
             }
             SpiderKind.PY -> {
                 val engine = python ?: throw TvBoxException("当前版本未包含 Python 运行时，无法加载 .py 爬虫")
-                engine.create(context, site.key, api, ext).also { recentPy = it }
+                engine.create(context, site.key, pyScripts.locate(api), ext).also { recentPy = it }
             }
             SpiderKind.REMOTE, SpiderKind.NODE -> throw IllegalArgumentException("${site.name} 不需要爬虫实例")
         }
@@ -119,7 +126,7 @@ class SpiderRegistry internal constructor(private val context: Context, private 
 
     private fun extOf(site: Site, env: SourceEnv): String {
         val ext = SpiderSpecs.extText(site)
-        return if (ext.startsWith("./") || ext.startsWith("../")) SpiderSpecs.resolve(env.configUrl, ext) else ext
+        return SpiderSpecs.localRefsToHttp(if (ext.startsWith("./") || ext.startsWith("../")) SpiderSpecs.resolve(env.configUrl, ext) else ext)
     }
 
     internal companion object {
