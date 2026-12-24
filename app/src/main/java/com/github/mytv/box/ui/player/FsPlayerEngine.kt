@@ -58,7 +58,11 @@ class FsPlayerEngine(
     private var fs: FSPlayer? = null
     private var loadJob: Job? = null
     private var current: PlayableMedia? = null
-    private var nativeErrored = false
+    /**
+     * 出错或播完之后，下一次 [open] 要先 `reset()`。播完时内核会记下「重新开始」标志，`stop()` 清不掉它：
+     * 直接换下一集的话，`start()` 只会把新的一集跳回开头，画面停在暂停状态。
+     */
+    private var needsReset = false
     private var loadedInProcess = false
 
     private var prepared = false
@@ -157,8 +161,8 @@ class FsPlayerEngine(
             }
             val player = ensurePlayer() ?: return@launch
             runCatching {
-                if (nativeErrored) {
-                    nativeErrored = false
+                if (needsReset) {
+                    needsReset = false
                     player.reset()
                 } else if (player.getDataSource() != null) {
                     player.stop()
@@ -170,7 +174,7 @@ class FsPlayerEngine(
                 player.setDataSource(media.url)
                 player.prepareAsync()
             }.onFailure { e ->
-                nativeErrored = true
+                needsReset = true
                 fail("FSPlayer 起播失败：${e.message ?: e.javaClass.simpleName}")
             }
         }
@@ -178,7 +182,11 @@ class FsPlayerEngine(
 
     override fun play() {
         playWhenReadyState = true
-        if (!prepared) return
+        if (!prepared) {
+            // 播完以后再按播放：重新打开这一集（从 seekTo 指定的位置开始）
+            if (stateValue == Player.STATE_ENDED) current?.let { open(it.copy(startPositionMs = pendingSeekMs)) }
+            return
+        }
         runCatching { fs?.start() }
         notifyPlaying(true)
     }
@@ -351,16 +359,13 @@ class FsPlayerEngine(
             FSPlayer.PLAYBACK_SCHEDULE_PREPARING -> setState(Player.STATE_BUFFERING)
             FSPlayer.PLAYBACK_SCHEDULE_PREPARED, FSPlayer.PLAYBACK_SCHEDULE_STARTED, FSPlayer.PLAYBACK_SCHEDULE_PAUSED ->
                 setState(Player.STATE_READY)
-            FSPlayer.PLAYBACK_SCHEDULE_COMPLETED -> {
-                prepared = false
-                notifyPlaying(false)
-                setState(Player.STATE_ENDED)
-            }
-            FSPlayer.PLAYBACK_SCHEDULE_ERROR -> nativeErrored = true
+            FSPlayer.PLAYBACK_SCHEDULE_COMPLETED -> onCompletion()
+            FSPlayer.PLAYBACK_SCHEDULE_ERROR -> needsReset = true
         }
     }
 
     private fun onCompletion() {
+        needsReset = true
         prepared = false
         notifyPlaying(false)
         setState(Player.STATE_ENDED)
@@ -371,7 +376,7 @@ class FsPlayerEngine(
     }
 
     private fun onError(what: Int, extra: Int) {
-        nativeErrored = true
+        needsReset = true
         val message = when (what) {
             IMediaPlayer.MEDIA_ERROR_IO -> "连接不上视频服务器"
             IMediaPlayer.MEDIA_ERROR_MALFORMED -> "格式不支持或地址返回的不是视频"
