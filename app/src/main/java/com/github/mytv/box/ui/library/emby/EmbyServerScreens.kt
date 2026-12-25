@@ -42,7 +42,7 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.github.mytv.box.ui.components.PageAction
-import androidx.compose.material3.LoadingIndicator
+import com.github.mytv.box.ui.components.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 

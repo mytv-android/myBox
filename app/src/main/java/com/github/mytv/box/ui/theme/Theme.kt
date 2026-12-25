@@ -5,11 +5,6 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -19,9 +14,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -38,6 +39,9 @@ import com.github.mytv.box.data.ColorSource
 import com.github.mytv.box.data.LayoutMode
 import com.github.mytv.box.data.PaletteChoice
 import com.github.mytv.box.data.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** 品牌种子色「丝绒红」：设计稿 BRAND_SEED，也是启动器图标的底色。 */
 val BrandSeed = Color(0xFF9C2C2C)
@@ -51,8 +55,8 @@ val LocalBlurEnabled = staticCompositionLocalOf { true }
 /** 减少动效：关掉形变和弹性动画，只保留淡入淡出（设计稿 2.7 / S18）。 */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
-/** 当前封面取出的种子色（还没看过片子时为 null）：外观设置里的色板预览用。 */
-val LocalCoverSeed = staticCompositionLocalOf<Color?> { null }
+/** 当前封面取出的种子色（还没看过片子时为 null）：外观设置里的色板预览用。它经常变，不能用 static（会重组整棵树）。 */
+val LocalCoverSeed = compositionLocalOf<Color?> { null }
 
 /**
  * 片名 / Hero 标题的宋体（设计稿 2.4：思源宋体 Heavy）。思源宋体未随包分发，
@@ -155,78 +159,104 @@ private fun ColorScheme.pureBlack(): ColorScheme = copy(
     surfaceDim = Color.Black,
 )
 
-/** 单个颜色角色按同一套动画过渡；所有角色共用一个 spec，整个方案才会同步收敛。 */
-@Composable
-private fun animateRole(target: Color, spec: AnimationSpec<Color>, label: String): Color =
-    animateColorAsState(targetValue = target, animationSpec = spec, label = label).value
+/** 决定整套配色的全部输入；[seed] 只在「封面取色」时有意义，其它来源固定成品牌色，不为用不上的种子色重算。 */
+private data class SchemeKey(val source: ColorSource, val palette: PaletteChoice, val pureBlack: Boolean, val dark: Boolean, val seed: Color)
+
+/** 正在用的配色。[applied] 是它对应的输入；过渡到一半被打断时是 null，下次一定重新走完。 */
+private class SchemeHolder(key: SchemeKey, scheme: ColorScheme) {
+    var applied: SchemeKey? = key
+    var scheme by mutableStateOf(scheme)
+}
 
 /**
- * 种子色变化时插值整套 ColorScheme（设计稿 2.1：低刚度弹簧约 500 ms，不出现硬切）。
- * 减少动效时改为 150 ms 淡变；其它情况（首帧）[animateColorAsState] 直接取目标色，不做动画。
+ * 当前配色。M3 的配色是 static CompositionLocal，每换一次实例整棵界面树都要重组一遍（中端机上几十毫秒），
+ * 所以过渡不逐帧插值：
+ * - 封面种子色变了：等手停下来（[UserInput.awaitQuiet]）再换，后台线程算好，中间只垫一档过渡色；
+ * - 用户在设置里改外观、系统切深浅色：不等，立即换（深浅色互换不垫过渡色）；
+ * - 电视与减少动效（[direct]）：一次换到位。
  */
 @Composable
-fun animateColorScheme(target: ColorScheme, reduceMotion: Boolean = LocalReduceMotion.current): ColorScheme {
-    // StiffnessLow（200）配无回弹阻尼，视觉上约 500 ms 收敛；颜色类效果不过冲（设计稿 2.5）。
-    val spec: AnimationSpec<Color> =
-        if (reduceMotion) {
-            tween(durationMillis = 150)
-        } else {
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessLow,
-            )
-        }
-    return target.copy(
-        primary = animateRole(target.primary, spec, "primary"),
-        onPrimary = animateRole(target.onPrimary, spec, "onPrimary"),
-        primaryContainer = animateRole(target.primaryContainer, spec, "primaryContainer"),
-        onPrimaryContainer = animateRole(target.onPrimaryContainer, spec, "onPrimaryContainer"),
-        inversePrimary = animateRole(target.inversePrimary, spec, "inversePrimary"),
-        secondary = animateRole(target.secondary, spec, "secondary"),
-        onSecondary = animateRole(target.onSecondary, spec, "onSecondary"),
-        secondaryContainer = animateRole(target.secondaryContainer, spec, "secondaryContainer"),
-        onSecondaryContainer = animateRole(target.onSecondaryContainer, spec, "onSecondaryContainer"),
-        tertiary = animateRole(target.tertiary, spec, "tertiary"),
-        onTertiary = animateRole(target.onTertiary, spec, "onTertiary"),
-        tertiaryContainer = animateRole(target.tertiaryContainer, spec, "tertiaryContainer"),
-        onTertiaryContainer = animateRole(target.onTertiaryContainer, spec, "onTertiaryContainer"),
-        background = animateRole(target.background, spec, "background"),
-        onBackground = animateRole(target.onBackground, spec, "onBackground"),
-        surface = animateRole(target.surface, spec, "surface"),
-        onSurface = animateRole(target.onSurface, spec, "onSurface"),
-        surfaceVariant = animateRole(target.surfaceVariant, spec, "surfaceVariant"),
-        onSurfaceVariant = animateRole(target.onSurfaceVariant, spec, "onSurfaceVariant"),
-        surfaceTint = animateRole(target.surfaceTint, spec, "surfaceTint"),
-        inverseSurface = animateRole(target.inverseSurface, spec, "inverseSurface"),
-        inverseOnSurface = animateRole(target.inverseOnSurface, spec, "inverseOnSurface"),
-        error = animateRole(target.error, spec, "error"),
-        onError = animateRole(target.onError, spec, "onError"),
-        errorContainer = animateRole(target.errorContainer, spec, "errorContainer"),
-        onErrorContainer = animateRole(target.onErrorContainer, spec, "onErrorContainer"),
-        outline = animateRole(target.outline, spec, "outline"),
-        outlineVariant = animateRole(target.outlineVariant, spec, "outlineVariant"),
-        scrim = animateRole(target.scrim, spec, "scrim"),
-        surfaceBright = animateRole(target.surfaceBright, spec, "surfaceBright"),
-        surfaceDim = animateRole(target.surfaceDim, spec, "surfaceDim"),
-        surfaceContainer = animateRole(target.surfaceContainer, spec, "surfaceContainer"),
-        surfaceContainerHigh = animateRole(target.surfaceContainerHigh, spec, "surfaceContainerHigh"),
-        surfaceContainerHighest = animateRole(target.surfaceContainerHighest, spec, "surfaceContainerHighest"),
-        surfaceContainerLow = animateRole(target.surfaceContainerLow, spec, "surfaceContainerLow"),
-        surfaceContainerLowest = animateRole(target.surfaceContainerLowest, spec, "surfaceContainerLowest"),
-        primaryFixed = animateRole(target.primaryFixed, spec, "primaryFixed"),
-        primaryFixedDim = animateRole(target.primaryFixedDim, spec, "primaryFixedDim"),
-        onPrimaryFixed = animateRole(target.onPrimaryFixed, spec, "onPrimaryFixed"),
-        onPrimaryFixedVariant = animateRole(target.onPrimaryFixedVariant, spec, "onPrimaryFixedVariant"),
-        secondaryFixed = animateRole(target.secondaryFixed, spec, "secondaryFixed"),
-        secondaryFixedDim = animateRole(target.secondaryFixedDim, spec, "secondaryFixedDim"),
-        onSecondaryFixed = animateRole(target.onSecondaryFixed, spec, "onSecondaryFixed"),
-        onSecondaryFixedVariant = animateRole(target.onSecondaryFixedVariant, spec, "onSecondaryFixedVariant"),
-        tertiaryFixed = animateRole(target.tertiaryFixed, spec, "tertiaryFixed"),
-        tertiaryFixedDim = animateRole(target.tertiaryFixedDim, spec, "tertiaryFixedDim"),
-        onTertiaryFixed = animateRole(target.onTertiaryFixed, spec, "onTertiaryFixed"),
-        onTertiaryFixedVariant = animateRole(target.onTertiaryFixedVariant, spec, "onTertiaryFixedVariant"),
+private fun rememberColorScheme(context: Context, settings: AppSettings, dark: Boolean, seed: Color, direct: Boolean): ColorScheme {
+    val key = SchemeKey(
+        settings.colorSource, settings.palette, settings.pureBlack, dark,
+        if (settings.colorSource == ColorSource.Cover) seed else BrandSeed,
     )
+    val holder = remember(context) { SchemeHolder(key, appColorScheme(context, settings, dark, seed)) }
+    LaunchedEffect(holder, key) {
+        val applied = holder.applied
+        if (applied == key) return@LaunchedEffect
+        if (applied?.copy(seed = key.seed) == key) UserInput.awaitQuiet(SeedQuietMs)
+        val target = withContext(Dispatchers.Default) { appColorScheme(context, settings, dark, seed) }
+        holder.applied = null
+        // 深浅色互换时中间色是一片灰底灰字，不垫过渡
+        if (!direct && applied?.dark == dark) {
+            holder.scheme = lerpColorScheme(holder.scheme, target, .5f)
+            delay(SeedStepMs)
+        }
+        holder.scheme = target
+        holder.applied = key
+    }
+    return holder.scheme
 }
+
+/** 换封面种子色之前要求的安静时间：一次甩动滚动、连续按方向键都不会被打断。 */
+private const val SeedQuietMs = 800L
+
+/** 过渡色停留的时间：给它那次重组留够空闲，下一次换色不会叠在同一帧。 */
+private const val SeedStepMs = 120L
+
+/** 两套配色之间按 [t] 插值。 */
+internal fun lerpColorScheme(from: ColorScheme, to: ColorScheme, t: Float): ColorScheme =
+    to.copy(
+        primary = lerp(from.primary, to.primary, t),
+        onPrimary = lerp(from.onPrimary, to.onPrimary, t),
+        primaryContainer = lerp(from.primaryContainer, to.primaryContainer, t),
+        onPrimaryContainer = lerp(from.onPrimaryContainer, to.onPrimaryContainer, t),
+        inversePrimary = lerp(from.inversePrimary, to.inversePrimary, t),
+        secondary = lerp(from.secondary, to.secondary, t),
+        onSecondary = lerp(from.onSecondary, to.onSecondary, t),
+        secondaryContainer = lerp(from.secondaryContainer, to.secondaryContainer, t),
+        onSecondaryContainer = lerp(from.onSecondaryContainer, to.onSecondaryContainer, t),
+        tertiary = lerp(from.tertiary, to.tertiary, t),
+        onTertiary = lerp(from.onTertiary, to.onTertiary, t),
+        tertiaryContainer = lerp(from.tertiaryContainer, to.tertiaryContainer, t),
+        onTertiaryContainer = lerp(from.onTertiaryContainer, to.onTertiaryContainer, t),
+        background = lerp(from.background, to.background, t),
+        onBackground = lerp(from.onBackground, to.onBackground, t),
+        surface = lerp(from.surface, to.surface, t),
+        onSurface = lerp(from.onSurface, to.onSurface, t),
+        surfaceVariant = lerp(from.surfaceVariant, to.surfaceVariant, t),
+        onSurfaceVariant = lerp(from.onSurfaceVariant, to.onSurfaceVariant, t),
+        surfaceTint = lerp(from.surfaceTint, to.surfaceTint, t),
+        inverseSurface = lerp(from.inverseSurface, to.inverseSurface, t),
+        inverseOnSurface = lerp(from.inverseOnSurface, to.inverseOnSurface, t),
+        error = lerp(from.error, to.error, t),
+        onError = lerp(from.onError, to.onError, t),
+        errorContainer = lerp(from.errorContainer, to.errorContainer, t),
+        onErrorContainer = lerp(from.onErrorContainer, to.onErrorContainer, t),
+        outline = lerp(from.outline, to.outline, t),
+        outlineVariant = lerp(from.outlineVariant, to.outlineVariant, t),
+        scrim = lerp(from.scrim, to.scrim, t),
+        surfaceBright = lerp(from.surfaceBright, to.surfaceBright, t),
+        surfaceDim = lerp(from.surfaceDim, to.surfaceDim, t),
+        surfaceContainer = lerp(from.surfaceContainer, to.surfaceContainer, t),
+        surfaceContainerHigh = lerp(from.surfaceContainerHigh, to.surfaceContainerHigh, t),
+        surfaceContainerHighest = lerp(from.surfaceContainerHighest, to.surfaceContainerHighest, t),
+        surfaceContainerLow = lerp(from.surfaceContainerLow, to.surfaceContainerLow, t),
+        surfaceContainerLowest = lerp(from.surfaceContainerLowest, to.surfaceContainerLowest, t),
+        primaryFixed = lerp(from.primaryFixed, to.primaryFixed, t),
+        primaryFixedDim = lerp(from.primaryFixedDim, to.primaryFixedDim, t),
+        onPrimaryFixed = lerp(from.onPrimaryFixed, to.onPrimaryFixed, t),
+        onPrimaryFixedVariant = lerp(from.onPrimaryFixedVariant, to.onPrimaryFixedVariant, t),
+        secondaryFixed = lerp(from.secondaryFixed, to.secondaryFixed, t),
+        secondaryFixedDim = lerp(from.secondaryFixedDim, to.secondaryFixedDim, t),
+        onSecondaryFixed = lerp(from.onSecondaryFixed, to.onSecondaryFixed, t),
+        onSecondaryFixedVariant = lerp(from.onSecondaryFixedVariant, to.onSecondaryFixedVariant, t),
+        tertiaryFixed = lerp(from.tertiaryFixed, to.tertiaryFixed, t),
+        tertiaryFixedDim = lerp(from.tertiaryFixedDim, to.tertiaryFixedDim, t),
+        onTertiaryFixed = lerp(from.onTertiaryFixed, to.onTertiaryFixed, t),
+        onTertiaryFixedVariant = lerp(from.onTertiaryFixedVariant, to.onTertiaryFixedVariant, t),
+    )
 
 /** 布局模式 → 是否按电视排版。 */
 fun isTvLayout(context: Context, mode: LayoutMode): Boolean = when (mode) {
@@ -264,11 +294,7 @@ fun MyBoxTheme(settings: AppSettings, coverSeed: Color? = null, content: @Compos
     val tv = isTvLayout(context, settings.layoutMode)
     val dark = useDarkTheme(settings, tv, isSystemInDarkTheme())
     val seed = coverSeed ?: settings.coverSeed?.let { Color(it) } ?: BrandSeed
-    val target = remember(context, settings.colorSource, settings.palette, settings.pureBlack, dark, seed) {
-        appColorScheme(context, settings, dark, seed)
-    }
-    // 种子色（或深浅色、色板）变化时整套配色弹簧过渡；减少动效只剩 150 ms 淡变。
-    val scheme = animateColorScheme(target, settings.reduceMotion)
+    val scheme = rememberColorScheme(context, settings, dark, seed, direct = tv || settings.reduceMotion)
     val base = LocalDensity.current
     val density = remember(base, settings.uiScale, tv) {
         // 电视以 960 × 540 dp 为画布，正文不小于 16 dp：sp 额外 ×1.25，用户 uiScale 仍然叠加。

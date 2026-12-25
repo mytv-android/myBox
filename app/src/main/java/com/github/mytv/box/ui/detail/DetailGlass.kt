@@ -60,7 +60,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicator
+import com.github.mytv.box.ui.components.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -126,6 +126,7 @@ import com.github.mytv.box.ui.theme.FrostLevel
 import com.github.mytv.box.ui.theme.GlassLevel
 import com.github.mytv.box.ui.theme.PanelShape
 import com.github.mytv.box.ui.theme.Space
+import com.github.mytv.box.ui.theme.blurSource
 import com.github.mytv.box.ui.theme.frosted
 import com.github.mytv.box.ui.theme.glass
 import com.github.mytv.box.ui.theme.glassOver
@@ -135,11 +136,10 @@ import com.github.mytv.box.ui.vod.VodCard
 import com.github.mytv.box.ui.vod.latencyText
 import com.github.mytv.box.ui.vod.remarksLabel
 import com.github.mytv.box.ui.vod.scoreOf
-import com.github.mytv.box.ui.vod.shimmerBrush
+import com.github.mytv.box.ui.vod.rememberShimmer
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.vod.vodPosterSharedElement
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -261,7 +261,7 @@ internal fun PhoneDetail(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().hazeSource(pageHaze)) {
+        Box(Modifier.fillMaxSize().blurSource(pageHaze)) {
             AmbientBackdrop(pic, Modifier.fillMaxSize(), AmbientShade.Deep)
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 48.dp + navBottom)) {
                 item(key = "hero", contentType = "hero") {
@@ -318,7 +318,7 @@ private fun HeroBackdrop(pic: String?, sharedId: String?, haze: HazeState?, ligh
     val surface = MaterialTheme.colorScheme.surface
     Box(
         modifier
-            .then(if (haze != null) Modifier.hazeSource(haze) else Modifier)
+            .then(if (haze != null) Modifier.blurSource(haze) else Modifier)
             .then(if (sharedId != null) Modifier.vodPosterSharedElement(sharedId) else Modifier)
             .heroFade(),
     ) {
@@ -739,12 +739,12 @@ private fun StickyBar(d: VodDetail, record: VodRecord?, line: PlayLine?, haze: H
 /** 加载中：播放按钮与四个次要操作的骨架。 */
 @Composable
 private fun HeroActionsSkeleton(modifier: Modifier = Modifier) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier) {
-        SkeletonBox(Modifier.fillMaxWidth().height(56.dp), brush, 28)
+        SkeletonBox(Modifier.fillMaxWidth().height(56.dp), shimmer, 28)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(4) { SkeletonBox(Modifier.weight(1f).height(64.dp), brush, 20) }
+            repeat(4) { SkeletonBox(Modifier.weight(1f).height(64.dp), shimmer, 20) }
         }
     }
 }
@@ -752,15 +752,15 @@ private fun HeroActionsSkeleton(modifier: Modifier = Modifier) {
 /** 加载中：选集面板的骨架。 */
 @Composable
 private fun EpisodePanelSkeleton(modifier: Modifier = Modifier) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier.fillMaxWidth().glass(EpisodePanelShape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            repeat(3) { SkeletonBox(Modifier.width(84.dp).height(20.dp), brush, 10) }
+            repeat(3) { SkeletonBox(Modifier.width(84.dp).height(20.dp), shimmer, 10) }
         }
         Spacer(Modifier.height(4.dp))
         repeat(3) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                repeat(5) { SkeletonBox(Modifier.weight(1f).height(50.dp), brush, 16) }
+                repeat(5) { SkeletonBox(Modifier.weight(1f).height(50.dp), shimmer, 16) }
             }
         }
     }

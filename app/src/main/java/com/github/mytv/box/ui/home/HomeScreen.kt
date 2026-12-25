@@ -254,8 +254,8 @@ private fun HomeReady(
     val discover by dvm.ui.collectAsStateWithLifecycle()
     val saved by remember { container.settings.settings.map { it.homeChannels }.distinctUntilChanged() }
         .collectAsStateWithLifecycle<List<String>?>(null)
-    val channels = buildChannels(saved, ui.classes)
-    val ids = channels.map { it.id }
+    val channels = remember(saved, ui.classes) { buildChannels(saved, ui.classes) }
+    val ids = remember(channels) { channels.map { it.id } }
     var channelId by rememberSaveable { mutableStateOf(HomeChannels.REC) }
     // 当前频道被删掉、或换了站点后没有这个分类：回到推荐
     LaunchedEffect(ids) { if (channelId !in ids) channelId = HomeChannels.REC }
@@ -300,15 +300,18 @@ private fun HomeReady(
     val showCatalogDetail: (CatalogItem) -> Unit = { item ->
         if (tv) open(CatalogDetailRoute(item)) else detail = item
     }
-    val actions = CatalogActions(
-        onDetail = showCatalogDetail,
-        onGenre = { genre = it },
-        onList = { listSection = it },
-        onCalendar = { calendar = it },
-        onSearch = searchInSources,
-        onHero = { dvm.loadHeroIntro(it) },
-        onManage = { tab -> manager = tab },
-    )
+    // 同一个实例一直用：它传给首页每一行，每次重组都新建的话所有行都跳不过
+    val actions = remember(showCatalogDetail, searchInSources, dvm) {
+        CatalogActions(
+            onDetail = showCatalogDetail,
+            onGenre = { genre = it },
+            onList = { listSection = it },
+            onCalendar = { calendar = it },
+            onSearch = searchInSources,
+            onHero = { dvm.loadHeroIntro(it) },
+            onManage = { tab -> manager = tab },
+        )
+    }
 
     LaunchedEffect(vm) {
         vm.events.collect { e ->
@@ -486,8 +489,9 @@ fun ContinueCard(r: VodRecord, modifier: Modifier = Modifier, onClick: () -> Uni
         }
         if (!tv) {
             if (r.durationMs > 0) {
+                // 波浪不流动：这是观看进度，不是正在进行的任务；一直流动的话首页静止时也要以 60 帧重画
                 LinearWavyProgressIndicator(
-                    progress = { r.progressFraction },
+                    progress = { r.progressFraction }, waveSpeed = 0.dp,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(10.dp),
                     color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.secondaryContainer,
                 )

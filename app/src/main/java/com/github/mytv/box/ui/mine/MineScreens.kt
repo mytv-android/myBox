@@ -123,6 +123,7 @@ import com.github.mytv.box.ui.remote.NearbyTvsRoute
 import com.github.mytv.box.ui.remote.ReceivedLogRoute
 import com.github.mytv.box.ui.remote.RemoteMineSection
 import com.github.mytv.box.ui.remote.RemoteManageRoute
+import com.github.mytv.box.ui.theme.blurSource
 import com.github.mytv.box.ui.theme.glassSegment
 import com.github.mytv.box.ui.theme.AmbientBackdrop
 import com.github.mytv.box.ui.theme.FrostLevel
@@ -139,7 +140,6 @@ import com.github.mytv.box.ui.vod.latencyText
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.vod.widthClass
 import com.github.mytv.box.update.UpdateUiState
-import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -254,7 +254,7 @@ private fun MinePhone(
             ) { padding ->
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().hazeSource(haze),
+                    modifier = Modifier.fillMaxSize().blurSource(haze),
                     contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp + LocalBottomBarInset.current),
                 ) {
                     item { IdentityRow(data.deviceName, Modifier.padding(horizontal = Space.Page).padding(top = 4.dp)) }

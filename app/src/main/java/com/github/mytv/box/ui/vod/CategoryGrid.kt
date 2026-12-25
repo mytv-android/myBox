@@ -45,7 +45,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
+import com.github.mytv.box.ui.components.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.mytv.box.tvbox.VodFilter
 import com.github.mytv.box.tvbox.VodItem
+import com.github.mytv.box.ui.components.ListTypes
+import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.home.CategoryState
 import com.github.mytv.box.ui.home.KeyHint
 import com.github.mytv.box.ui.home.isSort
@@ -92,6 +94,8 @@ fun gridCellsFor(style: CardStyle, list: Boolean = style.isList): GridCells {
         else -> GridCells.Adaptive(if (tv) 150.dp else if (wide) 128.dp else 104.dp)
     }
 }
+
+private val ListCardStyle = CardStyle("list", 16f / 9f)
 
 /** 一页条目里声明的 style（站点级 style 由爬虫带在条目上）。 */
 fun styleOf(items: List<VodItem>): CardStyle = CardStyle.of(items.firstOrNull { it.style != null }?.style)
@@ -135,7 +139,7 @@ fun CategoryPane(
     val defaults = remember(groups) { filterDefaults(groups) }
     // 排序组放到面板最后一组（设计稿 S06）
     val ordered = remember(groups) { groups.filterNot { it.isSort } + groups.filter { it.isSort } }
-    val style = styleOf(state.items)
+    val style = remember(state.items) { styleOf(state.items) }
     // 0 = 跟随站点 style，1 = 网格，2 = 列表；每个分类页各自记住（设计稿 S06「网格 / 列表切换」）
     var viewMode by rememberSaveable { mutableStateOf(0) }
     val autoList = forceList ?: style.isList
@@ -189,6 +193,7 @@ fun CategoryPane(
                     horizontalArrangement = Arrangement.spacedBy(if (tv) 20.dp else 12.dp),
                     verticalArrangement = Arrangement.spacedBy(if (list) 4.dp else 16.dp),
                     modifier = Modifier.fillMaxSize(),
+                    cacheWindow = ListWindows.Grid,
                 ) {
                     // 页头（文件夹页的面包屑等）排在分类标题前面
                     header?.invoke(this)
@@ -241,8 +246,8 @@ fun CategoryPane(
                             if (state.error != null) item(span = { GridItemSpan(maxLineSpan) }, key = "#refreshError") {
                                 InlineError("这个分类没刷新出来", state.error, onRetry)
                             }
-                            itemsIndexed(state.items, key = { i, it -> "${it.vodId}#$i" }) { _, item ->
-                                VodCard(item, onClick = { onItem(item) }, style = if (list) CardStyle("list", 16f / 9f) else style)
+                            itemsIndexed(state.items, key = { i, it -> "${it.vodId}#$i" }, contentType = { _, _ -> if (list) "vodList" else ListTypes.VodCard }) { _, item ->
+                                VodCard(item, onClick = { onItem(item) }, style = if (list) ListCardStyle else style)
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "#footer") {
                                 PagingFooter(state, onLoadMore)

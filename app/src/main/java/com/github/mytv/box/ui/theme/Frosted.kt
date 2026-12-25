@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
@@ -45,8 +46,15 @@ private fun frostStyle(level: FrostLevel, color: Color) = when (level) {
 }
 
 /** 实时模糊依赖 RenderEffect，只在 Android 12 起、且「模糊材质」打开时生效（电视默认关闭，设计稿 S18）。 */
-private val blurAvailable: Boolean
+internal val blurAvailable: Boolean
     @Composable get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalBlurEnabled.current
+
+/**
+ * 把这块内容登记成 [state] 的模糊源。只在真的会做实时模糊时才登记：`hazeSource` 会把整块内容多录一层，
+ * 还要跟踪它的位置，Android 11 及以下、或关掉「模糊材质」时没有人用这一层，白白占用每一帧的时间和显存。
+ */
+@Composable
+fun Modifier.blurSource(state: HazeState): Modifier = if (blurAvailable) this.hazeSource(state) else this
 
 /**
  * 浮在内容上的层（顶栏、标签栏）用 Haze 磨砂，让下面的海报颜色透上来（设计稿 2.2）。

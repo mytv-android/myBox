@@ -8,6 +8,7 @@ import android.util.Log
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.bitmapFactoryMaxParallelism
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.github.mytv.box.diag.AppLog
@@ -56,6 +57,8 @@ class MyBoxApplication : Application(), SingletonImageLoader.Factory {
                 add(CoverImageInterceptor)
             }
             .crossfade(true)
+            // 海报解码放一半的核：四核盒子上同时解四张会把主线程和渲染线程挤掉，滚动就掉帧
+            .bitmapFactoryMaxParallelism((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4))
             .build()
 
     /** 海报地址可能带 `@Referer=…` 防盗链后缀（规范 §8.6），图片客户端负责剥掉后缀并补上请求头。 */

@@ -294,7 +294,7 @@ private fun DownloadLine(t: DownloadTask) {
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
             }
-            LinearWavyProgressIndicator(progress = { t.progress }, modifier = Modifier.fillMaxWidth().height(6.dp))
+            LinearWavyProgressIndicator(progress = { t.progress }, waveSpeed = downloadWave(t), modifier = Modifier.fillMaxWidth().height(6.dp))
         }
     }
 }
@@ -451,7 +451,7 @@ private fun TvOverview(data: MineData, free: Long, open: (NavKey) -> Unit) {
                                 )
                                 Text(downloadStatus(t), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
-                            LinearWavyProgressIndicator(progress = { t.progress }, modifier = Modifier.fillMaxWidth().height(6.dp))
+                            LinearWavyProgressIndicator(progress = { t.progress }, waveSpeed = downloadWave(t), modifier = Modifier.fillMaxWidth().height(6.dp))
                         }
                     }
                 }

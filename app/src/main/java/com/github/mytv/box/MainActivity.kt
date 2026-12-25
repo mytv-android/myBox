@@ -6,14 +6,18 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
@@ -25,6 +29,7 @@ import com.github.mytv.box.data.ThemeMode
 import com.github.mytv.box.system.sanitizeStatusBarTop
 import com.github.mytv.box.ui.MyBoxApp
 import com.github.mytv.box.ui.theme.LayoutOrientation
+import com.github.mytv.box.ui.theme.UserInput
 import com.github.mytv.box.ui.theme.orientationFor
 import com.github.mytv.box.ui.theme.MyBoxTheme
 import com.github.mytv.box.ui.theme.appColorScheme
@@ -86,10 +91,11 @@ class MainActivity : ComponentActivity() {
                 LayoutOrientation.base = orientation
             }
             LaunchedEffect(settings.themeMode) { syncAppNightMode(settings.themeMode) }
-            MyBoxTheme(settings) {
-                // 之后在设置里换了外观，窗口底色跟着换（转场、键盘弹出时露出来的就是它）
+            val coverSeed by container.settings.coverSeed.collectAsStateWithLifecycle()
+            MyBoxTheme(settings, coverSeed?.let { Color(it) }) {
+                // 窗口底色就是整个界面的底（页面自己不再铺一层 surface），换主题色时在同一帧里跟着换
                 val surface = MaterialTheme.colorScheme.surface
-                LaunchedEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
+                SideEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
                 MyBoxApp(container, startInLive = coldStart && start.startInLive)
             }
         }
@@ -101,8 +107,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // 记下最近一次操作的时间：换主题色这类整树重组的事等手停下来再做（[UserInput]）
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        UserInput.mark()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        UserInput.mark()
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onStop() {
         super.onStop()
+        appContainer.run { appScope.launch { settings.persistCoverSeed() } }
         // 切到后台：桌面小组件、长按图标、电视「继续观看」行立刻换成最新的观看进度
         appContainer.systemEntries.refreshNow()
     }

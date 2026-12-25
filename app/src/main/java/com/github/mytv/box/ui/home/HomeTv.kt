@@ -40,11 +40,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +62,8 @@ import com.github.mytv.box.data.DiscoverProvider
 import com.github.mytv.box.data.HomeChannels
 import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.tvbox.VodClass
+import com.github.mytv.box.ui.components.ListTypes
+import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.discover.AiringRow
 import com.github.mytv.box.ui.discover.DiscoverFooter
 import com.github.mytv.box.ui.discover.DiscoverUiState
@@ -80,6 +85,8 @@ import com.github.mytv.box.vod.catalog.CatalogItem
 import com.github.mytv.box.vod.catalog.CatalogLayout
 import com.github.mytv.box.vod.catalog.boardId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 
 /** 焦点所在条目：背景大图与左上的片名信息跟着它走。 */
 private data class TvFocus(val title: String, val pic: String?, val meta: String, val extra: String?, val desc: String? = null)
@@ -109,18 +116,22 @@ internal fun TvHome(
     actions: CatalogActions,
 ) {
     val current = channels.firstOrNull { it.id == channelId } ?: HomeChannel.Rec
-    var focused by remember(site.key) { mutableStateOf<TvFocus?>(null) }
-    var backdrop by remember(site.key) { mutableStateOf<TvFocus?>(null) }
-    // 换频道时背景回到这个频道的第一张
-    LaunchedEffect(current.id) { focused = null; backdrop = null }
+    // 焦点条目不放进组合状态：每按一下方向键都会变，读它的整页就要跟着重组。换频道、换站点时背景回到第一张
+    val focused = remember(site.key, current.id) { MutableStateFlow<TvFocus?>(null) }
+    var backdrop by remember(site.key, current.id) { mutableStateOf<TvFocus?>(null) }
     // 每个站点 / 频道各自保留滚动位置（设计稿 S04 撤销切换时回到原位置、S06 分类之间保留各自的滚动位置）
     val listStates = remember { HashMap<String, LazyListState>() }
     val gridStates = remember { HashMap<String, LazyGridState>() }
     // 分类筛选面板：默认收起，展开状态本次会话记住（设计稿 S06 电视）
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(focused) { delay(300); backdrop = focused }
+    LaunchedEffect(focused) {
+        focused.collectLatest {
+            delay(300)
+            backdrop = it
+        }
+    }
     val context = LocalContext.current
-    // 设计稿 S03 电视：焦点停留 300 ms、背景换图后，按当前海报换主题色
+    // 设计稿 S03 电视：焦点停留 300 ms、背景换图后，按当前海报换主题色（真正换色还要等按键停下来，见 MyBoxTheme）
     LaunchedEffect(backdrop?.pic) { applyCoverSeed(container, context, backdrop?.pic) }
     val firstFocus = remember { FocusRequester() }
     // 首次进入（每个站点一次）把焦点放到第一张卡片上；之后在频道行里来回切不再抢焦点
@@ -140,12 +151,9 @@ internal fun TvHome(
     }
     val surface = MaterialTheme.colorScheme.surface
 
-    Box(Modifier.fillMaxSize().background(surface)) {
+    Box(Modifier.fillMaxSize()) {
         if (shown?.pic != null) {
-            // 设计稿 S03 电视：背景大图铺满全屏，左下两层渐变压暗，内容区不压控件
-            AsyncImage(shown.pic, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to surface.copy(alpha = .92f), 0.45f to surface.copy(alpha = .4f), 0.75f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 0.6f to surface.copy(alpha = .8f), 1f to surface)))
+            TvBackdrop(shown.pic, surface)
         } else if (rec) {
             // 没有 Hero、也没有壁纸时（或用户在设置里关掉壁纸）：用封面取色的渐变，不铺纯表面色（设计稿 S05）
             Box(
@@ -178,7 +186,7 @@ internal fun TvHome(
                     tags = tags,
                     onTag = onTag,
                     actions = actions,
-                    onFocusItem = { focused = it },
+                    onFocusItem = { focused.value = it },
                 )
                 is HomeChannel.SiteClass -> TvClassPane(
                     ui, vm, site, current.cls, open, openPanel, gridStates, filtersOpen,
@@ -195,6 +203,31 @@ internal fun TvHome(
             }
         }
     }
+}
+
+/**
+ * 设计稿 S03 电视：背景大图铺满全屏，左下两层渐变压暗，内容区不压控件。
+ * 底色、大图和两层渐变先合成到一张离屏图层：前面的列表滚动、焦点缩放时整屏每帧都要重画，
+ * 不合成的话电视盒子的 GPU 每帧要把全屏填四遍，合成后只贴一张图。
+ */
+@Composable
+private fun TvBackdrop(picture: String, surface: Color) {
+    val scrim = remember(surface) {
+        listOf(
+            Brush.horizontalGradient(0f to surface.copy(alpha = .92f), 0.45f to surface.copy(alpha = .4f), 0.75f to Color.Transparent),
+            Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Transparent, 0.6f to surface.copy(alpha = .8f), 1f to surface),
+        )
+    }
+    AsyncImage(
+        picture, null, contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawRect(surface)
+                drawContent()
+                scrim.forEach { drawRect(it) }
+            },
+    )
 }
 
 /** 推荐频道顶部：焦点条目的片名、信息与简介（设计稿 S03 电视 hero-info）。 */
@@ -229,7 +262,7 @@ private fun TvChannelRow(
         verticalAlignment = Alignment.CenterVertically,
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
-        items(channels, key = { it.id }) { ch -> TvChannelTab(ch, ch.id == selected) { onSelect(ch.id) } }
+        items(channels, key = { it.id }, contentType = { ListTypes.Chip }) { ch -> TvChannelTab(ch, ch.id == selected) { onSelect(ch.id) } }
         item(key = "#manage") {
             TvPill(selected = false, onClick = onManage, onFocused = {}) {
                 Icon(Icons.Rounded.GridView, "频道管理", Modifier.size(20.dp))
@@ -303,7 +336,8 @@ private fun TvRecContent(
     actions: CatalogActions,
     onFocusItem: (TvFocus) -> Unit,
 ) {
-    val catalogRows = recCatalogRows(discover, heroIsCatalog = false)
+    val catalogRows = remember(discover.prefs, discover.snapshot) { recCatalogRows(discover, heroIsCatalog = false) }
+    val rows = remember(ui.homeItems) { ui.homeItems.chunked(12) }
     when {
         ui.homeLoading && ui.homeItems.isEmpty() -> HomeSkeleton(heroHeight = 0)
         // 整页都拿不到内容：电视也显示整页错误，而不是只剩一行错误 + 空推荐（设计稿 S03 / S20）
@@ -320,13 +354,14 @@ private fun TvRecContent(
             Modifier.fillMaxSize(),
             state = listState,
             contentPadding = PaddingValues(top = 12.dp, bottom = 27.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+            cacheWindow = ListWindows.shelves(tv = true),
         ) {
             if (ui.homeError != null) item { InlineError("「${site.name}」首页没加载出来", ui.homeError, vm::retryHome) }
-            if (continueList.isNotEmpty()) item {
+            if (continueList.isNotEmpty()) item(contentType = ListTypes.LandscapeCard) {
                 Column {
                     Text("继续观看", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-                        itemsIndexed(continueList, key = { _, r -> r.id }) { i, r ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp), cacheWindow = ListWindows.row(true)) {
+                        itemsIndexed(continueList, key = { _, r -> r.id }, contentType = { _, _ -> ListTypes.LandscapeCard }) { i, r ->
                             ContinueCard(
                                 r, Modifier.width(260.dp), onClick = { resume(open, r) },
                                 onLongClick = { open(DetailRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic)) },
@@ -337,9 +372,8 @@ private fun TvRecContent(
                     }
                 }
             }
-            val rows = ui.homeItems.chunked(12)
             rows.forEachIndexed { ri, row ->
-                item(key = "row#$ri") {
+                item(key = "row#$ri", contentType = "vodRow") {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
                             Text(if (ri == 0) ui.recTitle ?: "热播推荐" else "更多推荐", style = MaterialTheme.typography.titleMedium)
@@ -348,9 +382,9 @@ private fun TvRecContent(
                                 RowSourceTag(site.name, catalog = false)
                             }
                         }
-                        val style = styleOf(row).let { if (it.isList) CardStyle.Default else it }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)) {
-                            itemsIndexed(row, key = { i, it -> "${it.vodId}#$i" }) { i, item ->
+                        val style = remember(row) { styleOf(row).let { if (it.isList) CardStyle.Default else it } }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp), cacheWindow = ListWindows.row(true)) {
+                            itemsIndexed(row, key = { i, it -> "${it.vodId}#$i" }, contentType = { _, _ -> ListTypes.VodCard }) { i, item ->
                                 val w = if (style.ratio >= 1.2f) 260.dp else if (style.isOval) 130.dp else 150.dp
                                 Box(
                                     Modifier.width(w)
@@ -367,7 +401,7 @@ private fun TvRecContent(
                 }
             }
             HomeChannels.recBoards.forEach { def ->
-                item(key = "board:${def.id}") {
+                item(key = "board:${def.id}", contentType = "board") {
                     DoubanBoardRow(
                         def = def, tag = tags.tagOf(def), board = discover.boards[boardId(def.type, tags.tagOf(def))],
                         tv = true, onTag = { onTag(def, it) }, onItem = actions.onDetail, onMore = actions.onList,
@@ -375,7 +409,7 @@ private fun TvRecContent(
                 }
             }
             catalogRows.forEach { section ->
-                item(key = "cat:${section.id}") {
+                item(key = "cat:${section.id}", contentType = section.layout) {
                     val onMore = { actions.onList(section) }
                     val tag: @Composable () -> Unit = { RowSourceTag(sectionSource(section.id), catalog = true) }
                     when (section.layout) {
@@ -391,7 +425,7 @@ private fun TvRecContent(
                     EmptyState(Icons.Rounded.CloudOff, "这个站点没有推荐", "按上键在频道行里选一个分类浏览。", tone = Tone.Neutral)
                 }
             }
-            if (discover.prefs.enabled) item(key = "footer") {
+            if (discover.prefs.enabled) item(key = "footer", contentType = "footer") {
                 DiscoverFooter(
                     showTmdb = discover.prefs.providerEnabled(DiscoverProvider.Tmdb),
                     onEdit = { actions.onManage(1) },

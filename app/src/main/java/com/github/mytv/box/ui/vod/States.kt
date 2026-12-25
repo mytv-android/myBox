@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +60,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
@@ -67,6 +73,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.foundation.shape.CircleShape
@@ -292,36 +299,47 @@ fun DiagnosticsCard(lines: List<String>, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------------------------- 骨架屏
 
-/** 骨架屏的流光：一条斜向高光从左往右扫过（设计稿 S20「加载中」）。 */
+/**
+ * 骨架屏的流光：一条斜向高光从左往右扫过（设计稿 S20「加载中」）。同一屏的骨架块共用一个，一起扫。
+ * 动画值只在绘制时读：读在组合里的话，加载期间每一帧都要把整个骨架重组一遍。
+ */
+class Shimmer internal constructor(base: Color, light: Color, private val progress: State<Float>) {
+    private val brush = Brush.linearGradient(listOf(base, light, base), start = Offset.Zero, end = Offset(600f, 300f))
+
+    internal fun draw(scope: DrawScope, corner: Dp) = with(scope) {
+        val x = -600f + 1800f * progress.value
+        translate(left = x) { drawRoundRect(brush, Offset(-x, 0f), size, CornerRadius(corner.toPx())) }
+    }
+}
+
 @Composable
-fun shimmerBrush(): Brush {
+fun rememberShimmer(): Shimmer {
     // 手机上骨架也是半透明的玻璃色，透出后面的氛围底；电视保持实心
     val tv = LocalIsTv.current
     val base = MaterialTheme.colorScheme.surfaceContainerHigh.let { if (tv) it else it.copy(alpha = .5f) }
     val light = MaterialTheme.colorScheme.surfaceContainerHighest.let { if (tv) it else it.copy(alpha = .75f) }
-    val t = rememberInfiniteTransition(label = "shimmer")
-    val x by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "x")
-    val start = -600f + 1800f * x
-    return Brush.linearGradient(listOf(base, light, base), start = androidx.compose.ui.geometry.Offset(start, 0f), end = androidx.compose.ui.geometry.Offset(start + 600f, 300f))
+    val progress = rememberInfiniteTransition(label = "shimmer")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "x")
+    return remember(base, light, progress) { Shimmer(base, light, progress) }
 }
 
 @Composable
-fun SkeletonBox(modifier: Modifier, brush: Brush = shimmerBrush(), corner: Int = 12) {
-    Box(modifier.clip(RoundedCornerShape(corner.dp)).background(brush))
+fun SkeletonBox(modifier: Modifier, shimmer: Shimmer = rememberShimmer(), corner: Int = 12) {
+    Spacer(modifier.drawBehind { shimmer.draw(this, corner.dp) })
 }
 
 /** 海报网格的骨架。 */
 @Composable
 fun PosterGridSkeleton(modifier: Modifier = Modifier, columns: Int = 3, rows: Int = 3) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(rows) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(columns) {
                     Column(Modifier.weight(1f)) {
-                        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), brush)
+                        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), shimmer)
                         Spacer(Modifier.height(8.dp))
-                        SkeletonBox(Modifier.fillMaxWidth(0.7f).height(12.dp), brush, 6)
+                        SkeletonBox(Modifier.fillMaxWidth(0.7f).height(12.dp), shimmer, 6)
                     }
                 }
             }
@@ -332,17 +350,17 @@ fun PosterGridSkeleton(modifier: Modifier = Modifier, columns: Int = 3, rows: In
 /** 首页骨架：Hero + 一行继续观看 + 一行推荐。 */
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier, heroHeight: Int = 360) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SkeletonBox(Modifier.fillMaxWidth().height(heroHeight.dp), brush, 0)
+        SkeletonBox(Modifier.fillMaxWidth().height(heroHeight.dp), shimmer, 0)
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SkeletonBox(Modifier.width(96.dp).height(16.dp), brush, 6)
+            SkeletonBox(Modifier.width(96.dp).height(16.dp), shimmer, 6)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(2) { SkeletonBox(Modifier.weight(1f).aspectRatio(16f / 9f), brush) }
+                repeat(2) { SkeletonBox(Modifier.weight(1f).aspectRatio(16f / 9f), shimmer) }
             }
-            SkeletonBox(Modifier.width(120.dp).height(16.dp), brush, 6)
+            SkeletonBox(Modifier.width(120.dp).height(16.dp), shimmer, 6)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) { SkeletonBox(Modifier.weight(1f).aspectRatio(2f / 3f), brush) }
+                repeat(3) { SkeletonBox(Modifier.weight(1f).aspectRatio(2f / 3f), shimmer) }
             }
         }
     }
@@ -351,23 +369,23 @@ fun HomeSkeleton(modifier: Modifier = Modifier, heroHeight: Int = 360) {
 /** 详情页骨架：海报 + 标题 + 按钮 + 选集。 */
 @Composable
 fun DetailSkeleton(modifier: Modifier = Modifier) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row {
-            SkeletonBox(Modifier.width(120.dp).aspectRatio(2f / 3f), brush)
+            SkeletonBox(Modifier.width(120.dp).aspectRatio(2f / 3f), shimmer)
             Spacer(Modifier.width(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SkeletonBox(Modifier.width(180.dp).height(24.dp), brush, 6)
-                SkeletonBox(Modifier.width(140.dp).height(14.dp), brush, 6)
-                SkeletonBox(Modifier.width(100.dp).height(14.dp), brush, 6)
-                SkeletonBox(Modifier.width(150.dp).height(44.dp), brush, 22)
+                SkeletonBox(Modifier.width(180.dp).height(24.dp), shimmer, 6)
+                SkeletonBox(Modifier.width(140.dp).height(14.dp), shimmer, 6)
+                SkeletonBox(Modifier.width(100.dp).height(14.dp), shimmer, 6)
+                SkeletonBox(Modifier.width(150.dp).height(44.dp), shimmer, 22)
             }
         }
-        SkeletonBox(Modifier.fillMaxWidth().height(14.dp), brush, 6)
-        SkeletonBox(Modifier.fillMaxWidth(0.8f).height(14.dp), brush, 6)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(3) { SkeletonBox(Modifier.width(90.dp).height(32.dp), brush, 16) } }
+        SkeletonBox(Modifier.fillMaxWidth().height(14.dp), shimmer, 6)
+        SkeletonBox(Modifier.fillMaxWidth(0.8f).height(14.dp), shimmer, 6)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(3) { SkeletonBox(Modifier.width(90.dp).height(32.dp), shimmer, 16) } }
         repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(5) { SkeletonBox(Modifier.weight(1f).height(40.dp), brush, 10) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(5) { SkeletonBox(Modifier.weight(1f).height(40.dp), shimmer, 10) } }
         }
     }
 }
@@ -375,15 +393,15 @@ fun DetailSkeleton(modifier: Modifier = Modifier) {
 /** 列表骨架（历史、源中心）。 */
 @Composable
 fun ListSkeleton(modifier: Modifier = Modifier, rows: Int = 6) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(rows) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkeletonBox(Modifier.size(48.dp), brush, 24)
+                SkeletonBox(Modifier.size(48.dp), shimmer, 24)
                 Spacer(Modifier.width(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkeletonBox(Modifier.width(180.dp).height(14.dp), brush, 6)
-                    SkeletonBox(Modifier.width(120.dp).height(12.dp), brush, 6)
+                    SkeletonBox(Modifier.width(180.dp).height(14.dp), shimmer, 6)
+                    SkeletonBox(Modifier.width(120.dp).height(12.dp), shimmer, 6)
                 }
             }
         }

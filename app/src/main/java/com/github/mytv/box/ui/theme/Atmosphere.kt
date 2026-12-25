@@ -1,6 +1,5 @@
 package com.github.mytv.box.ui.theme
 
-import android.os.Build
 import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -28,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
@@ -100,10 +100,6 @@ val LocalOnAmbient = staticCompositionLocalOf { false }
 /** 氛围底的压暗方式：默认越往下越沉；deep 给详情这类下半屏全是内容的页面；even 是均匀压暗（折叠屏、浅色海报）。 */
 enum class AmbientShade { Normal, Deep, Even }
 
-/** 实时模糊可用：Android 12 起、且外观里的「模糊材质」打开。 */
-private val blurAvailable: Boolean
-    @Composable get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocalBlurEnabled.current
-
 /** 小图缓存：同一张封面在详情、我的、首页之间来回切时不再解码。 */
 private val ambientCache = LruCache<String, ImageBitmap>(24)
 
@@ -117,6 +113,7 @@ private val AmbientFilter: ColorFilter = ColorFilter.colorMatrix(
 
 /**
  * 氛围底（设计稿 2.2 ①）：[image] 是封面地址，空的时候画品牌色网格 [BrandMesh]。
+ * 底色、放大的封面和压暗渐变合成到一张离屏图层：它们滚动时不变，前面的内容每滚一帧只贴这一张图，不用把全屏填三遍。
  * 缩放本身就是模糊，不依赖 RenderEffect，所有 Android 版本效果一致；Android 12 起再补一层静态模糊把像素边磨平，
  * 这一层只在换封面时重画，滚动时不参与。换封面时 600 ms 交叉淡入。电视上直接是不透明表面色。
  */
@@ -128,7 +125,7 @@ fun AmbientBackdrop(image: String?, modifier: Modifier = Modifier, shade: Ambien
         return
     }
     val bitmap = rememberAmbientBitmap(image)
-    Box(modifier.fillMaxSize().background(surface)) {
+    Box(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.background(surface)) {
         Crossfade(bitmap, animationSpec = tween(600), label = "ambient") { bmp ->
             if (bmp == null) {
                 BrandMesh(Modifier.fillMaxSize())

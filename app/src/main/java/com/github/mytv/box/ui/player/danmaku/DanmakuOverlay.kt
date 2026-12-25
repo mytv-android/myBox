@@ -23,7 +23,8 @@ import kotlinx.coroutines.delay
 
 /**
  * 弹幕层（设计稿 S10）：一块 Canvas，每帧按播放位置问 [DanmakuEngine] 要可见弹幕，用原生 Paint 画「黑描边 + 彩色字」。
- * 只在绘制阶段读帧时间，不触发重组；暂停时降到每 200 ms 刷一次（拖动进度后要重排）。
+ * 只在绘制阶段读帧时间，不触发重组；暂停时降到每 200 ms 刷一次（拖动进度后要重排），
+ * 播放中屏幕上没有弹幕时每 100 ms 看一次有没有新的，不跟着屏幕刷新率空画。
  *
  * @param position 当前播放位置（毫秒），每帧调用一次（在主线程上）
  */
@@ -41,10 +42,11 @@ fun DanmakuOverlay(
     val density = LocalDensity.current.density
     val currentPosition by rememberUpdatedState(position)
     var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(playing) {
+    val screen = remember(items) { Screen() }
+    LaunchedEffect(playing, screen) {
         while (true) {
-            if (playing) withFrameNanos { tick = it } else {
-                delay(200)
+            if (playing && !screen.empty) withFrameNanos { tick = it } else {
+                delay(if (playing) 100 else 200)
                 tick++
             }
         }
@@ -81,7 +83,8 @@ fun DanmakuOverlay(
             topPadding = topPaddingPx,
         )
         val placed = engine.layout(currentPosition(), config, measure)
-        if (placed.isEmpty()) return@Canvas
+        screen.empty = placed.isEmpty()
+        if (screen.empty) return@Canvas
         drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas
             for (p in placed) {
@@ -102,4 +105,9 @@ fun DanmakuOverlay(
             }
         }
     }
+}
+
+/** 上一次绘制时屏幕上有没有弹幕。绘制阶段写、协程里读，不是界面状态。 */
+private class Screen {
+    var empty = false
 }

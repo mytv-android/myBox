@@ -7,10 +7,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -26,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,21 +42,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -69,11 +68,11 @@ import androidx.window.core.layout.WindowSizeClass
 import coil3.compose.AsyncImage
 import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.tvbox.VodStyle
-import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.theme.LocalReduceMotion
 import com.github.mytv.box.vod.SiteKind
 import java.text.BreakIterator
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 /** 窗口宽度档位（设计稿 adaptive.html）：紧凑 < 600 dp，中等 600–839，展开 ≥ 840。 */
 enum class WidthClass { Compact, Medium, Expanded }
@@ -86,35 +85,6 @@ fun widthClass(): WidthClass {
         wsc.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> WidthClass.Medium
         else -> WidthClass.Compact
     }
-}
-
-/**
- * 电视焦点三件套（设计稿 tv.html）：放大 1.08 倍、3 dp 白色描边、主色外发光；手机上获得焦点（键盘）时只加描边。
- * 放在可点击元素的外层：先 `tvFocus`，再 clickable / Card。
- *
- * 电视上外发光下面再垫一层同形状的底色：透明的列表行、文字按钮如果不垫，阴影的本影会从内容底下透出来，
- * 成了焦点框里一块发暗的矩形。海报卡片这类不透明的内容盖住底色，看不出差别。
- */
-@Composable
-fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.08f): Modifier {
-    val tv = LocalIsTv.current
-    var focused by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (focused && tv) scale else 1f, label = "focusScale")
-    val primary = MaterialTheme.colorScheme.primary
-    val fill = MaterialTheme.colorScheme.surfaceContainerHighest
-    return this
-        .onFocusChanged { focused = it.hasFocus }
-        .graphicsLayer { scaleX = s; scaleY = s }
-        .then(
-            if (focused) {
-                Modifier
-                    .shadow(if (tv) 18.dp else 0.dp, shape, ambientColor = primary, spotColor = primary)
-                    .then(if (tv) Modifier.background(fill, shape) else Modifier)
-                    .border(BorderStroke(3.dp, if (tv) Color.White else primary), shape)
-            } else {
-                Modifier
-            },
-        )
 }
 
 /** [SiteKind] 不覆盖的媒体服务器、媒体库与直播源：按设计稿 2.3 固定头像形状，调用方直接传给 [SiteAvatar] 的 [shape]。 */
@@ -340,6 +310,37 @@ fun Modifier.vodPosterSharedElement(vodId: String): Modifier {
     }
 }
 
+/** 最近一次从卡片点开的片子。只在点击与卡片首次组合时读，不需要是可观察状态。 */
+private var openedPosterId: String? = null
+
+/**
+ * 卡片一侧的海报共享元素，只挂在点开的那一张上：`sharedElement` 要为每个元素建过渡状态、登记覆盖层，
+ * 一屏几十张卡片都挂着，滚动时每组合一张新卡片都要多付一份。
+ */
+private class PosterShare(vodId: String) {
+    /** 从详情返回时列表重新组合，刚才点开的那张一出现就要挂上，返回的过渡才对得上。 */
+    var attached by mutableStateOf(vodId == openedPosterId)
+}
+
+/** 给点击包一层：先挂上共享元素并等它布局好（两帧，约 30 ms），再真的跳转。 */
+@Composable
+private fun PosterShare.onOpen(vodId: String, onClick: () -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val enabled = LocalVodSharedTransitionScope.current != null && !LocalReduceMotion.current
+    return {
+        openedPosterId = vodId
+        if (attached || !enabled) {
+            onClick()
+        } else {
+            attached = true
+            scope.launch {
+                repeat(2) { withFrameNanos {} }
+                onClick()
+            }
+        }
+    }
+}
+
 /**
  * 片子卡片：按 [style] 画海报 / 圆形 / 横排列表。角标 `vod_remarks` 放左下，评分（remarks 里的 x.x 分）放右上。
  * 文件夹条目画文件夹图标。电视上获得焦点放大并描边。
@@ -355,17 +356,19 @@ fun VodCard(
     onLongClick: (() -> Unit)? = null,
     badge: String? = null,
 ) {
+    val share = remember(item.vodId) { PosterShare(item.vodId) }
+    val open = share.onOpen(item.vodId, onClick)
     if (style.isList) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = CardShape
         Row(
             modifier.fillMaxWidth().tvFocus(shape).clip(shape)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(4.dp),
+                .combinedClickable(onClick = open, onLongClick = onLongClick).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Poster(
                 item,
                 Modifier.width(120.dp).aspectRatio(16f / 9f)
-                    .vodPosterSharedElement(item.vodId)
+                    .then(if (share.attached) Modifier.vodPosterSharedElement(item.vodId) else Modifier)
                     .clip(RoundedCornerShape(10.dp)),
                 showRemarks = false,
             )
@@ -378,22 +381,20 @@ fun VodCard(
         }
         return
     }
-    val shape: Shape = if (style.isOval) CircleShape else RoundedCornerShape(12.dp)
+    val shape: Shape = if (style.isOval) CircleShape else CardShape
     Column(modifier, horizontalAlignment = if (style.isOval) Alignment.CenterHorizontally else Alignment.Start) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(style.ratio).tvFocus(shape).clip(shape)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                .combinedClickable(onClick = open, onLongClick = onLongClick),
         ) {
             Poster(
                 item,
-                Modifier.fillMaxSize().vodPosterSharedElement(item.vodId),
+                Modifier.fillMaxSize().then(if (share.attached) Modifier.vodPosterSharedElement(item.vodId) else Modifier),
                 showRemarks = !style.isOval,
                 oval = style.isOval,
             )
             if (badge != null) {
-                Surface(color = MaterialTheme.colorScheme.error, shape = RoundedCornerShape(bottomEnd = 8.dp), modifier = Modifier.align(Alignment.TopStart)) {
-                    Text(badge, color = MaterialTheme.colorScheme.onError, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                }
+                CornerBadge(badge, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError, BadgeTopStart, Modifier.align(Alignment.TopStart))
             }
         }
         Text(
@@ -404,6 +405,29 @@ fun VodCard(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
         }
     }
+}
+
+private val CardShape = RoundedCornerShape(12.dp)
+private val BadgeTopStart = RoundedCornerShape(bottomEnd = 8.dp)
+private val BadgeTopEnd = RoundedCornerShape(bottomStart = 8.dp)
+
+/** 海报底部压暗，托住更新状态那行小字。 */
+private val LabelScrim = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .62f)))
+
+/**
+ * 卡片角上的小标签。每张海报都有，所以直接在文字上画底色，不用 Surface
+ * （Surface 每个都要多套一层布局、内容色 CompositionLocal 和触摸拦截）。
+ */
+@Composable
+internal fun CornerBadge(
+    text: String,
+    color: Color,
+    contentColor: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+) {
+    Text(text, modifier.background(color, shape).padding(horizontal = 6.dp, vertical = 2.dp), color = contentColor, style = style)
 }
 
 private val SCORE = Regex("(?<![\\d.])(\\d\\.\\d)(?:分)?(?![\\d.])")
@@ -437,24 +461,20 @@ fun Poster(item: VodItem, modifier: Modifier, showRemarks: Boolean = true, oval:
             Icon(Icons.Rounded.Folder, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp))
         }
         if (showRemarks) {
-            val remarks = item.vodRemarks?.takeIf(String::isNotBlank)
-            val score = scoreOf(remarks)
+            val score = remember(item.vodRemarks) { scoreOf(item.vodRemarks) }
             if (score != null) {
-                Surface(color = Color.Black.copy(alpha = .55f), shape = RoundedCornerShape(bottomStart = 8.dp), modifier = Modifier.align(Alignment.TopEnd)) {
-                    Text(score, color = Color(0xFFFFC857), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                }
+                CornerBadge(
+                    score, Color.Black.copy(alpha = .55f), Color(0xFFFFC857), BadgeTopEnd, Modifier.align(Alignment.TopEnd),
+                    MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                )
             }
-            val label = remarksLabel(remarks)
+            val label = remember(item.vodRemarks) { remarksLabel(item.vodRemarks) }
             if (label != null) {
-                Box(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .62f)))),
-                ) {
-                    Text(
-                        label, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 5.dp).widthIn(max = 160.dp),
-                    )
-                }
+                Text(
+                    label, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(LabelScrim)
+                        .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 5.dp).wrapContentWidth(Alignment.Start).widthIn(max = 160.dp),
+                )
             }
         }
     }

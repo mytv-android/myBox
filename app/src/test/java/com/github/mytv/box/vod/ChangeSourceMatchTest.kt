@@ -8,7 +8,9 @@ import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.vod.TitleMatcher.Match
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,6 +82,23 @@ class ChangeSourceMatchTest {
         val merged = SearchMerge.merge(listOf(hit("a", "山河故梦", "2024"), hit("b", "山河故梦", null), hit("a", "山河故梦", "2024")))
         assertEquals(1, merged.size)
         assertEquals(listOf("a", "b"), merged.single().hits.map { it.siteKey })
+    }
+
+    @Test
+    fun `incremental merge equals a one shot merge and reuses untouched groups`() {
+        val batches = listOf(
+            listOf(hit("a", "长夜将尽", "2023", "更新至12集"), hit("a", "霓虹不眠", null)),
+            listOf(hit("b", "长夜将尽（2023）", "2024", "全20集"), hit("b", "长夜将尽", "2010")),
+            listOf(hit("c", "长夜·将尽", null), hit("a", "霓虹不眠", null), hit("c", "霓虹不眠", "2019")),
+        )
+        val merger = SearchMerger()
+        val snapshots = batches.map { merger.add(it); merger.snapshot() }
+        batches.indices.forEach { i -> assertEquals(SearchMerge.merge(batches.take(i + 1).flatten()), snapshots[i]) }
+        // 第三批没碰 2023 版那一组：同一个实例，界面不用重组那张卡片
+        assertSame(snapshots[1][0], snapshots[2][0])
+        assertNotSame(snapshots[1][1], snapshots[2][1])
+        assertEquals("b", snapshots[2][0].primary.siteKey)
+        assertEquals("全20集", snapshots[2][0].card.vodRemarks)
     }
 
     @Test

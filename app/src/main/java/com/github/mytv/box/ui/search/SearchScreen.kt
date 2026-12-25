@@ -69,7 +69,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
+import com.github.mytv.box.ui.components.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -95,9 +95,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -125,6 +128,8 @@ import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.ui.components.GlassBottomSheet
 import com.github.mytv.box.ui.components.GlassIconButton
 import com.github.mytv.box.ui.components.GlassPanel
+import com.github.mytv.box.ui.components.ListTypes
+import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.components.LocalBottomBarInset
 import com.github.mytv.box.ui.components.PanelDivider
 import com.github.mytv.box.ui.components.SectionTitle
@@ -558,22 +563,26 @@ private fun ProgressCells(ui: SearchUiState) {
  */
 @Composable
 private fun StreamProgress(ui: SearchUiState, modifier: Modifier = Modifier) {
-    if (ui.cells.isEmpty()) return
+    val cells = ui.cells
+    if (cells.isEmpty()) return
     val c = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        ui.cells.forEach { cell ->
-            Box(
-                Modifier.weight(1f).fillMaxHeight().background(
-                    when (cell.state) {
-                        CellState.Found -> c.primary
-                        CellState.Empty -> lerp(c.surfaceContainerHighest, c.primary, .4f)
-                        CellState.Failed -> c.error
-                        CellState.Waiting -> c.onSurface.copy(alpha = .16f)
-                    },
-                ),
-            )
-        }
-    }
+    val empty = lerp(c.surfaceContainerHighest, c.primary, .4f)
+    val waiting = c.onSurface.copy(alpha = .16f)
+    Spacer(
+        modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).drawBehind {
+            val step = size.width / cells.size
+            val cellSize = Size((step - 2.dp.toPx()).coerceAtLeast(1f), size.height)
+            cells.forEachIndexed { i, cell ->
+                val color = when (cell.state) {
+                    CellState.Found -> c.primary
+                    CellState.Empty -> empty
+                    CellState.Failed -> c.error
+                    CellState.Waiting -> waiting
+                }
+                drawRect(color, Offset(i * step, 0f), cellSize)
+            }
+        },
+    )
 }
 
 /**
@@ -668,6 +677,8 @@ private fun Results(
     }
 }
 
+private val HitListStyle = CardStyle("list", 16f / 9f)
+
 /**
  * 结果主体（设计稿 S07 手机第二、三屏）：统计大字 + 流式进度、按影片 / 按站点连接按钮组、站点玻璃 Chip、
  * 结果网格或玻璃卡片列表；还在等的站点数浮在底部的厚玻璃条上，失败的站点收在列表末尾的玻璃面板里。
@@ -758,6 +769,7 @@ private fun ResultsBody(
             return
         }
         val waiting = ui.running && ui.waiting > 0
+        val siteHits = remember(ui.hits, ui.siteTab) { if (ui.siteTab == null) ui.hits else ui.hits.filter { it.siteKey == ui.siteTab } }
         Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
                 columns = if (grid) GridCells.Adaptive(96.dp) else GridCells.Adaptive(340.dp),
@@ -768,12 +780,13 @@ private fun ResultsBody(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (grid) 18.dp else 10.dp),
                 modifier = Modifier.fillMaxSize(),
+                cacheWindow = ListWindows.Grid,
             ) {
                 if (grouping == SearchGrouping.ByVod) {
-                    items(ui.merged, key = { it.key }) { m ->
+                    items(ui.merged, key = { it.key }, contentType = { if (grid) ListTypes.VodCard else "merged" }) { m ->
                         if (grid) {
                             VodCard(
-                                VodItem(m.primary.item.vodId, m.title, m.pic, m.primary.item.vodRemarks, m.year?.toString()),
+                                m.card,
                                 onClick = { openHit(open, m.primary) },
                                 subtitle = if (m.hits.size > 1) "${m.hits.size} 个站点" else m.primary.siteName,
                                 style = CardStyle.Default,
@@ -783,9 +796,8 @@ private fun ResultsBody(
                         }
                     }
                 } else {
-                    val hits = ui.hits.filter { ui.siteTab == null || it.siteKey == ui.siteTab }
-                    items(hits, key = { "${it.siteKey}#${it.item.vodId}" }) { h ->
-                        VodCard(h.item, onClick = { openHit(open, h) }, style = if (grid) CardStyle.Default else CardStyle("list", 16f / 9f), subtitle = if (grid) h.siteName else null)
+                    items(siteHits, key = { "${it.siteKey}#${it.item.vodId}" }, contentType = { if (grid) ListTypes.VodCard else "vodList" }) { h ->
+                        VodCard(h.item, onClick = { openHit(open, h) }, style = if (grid) CardStyle.Default else HitListStyle, subtitle = if (grid) h.siteName else null)
                     }
                 }
                 if (ui.failed.isNotEmpty() && done) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1157,10 +1169,11 @@ private fun TvSearch(vm: SearchViewModel, open: (NavKey) -> Unit) {
                             columns = GridCells.Adaptive(120.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
+                            cacheWindow = ListWindows.Grid,
                         ) {
-                            items(ui.merged, key = { it.key }) { m ->
+                            items(ui.merged, key = { it.key }, contentType = { ListTypes.VodCard }) { m ->
                                 VodCard(
-                                    VodItem(m.primary.item.vodId, m.title, m.pic, m.primary.item.vodRemarks, m.year?.toString()),
+                                    m.card,
                                     onClick = { openHit(open, m.primary) },
                                     subtitle = if (m.hits.size > 1) "${m.hits.size} 个站点" else m.primary.siteName,
                                     style = CardStyle.Default,

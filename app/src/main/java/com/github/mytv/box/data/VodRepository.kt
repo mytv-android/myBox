@@ -48,12 +48,15 @@ class VodRepository(
     fun source(siteKey: String): VodSource? {
         val state = ready ?: return null
         val site = state.config.sites.firstOrNull { it.key == siteKey } ?: return null
-        val cached = cache[siteKey]
-        if (cached != null && cached.site == site) return cached
-        val provider = providers.find(site) ?: return null
-        val created = runCatching { provider.create(site, SourceEnv(state.config, state.url, okHttp)) }.getOrNull() ?: return null
-        cache.put(siteKey, created)?.let { old -> runCatching { old.close() } }
-        return created
+        cache[siteKey]?.takeIf { it.site == site }?.let { return it }
+        // 搜索在后台线程里建实例，首页、详情在主线程要实例：同一个站点只建一次，不然后建的会把正在用的那个关掉
+        return synchronized(cache) {
+            cache[siteKey]?.takeIf { it.site == site }?.let { return it }
+            val provider = providers.find(site) ?: return null
+            val created = runCatching { provider.create(site, SourceEnv(state.config, state.url, okHttp)) }.getOrNull() ?: return null
+            cache.put(siteKey, created)?.let { old -> runCatching { old.close() } }
+            created
+        }
     }
 
     /** 切换配置时释放所有站点实例。 */

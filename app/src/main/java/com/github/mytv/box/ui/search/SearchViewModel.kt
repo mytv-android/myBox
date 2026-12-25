@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.mytv.box.AppContainer
 import com.github.mytv.box.data.ConfigState
 import com.github.mytv.box.data.HomeRec
+import com.github.mytv.box.data.SiteResults
 import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.vod.DoubanHot
 import com.github.mytv.box.vod.MergedVod
@@ -12,19 +13,27 @@ import com.github.mytv.box.vod.Pinyin
 import com.github.mytv.box.vod.SearchGrouping
 import com.github.mytv.box.vod.SearchHit
 import com.github.mytv.box.vod.SearchMerge
+import com.github.mytv.box.vod.SearchMerger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -78,6 +87,14 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
     private var suggestJob: Job? = null
 
     private var activeKey: String? = null
+
+    /** 当前关键字的合并状态。换关键字就换新的：上一次搜索里还没发布的那一批凭它认出来并丢掉。 */
+    private class Results {
+        val merger = SearchMerger()
+        val lock = Mutex()
+    }
+
+    @Volatile private var results = Results()
 
     init {
         viewModelScope.launch { c.sources.activeSiteKey.collect { activeKey = it } }
@@ -199,6 +216,7 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
                 onlySite != null -> dir.entries.filter { it.key == onlySite && it.supported }
                 else -> dir.searchable
             }.map { it.site }
+            results = Results()
             _ui.update {
                 it.copy(
                     query = k, keyword = k, cells = targets.map { s -> SiteCell(s) }, hits = emptyList(), merged = emptyList(),
@@ -210,34 +228,54 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private suspend fun runSearch(k: String, targets: List<Site>, quick: Boolean) {
-        var order = _ui.value.cells.count { it.state != CellState.Waiting }
-        c.vod.search(k, quick = quick, sites = targets, parallelism = 8).collect { r ->
-            val items = r.items
-            _ui.update { s ->
-                val newHits = s.hits + items.map { SearchHit(r.site.key, r.site.name, it) }
+        val out = results
+        coroutineScope {
+            val arrived = c.vod.search(k, quick = quick, sites = targets, parallelism = 8)
+                .flowOn(Dispatchers.Default).buffer(Channel.UNLIMITED).produceIn(this)
+            while (true) {
+                // 第一批马上显示；之后几十个站点挤在一起返回时攒成一批，界面每秒最多刷新几次
+                val batch = arrayListOf(arrived.receiveCatching().getOrNull() ?: break)
+                while (true) batch += arrived.tryReceive().getOrNull() ?: break
+                publish(out, batch)
+                delay(PUBLISH_INTERVAL_MS)
+            }
+        }
+        // 没被派发到的站点（当前版本不支持、实例创建失败）标成失败
+        update(out) { s ->
+            s.copy(running = false, cells = s.cells.map { if (it.state == CellState.Waiting) it.copy(state = CellState.Failed, error = "无法创建站点") else it })
+        }
+    }
+
+    /** 把一批站点的结果并进界面状态。合并要归一化片名、认年份和集数，放在后台线程。 */
+    private suspend fun publish(out: Results, batch: List<SiteResults>) = out.lock.withLock {
+        withContext(Dispatchers.Default) {
+            val hits = batch.flatMap { r -> r.items.map { SearchHit(r.site.key, r.site.name, it) } }
+            out.merger.add(hits)
+            val merged = out.merger.snapshot()
+            val arrival = batch.withIndex().associateBy { it.value.site.key }
+            update(out) { s ->
+                val done = s.done
                 s.copy(
-                    hits = newHits,
-                    merged = SearchMerge.merge(newHits),
+                    hits = if (hits.isEmpty()) s.hits else s.hits + hits,
+                    merged = merged,
                     cells = s.cells.map { cell ->
-                        if (cell.site.key != r.site.key) cell
-                        else cell.copy(
+                        val (index, r) = arrival[cell.site.key] ?: return@map cell
+                        cell.copy(
                             state = when {
                                 r.error != null -> CellState.Failed
-                                items.isEmpty() -> CellState.Empty
+                                r.items.isEmpty() -> CellState.Empty
                                 else -> CellState.Found
                             },
-                            count = items.size, error = r.error, order = order,
+                            count = r.items.size, error = r.error, order = done + index,
                         )
                     },
                 )
             }
-            order++
-        }
-        // 没被派发到的站点（当前版本不支持、实例创建失败）标成失败
-        _ui.update { s ->
-            s.copy(running = false, cells = s.cells.map { if (it.state == CellState.Waiting) it.copy(state = CellState.Failed, error = "无法创建站点") else it })
         }
     }
+
+    /** 只在 [out] 还是当前这次搜索时更新。 */
+    private inline fun update(out: Results, block: (SearchUiState) -> SearchUiState) = _ui.update { if (results === out) block(it) else it }
 
     /** 失败站点单独重试。 */
     fun retry(siteKey: String) {
@@ -273,6 +311,7 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
     fun clear() {
         searchJob?.cancel()
         suggestJob?.cancel()
+        results = Results()
         _ui.update { it.copy(query = "", keyword = null, cells = emptyList(), hits = emptyList(), merged = emptyList(), running = false, suggest = emptyList(), suggesting = false) }
     }
 
@@ -302,5 +341,10 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
         val pool = (c.searchHistory.observe().first().map { it.keyword } + _ui.value.hot + c.history.observe().first().map { it.vodName } +
             _ui.value.merged.map { it.title }).distinct()
         return withContext(Dispatchers.Default) { pool.filter { Pinyin.matches(it, q) }.take(12) }
+    }
+
+    private companion object {
+        /** 搜索结果两次刷新之间至少隔这么久：看着仍是边到边出，滚动时不会每来一个站点就重组一遍。 */
+        const val PUBLISH_INTERVAL_MS = 200L
     }
 }

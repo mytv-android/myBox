@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.github.mytv.box.ui.theme.blurSource
 import com.github.mytv.box.ui.theme.glassSegment
 import com.github.mytv.box.ui.theme.AmbientBackdrop
 import com.github.mytv.box.ui.theme.AmbientShade
@@ -80,7 +81,6 @@ import com.github.mytv.box.ui.theme.glass
 import com.github.mytv.box.ui.theme.sheetGlassColor
 import com.github.mytv.box.ui.vod.tvFocus
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 /**
@@ -142,7 +142,7 @@ fun AmbientScaffold(
                     start = padding.calculateStartPadding(dir), top = padding.calculateTopPadding(),
                     end = padding.calculateEndPadding(dir), bottom = padding.calculateBottomPadding() + barInset,
                 )
-                Box(Modifier.fillMaxSize().hazeSource(haze)) { content(inner) }
+                Box(Modifier.fillMaxSize().blurSource(haze)) { content(inner) }
             }
         }
     }

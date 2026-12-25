@@ -71,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,6 +99,8 @@ import com.github.mytv.box.data.ColorSource
 import com.github.mytv.box.data.DiscoverProvider
 import com.github.mytv.box.data.DiscoverSections
 import com.github.mytv.box.ui.components.GlassBottomSheet
+import com.github.mytv.box.ui.components.ListTypes
+import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.components.MessageBox
 import com.github.mytv.box.ui.library.LibrarySettingsRoute
 import com.github.mytv.box.ui.navigation.CatalogDetailRoute
@@ -107,6 +110,7 @@ import com.github.mytv.box.ui.theme.CoverColor
 import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.theme.SectionTitleStyle
 import com.github.mytv.box.ui.theme.Space
+import com.github.mytv.box.ui.vod.CornerBadge
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.vod.catalog.CatalogGenreCard
 import com.github.mytv.box.vod.catalog.CatalogItem
@@ -167,7 +171,7 @@ fun DiscoverScreen(container: AppContainer, open: (NavKey) -> Unit, back: () -> 
         val poster = heroPoster
         if (colorSource != ColorSource.Cover || poster.isNullOrBlank()) return@LaunchedEffect
         delay(300)
-        CoverColor.load(context, poster)?.let { container.settings.setCoverSeed(it) }
+        CoverColor.load(context, poster)?.let(container.settings::setCoverSeed)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -270,17 +274,21 @@ private fun PhoneDiscover(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 28.dp),
+                cacheWindow = ListWindows.shelves(tv = false),
             ) {
                 if (featured != null && featured.items.isNotEmpty()) {
-                    item("hero") {
-                        PhoneHero(featured, intro = ui.heroIntro, onDetail = onDetail, onSearchItem = onSearchItem, onHero = onHero)
+                    item("hero", ListTypes.Hero) {
+                        PhoneHero(
+                            featured, intro = ui.heroIntro, onDetail = onDetail, onSearchItem = onSearchItem, onHero = onHero,
+                            active = { listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress },
+                        )
                     }
                 }
                 order.filterNot { it == "featured" }.forEach { id ->
                     val section = sections[id] ?: return@forEach
                     // 本周播出没有内容也保留整行：显示「本周没有追更 / 这一周没有日期」的空态（S24）。
                     if (!section.hasContent && section.layout != CatalogLayout.Airing) return@forEach
-                    item(id) {
+                    item(id, section.layout) {
                         when (section.layout) {
                             CatalogLayout.Airing -> AiringRow(section, tv = false, onDetail = onDetail, onCalendar = { onCalendar(section) })
                             CatalogLayout.Genre -> GenreRow(section, tv = false, onGenre = onGenre, onMore = { onMore(section) })
@@ -323,11 +331,13 @@ private fun PhoneHero(
     onDetail: (CatalogItem) -> Unit,
     onSearchItem: (CatalogItem) -> Unit,
     onHero: (CatalogItem) -> Unit,
+    active: () -> Boolean,
 ) {
     val items = section.items
     val pager = rememberPagerState(pageCount = { items.size })
     val scope = rememberCoroutineScope()
     val current = items.getOrNull(pager.currentPage) ?: items.first()
+    val isActive by rememberUpdatedState(active)
 
     LaunchedEffect(pager.currentPage) {
         items.getOrNull(pager.currentPage)?.let(onHero)
@@ -336,7 +346,8 @@ private fun PhoneHero(
         if (items.size <= 1) return@LaunchedEffect
         while (true) {
             delay(6_000)
-            pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+            // 滚出屏幕、列表正在滚动时不轮换
+            if (isActive() && !pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
         }
     }
 
@@ -510,12 +521,13 @@ private fun TvDiscover(
                     Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(start = 88.dp, end = 40.dp, top = 18.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
+                    cacheWindow = ListWindows.shelves(tv = true),
                 ) {
                     order.filterNot { it == "featured" }.forEach { id ->
                         val section = sections[id] ?: return@forEach
                         // 本周播出没有内容也保留整行：显示「本周没有追更 / 这一周没有日期」的空态（S24）。
                     if (!section.hasContent && section.layout != CatalogLayout.Airing) return@forEach
-                        item(id) {
+                        item(id, section.layout) {
                             when (section.layout) {
                                 CatalogLayout.Airing -> AiringRow(section, tv = true, onDetail = onDetail, onCalendar = { onCalendar(section) })
                                 CatalogLayout.Genre -> GenreRow(section, tv = true, onGenre = onGenre, onMore = { onMore(section) })
@@ -590,8 +602,9 @@ internal fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogI
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
                 contentPadding = PaddingValues(horizontal = pad),
+                cacheWindow = ListWindows.row(tv),
             ) {
-                rowItems(section.items, key = { it.id }) { item ->
+                rowItems(section.items, key = { it.id }, contentType = { ListTypes.PosterCard }) { item ->
                     AiringCard(item, tv = tv, onClick = { onDetail(item) })
                 }
             }
@@ -599,9 +612,13 @@ internal fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogI
     }
 }
 
+private val CatalogCardShape = RoundedCornerShape(14.dp)
+private val AiringBadgeShape = RoundedCornerShape(topStart = 10.dp)
+private val ScoreBadgeShape = RoundedCornerShape(bottomStart = 8.dp)
+
 @Composable
 private fun AiringCard(item: CatalogItem, tv: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = CatalogCardShape
     val width = if (tv) 178.dp else 100.dp
     Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
         Box(
@@ -612,15 +629,11 @@ private fun AiringCard(item: CatalogItem, tv: Boolean, onClick: () -> Unit) {
                 model = item.backdrop ?: item.poster, contentDescription = item.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
-            val tag = airDateLabel(item.airDate) ?: "本周"
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = .92f),
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(topStart = 10.dp),
-                modifier = Modifier.align(Alignment.TopStart),
-            ) {
-                Text(tag, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-            }
+            CornerBadge(
+                remember(item.airDate) { airDateLabel(item.airDate) } ?: "本周",
+                MaterialTheme.colorScheme.primary.copy(alpha = .92f), MaterialTheme.colorScheme.onPrimary,
+                AiringBadgeShape, Modifier.align(Alignment.TopStart),
+            )
         }
         Text(
             item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
@@ -650,8 +663,9 @@ internal fun PosterRow(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
             contentPadding = PaddingValues(horizontal = rowPadding(tv)),
+            cacheWindow = ListWindows.row(tv),
         ) {
-            rowItems(section.items, key = { it.id }) { item ->
+            rowItems(section.items, key = { it.id }, contentType = { ListTypes.PosterCard }) { item ->
                 CatalogPosterCard(item, width = if (tv) 138.dp else 108.dp, onClick = { onDetail(item) })
             }
         }
@@ -671,8 +685,9 @@ internal fun LandscapeRow(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
             contentPadding = PaddingValues(horizontal = rowPadding(tv)),
+            cacheWindow = ListWindows.row(tv),
         ) {
-            rowItems(section.items, key = { it.id }) { item ->
+            rowItems(section.items, key = { it.id }, contentType = { ListTypes.LandscapeCard }) { item ->
                 CatalogLandscapeCard(item, width = if (tv) 238.dp else 176.dp, onClick = { onDetail(item) })
             }
         }
@@ -686,8 +701,9 @@ internal fun GenreRow(section: CatalogSection, tv: Boolean, onGenre: (CatalogGen
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
             contentPadding = PaddingValues(horizontal = rowPadding(tv)),
+            cacheWindow = ListWindows.row(tv),
         ) {
-            rowItems(section.genres, key = { it.id }) { card ->
+            rowItems(section.genres, key = { it.id }, contentType = { "genre" }) { card ->
                 GenreCard(card, onClick = { onGenre(card) })
             }
         }
@@ -757,7 +773,7 @@ internal fun RowSourceTag(text: String, catalog: Boolean, leading: (@Composable 
 
 @Composable
 internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = CatalogCardShape
     Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape)
@@ -768,17 +784,11 @@ internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
             if (!item.scoreLabel.isNullOrBlank()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .94f),
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    shape = RoundedCornerShape(bottomStart = 8.dp),
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Text(
-                        item.scoreLabel.orEmpty(), style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
+                CornerBadge(
+                    item.scoreLabel.orEmpty(),
+                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .94f), MaterialTheme.colorScheme.onTertiaryContainer,
+                    ScoreBadgeShape, Modifier.align(Alignment.TopEnd),
+                )
             }
         }
         Text(
@@ -797,7 +807,7 @@ internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit
 
 @Composable
 internal fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = CatalogCardShape
     Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape)
@@ -808,14 +818,11 @@ internal fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> U
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
             if (!item.scoreLabel.isNullOrBlank()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .94f),
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    shape = RoundedCornerShape(bottomStart = 8.dp),
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Text(item.scoreLabel.orEmpty(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                }
+                CornerBadge(
+                    item.scoreLabel.orEmpty(),
+                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .94f), MaterialTheme.colorScheme.onTertiaryContainer,
+                    ScoreBadgeShape, Modifier.align(Alignment.TopEnd),
+                )
             }
         }
         Text(

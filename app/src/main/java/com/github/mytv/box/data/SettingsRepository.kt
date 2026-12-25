@@ -9,6 +9,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -172,7 +175,24 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHistoryLimit(limit: Int) = edit { it[Keys.historyLimit] = limit.coerceIn(10, 1000) }
     suspend fun setInternalLog(enabled: Boolean) = edit { it[Keys.internalLog] = enabled }
     suspend fun setDebugOpen(enabled: Boolean) = edit { it[Keys.debugOpen] = enabled }
-    suspend fun setCoverSeed(argb: Int) = edit { it[Keys.coverSeed] = argb }
+
+    private val liveCoverSeed = MutableStateFlow<Int?>(null)
+
+    /** 本次运行里最近一次取到的封面种子色；还没取过时为 null，用存档里的 [AppSettings.coverSeed]。 */
+    val coverSeed: StateFlow<Int?> = liveCoverSeed.asStateFlow()
+
+    /**
+     * 封面种子色只改内存：首页 Hero 每 6 秒轮换一次，每次都写 DataStore 会重写整个设置文件，
+     * 还会让所有读设置的地方跟着收到一次更新。切到后台时由 [persistCoverSeed] 存一次，下次启动屏用。
+     */
+    fun setCoverSeed(argb: Int) {
+        liveCoverSeed.value = argb
+    }
+
+    suspend fun persistCoverSeed() {
+        val seed = liveCoverSeed.value ?: return
+        if (settings.first().coverSeed != seed) edit { it[Keys.coverSeed] = seed }
+    }
 
     suspend fun setDiscoverEnabled(enabled: Boolean) = edit { it[Keys.discoverEnabled] = enabled }
 

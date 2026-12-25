@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -74,6 +76,9 @@ fun formatBytes(bytes: Long): String = when {
     bytes >= 1L shl 10 -> "%.0f KB".format(bytes / 1024.0)
     else -> "$bytes B"
 }
+
+/** 进度条的波浪只在真的在下载时流动：排队和暂停的任务也流动的话，页面静止时一直要以 60 帧重画。 */
+internal fun downloadWave(t: DownloadTask): Dp = if (t.state == DownloadState.RUNNING) WavyProgressIndicatorDefaults.LinearDeterminateWavelength else 0.dp
 
 /** 任务状态文字：「64%」「等待中」「已暂停」「下载失败：…」「已完成，1.2 GB」。 */
 fun downloadStatus(t: DownloadTask): String = when (t.state) {
@@ -237,7 +242,7 @@ private fun TaskRow(t: DownloadTask, onPlay: () -> Unit, onPause: () -> Unit, on
                     color = if (t.state == DownloadState.FAILED) c.error else c.onSurfaceVariant,
                 )
                 if (t.state == DownloadState.RUNNING || t.state == DownloadState.PAUSED) {
-                    LinearWavyProgressIndicator(progress = { t.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp))
+                    LinearWavyProgressIndicator(progress = { t.progress }, waveSpeed = downloadWave(t), modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(8.dp))
                 }
             }
             when (t.state) {

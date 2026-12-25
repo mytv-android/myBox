@@ -68,8 +68,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import com.github.mytv.box.ui.components.LocalBottomBarInset
 import com.github.mytv.box.ui.theme.FrostLevel
+import com.github.mytv.box.ui.theme.blurSource
 import com.github.mytv.box.ui.theme.frosted
-import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -217,7 +217,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     val coverPic = coverPicOf(top)
     LaunchedEffect(coverPic, colorSource) {
         if (coverPic.isNullOrBlank() || colorSource != ColorSource.Cover) return@LaunchedEffect
-        CoverColor.load(context, coverPic)?.let { container.settings.setCoverSeed(it) }
+        CoverColor.load(context, coverPic)?.let(container.settings::setCoverSeed)
     }
 
     // 外部进来的事（设计稿 S23）：深链接直接跳转；mybox://import 先弹确认；文字当搜索；链接和文件弹「收到一个链接」
@@ -287,6 +287,9 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
 
     NavigationSuiteScaffold(
         layoutType = if (bottomBar) NavigationSuiteType.None else layoutType,
+        // 窗口底色一直等于当前主题的 surface（MainActivity），这里再铺一层只会让 GPU 每帧把全屏多填一遍
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         navigationSuiteItems = {
             TOP_LEVEL.forEach { t ->
                 val selected = t.key == currentTop
@@ -304,7 +307,8 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 )
             }
         },
-    ) {        Row(Modifier.fillMaxSize()) {
+    ) {
+        Row(Modifier.fillMaxSize()) {
             if (showTvNavigation) {
                 TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo) { tvSourcePanel = true }
             }
@@ -328,7 +332,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 // 设计稿 2.5：把 NavDisplay 放进 SharedTransitionLayout，卡片与详情封面用 sharedElement 过渡
                 CompositionLocalProvider(LocalBottomBarInset provides if (bottomBar) BottomBarHeight + navInset else 0.dp) {
                 SharedTransitionLayout(
-                    Modifier.fillMaxSize().hazeSource(navHaze)
+                    Modifier.fillMaxSize().blurSource(navHaze)
                         .then(if (bottomBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
                 ) {
                     val sharedScope = this
