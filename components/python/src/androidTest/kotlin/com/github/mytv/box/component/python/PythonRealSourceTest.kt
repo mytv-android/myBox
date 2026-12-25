@@ -119,6 +119,60 @@ class PythonRealSourceTest {
     }
 
     @Test
+    fun localHelperModuleAndNewSdk() = runBlocking {
+        val dir = File(context.filesDir, "pytest-helper").apply { mkdirs() }
+        File(dir, "M3U8Filter.py").writeText(
+            """
+            def clean(url):
+                return url.replace("ad/", "")
+            """.trimIndent(),
+        )
+        File(dir, "py_helper.py").writeText(
+            """
+            from base.spider import Spider as BaseSpider
+            import M3U8Filter
+            class Spider(BaseSpider):
+                def getDependence(self):
+                    return ["M3U8Filter"]
+                def init(self, extend=""):
+                    self.adfilter = self.loadModule("M3U8Filter")
+                def homeContent(self, filter):
+                    return {"class": [], "list": [{"vod_id": "v1", "vod_name": self.adfilter.clean("http://x/ad/a.m3u8")}]}
+                def playerContent(self, flag, id, vipFlags):
+                    return {"parse": 0, "url": self.proxyUrl({"id": str(id)})}
+                def action(self, action):
+                    self.local.set("k", {"a": 1})
+                    saved = self.local.get("k")
+                    self.local.delete("k")
+                    self.net.cached("k", {"ttl": 60000}, lambda: {"v": 1})
+                    cached = self.net.peek("k")
+                    self.net.clearCache("k")
+                    return {"local": saved, "deleted": self.local.get("k"), "cached": cached,
+                            "page": self.page([1, 2, 3], 2, 2)}
+            """.trimIndent(),
+        )
+        val site = Site(key = "py_helper", name = "本地模块", type = 3, api = "file://" + File(dir, "py_helper.py").absolutePath)
+        val source = provider.create(site, env) as SpiderVodSource
+        try {
+            val home = source.home()
+            assertEquals("http://x/a.m3u8", home.items.single().vodName)
+            val play = source.play("line", "1", emptyList())
+            assertTrue(play.url.startsWith("http://127.0.0.1:"))
+            assertTrue(play.url.contains("/proxy?"))
+            assertTrue(play.url.contains("do=py"))
+            assertTrue(play.url.contains("siteKey=py_helper"))
+            assertTrue(play.url.contains("id=1"))
+            val action = org.json.JSONObject(source.action("x")!!)
+            assertEquals(1, action.getJSONObject("local").getInt("a"))
+            assertTrue(action.isNull("deleted"))
+            assertEquals(1, action.getJSONObject("cached").getInt("v"))
+            assertEquals(3, action.getJSONObject("page").getJSONArray("list").getInt(0))
+        } finally {
+            source.close()
+        }
+    }
+
+    @Test
     fun publicPyramidSpider() = runBlocking {
         val site = Site(key = "py_cctv", name = "央视", type = 3, api = CCTV)
         val source = provider.create(site, env)

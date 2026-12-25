@@ -7,7 +7,6 @@
 # - 补 `searchContentPage`（三参分页搜索）、`isVideoFormat` / `manualVideoCheck` / `action` 转发、`proxy` 别名。
 import os
 import requests
-from importlib.machinery import SourceFileLoader
 from urllib import parse
 import json
 import sys
@@ -133,12 +132,59 @@ def registerPluginAlias(alias,fileName):
     sParam = gParam['SpiderParam']
     sParam[alias] = sParam[name] if name in sParam.keys() else ''
 
-def loadFromDisk(fileName):
-    name = fileName.split('/')[-1].split('.')[0]
-    spList = gParam['SpiderList']
-    sp = SourceFileLoader(name, fileName).load_module().Spider()
-    spList[name] = sp
-    return spList[name]
+def loadFromDisk(fileName, source=None, siteKey=""):
+    from runtime.loader import Runtime
+    runtime = Runtime(source if source else fileName, siteKey)
+    runtime.load_entry(fileName)
+    module = runtime.modules.get(runtime.entry)
+    cls = getattr(module, "Spider", None) if module is not None else None
+    if cls is None:
+        runtime.close()
+        return None
+    if not isinstance(cls, type):
+        runtime.close()
+        raise TypeError("Python source must export a Spider subclass")
+    spider = runtime.bind(cls(), cls)
+    name = os.path.basename(fileName).split('.')[0] or runtime.entry
+    gParam['SpiderList'][name] = spider
+    return spider
+
+
+def bindRuntime(ru, siteKey):
+    runtime = getattr(ru, 'runtime', None)
+    if runtime is None:
+        return
+    runtime.site_key = siteKey or getattr(ru, 'siteKey', '') or runtime.site_key
+    try:
+        from com.github.mytv.box.spider.py import PyHost
+        from runtime.net import NetAdapter, LocalAdapter, JsAdapter
+        from runtime.dialog import DialogAdapter
+    except Exception:
+        return
+    if runtime.net is None:
+        try:
+            runtime.net = NetAdapter(PyHost.newNet(runtime.site_key))
+            ru.net = runtime.net
+        except Exception as error:
+            print("Python net 接口不可用：", error)
+    if runtime.local is None:
+        try:
+            runtime.local = LocalAdapter(PyHost.newLocal(runtime.site_key))
+            ru.local = runtime.local
+        except Exception as error:
+            print("Python local 接口不可用：", error)
+    if runtime.js is None:
+        try:
+            runtime.js = JsAdapter(PyHost.newJs())
+            ru.js = runtime.js
+        except Exception as error:
+            print("Python js 接口不可用：", error)
+    if runtime.dialog is None:
+        try:
+            runtime.dialog = DialogAdapter()
+            ru.dialog = runtime.dialog
+        except Exception as error:
+            print("Python dialog 接口不可用：", error)
 
 def str2json(content):
     return json.loads(content)
@@ -178,17 +224,42 @@ def init(ru,extend):
     spList = gParam['SpiderList']
     sPath = gParam['SpiderPath']
     sParam = gParam['SpiderParam']
+    runtime = getattr(ru, 'runtime', None)
+    if runtime is not None:
+        bindRuntime(ru, getattr(ru, 'siteKey', '') or '')
+    depExtend = sParam.get(nameOf(runtime), '') if runtime is not None else ''
+    if not depExtend and runtime is not None:
+        depExtend = queryParam(runtime.source, 'extend')
     for key in getDependenceList(ru):
         sp = None
-        if key in spList.keys():
+        if runtime is not None:
+            name = runtime.declare(key)
+            module = runtime.load_module(name)
+            sp = runtime.spider_from_module(module, ru)
+            if sp is not None:
+                spList[name] = sp
+        elif key in spList.keys():
             sp = spList[key]
         elif key in sPath.keys():
             sp = loadFromDisk(sPath[key])
         if sp != None:
-            setExtendInfo(sp, sParam.get(key, ''))
+            setExtendInfo(sp, sParam.get(key, depExtend))
             spoList.append(sp)
     setExtendInfo(ru, extend)
     ru.init(spoList if len(spoList) > 0 else extend)
+
+
+def nameOf(runtime):
+    if runtime is None:
+        return ''
+    source = runtime.source.split('?')[0].split('#')[0]
+    return source.split('/')[-1].split('.')[0]
+
+
+def queryParam(url, name):
+    query = parse.parse_qs(parse.urlparse(str(url)).query)
+    values = query.get(name)
+    return values[0] if values else ''
 
 def homeContent(ru,filter):
     return dumps(ru.homeContent(filter))
@@ -207,7 +278,7 @@ def playerContent(ru,flag,id,vipFlags):
 
 def liveContent(ru,url):
     result = ru.liveContent(url)
-    return result
+    return result if isinstance(result, str) else dumps(result)
 
 def searchContent(ru,key,quick):
     return dumps(ru.searchContent(key,quick))
@@ -224,10 +295,12 @@ def localProxy(ru,param):
     handler = getattr(ru, 'localProxy', None)
     result = handler(params) if callable(handler) else None
     if result is None:
-        # FongMi 新 SDK 的源实现的是 proxy(params)
+        # FongMi 新 SDK 的源实现的是 proxy(params)；基类自带的 proxy 不参与兜底
         alt = getattr(ru, 'proxy', None)
         if callable(alt):
-            result = alt(params)
+            from base.spider import Spider as BaseSpider
+            if getattr(alt, '__func__', None) is not getattr(BaseSpider, 'proxy', None):
+                result = alt(params)
     return result
 
 def isVideoFormat(ru,url):
@@ -248,7 +321,12 @@ def action(ru,action):
     return dumps(result)
 
 def destroy(ru):
-    ru.destroy()
+    runtime = getattr(ru, 'runtime', None)
+    try:
+        ru.destroy()
+    finally:
+        if runtime is not None:
+            runtime.close()
 
 def run():
     pass

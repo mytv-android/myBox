@@ -117,6 +117,12 @@ class SpiderSpecsTest {
         assertEquals("https://x.com/js/模板.js", SpiderSpecs.resolveModule(api, "../模板.js"))
         assertEquals("https://y/z.js", SpiderSpecs.resolveModule(api, "https://y/z.js"))
         assertEquals("assets://js/lib/a.js", SpiderSpecs.resolveModule(api, "assets://js/lib/a.js"))
+        assertEquals("/sdcard/TVBox/js/lib/a.js", SpiderSpecs.resolveModule("/sdcard/TVBox/js/foo.js", "./lib/a.js"))
+        assertEquals("/sdcard/TVBox/js/lib/a.js", SpiderSpecs.resolveModule("/sdcard/TVBox/js/foo.js?v=1", "lib/a.js"))
+        assertEquals(
+            "content://docs/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fhelper.js",
+            SpiderSpecs.resolveModule("content://docs/tree/primary%3ADownload/document/primary%3ADownload%2Ftv%2Fmain.js", "./helper.js"),
+        )
     }
 
     @Test

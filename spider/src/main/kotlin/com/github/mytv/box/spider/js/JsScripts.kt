@@ -259,9 +259,23 @@ export const s2t = t => host.s2t(t);
 export const t2s = t => host.t2s(t);
 export const joinUrl = (a, b) => host.joinUrl(a, b);
 export const md5X = t => host.md5X(t);
+export const sha256X = t => host.sha256X(t);
+export const randomX = n => host.randomX(n);
 export const aesX = (...a) => host.aesX(...a);
 export const desX = (...a) => host.desX(...a);
 export const rsaX = (...a) => host.rsaX(...a);
+
+function bindMethods(spider) {
+    const names = new Set(['constructor', ...Object.getOwnPropertyNames(spider)]);
+    for (let prototype = Object.getPrototypeOf(spider); prototype !== Object.prototype; prototype = Object.getPrototypeOf(prototype)) {
+        for (const name of Object.getOwnPropertyNames(prototype)) {
+            if (names.has(name)) continue;
+            names.add(name);
+            const method = Object.getOwnPropertyDescriptor(prototype, name).value;
+            if (typeof method === 'function') Object.defineProperty(spider, name, { value: method.bind(spider), writable: true, configurable: true });
+        }
+    }
+}
 
 export class Spider {
     constructor() {
@@ -269,7 +283,9 @@ export class Spider {
         this.net = net;
         this.local = local;
         this.js = js;
+        this.wasm = wasm;
         this.dialog = dialog;
+        bindMethods(this);
     }
     init(extend) {}
     homeContent(filter) { return { class: [] }; }
@@ -283,6 +299,7 @@ export class Spider {
     isVideoFormat(url) { return false; }
     proxy(params) { return [404, 'text/plain', '']; }
     action(action) { return {}; }
+    danmaku(id, emit) { throw new Error('Spider does not support live danmaku'); }
     destroy() {}
     proxyUrl(params = {}, local = true) { return proxyUrl(params, local); }
     danmakuUrl(id) { return danmakuUrl(id); }
@@ -291,6 +308,6 @@ export class Spider {
     log(message) { console.log(message); }
 }
 
-export default { Spider, net, local, js, dialog, proxyUrl, danmakuUrl, link, page };
+export default { Spider, net, local, js, dialog, wasm, proxyUrl, danmakuUrl, link, page, sha256X, randomX };
 """
 }

@@ -122,8 +122,17 @@ object SpiderSpecs {
     fun resolveModule(base: String, name: String): String {
         val n = name.trim()
         if (SCHEME.containsMatchIn(n)) return n
-        if (base.isBlank() || !SCHEME.containsMatchIn(base)) return n
-        val m = BASE.find(base.trim()) ?: return n
+        val b = base.trim()
+        if (b.isEmpty()) return n
+        if (b.startsWith("content:", ignoreCase = true)) {
+            val rel = if (n.startsWith("./") || n.startsWith("../") || n.startsWith("/")) n else "./$n"
+            return UrlResolver.resolve(b, rel)
+        }
+        if (!SCHEME.containsMatchIn(b)) {
+            if (!b.startsWith("/") || b.startsWith("//")) return n
+            return resolveAgainstPath(b, n)
+        }
+        val m = BASE.find(b) ?: return n
         val scheme = m.groupValues[1]
         val authority = m.groupValues[2]
         val basePath = m.groupValues[3]
@@ -132,6 +141,14 @@ object SpiderSpecs {
         val rel = n.substring(0, cut)
         val merged = if (rel.startsWith("/")) rel else basePath.substringBeforeLast('/', "") + "/" + rel
         return scheme + authority + removeDots(merged) + n.substring(cut)
+    }
+
+    private fun resolveAgainstPath(base: String, name: String): String {
+        val b = base.substringBefore('?').substringBefore('#')
+        val cut = name.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) name.length else it }
+        val rel = name.substring(0, cut)
+        val merged = if (rel.startsWith("/")) rel else b.substringBeforeLast('/', "") + "/" + rel
+        return removeDots(merged) + name.substring(cut)
     }
 
     /** `ext` 的文本形态：字符串原样；对象/数组序列化成 JSON；空为 ""。 */

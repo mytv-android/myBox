@@ -33,7 +33,10 @@ internal class LocalPyScripts(private val context: Context) {
         val name = (path ?: java.net.URLDecoder.decode(address, "UTF-8")).substringAfterLast('/').ifEmpty { "spider.py" }
         val copy = File(File(context.cacheDir, "py-local/${SpiderSpecs.md5Hex(address)}").apply { mkdirs() }, name)
         copy.writeBytes(bytes)
-        return "file://${copy.path}$query"
+        // 原始地址留给 Python 运行时解析同目录模块（import / getDependence / loadModule）
+        val source = java.net.URLEncoder.encode(address, "UTF-8")
+        val sep = if (query.isEmpty()) "?" else "$query&"
+        return "file://${copy.path}${sep}__mybox_src=$source"
     }
 
     private fun reason(path: String, denied: Boolean): String = when {

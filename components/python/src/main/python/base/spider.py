@@ -1,4 +1,8 @@
-# 移植自 TVBoxOS-M3（https://github.com/peter-wins/TVBoxOS-M3，AGPL-3.0）：pyramid/src/python/base/spider.py
+#coding=utf-8
+# 基类同时覆盖两代 FongMi/TVBox 的 Python 爬虫约定：
+# - 旧 pyramid（TVBoxOS-M3）：fetch/post/html/xpText/getCache/getProxyUrl/loadModule(name, fileName)；
+# - FongMi 新版 SDK（2026-10 起）：proxyUrl/danmakuUrl/link/page/getActivity、self.net/self.local/self.js/self.dialog、
+#   同目录模块的 import / loadModule / loadSpider（见 runtime/loader.py）。
 # myBox 改动（规范 §7.13.4 / §7.13.6 的已知坑）：
 # - fetch / post 不再无条件 `encoding = 'utf-8'`：响应头声明了 charset 时以它为准，没有才用 utf-8；
 # - getCache / setCache / delCache 直接走宿主存储（PyHost），不依赖本地服务的 `/cache` 路由；
@@ -10,8 +14,8 @@ import json
 import time
 import requests
 from lxml import etree
-from abc import abstractmethod, ABCMeta
 from importlib.machinery import SourceFileLoader
+from urllib.parse import urlencode
 from base.localProxy import Proxy
 
 try:
@@ -20,7 +24,7 @@ except Exception:  # 脱离宿主（本机调试）时没有 Java 桥
     _PyHost = None
 
 
-class Spider(metaclass=ABCMeta):
+class Spider:
     _instance = None
 
     def __init__(self):
@@ -31,42 +35,47 @@ class Spider(metaclass=ABCMeta):
             cls._instance = super().__new__(cls)
         return cls._instance
 
-    @abstractmethod
     def init(self, extend=""):
         pass
 
     def homeContent(self, filter):
-        pass
+        return {"class": []}
 
     def homeVideoContent(self):
-        pass
+        return {"list": []}
 
     def categoryContent(self, tid, pg, filter, extend):
-        pass
+        return {"list": []}
 
     def detailContent(self, ids):
-        pass
+        return {"list": []}
 
     def searchContent(self, key, quick, pg="1"):
-        pass
+        return {"list": []}
 
     def playerContent(self, flag, id, vipFlags):
-        pass
+        return {}
 
     def liveContent(self, url):
-        pass
+        return ""
 
     def localProxy(self, param):
         pass
 
+    def proxy(self, params):
+        return [404, "text/plain", ""]
+
     def isVideoFormat(self, url):
-        pass
+        return False
 
     def manualVideoCheck(self):
-        pass
+        return False
 
     def action(self, action):
-        pass
+        return {}
+
+    def danmaku(self, id, emit):
+        raise NotImplementedError("Spider does not support live danmaku")
 
     def destroy(self):
         pass
@@ -80,12 +89,65 @@ class Spider(metaclass=ABCMeta):
     def setExtendInfo(self, extend):
         self.extend = extend
 
+    def getActivity(self):
+        from com.github.catvod import Runtime
+
+        return Runtime.activity()
+
     def loadSpider(self, name):
+        runtime = getattr(self, 'runtime', None)
+        if runtime is not None:
+            spider = runtime.spider(name)
+            for attr in ('net', 'local', 'js', 'dialog'):
+                if hasattr(self, attr):
+                    setattr(spider, attr, getattr(self, attr))
+            return spider
         return self.loadModule(name).Spider()
 
     def loadModule(self, name, fileName=None):
+        runtime = getattr(self, 'runtime', None)
+        if runtime is not None and fileName is None:
+            return runtime.load_reference(name)
         path = fileName if fileName else os.path.join(os.path.join("../plugin"), f'{name}.py')
         return SourceFileLoader(name, path).load_module()
+
+    def proxyUrl(self, params=None, local=True):
+        params = {} if params is None else params
+        if not isinstance(params, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str) for key, value in params.items()
+        ):
+            raise TypeError("Proxy parameters require a dict with string keys and values")
+        if not isinstance(local, bool):
+            raise TypeError("Proxy local flag requires a boolean")
+        if "do" in params or "siteKey" in params:
+            raise ValueError("Reserved proxy parameter")
+        url = str(Proxy.getUrl(self, local))
+        site_key = getattr(self, "siteKey", "") or ""
+        return url + "?" + urlencode({"do": "py", "siteKey": site_key, **params})
+
+    def danmakuUrl(self, id):
+        from com.github.catvod.crawler import Spider as JavaSpider
+
+        return str(JavaSpider.danmakuUrl(getattr(self, "siteKey", "") or "", str(id)))
+
+    @staticmethod
+    def link(name, target):
+        if not isinstance(target, dict):
+            raise TypeError("link requires a target dict")
+        target = json.dumps(target, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        return f"[a=cr:{target}/]{name!s}[/a]"
+
+    @staticmethod
+    def page(items, pg, limit, total=None):
+        pg = max(1, int(pg))
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("page requires a positive limit")
+        if total is None:
+            total = len(items)
+            items = items[(pg - 1) * limit: pg * limit]
+        if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+            raise ValueError("page requires a nonnegative total")
+        return {"list": items, "page": pg, "pagecount": max(1, (total + limit - 1) // limit), "limit": limit, "total": total}
 
     def regStr(self, src, reg=None, group=1):
         if reg is None:

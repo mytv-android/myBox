@@ -75,6 +75,8 @@ internal class JsHost(
         fn(g, "s2t") { a -> runCatching { Trans.s2t(false, str(a, 0)) }.getOrDefault("") }
         fn(g, "t2s") { a -> runCatching { Trans.t2s(false, str(a, 0)) }.getOrDefault("") }
         fn(g, "md5X") { a -> Crypto.md5(str(a, 0)) }
+        fn(g, "sha256X") { a -> Crypto.sha256(str(a, 0)) }
+        fn(g, "randomX") { a -> Crypto.randomUrlSafe((a.getOrNull(0) as? Number)?.toInt() ?: 0) }
         fn(g, "aesX") { a -> Crypto.aes(str(a, 0), bool(a, 1, true), str(a, 2), bool(a, 3, false), str(a, 4), str(a, 5).ifEmpty { null }, bool(a, 6, true)) }
         fn(g, "desX") { a -> Crypto.des(str(a, 0), bool(a, 1, true), str(a, 2), bool(a, 3, false), str(a, 4), str(a, 5).ifEmpty { null }, bool(a, 6, true)) }
         fn(g, "rsaX") { a -> Crypto.rsa(str(a, 0), bool(a, 1, true), bool(a, 2, true), str(a, 3), bool(a, 4, false), str(a, 5), bool(a, 6, true)) }

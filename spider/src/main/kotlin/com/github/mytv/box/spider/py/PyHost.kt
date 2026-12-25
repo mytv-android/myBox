@@ -2,7 +2,11 @@ package com.github.mytv.box.spider.py
 
 import android.content.Context
 import com.github.catvod.Runtime
+import com.github.catvod.net.Net
 import com.github.catvod.net.OkHttp
+import com.github.catvod.utils.Js
+import com.github.catvod.utils.Local
+import com.github.mytv.box.spider.AndroidLocalContentReader
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -68,6 +72,20 @@ object PyHost {
     fun cacheDel(key: String) {
         prefs()?.edit()?.remove(key)?.apply()
     }
+
+    /** 按地址读本机文本：支持 `file://`、绝对路径、`content://` 与已授权的 SAF 目录（同目录模块用）。 */
+    @JvmStatic
+    fun readText(address: String): String = AndroidLocalContentReader(Runtime.context()).read(address).toString(Charsets.UTF_8)
+
+    /** FongMi 新版 Python SDK 的 `self.net` / `self.local` / `self.js` 背后的宿主对象。 */
+    @JvmStatic
+    fun newNet(siteKey: String): Any = Net(null, siteKey)
+
+    @JvmStatic
+    fun newLocal(siteKey: String): Any = Local(siteKey)
+
+    @JvmStatic
+    fun newJs(): Any = Js()
 
     private fun prefs() = Runtime.contextOrNull()?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

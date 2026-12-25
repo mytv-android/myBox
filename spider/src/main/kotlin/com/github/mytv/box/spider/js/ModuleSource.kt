@@ -24,7 +24,9 @@ internal class ModuleSource(private val context: Context, private val configUrl:
     fun load(name: String): String? {
         val n = name.trim()
         return when {
-            n == "catvod" || n == "catvod.js" -> JsScripts.CATVOD
+            n == "catvod" || n == "catvod.js" || n == "assets://js/lib/catvod.js" -> JsScripts.CATVOD
+            // FongMi 的脚本会直接从内置 net.js 导入 net / local / proxyUrl 等，myBox 用同一份 catvod 模块提供
+            n == "assets://js/lib/net.js" -> JsScripts.CATVOD
             n.startsWith("http://", true) || n.startsWith("https://", true) -> fetch(n)
             n.startsWith("assets://") -> asset(n.removePrefix("assets://"))
             n.startsWith("assets/") -> asset(n.removePrefix("assets/"))
