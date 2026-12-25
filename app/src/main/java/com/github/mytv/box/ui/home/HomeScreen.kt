@@ -3,7 +3,6 @@ package com.github.mytv.box.ui.home
 import com.github.mytv.box.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,8 +44,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -106,6 +107,7 @@ import com.github.mytv.box.ui.vod.FolderRoute
 import com.github.mytv.box.ui.vod.SourceSwitchPanel
 import com.github.mytv.box.ui.vod.StorageAccessPrompt
 import com.github.mytv.box.ui.vod.Tone
+import com.github.mytv.box.ui.vod.openable
 import com.github.mytv.box.ui.vod.rememberStorageAccess
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.vod.catalog.CatalogGenreCard
@@ -233,6 +235,12 @@ internal fun openItem(vm: HomeViewModel, open: (NavKey) -> Unit, site: Site, ite
 internal fun resume(open: (NavKey) -> Unit, r: VodRecord) =
     open(VodPlayerRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic, r.flag, r.episodeIndex))
 
+/** 各榜单选中的标签（榜单 id → 标签）。打开详情、搜索时首页会整个拆掉，不存的话回来就变回第一个标签。 */
+private val TagChoices = Saver<SnapshotStateMap<String, String>, HashMap<String, String>>(
+    save = { HashMap(it) },
+    restore = { saved -> mutableStateMapOf<String, String>().apply { putAll(saved) } },
+)
+
 /**
  * 站点首页（设计稿 S03）：频道 = 推荐 + 当前片源的分类（按站点返回的顺序自动生成），
  * 推荐页在「频道管理」里调内容区。目录内容与发现页同一套数据（[DiscoverViewModel]），
@@ -260,7 +268,7 @@ private fun HomeReady(
     // 当前频道被删掉、或换了站点后没有这个分类：回到推荐
     LaunchedEffect(ids) { if (channelId !in ids) channelId = HomeChannels.REC }
     // 推荐页每个豆瓣榜单当前选中的标签
-    val tags = remember { mutableStateMapOf<String, String>() }
+    val tags = rememberSaveable(saver = TagChoices) { mutableStateMapOf() }
 
     // 推荐页上的四个豆瓣榜单：先等发现页快照落地，再取榜单（热门电影 / 剧集的默认榜单随快照一起取回）
     val wanted = HomeChannels.recBoards.map { it.type to tags.tagOf(it) }
@@ -474,7 +482,7 @@ fun ContinueCard(r: VodRecord, modifier: Modifier = Modifier, onClick: () -> Uni
                 .onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus?.invoke() }
                 .tvFocus(shape).clip(shape)
                 .then(if (tv) Modifier.alpha(if (focused) 1f else .85f) else Modifier)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .openable(onLongClick, onClick)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             if (!r.vodPic.isNullOrBlank()) AsyncImage(r.vodPic, r.vodName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

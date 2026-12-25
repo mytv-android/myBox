@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +84,7 @@ import com.github.mytv.box.data.Subscription
 import com.github.mytv.box.data.UserLiveSources
 import com.github.mytv.box.tvbox.Depot
 import com.github.mytv.box.ui.components.GlassBottomSheet
+import com.github.mytv.box.ui.components.rememberStage
 import com.github.mytv.box.ui.live.LiveSourceItem
 import com.github.mytv.box.ui.live.liveUrlLabel
 import com.github.mytv.box.ui.mine.GlassChip
@@ -282,7 +284,10 @@ private fun CompactPanel(
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(SiteFilter.All) }
     val filtered = m.entries.filter { filter.matches(it) && matchesQuery(it, query) }
-    LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f), contentPadding = PaddingValues(bottom = 24.dp)) {
+    // 开面板那一帧还要新建窗口，内容从上到下分几帧放；列表高度是定死的，面板不会跟着变高
+    val list = rememberLazyListState()
+    val stage = rememberStage(whole = { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 })
+    LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.92f), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("切换源", style = SectionTitleStyle.copy(fontSize = 26.sp, lineHeight = 32.sp), modifier = Modifier.weight(1f))
@@ -305,6 +310,8 @@ private fun CompactPanel(
             }
             return@LazyColumn
         }
+        val stage = stage.intValue
+        if (stage < 2) return@LazyColumn
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                 items(m.subs, key = { it.url }) { sub -> RepoTile(sub, m.metas[sub.url], sub.url == m.currentSub) { a.selectSub(sub) } }
@@ -331,18 +338,22 @@ private fun CompactPanel(
                 }
             }
         }
+        if (stage < 3) return@LazyColumn
         item {
             GlassSearchField(
                 query, { query = it }, "在 ${m.entries.size} 个站点中查找",
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
+        if (stage < 4) return@LazyColumn
         item { FilterChips(m.entries, filter, glass = true) { filter = it } }
+        if (stage < 5) return@LazyColumn
         if (query.isBlank() && filter == SiteFilter.All && m.recent.isNotEmpty()) {
             item { SectionLabel("最近使用") }
             items(m.recent, key = { "recent#" + it.key }) { e -> SiteRow(e, e.key == m.currentSite, e.key in m.testing, a) }
             item { SectionLabel("全部站点") }
         }
+        if (stage < 6) return@LazyColumn
         items(filtered, key = { it.key }) { e -> SiteRow(e, e.key == m.currentSite, e.key in m.testing, a) }
         if (filtered.isEmpty()) item {
             Text("没有匹配的站点", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))

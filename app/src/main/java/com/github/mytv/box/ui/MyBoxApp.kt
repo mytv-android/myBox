@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Box
@@ -66,7 +65,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import com.github.mytv.box.ui.components.LocalBottomBarInset
+import com.github.mytv.box.ui.components.ShaderWarmup
 import com.github.mytv.box.ui.theme.FrostLevel
 import com.github.mytv.box.ui.theme.blurSource
 import com.github.mytv.box.ui.theme.frosted
@@ -127,6 +126,7 @@ import com.github.mytv.box.ui.navigation.SearchRoute
 import com.github.mytv.box.ui.navigation.SourcesRoute
 import com.github.mytv.box.ui.navigation.UrlPlayerRoute
 import com.github.mytv.box.ui.navigation.VodPlayerRoute
+import com.github.mytv.box.ui.navigation.rememberSteadyPages
 import com.github.mytv.box.ui.player.playerEntries
 import com.github.mytv.box.ui.remote.RemoteOverlay
 import com.github.mytv.box.ui.remote.remoteEntries
@@ -140,6 +140,7 @@ import com.github.mytv.box.ui.sync.syncEntries
 import com.github.mytv.box.ui.theme.CoverColor
 import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.theme.LocalReduceMotion
+import com.github.mytv.box.ui.theme.ThemedBlock
 import com.github.mytv.box.ui.vod.LocalVodSharedTransitionScope
 import com.github.mytv.box.ui.vod.SourceSwitchPanel
 import com.github.mytv.box.ui.vod.tvFocus
@@ -158,6 +159,14 @@ private val TOP_LEVEL = listOf(
     TopLevel(TvNavDestination.Library, LibraryRoute, Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary),
     TopLevel(TvNavDestination.Mine, MineRoute, Icons.Outlined.Person, Icons.Rounded.Person),
 )
+
+private val TopLevelKeys = TOP_LEVEL.map { it.key }
+
+/** 手机上贴着屏幕底边的导航栏（其余是平板的导航轨）。 */
+private val NavigationSuiteType.isBottomBar: Boolean
+    get() = this == NavigationSuiteType.NavigationBar ||
+        this == NavigationSuiteType.ShortNavigationBarCompact ||
+        this == NavigationSuiteType.ShortNavigationBarMedium
 
 /** 当前页对应的海报地址（详情、点播播放、媒体库播放）。 */
 private fun coverPicOf(key: NavKey?): String? = when (key) {
@@ -197,16 +206,11 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     // 电视用 64dp 自定义图标栏；手机和平板仍由 NavigationSuiteScaffold 选择底部栏或导航轨。
     // v0.7 起电视侧栏只放五个一级入口，发现页（S24）和其它二级页面一样不显示侧栏。
     val showTvNavigation = isTv && TOP_LEVEL.any { it.key == top }
-    val layoutType = when {
-        TOP_LEVEL.none { it.key == top } -> NavigationSuiteType.None
-        isTv -> NavigationSuiteType.None
-        else -> NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
-    }
+    val windowNavigation = if (isTv) NavigationSuiteType.None else NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
+    val layoutType = if (TOP_LEVEL.none { it.key == top }) NavigationSuiteType.None else windowNavigation
     // 设计稿 2.2「底部导航栏 thin」：手机的底部导航不再占一块不透明的地方，而是浮在内容上的磨砂层，
     // 内容一直画到屏幕底边，滚到下面时透出颜色。平板的导航轨仍交给 NavigationSuiteScaffold。
-    val bottomBar = layoutType == NavigationSuiteType.NavigationBar ||
-        layoutType == NavigationSuiteType.ShortNavigationBarCompact ||
-        layoutType == NavigationSuiteType.ShortNavigationBarMedium
+    val bottomBar = layoutType.isBottomBar
     val navHaze = rememberHazeState()
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -310,7 +314,7 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
     ) {
         Row(Modifier.fillMaxSize()) {
             if (showTvNavigation) {
-                TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo) { tvSourcePanel = true }
+                ThemedBlock { TvNavigationRail(tvNavigation, currentTop, hasUpdate, nav::switchTo) { tvSourcePanel = true } }
             }
             Box(
                 Modifier.weight(1f).fillMaxHeight().onPreviewKeyEvent { e ->
@@ -330,55 +334,56 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                 val reduceMotion = LocalReduceMotion.current
                 val fade: AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) }
                 // 设计稿 2.5：把 NavDisplay 放进 SharedTransitionLayout，卡片与详情封面用 sharedElement 过渡
-                CompositionLocalProvider(LocalBottomBarInset provides if (bottomBar) BottomBarHeight + navInset else 0.dp) {
-                SharedTransitionLayout(
-                    Modifier.fillMaxSize().blurSource(navHaze)
-                        .then(if (bottomBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
-                ) {
+                val steadyPages = rememberSteadyPages(backStack, if (windowNavigation.isBottomBar) BottomBarHeight + navInset else 0.dp, TopLevelKeys)
+                SharedTransitionLayout(Modifier.fillMaxSize().blurSource(navHaze)) {
                     val sharedScope = this
                     CompositionLocalProvider(LocalVodSharedTransitionScope provides sharedScope) {
-                        NavDisplay(
-                            sharedTransitionScope = sharedScope,
-                            backStack = backStack,
-                            onBack = nav::back,
-                            transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
-                            popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
-                            predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
-                            entryDecorators = listOf(
-                                rememberSaveableStateHolderNavEntryDecorator(),
-                                rememberViewModelStoreNavEntryDecorator(),
-                            ),
-                            // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
-                            entryProvider = entryProvider(
-                                // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
-                                fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
-                            ) {
-                                vodEntries(container, nav)
-                                liveEntries(container, nav)
-                                playerEntries(container, nav)
-                                libraryEntries(container, nav)
-                                mineEntries(container, nav)
-                                confluxEntries(container, nav)
-                                remoteEntries(container, nav)
-                                settingsEntries(container, nav)
-                                feedbackEntries(container, nav)
-                                syncEntries(container, nav)
-                                scanEntries(container, nav)
-                            },
-                        )
+                        ThemedBlock {
+                            NavDisplay(
+                                sharedTransitionScope = sharedScope,
+                                backStack = backStack,
+                                onBack = nav::back,
+                                transitionSpec = if (reduceMotion) fade else defaultTransitionSpec(),
+                                popTransitionSpec = if (reduceMotion) fade else defaultPopTransitionSpec(),
+                                predictivePopTransitionSpec = if (reduceMotion) { _ -> fade() } else defaultPredictivePopTransitionSpec(),
+                                entryDecorators = listOf(
+                                    rememberSaveableStateHolderNavEntryDecorator(),
+                                    rememberViewModelStoreNavEntryDecorator(),
+                                    steadyPages,
+                                ),
+                                // 每个功能在自己的包里登记页面（xxxEntries），这里只负责串起来
+                                entryProvider = entryProvider(
+                                    // 万一有页面忘了登记：给一个说明页，不让跳转崩溃
+                                    fallback = { key -> NavEntry(key) { UnavailableScreen("这个页面", nav::back) } },
+                                ) {
+                                    vodEntries(container, nav)
+                                    liveEntries(container, nav)
+                                    playerEntries(container, nav)
+                                    libraryEntries(container, nav)
+                                    mineEntries(container, nav)
+                                    confluxEntries(container, nav)
+                                    remoteEntries(container, nav)
+                                    settingsEntries(container, nav)
+                                    feedbackEntries(container, nav)
+                                    syncEntries(container, nav)
+                                    scanEntries(container, nav)
+                                },
+                            )
+                        }
                     }
-                }
                 }
                 // 进出二级页面时导航栏向下滑出 / 滑回
                 val barShift by animateFloatAsState(if (bottomBar) 0f else 1f, label = "bottomBar")
                 if (bottomBar || barShift < 1f) {
-                    GlassNavigationBar(
-                        navHaze, currentTop, hasUpdate, nav::switchTo,
-                        Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = size.height * barShift },
-                    )
+                    val barModifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = size.height * barShift }
+                    ThemedBlock { GlassNavigationBar(navHaze, currentTop, hasUpdate, nav::switchTo, barModifier) }
+                }
+                // 正在播放时不预热：编译会占住渲染线程，弹幕要跟着卡
+                if (top !is VodPlayerRoute && top !is UrlPlayerRoute && top !is LivePlayerRoute && top !is LiveRoute) {
+                    ShaderWarmup(Modifier.align(Alignment.Center))
                 }
                 // 推送卡片、换配置确认、剪贴板提示、推送要求的跳转（设计稿 S17）
-                RemoteOverlay(container, nav)
+                ThemedBlock { RemoteOverlay(container, nav) }
                 // 运行组件（Python / BT / JS 引擎）按需下载时的进度
                 ComponentDownloadBanner(container.components, Modifier.align(Alignment.TopCenter))
                 // 应用内更新：启动时的新版本对话框 + 浮动更新条（设计稿 S22）
@@ -389,12 +394,14 @@ fun MyBoxApp(container: AppContainer, startInLive: Boolean = false) {
                         .padding(bottom = if (bottomBar) BottomBarHeight + navInset else 0.dp),
                 )
                 // myHarness 全局呼出入口：手机 / 平板可拖拽悬浮按钮 + 迷你面板；电视不显示，从「我的 › myHarness」进入
-                HarnessOverlayHost(
-                    container = container,
-                    open = nav::open,
-                    top = top,
-                    bottomInset = if (bottomBar) BottomBarHeight + navInset else 0.dp,
-                )
+                ThemedBlock {
+                    HarnessOverlayHost(
+                        container = container,
+                        open = nav::open,
+                        top = top,
+                        bottomInset = if (bottomBar) BottomBarHeight + navInset else 0.dp,
+                    )
+                }
             }
         }
     }

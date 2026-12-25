@@ -27,11 +27,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -79,6 +82,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -133,6 +137,10 @@ import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.components.LocalBottomBarInset
 import com.github.mytv.box.ui.components.PanelDivider
 import com.github.mytv.box.ui.components.SectionTitle
+import com.github.mytv.box.ui.components.firstItems
+import com.github.mytv.box.ui.components.rememberStage
+import com.github.mytv.box.ui.components.rememberReveal
+import com.github.mytv.box.ui.components.rememberStagedCount
 import com.github.mytv.box.ui.home.KeyHint
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.DiscoverRoute
@@ -154,7 +162,9 @@ import com.github.mytv.box.ui.vod.RemoteKeyboard
 import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.Tone
 import com.github.mytv.box.ui.vod.VodCard
+import com.github.mytv.box.ui.vod.VodCardPlaceholder
 import com.github.mytv.box.ui.vod.WidthClass
+import com.github.mytv.box.ui.vod.isOpenedPoster
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.ui.vod.widthClass
 import com.github.mytv.box.vod.MergedVod
@@ -398,7 +408,9 @@ private fun GlassChip(
 @Composable
 private fun SearchHome(ui: SearchUiState, history: List<String>, scopeCount: Int, fast: Boolean, vm: SearchViewModel, onScope: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + LocalBottomBarInset.current)) {
+    val listState = rememberLazyListState()
+    val stage = rememberStage(ready = ui.hot.isNotEmpty(), whole = { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 })
+    LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 32.dp + LocalBottomBarInset.current)) {
         item(key = "scope") {
             // 设计稿 S07 标注 1：参与站点数（点开调范围）与快速模式
             Row(Modifier.padding(start = Space.Page, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -435,8 +447,10 @@ private fun SearchHome(ui: SearchUiState, history: List<String>, scopeCount: Int
                 }
             }
         }
-        if (ui.hot.isNotEmpty()) {
-            item(key = "hot") { HotPanel(ui.hot, ui.hotSource, onWord = { vm.search(it) }, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp)) }
+        if (ui.hot.isNotEmpty() && stage.intValue >= 2) {
+            // 二十来行，每帧多放几行
+            val rows = (stage.intValue - 1L) * 5
+            item(key = "hot") { HotPanel(if (rows < ui.hot.size) ui.hot.take(rows.toInt()) else ui.hot, ui.hotSource, onWord = { vm.search(it) }, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 28.dp)) }
         }
         if (history.isEmpty() && ui.hot.isEmpty()) {
             item(key = "empty") {
@@ -493,6 +507,8 @@ private fun Suggestions(ui: SearchUiState, history: List<String>, vm: SearchView
     val c = MaterialTheme.colorScheme
     val q = ui.query.trim()
     val local = (history + ui.hot).distinct().filter { it.contains(q, ignoreCase = true) && it != q }.take(4)
+    // 一站的结果一到就是好几张卡，一帧放一张
+    val shown = rememberStagedCount(ui.suggest.size, step = 1)
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 32.dp + LocalBottomBarInset.current),
@@ -529,7 +545,7 @@ private fun Suggestions(ui: SearchUiState, history: List<String>, vm: SearchView
                 if (ui.suggesting) LoadingIndicator(Modifier.size(24.dp))
             }
         }
-        items(ui.suggest, key = { it.key }) { m -> MergedCard(m, q, open, compact = true) }
+        items(ui.suggest.firstItems(shown), key = { it.key }, contentType = { "merged" }) { m -> MergedCard(m, q, open, compact = true) }
         item(key = "all") {
             Button(onClick = { vm.search() }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(52.dp).tvFocus(RoundedCornerShape(50))) {
                 Icon(Icons.Rounded.Search, null); Spacer(Modifier.width(8.dp)); Text("搜索全部")
@@ -770,8 +786,21 @@ private fun ResultsBody(
         }
         val waiting = ui.running && ui.waiting > 0
         val siteHits = remember(ui.hits, ui.siteTab) { if (ui.siteTab == null) ui.hits else ui.hits.filter { it.siteKey == ui.siteTab } }
+        val gridState = rememberLazyGridState()
+        val byVod = grouping == SearchGrouping.ByVod
+        val total = if (byVod) ui.merged.size else siteHits.size
+        val step = if (byVod && !grid) 1 else 3
+        // 每站的片名几乎都是第一次出现，一张卡片要 4–5 ms，一帧放一行；列表里的合并卡更重，一帧一张
+        val shown = rememberStagedCount(
+            total = total,
+            step = step,
+            key = grouping to ui.siteTab,
+            scrolled = { gridState.firstVisibleItemIndex > 0 },
+        )
+        val reveal = rememberReveal(gridState, whole = total == 0, step = step)
         Box(Modifier.weight(1f)) {
             LazyVerticalGrid(
+                state = gridState,
                 columns = if (grid) GridCells.Adaptive(96.dp) else GridCells.Adaptive(340.dp),
                 contentPadding = PaddingValues(
                     start = if (grid) Space.Page else 12.dp, end = if (grid) Space.Page else 12.dp,
@@ -782,9 +811,11 @@ private fun ResultsBody(
                 modifier = Modifier.fillMaxSize(),
                 cacheWindow = ListWindows.Grid,
             ) {
-                if (grouping == SearchGrouping.ByVod) {
-                    items(ui.merged, key = { it.key }, contentType = { if (grid) ListTypes.VodCard else "merged" }) { m ->
-                        if (grid) {
+                if (byVod) {
+                    itemsIndexed(ui.merged.firstItems(shown), key = { _, m -> m.key }, contentType = { _, _ -> if (grid) ListTypes.VodCard else "merged" }) { i, m ->
+                        if (!reveal.shows(i) && !(grid && isOpenedPoster(m.card.vodId))) {
+                            if (grid) VodCardPlaceholder(CardStyle.Default, subtitle = true) else Spacer(Modifier.fillMaxWidth().height(MergedCardHeight))
+                        } else if (grid) {
                             VodCard(
                                 m.card,
                                 onClick = { openHit(open, m.primary) },
@@ -796,8 +827,13 @@ private fun ResultsBody(
                         }
                     }
                 } else {
-                    items(siteHits, key = { "${it.siteKey}#${it.item.vodId}" }, contentType = { if (grid) ListTypes.VodCard else "vodList" }) { h ->
-                        VodCard(h.item, onClick = { openHit(open, h) }, style = if (grid) CardStyle.Default else HitListStyle, subtitle = if (grid) h.siteName else null)
+                    itemsIndexed(siteHits.firstItems(shown), key = { _, h -> "${h.siteKey}#${h.item.vodId}" }, contentType = { _, _ -> if (grid) ListTypes.VodCard else "vodList" }) { i, h ->
+                        val style = if (grid) CardStyle.Default else HitListStyle
+                        if (reveal.shows(i) || isOpenedPoster(h.item.vodId)) {
+                            VodCard(h.item, onClick = { openHit(open, h) }, style = style, subtitle = if (grid) h.siteName else null)
+                        } else {
+                            VodCardPlaceholder(style, subtitle = grid)
+                        }
                     }
                 }
                 if (ui.failed.isNotEmpty() && done) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -963,23 +999,32 @@ private fun MergedCard(m: MergedVod, keyword: String?, open: (NavKey) -> Unit, c
     }
 }
 
-/** 来源 Chip（设计稿 `.src-chip`）：28 dp，前面 20 dp 的主色站点首字，后面是这一站的更新进度。 */
+/** 列表里一张 [MergedCard] 的高度（84 dp 宽的 2:3 海报加上下各 14 dp），还没轮到组合时照它占位。 */
+private val MergedCardHeight = 154.dp
+
+/**
+ * 来源 Chip（设计稿 `.src-chip`）：28 dp，前面 20 dp 的主色站点首字，后面是这一站的更新进度。
+ * 一张结果卡片上有三个，所以直接在一行里画底色，不套 Surface（多一层布局、内容色和触摸拦截）。
+ */
 @Composable
 private fun SourceChip(h: SearchHit, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = c.surfaceContainerHighest.copy(alpha = .55f), contentColor = c.onSurface) {
-        Row(Modifier.height(28.dp).padding(start = 4.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(20.dp).clip(RoundedCornerShape(7.dp)).background(c.primary), contentAlignment = Alignment.Center) {
-                Text(h.siteName.trim().take(1), color = c.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                h.item.vodRemarks?.takeIf(String::isNotBlank)?.take(8) ?: h.siteName.take(4),
-                style = TextStyle(fontFamily = AppSansFont, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp), maxLines = 1,
-            )
+    Row(
+        Modifier.minimumInteractiveComponentSize().clip(ChipShape).background(c.surfaceContainerHighest.copy(alpha = .55f))
+            .clickable(onClick = onClick).height(28.dp).padding(start = 4.dp, end = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(20.dp).background(c.primary, BadgeShape), contentAlignment = Alignment.Center) {
+            Text(h.siteName.trim().take(1), color = c.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
+        Spacer(Modifier.width(6.dp))
+        Text(h.item.vodRemarks?.takeIf(String::isNotBlank)?.take(8) ?: h.siteName.take(4), style = SourceStyle, color = c.onSurface, maxLines = 1)
     }
 }
+
+private val ChipShape = RoundedCornerShape(50)
+private val BadgeShape = RoundedCornerShape(7.dp)
+private val SourceStyle = TextStyle(fontFamily = AppSansFont, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp)
 
 /**
  * 没有返回的站点（设计稿 S07 标注 8 `.b7-fail`）：30 dp 圆角，错误容器混进玻璃色、62% 透明；
@@ -1033,6 +1078,9 @@ private fun ScopeSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
     val candidates = dir.entries.filter { it.site.searchable != 0 && it.supported && it.site.hide != 1 }
     val kinds = remember(candidates) { candidates.groupBy { it.kind } }
     var enabled by remember(dir.configKey) { mutableStateOf(candidates.filter { it.searchable }.map { it.key }.toSet()) }
+    // 开面板那一帧还要新建窗口，站点行往后几帧再放；列表高度是定死的，面板不会跟着变高
+    val listState = rememberLazyListState()
+    val stage = rememberStage(whole = { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 })
     GlassBottomSheet(
         onDismissRequest = { vm.saveScope(enabled); onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1073,8 +1121,9 @@ private fun ScopeSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
             }
         }
         Text("${enabled.size} / ${candidates.size} 个站点参与聚合搜索", style = NoteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.Page, vertical = 4.dp))
-        LazyColumn(Modifier.fillMaxHeight(0.7f)) {
-            items(candidates, key = { it.key }) { e ->
+        LazyColumn(Modifier.fillMaxHeight(0.7f), state = listState) {
+            val rows = (stage.intValue - 1L) * 3
+            items(candidates.firstItems(if (rows > OneSheet) Int.MAX_VALUE else rows.toInt()), key = { it.key }) { e ->
                 Row(
                     Modifier.fillMaxWidth().clickable2 { enabled = if (e.key in enabled) enabled - e.key else enabled + e.key }
                         .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 2.dp),
@@ -1099,6 +1148,9 @@ private fun ScopeSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
         }
     }
 }
+
+/** 搜索范围面板里一屏放得下的站点行数，铺到这里就不必再分帧。 */
+private const val OneSheet = 14
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.clickable2(onClick: () -> Unit): Modifier = this.combinedClickable(onClick = onClick)

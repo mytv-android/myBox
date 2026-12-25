@@ -2,7 +2,7 @@ package com.github.mytv.box.vod.catalog
 
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
-import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * 发现页的一条目录元数据。它只描述「这部片子是什么」，没有播放地址；
@@ -32,7 +32,8 @@ data class CatalogItem(
     val remark: String? = null,
 ) {
     val typeLabel: String get() = if (mediaType == "tv") "剧集" else "电影"
-    val scoreLabel: String? get() = rating?.let { String.format(Locale.US, "%.1f", it) }
+    /** 一位小数。每张卡片都要用，不走 String.format（中端机上一次要零点几毫秒）。 */
+    val scoreLabel: String? get() = rating?.let { val n = (it * 10).roundToInt(); "${n / 10}.${n % 10}" }
     val metaLine: String get() = listOfNotNull(year?.toString(), typeLabel).joinToString(" · ")
 }
 

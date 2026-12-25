@@ -57,6 +57,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,9 @@ import com.github.mytv.box.tvbox.VodFilter
 import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.ui.components.ListTypes
 import com.github.mytv.box.ui.components.ListWindows
+import com.github.mytv.box.ui.components.firstItems
+import com.github.mytv.box.ui.components.rememberReveal
+import com.github.mytv.box.ui.components.rememberStagedCount
 import com.github.mytv.box.ui.home.CategoryState
 import com.github.mytv.box.ui.home.KeyHint
 import com.github.mytv.box.ui.home.isSort
@@ -165,11 +169,17 @@ fun CategoryPane(
         }
         Column(Modifier.weight(1f)) {
             val cells = gridCellsFor(style, list)
+            // 电视上各分类共用这一个面板，换分类就是换 gridState；那一格滚动过就一次放完，条目少了位置会丢
+            val shown = rememberStagedCount(state.items.size, key = gridState, scrolled = { gridState.firstVisibleItemIndex > 0 })
+            val reveal = rememberReveal(gridState, whole = tv || state.items.isEmpty())
+            WarmVodTexts(state.items)
+            val itemCount by rememberUpdatedState(state.items.size)
             val nearEnd by remember(gridState) {
                 derivedStateOf {
                     val info = gridState.layoutInfo
                     val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
+                    // 卡片还没铺满（[rememberStagedCount]）时条目数是假的，不能当成快到底了
+                    info.totalItemsCount > 0 && info.totalItemsCount >= itemCount && last >= info.totalItemsCount - 8
                 }
             }
             LaunchedEffect(nearEnd, state.items.size, state.page) {
@@ -246,10 +256,15 @@ fun CategoryPane(
                             if (state.error != null) item(span = { GridItemSpan(maxLineSpan) }, key = "#refreshError") {
                                 InlineError("这个分类没刷新出来", state.error, onRetry)
                             }
-                            itemsIndexed(state.items, key = { i, it -> "${it.vodId}#$i" }, contentType = { _, _ -> if (list) "vodList" else ListTypes.VodCard }) { _, item ->
-                                VodCard(item, onClick = { onItem(item) }, style = if (list) ListCardStyle else style)
+                            itemsIndexed(state.items.firstItems(shown), key = { i, it -> "${it.vodId}#$i" }, contentType = { _, _ -> if (list) "vodList" else ListTypes.VodCard }) { i, item ->
+                                val cardStyle = if (list) ListCardStyle else style
+                                if (reveal.shows(i) || isOpenedPoster(item.vodId)) {
+                                    VodCard(item, onClick = { onItem(item) }, style = cardStyle)
+                                } else {
+                                    VodCardPlaceholder(cardStyle)
+                                }
                             }
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "#footer") {
+                            if (shown >= state.items.size) item(span = { GridItemSpan(maxLineSpan) }, key = "#footer") {
                                 PagingFooter(state, onLoadMore)
                             }
                         }

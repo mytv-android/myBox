@@ -1,9 +1,13 @@
 package com.github.mytv.box.ui.home
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
 import com.github.mytv.box.ui.components.ListTypes
 import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.components.LocalBottomBarInset
@@ -19,6 +23,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -42,6 +47,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -70,8 +76,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +92,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -96,9 +101,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,7 +144,11 @@ import com.github.mytv.box.data.db.VodRecord
 import com.github.mytv.box.tvbox.Site
 import com.github.mytv.box.tvbox.VodClass
 import com.github.mytv.box.tvbox.VodItem
+import com.github.mytv.box.ui.components.RowReveal
 import com.github.mytv.box.ui.components.SectionTitle
+import com.github.mytv.box.ui.components.rememberRowReveal
+import com.github.mytv.box.ui.components.rememberShelfState
+import com.github.mytv.box.ui.components.rememberStage
 import com.github.mytv.box.ui.discover.AiringRow
 import com.github.mytv.box.ui.discover.BoardState
 import com.github.mytv.box.ui.discover.CatalogPosterCard
@@ -149,6 +160,7 @@ import com.github.mytv.box.ui.discover.GenreRow
 import com.github.mytv.box.ui.discover.LandscapeRow
 import com.github.mytv.box.ui.discover.PosterRow
 import com.github.mytv.box.ui.discover.RowSourceTag
+import com.github.mytv.box.ui.discover.WarmPosterTexts
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.navigation.HistoryRoute
 import com.github.mytv.box.ui.navigation.SearchQueryRoute
@@ -157,10 +169,14 @@ import com.github.mytv.box.ui.theme.CoverColor
 import com.github.mytv.box.ui.theme.FilmTitleXlStyle
 import com.github.mytv.box.ui.theme.FrostLevel
 import com.github.mytv.box.ui.theme.GlassLevel
+import com.github.mytv.box.ui.theme.LocalWindowSurface
 import com.github.mytv.box.ui.theme.Space
+import com.github.mytv.box.ui.theme.ThemedBlock
 import com.github.mytv.box.ui.theme.blurSource
 import com.github.mytv.box.ui.theme.frosted
 import com.github.mytv.box.ui.theme.glassOver
+import com.github.mytv.box.ui.theme.themedItem
+import com.github.mytv.box.ui.theme.windowSurfaceBrush
 import com.github.mytv.box.ui.vod.CategoryPane
 import com.github.mytv.box.ui.vod.EmptyState
 import com.github.mytv.box.ui.vod.HomeSkeleton
@@ -169,8 +185,10 @@ import com.github.mytv.box.ui.vod.OfflineBanner
 import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.Tone
 import com.github.mytv.box.ui.vod.VodCard
+import com.github.mytv.box.ui.vod.WarmVodTexts
 import com.github.mytv.box.ui.vod.WidthClass
 import com.github.mytv.box.ui.vod.remarksLabel
+import com.github.mytv.box.ui.vod.returningFromDetail
 import com.github.mytv.box.ui.vod.scoreOf
 import com.github.mytv.box.ui.vod.styleOf
 import com.github.mytv.box.ui.vod.tvFocus
@@ -190,6 +208,18 @@ import kotlin.math.roundToInt
 
 /** 频道条高度（设计稿 S03 `.chan-strip`：48 dp，贴在 Hero 底边）。 */
 internal val StripHeight = 48.dp
+
+/** 每个站点 / 频道的滚动位置。打开详情、搜索时首页会整个拆掉，只用 remember 的话回来就跳回最上面。 */
+internal val ListPositions = Saver<HashMap<String, LazyListState>, HashMap<String, IntArray>>(
+    save = { states -> states.mapValuesTo(HashMap()) { (_, s) -> intArrayOf(s.firstVisibleItemIndex, s.firstVisibleItemScrollOffset) } },
+    restore = { saved -> saved.mapValuesTo(HashMap()) { (_, p) -> LazyListState(p[0], p[1]) } },
+)
+
+/** 同 [ListPositions]，给分类网格用。 */
+internal val GridPositions = Saver<HashMap<String, LazyGridState>, HashMap<String, IntArray>>(
+    save = { states -> states.mapValuesTo(HashMap()) { (_, s) -> intArrayOf(s.firstVisibleItemIndex, s.firstVisibleItemScrollOffset) } },
+    restore = { saved -> saved.mapValuesTo(HashMap()) { (_, p) -> LazyGridState(p[0], p[1]) } },
+)
 
 // ------------------------------------------------------------------------------------- 共用：推荐页的目录内容
 
@@ -225,13 +255,25 @@ internal fun DoubanBoardRow(
     onItem: (CatalogItem) -> Unit,
     onMore: (CatalogSection) -> Unit,
 ) {
-    val section = board?.section ?: return
-    if (section.items.isEmpty()) return
+    // 换标签时新榜单要现取，取到之前留着上一个标签的内容：整行先消失再弹回来的话页面会跳，遥控器的焦点也会丢
+    val held = remember(def.id) { HeldBoard() }
+    val fresh = board?.section?.takeIf { it.items.isNotEmpty() }
+    val section = fresh ?: held.section ?: return
+    val failed = fresh == null && board != null && !board.loading
     val pad = PaddingValues(horizontal = if (tv) 0.dp else Space.Page)
+    val shelf = rememberShelfState(if (tv) 156.dp else 122.dp, tv)
+    SideEffect {
+        if (fresh == null) return@SideEffect
+        if (held.section != null && held.tag != tag) shelf.requestScrollToItem(0)
+        held.tag = tag
+        held.section = fresh
+    }
+    WarmPosterTexts(section.items)
     Column {
         CatalogRowHead(def.title, "更多", { onMore(section.copy(title = def.title)) }, tv, tag = { RowSourceTag(def.sourceLabel, catalog = true) })
         if (def.tags.size > 1) {
             LazyRow(
+                state = rememberShelfState(ChipStep, tv),
                 contentPadding = pad,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(bottom = 10.dp),
@@ -239,7 +281,14 @@ internal fun DoubanBoardRow(
                 items(def.tags, key = { it }, contentType = { ListTypes.Chip }) { t -> BoardTagChip(t, t == tag) { onTag(t) } }
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 14.dp), contentPadding = pad, cacheWindow = ListWindows.row(tv)) {
+        if (failed) {
+            Text(
+                "「$tag」没取到内容，换个标签试试", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(pad).padding(vertical = 12.dp),
+            )
+            return@Column
+        }
+        LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 14.dp), contentPadding = pad) {
             items(section.items, key = { it.id }, contentType = { ListTypes.PosterCard }) { item ->
                 CatalogPosterCard(item, width = if (tv) 138.dp else 108.dp) { onItem(item) }
             }
@@ -247,16 +296,53 @@ internal fun DoubanBoardRow(
     }
 }
 
+/** 榜单行上一次显示的内容和它的标签，见 [DoubanBoardRow]。 */
+private class HeldBoard {
+    var tag = ""
+    var section: CatalogSection? = null
+}
+
+/**
+ * 推荐页上要占一项的豆瓣榜单：取到内容才加进列表，加进去之后换标签、重新加载也不拿掉（否则列表会跳到下一行）。
+ *
+ * 不能先放空项等内容来了再长出来：屏幕外的行只在列表项数变化时重新提前组合和测量，空着量过的那次不会再量，
+ * 等滚到它才现做，一行 30–40 ms，正好卡在甩动里。
+ */
+@Composable
+internal fun rememberShownBoards(discover: DiscoverUiState, tags: Map<String, String>): List<CatalogChannelDef> {
+    val shown = remember { mutableSetOf<String>() }
+    return HomeChannels.recBoards.filter { def ->
+        val loaded = !discover.boards[boardId(def.type, tags.tagOf(def))]?.section?.items.isNullOrEmpty()
+        if (loaded) shown += def.id
+        def.id in shown
+    }
+}
+
+/** 榜单标签平均占的宽度（含间距），只用来估一屏能看到几个。 */
+private val ChipStep = 80.dp
+
+/**
+ * 榜单标签：样子和 M3 的 FilterChip 一样。一行有十来个、每行榜单都有，FilterChip 的插槽、状态色和动画
+ * 每个要 12 ms，比一张海报还贵，遥控器快按时后面的海报就来不及提前备好，所以直接画。
+ */
 @Composable
 private fun BoardTagChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected, onClick = onClick,
-        label = { Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) },
-        shape = RoundedCornerShape(50),
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = Modifier.tvFocus(RoundedCornerShape(50), 1.05f),
-    )
+    val c = MaterialTheme.colorScheme
+    Box(
+        Modifier.tvFocus(BoardTagShape, 1.05f).minimumInteractiveComponentSize()
+            .then(if (selected) Modifier.background(c.secondaryContainer, BoardTagShape) else Modifier.border(1.dp, c.outlineVariant, BoardTagShape))
+            .clip(BoardTagShape).selectable(selected, role = Role.Checkbox, onClick = onClick)
+            .height(32.dp).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text, color = if (selected) c.onSecondaryContainer else c.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), maxLines = 1,
+        )
+    }
 }
+
+private val BoardTagShape = RoundedCornerShape(50)
 
 /** 榜单重试 / 下拉刷新：强制重取当前标签的榜单。 */
 internal fun reloadBoard(dvm: DiscoverViewModel, def: CatalogChannelDef, tag: String) {
@@ -322,8 +408,8 @@ internal fun PhoneHome(
     var blockPx by remember { mutableIntStateOf(with(density) { StripHeight.roundToPx() }) }
     val dockDp = statusTop + with(density) { blockPx.toDp() }
     // 每个站点 / 每个频道各自保留滚动位置（设计稿 S03「每个频道保留各自的滚动位置」、S04 撤销切换）
-    val listStates = remember { HashMap<String, LazyListState>() }
-    val gridStates = remember { HashMap<String, LazyGridState>() }
+    val listStates = rememberSaveable(saver = ListPositions) { HashMap() }
+    val gridStates = rememberSaveable(saver = GridPositions) { HashMap() }
     // 分类筛选面板：默认收起，展开状态本次会话记住（设计稿 S06）
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val recState = listStates.getOrPut("${site.key}|rec") { LazyListState() }
@@ -434,17 +520,20 @@ internal fun PhoneHome(
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     when (val ch = channels.getOrNull(page) ?: return@HorizontalPager) {
-                        HomeChannel.Rec -> RecPage(
-                            container, ui, vm, site, open, openPanel, discover,
-                            hero = hero, heroHeight = heroHeight, compact = compact, skeleton = skeleton, fullError = fullError,
-                            continueList = continueList, catalogRows = catalogRows, dockDp = dockDp, state = recState,
-                            channelIds = ids, onChannel = onChannel, tags = tags, onTag = onTag, actions = actions,
-                            // Hero 看得见、列表和频道都停着的时候才轮播、才换主题色
-                            heroActive = {
-                                recState.firstVisibleItemIndex == 0 && !recState.isScrollInProgress &&
-                                    pager.currentPage == 0 && !pager.isScrollInProgress
-                            },
-                        )
+                        HomeChannel.Rec -> ThemedBlock {
+                            RecPage(
+                                container, ui, vm, site, open, openPanel, discover,
+                                hero = hero, heroHeight = heroHeight, compact = compact, skeleton = skeleton, fullError = fullError,
+                                continueList = continueList, catalogRows = catalogRows, dockDp = dockDp, state = recState,
+                                channelIds = ids, onChannel = onChannel, tags = tags, onTag = onTag, actions = actions,
+                                // Hero 看得见、列表和频道都停着的时候才轮播、才换主题色
+                                heroActive = {
+                                    recState.firstVisibleItemIndex == 0 && !recState.isScrollInProgress &&
+                                        pager.currentPage == 0 && !pager.isScrollInProgress
+                                },
+                                staged = { !returningFromDetail() },
+                            )
+                        }
                         is HomeChannel.SiteClass -> ClassPage(
                             ui, vm, site, ch.cls, open, openPanel, dockDp, gridStates,
                             filtersOpen = filtersOpen, onFiltersToggle = { filtersOpen = !filtersOpen },
@@ -470,7 +559,7 @@ internal fun PhoneHome(
                 .onSizeChanged { blockPx = it.height },
         ) {
             OfflineBanner(ui.offline)
-            ChannelStrip(channels, channelId, onSelect = onChannel, onManage = { actions.onManage(0) })
+            ThemedBlock { ChannelStrip(channels, channelId, onSelect = onChannel, onManage = { actions.onManage(0) }) }
         }
         AnimatedVisibility(
             visible = showSourceFab,
@@ -615,11 +704,18 @@ private fun RecPage(
     onTag: (CatalogChannelDef, String) -> Unit,
     actions: CatalogActions,
     heroActive: () -> Boolean,
+    staged: () -> Boolean,
 ) {
     val width = widthClass()
+    val scrolled = { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0 }
+    // 从别的标签切回来、从别的频道滑回来时数据都在，一屏的大图和卡片挤在一帧里要 50 ms 以上，分几帧搭。
+    // 已经往下滚过的，条目得一次放齐（少了位置会丢），改成一行一行地补内容
+    val stage = rememberStage(whole = { skeleton || !staged() || scrolled() })
+    val rows = rememberRowReveal(staged = { !skeleton && staged() && scrolled() })
     val style = remember(ui.homeItems) { styleOf(ui.homeItems) }
     val siteHero = hero as? RecHero.Site
     val rest = remember(ui.homeItems, siteHero) { ui.homeItems.drop(siteHero?.items?.size ?: 0) }
+    val boards = rememberShownBoards(discover, tags)
     // 设计稿 S05：没有 Hero、又关掉了壁纸时，用推荐第一张封面取色，让渐变背景有主题
     val context = LocalContext.current
     LaunchedEffect(hero == null, ui.wallpaper, ui.homeItems.firstOrNull()?.vodPic) {
@@ -650,27 +746,30 @@ private fun RecPage(
                 return@LazyColumn
             }
             when (hero) {
-                is RecHero.Site -> item("hero", ListTypes.Hero) {
+                is RecHero.Site -> themedItem("hero", ListTypes.Hero) {
                     val kicker = listOfNotNull(ui.recTitle ?: "今日精选", site.name.takeIf { ui.recSource == HomeRec.Source }).joinToString(" · ")
                     SiteHeroCarousel(container, hero.items, site, ui.history, heroHeight, compact, kicker, open, vm::recRoute, heroActive)
                 }
-                is RecHero.Catalog -> item("hero", ListTypes.Hero) {
+                is RecHero.Catalog -> themedItem("hero", ListTypes.Hero) {
                     CatalogHeroCarousel(container, hero.section, discover, heroHeight, compact, actions, heroActive)
                 }
                 null -> Unit
             }
-            if (ui.homeError != null) item("error") {
+            val stage = stage.intValue
+            if (stage < 2) return@LazyColumn
+            if (ui.homeError != null) themedItem("error") {
                 Box(Modifier.padding(horizontal = Space.Page, vertical = 8.dp)) {
                     InlineError("「${site.name}」首页没加载出来", ui.homeError, vm::retryHome)
                 }
             }
-            if (continueList.isNotEmpty()) item("continue", ListTypes.LandscapeCard) {
+            if (continueList.isNotEmpty()) contentRow(rows, "continue", ListTypes.LandscapeCard) {
                 Column {
                     SectionTitle("继续观看", action = "全部", onAction = { open(HistoryRoute) })
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Space.Page), cacheWindow = ListWindows.row(false)) {
+                    val cardWidth = if (width == WidthClass.Compact) 220.dp else 260.dp
+                    LazyRow(state = rememberShelfState(cardWidth + 14.dp, false), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Space.Page)) {
                         items(continueList, key = { it.id }, contentType = { ListTypes.LandscapeCard }) { r ->
                             ContinueCard(
-                                r, Modifier.width(if (width == WidthClass.Compact) 220.dp else 260.dp),
+                                r, Modifier.width(cardWidth),
                                 onClick = { resume(open, r) },
                                 onLongClick = { open(DetailRoute(r.sourceKey, r.vodId, r.vodName, r.vodPic)) },
                             )
@@ -679,10 +778,11 @@ private fun RecPage(
                 }
             }
             catalogRows.firstOrNull { it.layout == CatalogLayout.Airing }?.let { section ->
-                item("airing", "airing") { AiringRow(section, tv = false, onDetail = actions.onDetail, onCalendar = { actions.onCalendar(section) }) }
+                contentRow(rows, "airing", "airing") { AiringRow(section, tv = false, onDetail = actions.onDetail, onCalendar = { actions.onCalendar(section) }) }
             }
+            if (stage < 3) return@LazyColumn
             if (rest.isNotEmpty()) {
-                item("recHead", "head") {
+                themedItem("recHead", "head") {
                     val more = recMore(ui, channelIds, onChannel, open)
                     CatalogRowHead(ui.recTitle ?: "热播推荐", more?.first, more?.second, tv = false, tag = recTag(ui, site))
                 }
@@ -695,14 +795,15 @@ private fun RecPage(
                     }
                 } else {
                     // 设计稿 S03：站点推荐是横排卡片架，卡片形状由站点 style 决定
-                    item("recShelf", "vodRow") {
+                    contentRow(rows, "recShelf", "vodRow") {
                         val cardWidth = when {
                             style.ratio >= 1.2f -> 200.dp
                             style.isOval -> 96.dp
                             width == WidthClass.Compact -> 112.dp
                             else -> 132.dp
                         }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Space.Page), cacheWindow = ListWindows.row(false)) {
+                        WarmVodTexts(rest)
+                        LazyRow(state = rememberShelfState(cardWidth + 14.dp, false), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(horizontal = Space.Page)) {
                             itemsIndexed(rest, key = { i, it -> "rec#${it.vodId}#$i" }, contentType = { _, _ -> ListTypes.VodCard }) { _, item ->
                                 VodCard(item, onClick = { openItem(vm, open, site, item, null) }, style = style, modifier = Modifier.width(cardWidth))
                             }
@@ -710,8 +811,9 @@ private fun RecPage(
                     }
                 }
             }
-            HomeChannels.recBoards.forEach { def ->
-                item("board:${def.id}", "board") {
+            if (stage < 4) return@LazyColumn
+            boards.forEach { def ->
+                contentRow(rows, "board:${def.id}", "board") {
                     DoubanBoardRow(
                         def = def, tag = tags.tagOf(def), board = discover.boards[boardId(def.type, tags.tagOf(def))],
                         tv = false, onTag = { onTag(def, it) }, onItem = actions.onDetail, onMore = actions.onList,
@@ -719,7 +821,7 @@ private fun RecPage(
                 }
             }
             catalogRows.filter { it.hasContent && it.layout != CatalogLayout.Airing && it.layout != CatalogLayout.Genre }.forEach { section ->
-                item("cat:${section.id}", section.layout) {
+                contentRow(rows, "cat:${section.id}", section.layout) {
                     val onMore = { actions.onList(section) }
                     val tag: @Composable () -> Unit = { RowSourceTag(sectionSource(section.id), catalog = true) }
                     if (section.layout == CatalogLayout.Landscape) {
@@ -730,12 +832,12 @@ private fun RecPage(
                 }
             }
             catalogRows.firstOrNull { it.layout == CatalogLayout.Genre && it.hasContent }?.let { section ->
-                item("genres", CatalogLayout.Genre) { GenreRow(section, tv = false, onGenre = actions.onGenre, onMore = { actions.onList(section) }) }
+                contentRow(rows, "genres", CatalogLayout.Genre) { GenreRow(section, tv = false, onGenre = actions.onGenre, onMore = { actions.onList(section) }) }
             }
             if (rest.isEmpty() && hero == null && continueList.isEmpty() && catalogRows.none { it.hasContent } &&
                 !ui.homeLoading && ui.homeError == null && ui.homeLoaded
             ) {
-                item("noRec") {
+                themedItem("noRec") {
                     Box(Modifier.fillMaxWidth().height(360.dp)) {
                         val firstClass = channelIds.firstOrNull { it.startsWith(HomeChannels.CLASS_PREFIX) }
                         EmptyState(
@@ -747,7 +849,7 @@ private fun RecPage(
                     }
                 }
             }
-            if (discover.prefs.enabled) item("footer", "footer") {
+            if (discover.prefs.enabled) themedItem("footer", "footer") {
                 DiscoverFooter(
                     showTmdb = discover.prefs.providerEnabled(DiscoverProvider.Tmdb),
                     onEdit = { actions.onManage(1) },
@@ -757,6 +859,10 @@ private fun RecPage(
         }
     }
 }
+
+/** 推荐页的一行内容：单独换色（[themedItem]），回到这一页时一行一行地补（[RowReveal]）。 */
+private fun LazyListScope.contentRow(rows: RowReveal, key: String, contentType: Any?, content: @Composable () -> Unit) =
+    themedItem(key, contentType) { rows.Row(key, content) }
 
 /** 「热播推荐」行尾：站点推荐去第一个分类频道浏览全部；观看历史去记录页；豆瓣热播没有下一级。 */
 private fun recMore(ui: HomeUiState, channelIds: List<String>, onChannel: (String) -> Unit, open: (NavKey) -> Unit): Pair<String, () -> Unit>? = when {
@@ -777,21 +883,22 @@ private fun recTag(ui: HomeUiState, site: Site): (@Composable () -> Unit)? = whe
 @Composable
 private fun NoHeroBackdrop(wallpaper: String?, top: Dp) {
     val c = MaterialTheme.colorScheme
+    val surface = LocalWindowSurface.current
     Box(Modifier.fillMaxWidth()) {
         if (wallpaper != null) {
             AsyncImage(wallpaper, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(top + 280.dp), alpha = .55f)
         } else {
             Box(
-                Modifier.fillMaxWidth().height(top + 320.dp).background(
+                Modifier.fillMaxWidth().height(top + 320.dp).windowSurfaceBrush(surface) {
                     Brush.verticalGradient(
                         0f to c.primaryContainer.copy(alpha = .55f),
                         0.55f to c.tertiaryContainer.copy(alpha = .28f),
-                        1f to c.surface,
-                    ),
-                ),
+                        1f to it,
+                    )
+                },
             )
         }
-        Box(Modifier.fillMaxWidth().height(top + 280.dp).background(Brush.verticalGradient(0f to Color.Transparent, 1f to c.surface)))
+        Box(Modifier.fillMaxWidth().height(top + 280.dp).windowSurfaceBrush(surface) { Brush.verticalGradient(0f to Color.Transparent, 1f to it) })
     }
 }
 
@@ -813,13 +920,26 @@ private fun <T> HeroCarousel(
 ) {
     val pager = rememberPagerState { items.size }
     var paused by remember { mutableStateOf(false) }
+    // 正在垫画的那一页，见下；-1 是没有
+    var primed by remember { mutableIntStateOf(-1) }
     val isActive by rememberUpdatedState(active)
     val settled by rememberUpdatedState(onSettled)
     LaunchedEffect(pager, paused, items.size) {
         if (paused || items.size < 2) return@LaunchedEffect
         while (true) {
             delay(6000)
-            if (isActive() && !pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
+            if (!isActive() || pager.isScrollInProgress) continue
+            val next = (pager.currentPage + 1) % items.size
+            // 下一页的大图和片名第一次画要传进显存，占掉一帧半，落在滑动的第一帧里就是一顿。先挪 1 像素让它进屏幕，
+            // 以看不见的透明度在原地画过，再开始滑
+            primed = next
+            try {
+                pager.scrollBy(1f)
+                repeat(2) { withFrameNanos {} }
+            } finally {
+                primed = -1
+            }
+            pager.animateScrollToPage(next)
         }
     }
     LaunchedEffect(pager, items) {
@@ -833,7 +953,14 @@ private fun <T> HeroCarousel(
     ) { index ->
         val item = items.getOrNull(index) ?: return@HorizontalPager
         val heroHaze = rememberHazeState()
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                if (primed != index) return@graphicsLayer
+                translationX = 1f - size.width
+                alpha = 1f / 255
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            },
+        ) {
             page(item, heroHaze) { HeroDots(items.size, { pager.currentPage }, onImage) }
         }
     }
@@ -845,13 +972,13 @@ private fun <T> HeroCarousel(
  */
 @Composable
 private fun BoxScope.HeroBackdrop(picture: String?, title: String, compact: Boolean, haze: HazeState) {
-    val surface = MaterialTheme.colorScheme.surface
+    val surface = LocalWindowSurface.current
     Box(Modifier.matchParentSize().blurSource(haze)) {
         if (!picture.isNullOrBlank()) {
             if (compact) {
                 AsyncImage(picture, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                AsyncImage(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(surface), alpha = .35f)
+                AsyncImage(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().drawBehind { drawRect(surface.value) }, alpha = .35f)
                 AsyncImage(
                     picture, title, contentScale = ContentScale.Crop,
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp, top = 40.dp, bottom = StripHeight + 16.dp)
@@ -864,13 +991,13 @@ private fun BoxScope.HeroBackdrop(picture: String?, title: String, compact: Bool
         }
         // 上面 42% 是全透明，不画
         Box(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(.58f).background(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(.58f).windowSurfaceBrush(surface) {
                 Brush.verticalGradient(
                     0f to Color.Transparent,
                     (.8f - .42f) / .58f to if (compact) Color.Black.copy(alpha = .45f) else Color.Transparent,
-                    1f to surface,
-                ),
-            ),
+                    1f to it,
+                )
+            },
         )
     }
 }

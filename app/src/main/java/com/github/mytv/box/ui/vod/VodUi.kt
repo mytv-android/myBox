@@ -1,5 +1,6 @@
 package com.github.mytv.box.ui.vod
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.AnimationSpec
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,9 +38,12 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositeKeyHashCode
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.currentCompositeKeyHashCode
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +54,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,6 +63,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,10 +78,13 @@ import androidx.window.core.layout.WindowSizeClass
 import coil3.compose.AsyncImage
 import com.github.mytv.box.tvbox.VodItem
 import com.github.mytv.box.tvbox.VodStyle
+import com.github.mytv.box.ui.components.WarmTexts
+import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.theme.LocalReduceMotion
 import com.github.mytv.box.vod.SiteKind
 import java.text.BreakIterator
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** 窗口宽度档位（设计稿 adaptive.html）：紧凑 < 600 dp，中等 600–839，展开 ≥ 840。 */
@@ -79,10 +92,11 @@ enum class WidthClass { Compact, Medium, Expanded }
 
 @Composable
 fun widthClass(): WidthClass {
-    val wsc = currentWindowAdaptiveInfo().windowSizeClass
+    // 只要宽度，不用 currentWindowAdaptiveInfo()：它每调用一次都要另外订阅折叠屏的铰链信息
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     return when {
-        wsc.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) -> WidthClass.Expanded
-        wsc.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) -> WidthClass.Medium
+        width >= WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND.dp -> WidthClass.Expanded
+        width >= WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp -> WidthClass.Medium
         else -> WidthClass.Compact
     }
 }
@@ -313,6 +327,24 @@ fun Modifier.vodPosterSharedElement(vodId: String): Modifier {
 /** 最近一次从卡片点开的片子。只在点击与卡片首次组合时读，不需要是可观察状态。 */
 private var openedPosterId: String? = null
 
+/** 屏幕上的详情页数，正在淡出的也算。只在主线程、页面首次组合时读。 */
+private var detailsOnScreen = 0
+
+/** 详情页自己登记，见 [returningFromDetail]。 */
+@Composable
+internal fun RegisterDetailOnScreen() {
+    DisposableEffect(Unit) {
+        detailsOnScreen++
+        onDispose { detailsOnScreen-- }
+    }
+}
+
+/** 是不是正从详情返回：这时点开的那张卡片第一帧就得在，海报才飞得回去，页面不能分几帧搭。 */
+internal fun returningFromDetail(): Boolean = detailsOnScreen > 0
+
+/** 是不是最近点开的那张卡片：返回时海报要飞回它的位置，第一帧就得在（[Reveal]）。 */
+internal fun isOpenedPoster(vodId: String): Boolean = vodId == openedPosterId
+
 /**
  * 卡片一侧的海报共享元素，只挂在点开的那一张上：`sharedElement` 要为每个元素建过渡状态、登记覆盖层，
  * 一屏几十张卡片都挂着，滚动时每组合一张新卡片都要多付一份。
@@ -342,6 +374,33 @@ private fun PosterShare.onOpen(vodId: String, onClick: () -> Unit): () -> Unit {
 }
 
 /**
+ * 电视：从详情、搜索返回时把焦点还给刚才点开的那张（[opened]），否则焦点落在侧边导航上，得重新走一遍。
+ * 只看这一页是不是正在进场：滚动、换频道时又组合到同一部片子，不能把焦点抢过来。
+ */
+@Composable
+private fun returnFocus(opened: Boolean): Modifier {
+    if (!opened || !LocalIsTv.current || LocalVodSharedTransitionScope.current == null) return Modifier
+    val page = LocalNavAnimatedContentScope.current.transition
+    val back = remember { if (page.currentState == EnterExitState.PreEnter) FocusRequester() else null } ?: return Modifier
+    LaunchedEffect(back) { runCatching { back.requestFocus() } }
+    return Modifier.focusRequester(back)
+}
+
+/** 最近一次点开的目录、继续观看卡片在界面里的位置。同一部片子会同时出现在几行里，光看片子认不出是哪一张。 */
+private var openedSpot: CompositeKeyHashCode? = null
+
+/** 点开会离开这一页的卡片（目录、继续观看）用它代替 clickable：返回时焦点还给它，见 [returnFocus]。[VodCard] 自己有一套，按片子认。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.openable(onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
+    val spot = currentCompositeKeyHashCode
+    return this.then(returnFocus(spot == openedSpot)).combinedClickable(
+        onLongClick = onLongClick?.let { { openedSpot = spot; it() } },
+        onClick = { openedSpot = spot; onClick() },
+    )
+}
+
+/**
  * 片子卡片：按 [style] 画海报 / 圆形 / 横排列表。角标 `vod_remarks` 放左下，评分（remarks 里的 x.x 分）放右上。
  * 文件夹条目画文件夹图标。电视上获得焦点放大并描边。
  */
@@ -358,10 +417,11 @@ fun VodCard(
 ) {
     val share = remember(item.vodId) { PosterShare(item.vodId) }
     val open = share.onOpen(item.vodId, onClick)
+    val returned = returnFocus(share.attached)
     if (style.isList) {
         val shape = CardShape
         Row(
-            modifier.fillMaxWidth().tvFocus(shape).clip(shape)
+            modifier.fillMaxWidth().tvFocus(shape).clip(shape).then(returned)
                 .combinedClickable(onClick = open, onLongClick = onLongClick).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -384,7 +444,7 @@ fun VodCard(
     val shape: Shape = if (style.isOval) CircleShape else CardShape
     Column(modifier, horizontalAlignment = if (style.isOval) Alignment.CenterHorizontally else Alignment.Start) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(style.ratio).tvFocus(shape).clip(shape)
+            Modifier.fillMaxWidth().aspectRatio(style.ratio).tvFocus(shape).clip(shape).then(returned)
                 .combinedClickable(onClick = open, onLongClick = onLongClick),
         ) {
             Poster(
@@ -404,6 +464,34 @@ fun VodCard(
         if (subtitle != null) {
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
         }
+    }
+}
+
+/**
+ * [VodCard] 还没轮到组合时先占住的位置（[Reveal]）。片名按两行算：只能偏高不能偏矮，矮了一屏放不满，列表会自己往回滚。
+ */
+@Composable
+internal fun VodCardPlaceholder(style: CardStyle, subtitle: Boolean = false) {
+    if (style.isList) {
+        Spacer(Modifier.fillMaxWidth().height(76.dp))
+        return
+    }
+    Spacer(
+        Modifier.fillMaxWidth().layout { _, constraints ->
+            val text = (if (subtitle) 58.sp else 42.sp).roundToPx() + 6.dp.roundToPx()
+            layout(constraints.maxWidth, (constraints.maxWidth / style.ratio).roundToInt() + text) {}
+        },
+    )
+}
+
+/** 一组 [VodCard] 上的文字先在后台排好，见 [WarmTexts]。 */
+@Composable
+internal fun WarmVodTexts(items: List<VodItem>) {
+    val type = MaterialTheme.typography
+    WarmTexts(items) { item, add ->
+        add(item.vodName, type.bodyMedium)
+        add(remarksLabel(item.vodRemarks), type.labelSmall)
+        add(scoreOf(item.vodRemarks), type.labelMedium.copy(fontWeight = FontWeight.Bold))
     }
 }
 

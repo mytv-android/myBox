@@ -102,6 +102,8 @@ import com.github.mytv.box.ui.components.GlassBottomSheet
 import com.github.mytv.box.ui.components.ListTypes
 import com.github.mytv.box.ui.components.ListWindows
 import com.github.mytv.box.ui.components.MessageBox
+import com.github.mytv.box.ui.components.WarmTexts
+import com.github.mytv.box.ui.components.rememberShelfState
 import com.github.mytv.box.ui.library.LibrarySettingsRoute
 import com.github.mytv.box.ui.navigation.CatalogDetailRoute
 import com.github.mytv.box.ui.navigation.SearchQueryRoute
@@ -111,6 +113,7 @@ import com.github.mytv.box.ui.theme.LocalIsTv
 import com.github.mytv.box.ui.theme.SectionTitleStyle
 import com.github.mytv.box.ui.theme.Space
 import com.github.mytv.box.ui.vod.CornerBadge
+import com.github.mytv.box.ui.vod.openable
 import com.github.mytv.box.ui.vod.tvFocus
 import com.github.mytv.box.vod.catalog.CatalogGenreCard
 import com.github.mytv.box.vod.catalog.CatalogItem
@@ -600,9 +603,9 @@ internal fun AiringRow(section: CatalogSection, tv: Boolean, onDetail: (CatalogI
             }
         } else {
             LazyRow(
+                state = rememberShelfState((if (tv) 178.dp else 100.dp) + rowGap(tv), tv),
                 horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
                 contentPadding = PaddingValues(horizontal = pad),
-                cacheWindow = ListWindows.row(tv),
             ) {
                 rowItems(section.items, key = { it.id }, contentType = { ListTypes.PosterCard }) { item ->
                     AiringCard(item, tv = tv, onClick = { onDetail(item) })
@@ -620,7 +623,7 @@ private val ScoreBadgeShape = RoundedCornerShape(bottomStart = 8.dp)
 private fun AiringCard(item: CatalogItem, tv: Boolean, onClick: () -> Unit) {
     val shape = CatalogCardShape
     val width = if (tv) 178.dp else 100.dp
-    Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
+    Column(Modifier.width(width).tvFocus(shape).openable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(if (tv) 16f / 9f else 2f / 3f)
                 .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -658,12 +661,13 @@ internal fun PosterRow(
     action: String = "更多",
     tag: (@Composable () -> Unit)? = null,
 ) {
+    WarmPosterTexts(section.items)
     Column {
         CatalogRowHead(title, action, onMore, tv, tag)
         LazyRow(
+            state = rememberShelfState((if (tv) 138.dp else 108.dp) + rowGap(tv), tv),
             horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
             contentPadding = PaddingValues(horizontal = rowPadding(tv)),
-            cacheWindow = ListWindows.row(tv),
         ) {
             rowItems(section.items, key = { it.id }, contentType = { ListTypes.PosterCard }) { item ->
                 CatalogPosterCard(item, width = if (tv) 138.dp else 108.dp, onClick = { onDetail(item) })
@@ -680,12 +684,13 @@ internal fun LandscapeRow(
     onMore: () -> Unit,
     tag: (@Composable () -> Unit)? = null,
 ) {
+    WarmPosterTexts(section.items)
     Column {
         CatalogRowHead(section.title, "更多", onMore, tv, tag)
         LazyRow(
+            state = rememberShelfState((if (tv) 238.dp else 176.dp) + rowGap(tv), tv),
             horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
             contentPadding = PaddingValues(horizontal = rowPadding(tv)),
-            cacheWindow = ListWindows.row(tv),
         ) {
             rowItems(section.items, key = { it.id }, contentType = { ListTypes.LandscapeCard }) { item ->
                 CatalogLandscapeCard(item, width = if (tv) 238.dp else 176.dp, onClick = { onDetail(item) })
@@ -699,9 +704,9 @@ internal fun GenreRow(section: CatalogSection, tv: Boolean, onGenre: (CatalogGen
     Column {
         CatalogRowHead(section.title, "全部题材", onMore, tv)
         LazyRow(
+            state = rememberShelfState(176.dp + rowGap(tv), tv),
             horizontalArrangement = Arrangement.spacedBy(rowGap(tv)),
             contentPadding = PaddingValues(horizontal = rowPadding(tv)),
-            cacheWindow = ListWindows.row(tv),
         ) {
             rowItems(section.genres, key = { it.id }, contentType = { "genre" }) { card ->
                 GenreCard(card, onClick = { onGenre(card) })
@@ -771,10 +776,24 @@ internal fun RowSourceTag(text: String, catalog: Boolean, leading: (@Composable 
     }
 }
 
+/** 竖版海报下面那行小字：评分来源、年份、类型。 */
+private val CatalogItem.posterMeta: String get() = ratingSource?.let { "$it · $metaLine" } ?: metaLine
+
+/** 目录卡片（[CatalogPosterCard]、[CatalogLandscapeCard]）上的文字先在后台排好，见 [WarmTexts]。 */
+@Composable
+internal fun WarmPosterTexts(items: List<CatalogItem>) {
+    val type = MaterialTheme.typography
+    WarmTexts(items) { item, add ->
+        add(item.title, type.bodyMedium)
+        add(item.posterMeta, type.bodySmall)
+        add(item.scoreLabel, type.labelSmall)
+    }
+}
+
 @Composable
 internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
     val shape = CatalogCardShape
-    Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
+    Column(Modifier.width(width).tvFocus(shape).openable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -783,9 +802,9 @@ internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit
                 model = item.poster, contentDescription = item.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
-            if (!item.scoreLabel.isNullOrBlank()) {
+            item.scoreLabel?.let { score ->
                 CornerBadge(
-                    item.scoreLabel.orEmpty(),
+                    score,
                     MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .94f), MaterialTheme.colorScheme.onTertiaryContainer,
                     ScoreBadgeShape, Modifier.align(Alignment.TopEnd),
                 )
@@ -796,7 +815,7 @@ internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
         Text(
-            item.ratingSource?.let { "$it · ${item.metaLine}" } ?: item.metaLine,
+            item.posterMeta,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -808,7 +827,7 @@ internal fun CatalogPosterCard(item: CatalogItem, width: Dp, onClick: () -> Unit
 @Composable
 internal fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> Unit) {
     val shape = CatalogCardShape
-    Column(Modifier.width(width).tvFocus(shape).clickable(onClick = onClick)) {
+    Column(Modifier.width(width).tvFocus(shape).openable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -817,9 +836,9 @@ internal fun CatalogLandscapeCard(item: CatalogItem, width: Dp, onClick: () -> U
                 model = item.backdrop ?: item.poster, contentDescription = item.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
-            if (!item.scoreLabel.isNullOrBlank()) {
+            item.scoreLabel?.let { score ->
                 CornerBadge(
-                    item.scoreLabel.orEmpty(),
+                    score,
                     MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = .94f), MaterialTheme.colorScheme.onTertiaryContainer,
                     ScoreBadgeShape, Modifier.align(Alignment.TopEnd),
                 )

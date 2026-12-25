@@ -4,7 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.geometry.CornerRadius
@@ -12,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSimple
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -48,6 +52,33 @@ import kotlinx.coroutines.launch
  */
 fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp), scale: Float = 1.08f): Modifier =
     this then FocusLiftElement(shape, scale) then FocusFrameElement(shape)
+
+/** 焦点卡片在放大倍数为 [scale] 时的样子，不需要真的拿到焦点：给着色器预热画样品用，画法必须和 [tvFocus] 一致。 */
+@Composable
+internal fun Modifier.tvFocusLook(shape: Shape, scale: Float, glow: Boolean): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        if (glow) glow(shape, colors.primary)
+    }.drawWithContent { drawFocused(shape, colors.surfaceContainerHighest, Color.White) }
+}
+
+private fun GraphicsLayerScope.glow(outline: Shape, color: Color) {
+    shadowElevation = 18.dp.toPx()
+    shape = outline
+    clip = true
+    ambientShadowColor = color
+    spotShadowColor = color
+}
+
+/** 垫一层底色（[base] 为 null 时不垫），画内容，再沿内侧描边。 */
+private fun ContentDrawScope.drawFocused(shape: Shape, base: Color?, frame: Color) {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    if (base != null) drawOutline(outline, base)
+    drawContent()
+    drawFrame(outline, frame, 3.dp.toPx())
+}
 
 private data class FocusLiftElement(val shape: Shape, val scale: Float) : ModifierNodeElement<FocusLiftNode>() {
     override fun create() = FocusLiftNode(shape, scale)
@@ -115,13 +146,7 @@ private class FocusLiftNode(private var shape: Shape, private var scale: Float) 
                 placeable.placeWithLayer(0, 0) {
                     scaleX = anim.value
                     scaleY = anim.value
-                    if (glow != null) {
-                        shadowElevation = 18.dp.toPx()
-                        shape = this@FocusLiftNode.shape
-                        clip = true
-                        ambientShadowColor = glow
-                        spotShadowColor = glow
-                    }
+                    if (glow != null) glow(this@FocusLiftNode.shape, glow)
                 }
             }
         }
@@ -161,10 +186,7 @@ private class FocusFrameNode(private var shape: Shape) :
         }
         val tv = currentValueOf(LocalIsTv)
         val colors = currentValueOf(MaterialTheme.LocalMaterialTheme).colorScheme
-        val outline = shape.createOutline(size, layoutDirection, this)
-        if (tv) drawOutline(outline, colors.surfaceContainerHighest)
-        drawContent()
-        drawFrame(outline, if (tv) Color.White else colors.primary, 3.dp.toPx())
+        drawFocused(shape, if (tv) colors.surfaceContainerHighest else null, if (tv) Color.White else colors.primary)
     }
 
     override fun onDetach() {

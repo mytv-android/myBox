@@ -98,6 +98,7 @@ import com.github.mytv.box.ui.components.PanelDivider
 import com.github.mytv.box.ui.components.PanelRow
 import com.github.mytv.box.ui.components.SectionTitle
 import com.github.mytv.box.ui.components.StatXl
+import com.github.mytv.box.ui.components.rememberStage
 import com.github.mytv.box.ui.navigation.AddSourceRoute
 import com.github.mytv.box.ui.navigation.ConfluxRoute
 import com.github.mytv.box.ui.navigation.DetailRoute
@@ -228,6 +229,7 @@ private fun MinePhone(
     snackbar: SnackbarHostState,
 ) {
     val listState = rememberLazyListState()
+    val stage = rememberStage(whole = { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 })
     val haze = rememberHazeState()
     // 顶栏只有两颗玻璃圆钮；内容滚上去之后背后才铺 thin 磨砂，展开时完全透明
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 } }
@@ -259,10 +261,11 @@ private fun MinePhone(
                 ) {
                     item { IdentityRow(data.deviceName, Modifier.padding(horizontal = Space.Page).padding(top = 4.dp)) }
                     item { StatsRow(data, a, Modifier.padding(start = Space.Page, end = Space.Page, top = Space.Section)) }
-                    if (notices.isNotEmpty()) item {
+                    val stage = stage.intValue
+                    if (stage >= 2 && notices.isNotEmpty()) item {
                         NoticeGlassCard(notices, a.noticeNever, a.noticeClose, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section))
                     }
-                    item {
+                    if (stage >= 2) item {
                         GlassPanel(Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) {
                             PanelRow(
                                 "myHarness",
@@ -273,20 +276,20 @@ private fun MinePhone(
                             )
                         }
                     }
-                    item {
+                    if (stage >= 3) item {
                         SourceCard(
                             info, onSwitch = a.switchPanel, onRecent = a.switchSite, onAdd = { a.open(AddSourceRoute()) },
                             onOpen = a.sourcePage,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section),
                         )
                     }
-                    if (data.continueList.isNotEmpty()) {
+                    if (stage >= 4 && data.continueList.isNotEmpty()) {
                         item { SectionTitle("继续观看", Modifier.padding(top = 6.dp), action = "全部", onAction = { a.open(HistoryRoute) }) }
                         item { ContinueShelf(data.continueList, a.open) }
                     }
-                    item { RecordsPanel(data, info, a, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
-                    item { RemotePanel(container, a.open, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
-                    item { AboutPanel(appUpdate, a.open, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
+                    if (stage >= 5) item { RecordsPanel(data, info, a, whole = stage >= 6, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
+                    if (stage >= 6) item { RemotePanel(container, a.open, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
+                    if (stage >= 6) item { AboutPanel(appUpdate, a.open, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
                 }
             }
         }
@@ -322,9 +325,12 @@ private fun StatsRow(data: MineData, a: MineActions, modifier: Modifier = Modifi
     }
 }
 
-/** 记录入口分组（设计稿 S14 `.group-card.glass`）：追更、历史、收藏、下载、源中心、本机数据、帮助与反馈。 */
+/**
+ * 记录入口分组（设计稿 S14 `.group-card.glass`）：追更、历史、收藏、下载、源中心、本机数据、帮助与反馈。
+ * 九行一帧做不完，[whole] 为 false 时先放前四行（见 [rememberStage]）。
+ */
 @Composable
-private fun RecordsPanel(data: MineData, info: SourceInfo, a: MineActions, modifier: Modifier = Modifier) {
+private fun RecordsPanel(data: MineData, info: SourceInfo, a: MineActions, whole: Boolean, modifier: Modifier = Modifier) {
     GlassPanel(modifier) {
         PanelRow(
             "追更", icon = Icons.Rounded.NotificationsActive,
@@ -342,6 +348,7 @@ private fun RecordsPanel(data: MineData, info: SourceInfo, a: MineActions, modif
             value = if (data.running.isNotEmpty()) "${data.running.size} 个进行中" else "${data.tasks.size} 集",
             onClick = { a.open(DownloadsRoute) },
         )
+        if (!whole) return@GlassPanel
         PanelDivider()
         PanelRow("源中心", icon = Icons.Rounded.Hub, value = "${info.subs.size} 个来源", onClick = { a.open(SourcesRoute) })
         PanelDivider()
@@ -419,6 +426,8 @@ private fun MineTablet(
     snackbar: SnackbarHostState,
 ) {
     val expanded = widthClass() == WidthClass.Expanded
+    val listState = rememberLazyListState()
+    val stage = rememberStage(whole = { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 })
     Box(Modifier.fillMaxSize()) {
         AmbientBackdrop(data.ambient, Modifier.fillMaxSize())
         CompositionLocalProvider(LocalOnAmbient provides true) {
@@ -428,12 +437,13 @@ private fun MineTablet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Catalogue(data, info, hasMessages, appUpdate, a, Modifier.width(if (expanded) 320.dp else 280.dp).fillMaxHeight())
-                    LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxHeight(), listState, contentPadding = PaddingValues(bottom = 32.dp)) {
                         if (notices.isNotEmpty()) item {
                             NoticeGlassCard(notices, a.noticeNever, a.noticeClose, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                         }
-                        item { MineOverview(container, data, a.open) }
-                        item { RemotePanel(container, a.open, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
+                        val stage = stage.intValue
+                        if (stage >= 2) item { MineOverview(container, data, a.open) }
+                        if (stage >= 3) item { RemotePanel(container, a.open, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
                     }
                 }
             }

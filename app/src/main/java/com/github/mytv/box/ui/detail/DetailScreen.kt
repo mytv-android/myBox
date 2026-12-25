@@ -139,6 +139,7 @@ import com.github.mytv.box.ui.theme.LocalReduceMotion
 import com.github.mytv.box.ui.vod.ChangeSourceSheet
 import com.github.mytv.box.ui.vod.DetailSkeleton
 import com.github.mytv.box.ui.vod.EmptyState
+import com.github.mytv.box.ui.vod.RegisterDetailOnScreen
 import com.github.mytv.box.ui.vod.SiteAvatar
 import com.github.mytv.box.ui.vod.Tone
 import com.github.mytv.box.ui.vod.VodCard
@@ -157,6 +158,7 @@ import kotlinx.coroutines.launch
 /** 详情页（设计稿 S08）。 */
 @Composable
 fun DetailScreen(container: AppContainer, route: DetailRoute, open: (NavKey) -> Unit, back: () -> Unit) {
+    RegisterDetailOnScreen()
     val vm: DetailViewModel = viewModel(key = "detail:${route.siteKey}:${route.vodId}") { DetailViewModel(container, route) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val record by vm.record.collectAsState(null)

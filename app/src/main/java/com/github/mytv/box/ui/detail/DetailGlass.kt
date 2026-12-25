@@ -116,6 +116,7 @@ import com.github.mytv.box.ui.components.GlassAction
 import com.github.mytv.box.ui.components.GlassActionRow
 import com.github.mytv.box.ui.components.GlassPanel
 import com.github.mytv.box.ui.components.SectionTitle
+import com.github.mytv.box.ui.components.rememberStage
 import com.github.mytv.box.ui.navigation.DetailRoute
 import com.github.mytv.box.ui.theme.AmbientBackdrop
 import com.github.mytv.box.ui.theme.AmbientShade
@@ -247,6 +248,7 @@ internal fun PhoneDetail(
     val pageHaze = rememberHazeState()
     val heroHaze = rememberHazeState()
     val list = rememberLazyListState()
+    val stage = rememberStage(ready = d != null, whole = { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 })
     val density = LocalDensity.current
     val topBarPx = WindowInsets.statusBars.getTop(density) + with(density) { 64.dp.roundToPx() }
     // 播放按钮下沿在首项里的位置：滚过它（被顶栏盖住）才吸顶
@@ -291,14 +293,15 @@ internal fun PhoneDetail(
                         }
                     }
                 }
-                if (d == null) {
+                val stage = stage.intValue
+                if (d == null || stage < 2) {
                     item(key = "loading") { EpisodePanelSkeleton(Modifier.padding(horizontal = 12.dp)) }
                 } else {
                     item(key = "episodes") { EpisodePanel(d, ui, line, record, grid, vm, a, Modifier.padding(horizontal = 12.dp)) }
-                    item(key = "desc") { DescriptionSection(d, ui) }
-                    item(key = "people") { PeopleSection(d, a.person) }
-                    item(key = "alt") { AlternativesCard(ui, a.change, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
-                    if (ui.recommend.isNotEmpty()) item(key = "recommend") { RecommendSection(ui.recommendTitle, ui.recommend, a.openItem) }
+                    if (stage >= 3) item(key = "desc") { DescriptionSection(d, ui) }
+                    if (stage >= 3) item(key = "people") { PeopleSection(d, a.person) }
+                    if (stage >= 4) item(key = "alt") { AlternativesCard(ui, a.change, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
+                    if (stage >= 4 && ui.recommend.isNotEmpty()) item(key = "recommend") { RecommendSection(ui.recommendTitle, ui.recommend, a.openItem) }
                 }
             }
         }
@@ -791,13 +794,15 @@ internal fun WideDetail(
     val ink = rememberHeroInk()
     val appear = rememberDetailAppear(vodId)
     val line = d?.lines?.getOrNull(ui.line)
+    val list = rememberLazyListState()
+    val stage = rememberStage(ready = d != null, whole = { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 })
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         AmbientBackdrop(pic, Modifier.fillMaxSize(), AmbientShade.Even)
         HeroBackdrop(pic, sharedId = null, haze = heroHaze, light = ink.light, modifier = Modifier.fillMaxWidth().height(maxHeight * .82f))
         val panelWidth = if (maxWidth >= 1100.dp) 460.dp else 400.dp
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = 32.dp + navBottom)) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), list, contentPadding = PaddingValues(bottom = 32.dp + navBottom)) {
                 item(key = "top") {
                     Column {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -819,12 +824,15 @@ internal fun WideDetail(
                             DetailActionRow(collect, a)
                         }
                     }
-                    item(key = "desc") { DescriptionSection(d, ui) }
-                    item(key = "people") { PeopleSection(d, a.person) }
-                    item(key = "alt") { AlternativesCard(ui, a.change, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
+                    val stage = stage.intValue
+                    if (stage >= 3) item(key = "desc") { DescriptionSection(d, ui) }
+                    if (stage >= 3) item(key = "people") { PeopleSection(d, a.person) }
+                    if (stage >= 4) item(key = "alt") { AlternativesCard(ui, a.change, Modifier.padding(start = 16.dp, end = 16.dp, top = Space.Section)) }
                 }
             }
-            if (d != null) {
+            if (d != null && stage.intValue < 2) {
+                Spacer(Modifier.width(panelWidth)) // 位置先占住，左边不用重排
+            } else if (d != null) {
                 WideEpisodePanel(
                     d, ui, line, record, grid, vm, a, heroHaze,
                     Modifier.width(panelWidth).fillMaxHeight().statusBarsPadding().navigationBarsPadding()

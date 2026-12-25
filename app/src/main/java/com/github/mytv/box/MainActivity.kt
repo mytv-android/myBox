@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
     /** 启动时读到的外观设置：Compose 首帧就用它，和接管后的窗口底色一致，不会先按默认值画一帧再跳色。 */
     private val startSettings = mutableStateOf<AppSettings?>(null)
 
+    /** 窗口底色的图层；颜色为 0 表示还没设过。 */
+    private val windowSurface = ColorDrawable()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 启动屏背景是颜色资源里的默认外观 surface；设置读到后换成用户实际外观的 surface 再放行
         val splash = installSplashScreen()
@@ -95,7 +98,7 @@ class MainActivity : ComponentActivity() {
             MyBoxTheme(settings, coverSeed?.let { Color(it) }) {
                 // 窗口底色就是整个界面的底（页面自己不再铺一层 surface），换主题色时在同一帧里跟着换
                 val surface = MaterialTheme.colorScheme.surface
-                SideEffect(surface) { window.setBackgroundDrawable(ColorDrawable(surface.toArgb())) }
+                SideEffect(surface) { showWindowSurface(surface) }
                 MyBoxApp(container, startInLive = coldStart && start.startInLive)
             }
         }
@@ -134,7 +137,14 @@ class MainActivity : ComponentActivity() {
     /** 按用户实际外观算 surface（与 [MyBoxTheme] 同一套逻辑），盖掉主题里的默认值。 */
     private fun setWindowSurface(settings: AppSettings) {
         val scheme = appColorScheme(this, settings, useDarkTheme(settings))
-        window.setBackgroundDrawable(ColorDrawable(scheme.surface.toArgb()))
+        showWindowSurface(scheme.surface)
+    }
+
+    /** 换窗口底色。只在第一次设背景，之后改同一个图层的颜色：重设背景会让系统重新布局整个窗口，主线程要等将近 10 ms。 */
+    private fun showWindowSurface(color: Color) {
+        val first = windowSurface.color == 0
+        windowSurface.color = color.toArgb()
+        if (first) window.setBackgroundDrawable(windowSurface)
     }
 
     /**
