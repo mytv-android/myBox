@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.os.Environment
 import android.util.Log
+import androidx.core.content.res.ResourcesCompat
+import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -15,13 +17,19 @@ import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.diag.CrashReporter
 import com.github.mytv.box.tvbox.LocalFiles
 import com.github.mytv.box.tvbox.net.ImageUrlHeadersInterceptor
+import kotlin.concurrent.thread
 
-class MyBoxApplication : Application(), SingletonImageLoader.Factory {
+class MyBoxApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
     lateinit var container: AppContainer
         private set
 
+    /** WorkManager 按需初始化（清单里去掉了自动初始化）：不占冷启动的主线程，[AppContainer] 在后台线程上第一次取用。 */
+    override val workManagerConfiguration: Configuration = Configuration.Builder().build()
+
     override fun onCreate() {
         super.onCreate()
+        // 正文字体首帧就要用：趁主线程在建容器，先在后台解析好放进系统缓存
+        thread(name = "font-preload") { runCatching { ResourcesCompat.getFont(this, R.font.roboto_flex) } }
         // 最先装：之后任何初始化崩了也能留下崩溃报告（设计稿 S23）
         CrashReporter.install(this)
         AppLog.sink = { level, tag, message ->

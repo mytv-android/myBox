@@ -14,3 +14,12 @@
 # smbj 的 SPNEGO / Kerberos 认证引用了 org.ietf.jgss，Android 没有这些类；smbj 在 Android 上只启用 NTLM 认证，
 # 这条路径不会走到
 -dontwarn org.ietf.jgss.**
+
+# 只在高版本系统上才会用到的兼容类（…$Api31Impl 这类）单独留着，不和别的类合并。R8 默认按 API 级别把它们和界面代码
+# 合并成一个大类，老系统上认不出里面引用的新 API，安装时校验不过，每次启动都要在主线程上重新校验（共约 50 ms）
+-keep,allowshrinking,allowobfuscation class **$Api*Impl
+-keep,allowshrinking,allowobfuscation class **$Api*Impl$*
+-keep,allowshrinking,allowobfuscation class **.Api*Impl
+-keep,allowshrinking,allowobfuscation class **VerificationHelper*
+-keep,allowshrinking,allowobfuscation class androidx.compose.ui.contentcapture.AndroidContentCaptureManager$ViewTranslationHelperMethods
+-keep,allowshrinking,allowobfuscation class **$Api??

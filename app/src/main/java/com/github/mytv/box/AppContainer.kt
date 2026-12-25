@@ -275,7 +275,7 @@ class AppContainer(context: Context) {
 
     init {
         server.register(DownloadRoute { downloads.root })
-        follow.schedule()
+        appScope.launch { follow.schedule() } // WorkManager 第一次取实例要建库，不放在主线程
 
         // 设置 › 网络：设置或配置（doh / hosts / proxy）一变就换掉 DNS、代理和 UA
         combine(settings.settings.map { it.network }.distinctUntilChanged(), sources.state.map { (it as? ConfigState.Ready)?.config }.distinctUntilChanged()) { n, c -> n to c }

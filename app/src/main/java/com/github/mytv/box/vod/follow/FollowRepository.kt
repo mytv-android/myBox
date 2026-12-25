@@ -23,7 +23,9 @@ import com.github.mytv.box.vod.db.VodPref
 import com.github.mytv.box.vod.db.VodPrefDao
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -87,7 +89,8 @@ class FollowRepository(
         WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, request)
     }
 
-    val checking: Flow<Boolean> = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ONCE)
+    /** 用到时才取 WorkManager：它第一次取实例要建库，随这个类一起在启动时的主线程上做太贵。 */
+    val checking: Flow<Boolean> = flow { emitAll(WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ONCE)) }
         .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
 
     suspend fun setFollow(collect: VodCollect, follow: Boolean) {

@@ -117,6 +117,9 @@ android {
         compose = true
         buildConfig = true
     }
+    // 字体不压缩：压缩存放时系统没法映射，roboto_flex.xml 的 9 个字重会各解压一份完整的 ttf 留在内存里
+    // （共 16 MB），冷启动首帧也要等它们解压；不压缩只映射一份，安装包大 0.7 MB
+    androidResources { noCompress += "ttf" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -136,6 +139,9 @@ kotlin {
 
 androidComponents {
     onVariants { variant ->
+        // 启动要用的类集中排在主 dex（src/main/baselineProfiles/startup-prof.txt）：少读几百页，R8 也不会把它们和
+        // 只在高版本系统上用的类合并在一起（合并后在低版本上每次启动都要重新校验）
+        variant.experimentalProperties.put("android.experimental.r8.dex-startup-optimization", true)
         variant.outputs.forEach { output ->
             val abi = output.filters
                 .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
