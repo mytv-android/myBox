@@ -97,6 +97,15 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+        // 真机性能测量用：与 release 完全同配置（R8、非 debuggable），只多 profileable 和独立包名，
+        // 可与正式版共存安装；./gradlew :app:assemblePerf
+        create("perf") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".perf"
+            isProfileable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {

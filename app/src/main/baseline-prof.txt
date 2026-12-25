@@ -1,0 +1,30 @@
+# 让 ART 把冷启动、首页 / 发现 / 分类的滚动路径提前编译成机器码（安装后由 profileinstaller 写入，
+# 系统空闲时按它编译），不必等用户滑卡了才 JIT。只列主路径，播放、网盘、设置等页面不进来。
+# H = 热方法，S = 启动时用到，P = 启动后用到；类规则（L…;）让类在启动时预加载。
+Lcom/github/mytv/box/*;
+HSPLcom/github/mytv/box/*;->**(**)**
+Lcom/github/mytv/box/ui/*;
+HSPLcom/github/mytv/box/ui/*;->**(**)**
+HSPLcom/github/mytv/box/ui/theme/**;->**(**)**
+HSPLcom/github/mytv/box/ui/components/**;->**(**)**
+HSPLcom/github/mytv/box/ui/navigation/**;->**(**)**
+HSPLcom/github/mytv/box/ui/home/**;->**(**)**
+HSPLcom/github/mytv/box/ui/vod/**;->**(**)**
+HPLcom/github/mytv/box/ui/discover/**;->**(**)**
+HPLcom/github/mytv/box/ui/detail/**;->**(**)**
+HSPLcom/github/mytv/box/data/**;->**(**)**
+HPLcom/github/mytv/box/vod/**;->**(**)**
+# 列表、分页、共享元素、文字与绘制：库自带的规则只覆盖一小部分
+HSPLandroidx/compose/foundation/lazy/**;->**(**)**
+HSPLandroidx/compose/foundation/pager/**;->**(**)**
+HSPLandroidx/compose/foundation/gestures/**;->**(**)**
+HSPLandroidx/compose/foundation/layout/**;->**(**)**
+HSPLandroidx/compose/foundation/*;->**(**)**
+HSPLandroidx/compose/animation/**;->**(**)**
+HSPLandroidx/compose/runtime/**;->**(**)**
+HSPLandroidx/compose/ui/**;->**(**)**
+HSPLandroidx/compose/material3/*;->**(**)**
+HSPLandroidx/navigation3/**;->**(**)**
+HSPLandroidx/collection/**;->**(**)**
+HSPLcoil3/**;->**(**)**
+HPLcom/materialkolor/**;->**(**)**
