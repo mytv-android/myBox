@@ -53,6 +53,7 @@ import com.github.mytv.box.vod.ChangeSourceRepository
 import com.github.mytv.box.vod.NetworkMonitor
 import com.github.mytv.box.vod.NodeSourceLoader
 import com.github.mytv.box.vod.NodeSourceUrl
+import com.github.mytv.box.vod.PlaybackPresence
 import com.github.mytv.box.vod.SiteDirectory
 import com.github.mytv.box.vod.SiteDirectoryState
 import com.github.mytv.box.vod.VodPrefs
@@ -247,6 +248,9 @@ class AppContainer(context: Context) {
 
     /** 同名换源（S09）：详情页、播放失败自动换源共用，结果缓存 10 分钟。 */
     val changeSource = ChangeSourceRepository(vod) { sites.value }
+
+    /** 播放页开着时，后台搜站让路。 */
+    val playback = PlaybackPresence()
 
     /** 点播缓存：WorkManager 前台任务下载，本地服务 `/download/<id>/<文件>` 播放。 */
     val downloads = DownloadRepository(appContext, okHttp, vod, sources, vodExtras.downloads(), appScope)

@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -58,9 +60,23 @@ object CandidateOrder {
         return list.sortedWith(compareBy<SourceCandidate> { if (it.isCurrent) 0 else 1 }.then(primary))
     }
 
+    /** 换过去马上能播：同名、详情已经查到、集数不少于当前。 */
+    fun usable(c: SourceCandidate, currentEpisodes: Int): Boolean =
+        !c.isCurrent && c.match == TitleMatcher.Match.SAME && c.episodes >= currentEpisodes && c.detail?.lines.orEmpty().any { it.episodes.isNotEmpty() }
+
     /** 推荐项：排序后第一个非当前、详情可用、集数不少于当前的候选。 */
     fun recommended(sorted: List<SourceCandidate>, currentEpisodes: Int): SourceCandidate? =
         sorted.firstOrNull { !it.isCurrent && it.match == TitleMatcher.Match.SAME && !it.detailFailed && it.episodes >= currentEpisodes }
+}
+
+/**
+ * 自动换源用：攒够 [enough] 个 [usable] 的候选就停，到 [limitMs] 也停，返回最后看到的结果。
+ * 不等全部站点答复：源里常有几十上百个站点，总有几个要一直等到超时。
+ */
+internal suspend fun Flow<ChangeSourceState>.untilUsable(limitMs: Long, enough: Int, usable: (SourceCandidate) -> Boolean): ChangeSourceState? {
+    var latest: ChangeSourceState? = null
+    withTimeoutOrNull(limitMs) { takeWhile { latest = it; it.candidates.count(usable) < enough }.collect() }
+    return latest
 }
 
 /**
@@ -93,6 +109,7 @@ class ChangeSourceRepository(private val vod: VodRepository, private val directo
 
     /**
      * 边搜边出。[currentSiteKey] / [currentVodId] 标出当前正在用的那一条；[currentDetail] 在当前站点没被搜到时补成一条「当前」。
+     * 轮到一个站点时先等 [turn] 返回：详情页的后台搜索用它在播放期间让路。
      */
     fun search(
         name: String,
@@ -103,6 +120,7 @@ class ChangeSourceRepository(private val vod: VodRepository, private val directo
         parallelism: Int = 6,
         withDetails: Boolean = true,
         refresh: Boolean = false,
+        turn: suspend () -> Unit = {},
     ): Flow<ChangeSourceState> = channelFlow {
         val hit = if (refresh) null else cached(name, year)
         if (hit != null) {
@@ -158,6 +176,7 @@ class ChangeSourceRepository(private val vod: VodRepository, private val directo
         coroutineScope {
             for (site in sites) launch {
                 val found = gate.withPermit {
+                    turn()
                     val src = vod.source(site.key) ?: return@withPermit emptyList<SourceCandidate>()
                     val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L
                     val start = System.currentTimeMillis()

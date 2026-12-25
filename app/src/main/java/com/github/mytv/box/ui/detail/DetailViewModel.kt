@@ -231,13 +231,13 @@ class DetailViewModel(private val c: AppContainer, val route: DetailRoute) : Vie
     /** 播放页可以调用：把 `playerContent` 回传的 `list[0]` 交给详情页。 */
     fun onPlayerContent(detail: VodDetail) = DetailContentInbox.publish(route.siteKey, route.vodId, detail)
 
-    /** 后台用快速搜索找其它站点的同名影片（不补详情，换源面板打开时再补）。 */
+    /** 后台用快速搜索找其它站点的同名影片（不补详情，换源面板打开时再补）；播放时让路，退出播放接着找。 */
     private fun findAlternatives(detail: VodDetail) {
         altJob?.cancel()
         altJob = viewModelScope.launch {
             delay(1200)
             val year = TitleMatcher.yearOf(detail.vodYear)
-            c.changeSource.search(detail.vodName, year, route.siteKey, route.vodId, detail, withDetails = false).collect { s ->
+            c.changeSource.search(detail.vodName, year, route.siteKey, route.vodId, detail, withDetails = false, turn = c.playback::awaitClosed).collect { s ->
                 val others = s.candidates.filter { !it.isCurrent && it.match == TitleMatcher.Match.SAME }
                 _ui.update { it.copy(alternatives = others.size, fastest = others.minByOrNull { c -> c.latencyMs }) }
             }

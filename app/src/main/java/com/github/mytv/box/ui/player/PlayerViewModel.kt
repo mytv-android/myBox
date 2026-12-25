@@ -4,6 +4,8 @@ import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.data.AutoChangeMode
 import com.github.mytv.box.vod.CandidateOrder
 import com.github.mytv.box.vod.CandidateSort
+import com.github.mytv.box.vod.SourceCandidate
+import com.github.mytv.box.vod.untilUsable
 import com.github.mytv.box.vod.TitleMatcher
 import com.github.mytv.box.vod.AutoChange
 import androidx.lifecycle.ViewModel
@@ -1074,14 +1076,12 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
                 )
                 return@launch
             }
-            // 2) 换站点：先用 10 分钟缓存，没有再实时搜
+            // 2) 换站点：10 分钟内搜过的只补查选集，没搜过的实时搜；有几个能播的就够挑了，不等全部站点答复
             if (!keepVideo) _ui.update { it.copy(phase = PlayerPhase.Loading("这个片源播不了，正在找其它站点的同名片源…")) }
             val year = TitleMatcher.yearOf(detail?.vodYear)
-            val cached = c.changeSource.cached(name, year)?.takeIf { it.candidates.isNotEmpty() && !it.running }
-            val final = cached ?: withTimeoutOrNull(25_000) {
-                c.changeSource.search(name, year, r.siteKey, r.vodId, detail).first { !it.running }
-            }
-            val sorted = CandidateOrder.sort(final?.candidates.orEmpty().filter { it.site.key !in triedSites }, CandidateSort.Fastest)
+            val usable = { it: SourceCandidate -> it.site.key !in triedSites && CandidateOrder.usable(it, s0.episodes.size) }
+            val found = c.changeSource.search(name, year, r.siteKey, r.vodId, detail).untilUsable(FIND_SOURCE_LIMIT_MS, enough = 3, usable)
+            val sorted = CandidateOrder.sort(found?.candidates.orEmpty().filter(usable), CandidateSort.Fastest)
             val pick = CandidateOrder.recommended(sorted, s0.episodes.size)
             val line = pick?.detail?.lines?.firstOrNull { it.episodes.isNotEmpty() }
             if (pick == null || line == null) {
@@ -1227,6 +1227,8 @@ class PlayerViewModel(private val c: AppContainer, private val route: NavKey) : 
         const val SUBTITLE_TIMEOUT_MS = 8_000L
         /** 自动换源倒计时（设计稿 S09：3 秒）。 */
         const val AUTO_CHANGE_SECONDS = 3
+        /** 自动换源最多花多久找其它站点。 */
+        const val FIND_SOURCE_LIMIT_MS = 25_000L
         /** 预解析结果的有效期：超过就丢弃（规范 §5.5）。 */
         const val PREFETCH_TTL_MS = 10 * 60 * 1000L
         /** 文件选择页的「已缓冲」以开头这么多字节为 100%（够播放器起播）。 */

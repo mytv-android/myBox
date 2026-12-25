@@ -121,6 +121,7 @@ import com.github.mytv.box.ui.player.StepperRow
 import com.github.mytv.box.ui.player.SwitchRow
 import com.github.mytv.box.ui.player.TrackRow
 import com.github.mytv.box.ui.player.TrackSwitchers
+import com.github.mytv.box.ui.player.YieldToPlayback
 import com.github.mytv.box.ui.player.formatBehind
 import com.github.mytv.box.ui.player.formatTime
 import com.github.mytv.box.ui.player.rememberFsPlayerEngine
@@ -154,6 +155,7 @@ private enum class LiveOverlay { Channels, Epg, Settings }
 @Composable
 fun LivePlayerScreen(container: AppContainer, route: LivePlayerRoute, back: () -> Unit, open: (NavKey) -> Unit) {
     val vm: LiveViewModel = viewModel { LiveViewModel(container, LiveChannelKey("", route.group, route.channel), route.liveIndex, route.catchupStartMs) }
+    YieldToPlayback(container.playback)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val settingsFlow = remember { container.playerSettings.settings }
     val settings = settingsFlow.collectAsStateWithLifecycle(initialValue = null).value

@@ -130,6 +130,7 @@ import com.github.mytv.box.data.PlayerSettings
 import com.github.mytv.box.diag.AppLog
 import com.github.mytv.box.vod.CandidateOrder
 import com.github.mytv.box.vod.CandidateSort
+import com.github.mytv.box.vod.PlaybackPresence
 import com.github.mytv.box.vod.TitleMatcher
 import com.github.mytv.box.playback.PlaybackControl
 import com.github.mytv.box.playback.PlaybackInfo
@@ -177,6 +178,15 @@ import com.github.mytv.box.ui.theme.SectionTitleStyle
 import com.github.mytv.box.ui.theme.Space
 import com.github.mytv.box.ui.theme.glass
 
+/** 这一页开着时后台搜站让路（见 [PlaybackPresence]）。 */
+@Composable
+internal fun YieldToPlayback(presence: PlaybackPresence) {
+    DisposableEffect(presence) {
+        presence.enter()
+        onDispose { presence.leave() }
+    }
+}
+
 /**
  * 点播 / 直链播放页（设计稿 S10、S11）。[route] 是 [VodPlayerRoute] 或 [com.github.mytv.box.ui.navigation.UrlPlayerRoute]。
  * 直播见 [com.github.mytv.box.ui.live.LivePlayerScreen]。
@@ -191,6 +201,7 @@ fun PlayerScreen(
     replace: ((NavKey) -> Unit)? = null,
 ) {
     val vm: PlayerViewModel = viewModel { PlayerViewModel(container, route) }
+    YieldToPlayback(container.playback)
     val settingsFlow = remember { container.playerSettings.settings }
     val settings = settingsFlow.collectAsStateWithLifecycle(initialValue = null).value
     if (settings == null) {

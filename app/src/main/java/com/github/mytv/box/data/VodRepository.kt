@@ -88,8 +88,16 @@ class VodRepository(
      *
      * 设计稿 S07「并发」：JAR 爬虫与 Python 站点各自排队（同类型内并发 8），
      * 避免同一套 dex / 解释器实例被同一批请求打满；其余站点共用 [parallelism] 个并发。
+     *
+     * 轮到一个站点时先等 [turn] 返回：搜索页用它在播放期间让路。
      */
-    fun search(keyword: String, quick: Boolean = false, sites: List<Site>? = null, parallelism: Int = 4): Flow<SiteResults> = channelFlow {
+    fun search(
+        keyword: String,
+        quick: Boolean = false,
+        sites: List<Site>? = null,
+        parallelism: Int = 4,
+        turn: suspend () -> Unit = {},
+    ): Flow<SiteResults> = channelFlow {
         val targets = sites ?: searchableSites(quick)
         val normal = Semaphore(parallelism)
         val jars = Semaphore(8)
@@ -102,6 +110,7 @@ class VodRepository(
                     else -> normal
                 }
                 gate.withPermit {
+                    turn()
                     val src = source(site.key) ?: return@withPermit
                     val timeout = (site.timeout ?: 15).coerceIn(5, 60) * 1000L
                     val result = runCatching { withTimeoutOrNull(timeout) { withContext(Dispatchers.IO) { src.search(keyword, quick) } } }

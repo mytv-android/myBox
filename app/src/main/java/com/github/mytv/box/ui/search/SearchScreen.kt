@@ -843,7 +843,8 @@ private fun ResultsBody(
             if (waiting) {
                 // 设计稿 S07 第二屏底部：厚玻璃浮条，写明还在等几个站点、最慢的多久后放弃
                 val slowest = ui.cells.filter { it.state == CellState.Waiting }.maxOfOrNull { (it.site.timeout ?: 15).coerceIn(5, 60) } ?: 15
-                val left = (slowest - (System.currentTimeMillis() - ui.startedAt) / 1000).coerceAtLeast(1)
+                // 排在后面的站点、播放时停下来等的站点轮到得晚，按开始时间算会走到头，这时只写还剩几个
+                val left = slowest - (System.currentTimeMillis() - ui.startedAt) / 1000
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
                         .glass(RoundedCornerShape(24.dp), GlassLevel.Thick).padding(horizontal = 20.dp, vertical = 14.dp),
@@ -851,7 +852,7 @@ private fun ResultsBody(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     LoadingIndicator(Modifier.size(24.dp))
-                    Text("还在等 ${ui.waiting} 个站点，最慢的会在 $left 秒后放弃", style = NoteStyle, color = c.onSurfaceVariant)
+                    Text("还在等 ${ui.waiting} 个站点" + if (left > 0) "，最慢的会在 $left 秒后放弃" else "", style = NoteStyle, color = c.onSurfaceVariant)
                 }
             }
         }

@@ -230,7 +230,7 @@ class SearchViewModel(private val c: AppContainer) : ViewModel() {
     private suspend fun runSearch(k: String, targets: List<Site>, quick: Boolean) {
         val out = results
         coroutineScope {
-            val arrived = c.vod.search(k, quick = quick, sites = targets, parallelism = 8)
+            val arrived = c.vod.search(k, quick = quick, sites = targets, parallelism = 8, turn = c.playback::awaitClosed)
                 .flowOn(Dispatchers.Default).buffer(Channel.UNLIMITED).produceIn(this)
             while (true) {
                 // 第一批马上显示；之后几十个站点挤在一起返回时攒成一批，界面每秒最多刷新几次
