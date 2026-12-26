@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import com.github.mytv.box.data.MirrorKind
 import com.github.mytv.box.data.MirrorRoute
@@ -214,7 +216,11 @@ class ComponentManagerTest {
         m.ensureBlocking(js)
         publish(js, 2, "libquickjs-android-wrapper.so")
         runBlocking { m.refresh().getOrThrow() }
-        assertTrue(m.status.value.first { it.component == js }.updateAvailable)
+        // status 由 combine(...).stateIn 异步更新：等它反映新清单，不能紧跟着读 .value
+        val status = runBlocking {
+            withTimeout(5_000) { m.status.first { list -> list.first { it.component == js }.updateAvailable } }
+        }
+        assertTrue(status.first { it.component == js }.updateAvailable)
         val files = m.installBlocking(js, update = true)
         assertEquals(2, files.record.revision)
         assertEquals("r2", File(files.libDir, "libquickjs-android-wrapper.so").readText())
